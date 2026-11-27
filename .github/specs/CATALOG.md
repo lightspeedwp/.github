@@ -41,6 +41,7 @@ All specification catalog entries MUST follow this exact column order and naming
 | 012 | audit-governance-structure | Governance Files Audit & Refactor | Active | 2026-04-20 | [./012-audit-governance-structure/spec.md](./012-audit-governance-structure/spec.md) |
 | 013 | spec-folder-refactor | SpecKit Folder Organization Refactoring | Active | 2026-09-16 | [./013-spec-folder-refactor/spec.md](./013-spec-folder-refactor/spec.md) |
 | 019 | qodo-pr-agent-integration | Qodo PR-Agent Installation & Agent/Skill Integration | Archived | 2026-09-24 | [./019-qodo-pr-agent-integration/spec.md](./019-qodo-pr-agent-integration/spec.md) |
+| 029 | agent-profile-unification | Agent Profile Unification | Active | 2026-11-27 | [./029-agent-profile-unification/spec.md](./029-agent-profile-unification/spec.md) |
 
 ---
 
@@ -327,7 +328,7 @@ Rewrite the nine agent and skill standards documents so that each states one ver
 structure, links every rule to its official source and marks it as enforced or guidance. Part of GIT-2302.
 
 - **Status**: Draft
-- **Phase**: Documentation implementation; governance decisions open
+- **Phase**: Documentation implemented; follow-up specification 029 active
 - **Created**: 2026-11-25
 - **Updated**: 2026-11-27
 - **Link**: [./028-agent-skill-standards-docs/spec.md](./028-agent-skill-standards-docs/spec.md)
@@ -343,6 +344,21 @@ Standards documents:
 - [Workflow Standards](../../docs/WORKFLOWS_STANDARDS.md)
 - [Cookbook Standards](../../docs/COOKBOOKS_STANDARDS.md)
 - [AI Reference Standards](../../docs/AI_REFERENCES_STANDARDS.md)
+- [Issue #4142: Agent profile unification implementation](https://github.com/lightspeedwp/.github/issues/4142)
+
+---
+
+### 029 - Agent Profile Unification
+
+Unify root agent profiles, shared instructions, Claude plugin loading, validation, scaffolding and migration while preserving optional implementation folders.
+
+- **Status**: Active
+- **Phase**: Implementation
+- **Created**: 2026-11-27
+- **Updated**: 2026-11-27
+- **Link**: [./029-agent-profile-unification/spec.md](./029-agent-profile-unification/spec.md)
+- **Issue**: [#4142](https://github.com/lightspeedwp/.github/issues/4142)
+- **Pull request**: [#4141](https://github.com/lightspeedwp/.github/pull/4141)
 
 ---
 
@@ -361,7 +377,7 @@ All other numbered specifications remain Draft (pending approval), Active (appro
 - **Complete accounting**: Every integer through the highest allocation is pending, materialised or retired.
 - **Future numbering**: Highest accounted allocation plus one; no gap filling, number recycling or automatic expiry.
 - **Bootstrap**: 24 allocations, 21 genuine directories; 020 pending, 021/022 retired, 023/024 materialised.
-- **Since bootstrap**: 025 to 028 are materialised; the next allocation is the highest accounted allocation plus one. The ledger is the current record.
+- **Since bootstrap**: 025 to 029 are materialised; the next allocation is the highest accounted allocation plus one. The ledger is the current record.
 - **Preserved identities**: 020 portable agents, 023 schema audit and 024 database migration.
 - **Historical provenance**: The ledger separates the two histories for 021 and for 022, and the former database identity at 020.
 - **No reuse**: Archived specifications retain their genuine directories and materialised allocations.

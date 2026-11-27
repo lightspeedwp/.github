@@ -103,9 +103,11 @@ You are a minimal sample agent used only for validation.
 ```bash
 npm run validate:skills
 node scripts/validation/validate-agent-frontmatter.js
-node scripts/validation/validate-agents.js sample-agent
+node scripts/validation/validate-agents.js "<agent-name>"
 claude plugin validate plugins/<plugin-name> --strict --json
 ```
+
+Replace `<agent-name>` with the filename stem of the agent being changed.
 
 `npm run validate:agents` is an alias for the skip-prone `validate-agent-frontmatter.js`, not for `validate-agents.js`. Check its summary for `Skipped` entries. The standalone agent validators are local-only; `validate-skills.js` runs in an active but non-required workflow and uses a checked-in baseline.
 

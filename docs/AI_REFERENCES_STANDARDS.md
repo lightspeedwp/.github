@@ -74,7 +74,7 @@ This sample records one platform fact.
 ## Validation procedure
 
 ```bash
-node scripts/validation/validate-frontmatter.js --base origin/develop --head HEAD
+node scripts/validation/validate-frontmatter.js --base "$(git rev-parse origin/develop)" --head "$(git rev-parse HEAD)"
 node scripts/validation/validate-links.js
 ```
 

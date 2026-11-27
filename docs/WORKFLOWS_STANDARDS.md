@@ -4,6 +4,14 @@ title: Workflow Standards
 description: Portable Markdown workflows, Claude Code dynamic workflows and GitHub Actions boundaries.
 version: '2.0.0'
 last_updated: '2026-11-27'
+owners:
+  - LightSpeed Team
+tags:
+  - workflows
+  - standards
+status: active
+stability: stable
+domain: governance
 ---
 
 # Workflow Standards
@@ -32,18 +40,20 @@ Root `workflows/*.md` is the repository's portable procedure library. It is not 
 
 ## Rules and enforcement
 
-| ID   | Rule                                                                                                                                                                         | Source             | Checked    | Enforcement                                                                               |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ---------- | ----------------------------------------------------------------------------------------- |
-| W-01 | Store portable procedures as `workflows/<workflow-id>.md`; use an optional folder README only as a package index.                                                            | [R-W]              | 2026-11-27 | **guidance** — `validate-structure.js` checks only the folder and index.                  |
-| W-02 | Give portable workflow documents repository frontmatter with `file_type: documentation`, title, description, version, date and owners.                                       | [R-F], [R-W]       | 2026-11-27 | **enforced** — local `validate-frontmatter.js`; no active CI job runs it.                 |
-| W-03 | Use Overview, Inputs, Stages, Verification, Failure Handling and References sections for a portable procedure.                                                               | [R-W], [R-D]       | 2026-11-27 | **guidance** — no section validator exists.                                               |
-| W-04 | Do not invent runtime APIs such as `agent()`, `parallel()` or `pipeline()` unless a linked official client actually defines them.                                            | [CC-W], [R-W]      | 2026-11-27 | **guidance** — no repository workflow runner enforces an API.                             |
-| W-05 | Store Claude Code dynamic workflows as JavaScript in `.claude/workflows/`, `~/.claude/workflows/` or plugin `workflows/`, with the documented `meta` object and script body. | [CC-W]             | 2026-11-27 | **guidance** — platform loader contract; no active repository check.                      |
-| W-06 | Keep GitHub Actions YAML under `.github/workflows/` and pass actionlint plus the repository workflow lint checks.                                                            | [GH-A], [R-ACTION] | 2026-11-27 | **enforced** — required `actionlint` check and repository workflow lint scripts.          |
-| W-07 | Do not describe root `workflows/*.md` as automatically loaded by Claude Code.                                                                                                | [CC-W]             | 2026-11-27 | **guidance** — platform loading fact.                                                     |
-| W-08 | Make stages ordered, inputs explicit, failure actions clear and verification measurable.                                                                                     | [R-D], [R-W]       | 2026-11-27 | **guidance** — manual quality review.                                                     |
-| W-09 | Link agents, skills, cookbooks and hooks by their canonical relative paths.                                                                                                  | [R-W], [R-D]       | 2026-11-27 | **guidance** — use the scoped local-link check; general link validation is not active CI. |
-| W-10 | Validate changed Markdown frontmatter and links, and run actionlint only when GitHub Actions YAML changes.                                                                   | [R-F], [R-ACTION]  | 2026-11-27 | **enforced** — named local/CI checks for their respective file types.                     |
+| ID    | Rule                                                                                                                                                                         | Source             | Checked    | Enforcement                                                                               |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ---------- | ----------------------------------------------------------------------------------------- |
+| W-01  | Store portable procedures as `workflows/<workflow-id>.md`; use an optional folder README only as a package index.                                                            | [R-W]              | 2026-11-27 | **guidance** — `validate-structure.js` checks only the folder and index.                  |
+| W-02  | Include `file_type: documentation` and `description`.                                                                                                                        | [R-F], [R-W]       | 2026-11-27 | **enforced** — local `validate-frontmatter.js`; no active CI job runs it.                 |
+| W-02a | Also include title, version, last-updated date, owners, tags, status, stability and domain.                                                                                  | [R-F], [R-W]       | 2026-11-27 | **guidance** — the current schema does not reject these fields when absent.               |
+| W-03  | Use Overview, Inputs, Stages, Verification, Failure Handling and References sections for a portable procedure.                                                               | [R-W], [R-D]       | 2026-11-27 | **guidance** — no section validator exists.                                               |
+| W-04  | Do not invent runtime APIs such as `agent()`, `parallel()` or `pipeline()` unless a linked official client actually defines them.                                            | [CC-W], [R-W]      | 2026-11-27 | **guidance** — no repository workflow runner enforces an API.                             |
+| W-05  | Store Claude Code dynamic workflows as JavaScript in `.claude/workflows/`, `~/.claude/workflows/` or plugin `workflows/`, with the documented `meta` object and script body. | [CC-W]             | 2026-11-27 | **guidance** — platform loader contract; no active repository check.                      |
+| W-06  | Keep GitHub Actions YAML under `.github/workflows/` and pass actionlint plus the repository workflow lint checks.                                                            | [GH-A], [R-ACTION] | 2026-11-27 | **enforced** — required `actionlint` check and repository workflow lint scripts.          |
+| W-07  | Do not describe root `workflows/*.md` as automatically loaded by Claude Code.                                                                                                | [CC-W]             | 2026-11-27 | **guidance** — platform loading fact.                                                     |
+| W-08  | Make stages ordered, inputs explicit, failure actions clear and verification measurable.                                                                                     | [R-D], [R-W]       | 2026-11-27 | **guidance** — manual quality review.                                                     |
+| W-09  | Link agents, skills, cookbooks and hooks by their canonical relative paths.                                                                                                  | [R-W], [R-D]       | 2026-11-27 | **guidance** — use the scoped local-link check; general link validation is not active CI. |
+| W-10  | Validate changed Markdown frontmatter and run actionlint when GitHub Actions YAML changes.                                                                                   | [R-F], [R-ACTION]  | 2026-11-27 | **enforced** — named local/CI checks for their respective file types.                     |
+| W-10a | Check local links in changed portable workflows.                                                                                                                             | [R-L]              | 2026-11-27 | **guidance** — `validate-links.js` does not cover portable `workflows/*.md`.              |
 
 ## Repository example
 
@@ -52,7 +62,7 @@ The real [Release Readiness Validation Workflow](../workflows/release-readiness-
 ## Validation procedure
 
 ```bash
-node scripts/validation/validate-frontmatter.js --base origin/develop --head HEAD
+node scripts/validation/validate-frontmatter.js --base "$(git rev-parse origin/develop)" --head "$(git rev-parse HEAD)"
 node scripts/validation/validate-links.js
 npm run lint:actionlint
 npm run lint:workflows

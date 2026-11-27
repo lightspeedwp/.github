@@ -19,8 +19,11 @@ hooks/
 └── <hook-id>/
     ├── README.md                    # Purpose, inputs, outputs and safety
     ├── index.js                     # Optional implementation
-    ├── *.sh                         # Optional shell entry point
     └── tests/                       # Tests; __tests__/ is also accepted
+
+scripts/
+└── hooks/
+    └── <hook-id>.sh                 # Executable shell entry point
 
 .claude/
 └── settings.json                    # Project-scoped Claude Code hooks
@@ -29,7 +32,7 @@ plugins/<plugin-name>/hooks/
 └── hooks.json                       # Plugin-scoped Claude Code hooks
 ```
 
-The repository registry records `pre-commit` and `pre-push` triggers. Claude Code hook events and matchers are a separate configuration contract defined by the current Claude Code hooks documentation.
+The repository registry records `pre-commit` and `pre-push` triggers. Executable shell entry points live under `scripts/hooks/` and are linked from each hook's README. Claude Code hook events and matchers are a separate configuration contract defined by the current Claude Code hooks documentation.
 
 ## Rules and enforcement
 
@@ -37,6 +40,7 @@ The repository registry records `pre-commit` and `pre-push` triggers. Claude Cod
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------- | ------------------------------------------------------------------------------------ |
 | H-01  | Distinguish a portable repository guardrail from a Claude Code runtime hook.                                                              | [R-H], [CC-H]  | 2026-11-27 | **guidance** — no hook-specific active validator.                                    |
 | H-02  | Store each portable hook as `hooks/<hook-id>/` with a README and optional implementation, fixtures and tests.                             | [R-H]          | 2026-11-27 | **guidance** — `validate-structure.js` checks only the top-level folder and index.   |
+| H-02a | Put executable shell entry points in `scripts/hooks/` and link them from the hook README.                                                 | [R-A]          | 2026-11-27 | **guidance** — repository organisation rule; no dedicated active validator.          |
 | H-03  | Register active portable guardrails in `hooks/hook-registry.json` with a real path and the applicable `pre-commit` or `pre-push` trigger. | [R-REG]        | 2026-11-27 | **guidance** — no active registry validator runs in CI.                              |
 | H-04  | Configure Claude Code hooks in user/project/local/managed settings, plugin `hooks/hooks.json`, skill frontmatter or subagent frontmatter. | [CC-H]         | 2026-11-27 | **guidance** — platform configuration, not a repository gate.                        |
 | H-05  | Keep plugin runtime hooks in `hooks/hooks.json`.                                                                                          | [CC-H], [CC-P] | 2026-11-27 | **enforced** — `claude plugin validate --strict` when run; no active CI job runs it. |
