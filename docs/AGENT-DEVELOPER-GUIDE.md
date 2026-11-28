@@ -318,7 +318,7 @@ Enable automatic validation on commit:
 
 ```bash
 # Copy hook to git hooks directory
-cp hooks/pre-commit-agent-spec-validation.sh .git/hooks/pre-commit
+cp scripts/hooks/pre-commit-agent-spec-validation.sh .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 ```
 

@@ -240,7 +240,7 @@ This runs both the Jest suite and Phase 5 tests.
 
 ### Current Coverage
 
-**Pre-commit Hook** (`hooks/pre-commit-agent-spec-validation.sh`)
+**Pre-commit Hook** (`scripts/hooks/pre-commit-agent-spec-validation.sh`)
 
 - Frontmatter validation: ✅ 100%
 - Required field checking: ✅ 100%

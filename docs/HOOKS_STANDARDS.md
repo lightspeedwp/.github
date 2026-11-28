@@ -63,7 +63,7 @@ The real [hook registry](../hooks/hook-registry.json) records active guardrails 
 ```bash
 npm run lint
 npm test
-shellcheck hooks/<hook-id>/<entrypoint>.sh
+shellcheck scripts/hooks/<hook-id>.sh
 claude plugin validate plugins/<plugin-name> --strict --json
 ```
 
@@ -75,7 +75,6 @@ Use only the commands applicable to the changed hook. A hook that is not package
 - The legacy dispatcher and multi-provider checker enforce obsolete agent conventions and currently fail; they are not active CI.
 - The Husky pre-commit runs lint-staged, and its Markdown task skips ignored `docs/**` paths.
 - Root `AGENTS.md` still describes folder-based agent code/spec pairs. The conflict with the Markdown-profile standard remains open and is not resolved here.
-- Existing hooks are not migrated by this documentation change.
 
 ## Related standards
 

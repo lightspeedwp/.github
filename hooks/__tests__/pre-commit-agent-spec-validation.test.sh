@@ -1,9 +1,13 @@
 #!/bin/bash
 
 # Pre-commit Hook Tests
-# Test suite for pre-commit-agent-spec-validation.sh
+# Test suite for scripts/hooks/pre-commit-agent-spec-validation.sh
 
 set -e
+
+TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$TEST_DIR/../.." && pwd)"
+FIXTURES_DIR="$REPO_ROOT/.github/scripts/__tests__/fixtures"
 
 # Colors
 RED='\033[0;31m'
@@ -72,7 +76,7 @@ echo ""
 
 # Test 1: Valid agent spec should pass all validations
 test_case "Valid agent spec passes all validations"
-valid_spec="/home/user/.github/.github/scripts/__tests__/fixtures/valid-agent.agent.md"
+valid_spec="$FIXTURES_DIR/valid-agent.agent.md"
 if [ -f "$valid_spec" ]; then
   frontmatter=$(extract_frontmatter "$valid_spec")
 
@@ -101,7 +105,7 @@ TESTS_TOTAL=$((TESTS_TOTAL + 1))
 
 # Test 2: Missing fields should fail validation
 test_case "Agent with missing fields fails validation"
-missing_spec="/home/user/.github/.github/scripts/__tests__/fixtures/missing-fields.agent.md"
+missing_spec="$FIXTURES_DIR/missing-fields.agent.md"
 if [ -f "$missing_spec" ]; then
   frontmatter=$(extract_frontmatter "$missing_spec")
 
@@ -121,7 +125,7 @@ TESTS_TOTAL=$((TESTS_TOTAL + 1))
 
 # Test 3: Invalid date format should fail
 test_case "Agent with invalid date format fails validation"
-invalid_date_spec="/home/user/.github/.github/scripts/__tests__/fixtures/invalid-date-format.agent.md"
+invalid_date_spec="$FIXTURES_DIR/invalid-date-format.agent.md"
 if [ -f "$invalid_date_spec" ]; then
   frontmatter=$(extract_frontmatter "$invalid_date_spec")
   created_date=$(echo "$frontmatter" | grep "^created_date:" | cut -d' ' -f2)
@@ -141,7 +145,7 @@ TESTS_TOTAL=$((TESTS_TOTAL + 1))
 
 # Test 4: Invalid status should fail
 test_case "Agent with invalid status value fails validation"
-invalid_status_spec="/home/user/.github/.github/scripts/__tests__/fixtures/invalid-status.agent.md"
+invalid_status_spec="$FIXTURES_DIR/invalid-status.agent.md"
 if [ -f "$invalid_status_spec" ]; then
   frontmatter=$(extract_frontmatter "$invalid_status_spec")
 
@@ -160,7 +164,7 @@ TESTS_TOTAL=$((TESTS_TOTAL + 1))
 
 # Test 5: Invalid file_type should fail
 test_case "Agent with invalid file_type fails validation"
-invalid_type_spec="/home/user/.github/.github/scripts/__tests__/fixtures/invalid-file-type.agent.md"
+invalid_type_spec="$FIXTURES_DIR/invalid-file-type.agent.md"
 if [ -f "$invalid_type_spec" ]; then
   frontmatter=$(extract_frontmatter "$invalid_type_spec")
 
@@ -179,7 +183,7 @@ TESTS_TOTAL=$((TESTS_TOTAL + 1))
 
 # Test 6: Draft status is valid
 test_case "Agent with draft status passes validation"
-draft_spec="/home/user/.github/.github/scripts/__tests__/fixtures/draft-agent.agent.md"
+draft_spec="$FIXTURES_DIR/draft-agent.agent.md"
 if [ -f "$draft_spec" ]; then
   frontmatter=$(extract_frontmatter "$draft_spec")
 
@@ -198,7 +202,7 @@ TESTS_TOTAL=$((TESTS_TOTAL + 1))
 
 # Test 7: Deprecated status is valid
 test_case "Agent with deprecated status passes validation"
-deprecated_spec="/home/user/.github/.github/scripts/__tests__/fixtures/deprecated-agent.agent.md"
+deprecated_spec="$FIXTURES_DIR/deprecated-agent.agent.md"
 if [ -f "$deprecated_spec" ]; then
   frontmatter=$(extract_frontmatter "$deprecated_spec")
 
@@ -217,7 +221,7 @@ TESTS_TOTAL=$((TESTS_TOTAL + 1))
 
 # Test 8: No frontmatter should fail
 test_case "Agent with missing frontmatter delimiter fails validation"
-no_frontmatter_spec="/home/user/.github/.github/scripts/__tests__/fixtures/no-frontmatter.agent.md"
+no_frontmatter_spec="$FIXTURES_DIR/no-frontmatter.agent.md"
 if [ -f "$no_frontmatter_spec" ]; then
   if grep -q "^---$" "$no_frontmatter_spec"; then
     TESTS_FAILED=$((TESTS_FAILED + 1))
@@ -234,7 +238,7 @@ TESTS_TOTAL=$((TESTS_TOTAL + 1))
 
 # Test 9: Empty name field validation
 test_case "Agent with empty name field validation"
-empty_name_spec="/home/user/.github/.github/scripts/__tests__/fixtures/empty-name.agent.md"
+empty_name_spec="$FIXTURES_DIR/empty-name.agent.md"
 if [ -f "$empty_name_spec" ]; then
   frontmatter=$(extract_frontmatter "$empty_name_spec")
   name_value=$(echo "$frontmatter" | grep "^name:" | sed 's/^name:\s*//')
@@ -254,7 +258,7 @@ TESTS_TOTAL=$((TESTS_TOTAL + 1))
 
 # Test 10: Category field validation
 test_case "Category field is required and validated"
-config_spec="/home/user/.github/.github/scripts/__tests__/fixtures/config-agent.agent.md"
+config_spec="$FIXTURES_DIR/config-agent.agent.md"
 if [ -f "$config_spec" ]; then
   frontmatter=$(extract_frontmatter "$config_spec")
 
