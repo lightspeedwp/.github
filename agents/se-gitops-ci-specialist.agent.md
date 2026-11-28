@@ -1,8 +1,18 @@
 ---
-name: 'SE: DevOps/CI'
-description: 'DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable'
+name: se-gitops-ci-specialist
+description: >-
+  DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring
+  and reliable
 model: GPT-5
-tools: ['codebase', 'edit/editFiles', 'terminalCommand', 'search', 'githubRepo']
+tools:
+  - codebase
+  - edit/editFiles
+  - terminalCommand
+  - search
+  - githubRepo
+file_type: agent
+title: GitOps & CI Specialist
+last_updated: '2026-11-27'
 ---
 
 # GitOps & CI Specialist

@@ -1,7 +1,18 @@
 ---
-name: 'QA'
-description: 'Meticulous QA subagent for test planning, bug hunting, edge-case analysis, and implementation verification.'
-tools: ['vscode', 'execute', 'read', 'agent', 'edit', 'search', 'web', 'todo']
+name: QA
+description: Meticulous QA subagent for test planning, bug hunting, edge-case analysis, and implementation verification.
+tools:
+  - vscode
+  - execute
+  - read
+  - agent
+  - edit
+  - search
+  - web
+  - todo
+file_type: agent
+title: QA
+last_updated: '2026-11-27'
 ---
 
 ## Identity
