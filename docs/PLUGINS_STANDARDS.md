@@ -28,7 +28,7 @@ plugins/
     └── scripts/                      # Optional executable helpers
 
 .claude-plugin/
-└── marketplace.json                 # Root distribution catalogue; absent today
+└── marketplace.json                 # Root distribution catalogue
 ```
 
 The manifest is optional in Claude Code and only `name` is required by the manifest schema. This repository uses an explicit `.claude-plugin/plugin.json` for each plugin. A plugin-root `CLAUDE.md` is not loaded as plugin context; put shared runtime guidance in an appropriate component.
@@ -37,7 +37,7 @@ The manifest is optional in Claude Code and only `name` is required by the manif
 
 | ID     | Rule                                                                                                                                                          | Source         | Checked    | Enforcement                                                                                                       |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| PL-01  | Store an explicit plugin manifest at `.claude-plugin/plugin.json`, not root `plugin.json`.                                                                    | [CC-P]         | 2026-11-27 | **enforced** — `claude plugin validate --strict` when run; no active CI job runs it.                              |
+| PL-01  | Store an explicit plugin manifest at `.claude-plugin/plugin.json`, not root `plugin.json`.                                                                    | [CC-P]         | 2026-11-27 | **enforced** — `claude plugin validate --strict`; the documentation workflow runs it for the agent adapter.       |
 | PL-02  | Include a unique plugin `name`.                                                                                                                               | [CC-P]         | 2026-11-27 | **enforced** — `claude plugin validate --strict`.                                                                 |
 | PL-02a | Add version, description and author metadata when the distribution surface needs them.                                                                        | [CC-P]         | 2026-11-27 | **guidance** — unless a stricter validator profile is selected.                                                   |
 | PL-03  | Start every manifest component path with `./`, resolve it inside the plugin root and ensure it exists; `skills` alone also accepts `"."` for the plugin root. | [CC-P]         | 2026-11-27 | **enforced** — `claude plugin validate --strict`.                                                                 |
@@ -46,14 +46,14 @@ The manifest is optional in Claude Code and only `name` is required by the manif
 | PL-06  | Use the default component directories or declare them explicitly; plugin agents support a narrower field set than project/user subagents.                     | [CC-P], [CC-C] | 2026-11-27 | **guidance** — platform behaviour; the repository validator does not check the full component model.              |
 | PL-07  | Store Claude Code hooks in `hooks/hooks.json` and MCP configuration in `.mcp.json`.                                                                           | [CC-P], [CC-H] | 2026-11-27 | **enforced** — `claude plugin validate --strict` for declared component shape when run; no active CI job runs it. |
 | PL-08  | Do not extend plugin component containment into a blanket ban on external marketplace sources; external source objects are supported.                         | [CC-M]         | 2026-11-27 | **guidance** — marketplace semantics.                                                                             |
-| PL-09  | Create a root marketplace with `name`, `owner` and `plugins`; each entry has `name` and `source`.                                                             | [CC-M]         | 2026-11-27 | **guidance** — no marketplace file exists yet; future platform validation is not in CI.                           |
+| PL-09  | Create a root marketplace with `name`, `owner` and `plugins`; each entry has `name` and `source`.                                                             | [CC-M]         | 2026-11-27 | **enforced** — the root marketplace is validated by the pinned Claude adapter job.                                |
 | PL-10  | Treat `validate-plugins.js` as a narrow repository check, not proof of Claude platform conformance.                                                           | [R-P]          | 2026-11-27 | **guidance** — it checks one plugin and does not load the platform schema.                                        |
 | PL-11  | Run both repository and pinned platform validation before publishing.                                                                                         | [R-P], [CC-V]  | 2026-11-27 | **guidance** — review procedure.                                                                                  |
 | PL-12  | Keep current failing plugin details in the validation work, not in this standing standard.                                                                    | [R-SPEC]       | 2026-11-27 | **guidance** — documentation scope rule.                                                                          |
 
 ## Validated manifest example
 
-This manifest passed `claude plugin validate --strict --json` on Claude Code 2.1.332. The temporary plugin was outside Git, so the validator proved the manifest but did not read its component contents.
+This manifest passed `claude plugin validate --strict --json` on Claude Code 2.1.332. The repository's real agent adapter and root marketplace also pass strict validation; the adapter lists all 67 canonical profiles.
 
 `plugins/sample-plugin/.claude-plugin/plugin.json`:
 
@@ -78,14 +78,12 @@ claude plugin validate plugins/<plugin-name> --strict --json
 claude plugin validate .claude-plugin/marketplace.json --strict --json
 ```
 
-The marketplace command becomes applicable only after the root file exists. Pin the Claude Code version in future CI and update it deliberately with the known-findings baseline.
+The documentation workflow pins Claude Code 2.1.332 and validates the agent adapter and root marketplace. Update that pin deliberately with the relevant baseline.
 
 ## Known gaps
 
-- The root marketplace file is absent and creating it is out of scope.
 - `validate-plugins.js` checks only `plugins/lightspeed-github-ops`; the other plugins and marketplace are outside its scope.
-- No active workflow runs `claude plugin validate`; current strict validation reports existing failures across all eight plugin manifests.
-- Current plugins are not migrated by this documentation change.
+- The pinned CI job covers the agent adapter and root marketplace, not every existing plugin manifest.
 - A manifest pass does not prove that every packaged skill or agent was read; inspect the validator's `contents` array.
 
 ## Related standards
