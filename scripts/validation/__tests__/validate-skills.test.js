@@ -106,10 +106,23 @@ describe('per-class field sets', () => {
     expect(result.output).toContain('[closed-field-set]');
   });
 
+  it('does not treat templates and examples as canonical agent profiles', () => {
+    const template = check(
+      'agents/_template-agent/template.agent.md',
+      '---\nname: template\ndescription: Template.\nfile_type: template\n---\n\n# Template\n'
+    );
+    const example = check(
+      'examples/agents/example.agent.md',
+      '---\nname: example\ndescription: Example.\nfile_type: .agent.md\n---\n\n# Example\n'
+    );
+    expect(template.status).toBe(0);
+    expect(example.status).toBe(0);
+  });
+
   it('accepts the subagent fields on a subagent definition', () => {
     const result = check(
       'agents/example.agent.md',
-      '---\nname: example\ndescription: Reviews things\ntools: Read, Grep\nmodel: sonnet\n' +
+      '---\nname: example\ndescription: Reviews things\ntools:\n  - Read\n  - Grep\nmodel: sonnet\n' +
         'file_type: agent\ntitle: Example Agent\nlast_updated: 2026-10-01\n---\n\nDo the thing.\n'
     );
     expect(result.status).toBe(0);

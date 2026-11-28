@@ -1,21 +1,22 @@
 ---
-title: "LightSpeed .github — Claude Instructions"
-description: "Claude-specific project instructions for the LightSpeed .github repository."
-version: "v1.0"
-last_updated: "2026-05-20"
-file_type: "agents-index"
-maintainer: "LightSpeed Team"
+title: 'LightSpeed .github — Claude Instructions'
+description: 'Claude-specific project instructions for the LightSpeed .github repository.'
+version: 'v1.0'
+last_updated: '2026-05-20'
+file_type: 'agents-index'
+maintainer: 'LightSpeed Team'
 ---
 
 # CLAUDE.md — LightSpeed .github
 
-> Full organisation-wide AI rules, coding standards, and contribution guidelines live in [AGENTS.md](./AGENTS.md). Read that file first.
+@AGENTS.md
 
 ## ⚠️ Branch Naming — CRITICAL (Read First)
 
 **You MUST use this pattern for ALL branches:** `{type}/{scope}-{title}`
 
 Examples:
+
 - ✅ `feat/governance-audit-implementation`
 - ✅ `fix/pr-template-routing-bug`
 - ✅ `docs/branching-strategy-guide`
@@ -25,46 +26,46 @@ Examples:
 
 ### Allowed Type Values (Use Exactly)
 
-| Type | Purpose | Example |
-|------|---------|---------|
-| `feat` | New feature | `feat/user-preferences-panel` |
-| `fix` | Bug fix | `fix/authentication-timeout` |
-| `hotfix` | Urgent production fix | `hotfix/critical-security-patch` |
-| `release` | Release branch | `release/v1.0.0` |
-| `refactor` | Code refactoring | `refactor/api-response-structure` |
-| `chore` | Maintenance, no code changes | `chore/dependency-updates` |
-| `task` | Scoped unit of work (often project/epic-bound) | `task/authentication-refactor` |
-| `doc` | Single documentation change | `doc/readme-typo-fix` |
-| `docs` | Documentation | `docs/branching-strategy-guide` |
-| `test` | Tests, test infrastructure | `test/integration-test-suite` |
-| `perf` | Performance improvements | `perf/query-optimization` |
-| `ci` | CI/CD, pipelines | `ci/github-actions-workflow` |
-| `build` | Build system, package changes | `build/webpack-config-update` |
-| `deps` | Dependency updates | `deps/upgrade-npm-packages` |
-| `security` | Security fixes | `security/xss-vulnerability-fix` |
-| `revert` | Revert previous commit | `revert/pr-2345-bad-merge` |
-| `research` | Research, investigation | `research/performance-benchmarks` |
-| `design` | Design system, UI | `design/button-component-update` |
-| `a11y` | Accessibility | `a11y/wcag-compliance-audit` |
-| `ux` | User experience | `ux/form-validation-feedback` |
-| `i18n` | Internationalization | `i18n/german-translation-pack` |
-| `ops` | Operations, deployment | `ops/database-migration-script` |
-| `proto` | Prototype, experimental | `proto/new-caching-strategy` |
-| `ds` | Design system | `ds/component-library-update` |
-| `api` | API changes | `api/rest-endpoint-versioning` |
-| `schema` | Data schema | `schema/user-model-changes` |
-| `telemetry` | Analytics, monitoring | `telemetry/event-tracking-setup` |
-| `content` | Content changes | `content/blog-post-updates` |
-| `seo` | SEO optimizations | `seo/meta-tag-improvements` |
-| `config` | Configuration | `config/environment-variables` |
-| `migrate` | Data/schema migrations | `migrate/user-table-migration` |
-| `qa` | QA processes | `qa/test-automation-framework` |
-| `uat` | User acceptance testing | `uat/staging-validation-suite` |
-| `audit` | Audit, compliance, review | `audit/security-code-review` |
-| `codex` | Code generation, AI-assisted | `codex/auto-documentation-tool` |
-| `aiops` | AI operations | `aiops/model-monitoring-update` |
-| `automation` | Workflow automation | `automation/issue-routing-update` |
-| `epic` | Multi-part initiative | `epic/platform-modernisation` |
+| Type         | Purpose                                        | Example                           |
+| ------------ | ---------------------------------------------- | --------------------------------- |
+| `feat`       | New feature                                    | `feat/user-preferences-panel`     |
+| `fix`        | Bug fix                                        | `fix/authentication-timeout`      |
+| `hotfix`     | Urgent production fix                          | `hotfix/critical-security-patch`  |
+| `release`    | Release branch                                 | `release/v1.0.0`                  |
+| `refactor`   | Code refactoring                               | `refactor/api-response-structure` |
+| `chore`      | Maintenance, no code changes                   | `chore/dependency-updates`        |
+| `task`       | Scoped unit of work (often project/epic-bound) | `task/authentication-refactor`    |
+| `doc`        | Single documentation change                    | `doc/readme-typo-fix`             |
+| `docs`       | Documentation                                  | `docs/branching-strategy-guide`   |
+| `test`       | Tests, test infrastructure                     | `test/integration-test-suite`     |
+| `perf`       | Performance improvements                       | `perf/query-optimization`         |
+| `ci`         | CI/CD, pipelines                               | `ci/github-actions-workflow`      |
+| `build`      | Build system, package changes                  | `build/webpack-config-update`     |
+| `deps`       | Dependency updates                             | `deps/upgrade-npm-packages`       |
+| `security`   | Security fixes                                 | `security/xss-vulnerability-fix`  |
+| `revert`     | Revert previous commit                         | `revert/pr-2345-bad-merge`        |
+| `research`   | Research, investigation                        | `research/performance-benchmarks` |
+| `design`     | Design system, UI                              | `design/button-component-update`  |
+| `a11y`       | Accessibility                                  | `a11y/wcag-compliance-audit`      |
+| `ux`         | User experience                                | `ux/form-validation-feedback`     |
+| `i18n`       | Internationalization                           | `i18n/german-translation-pack`    |
+| `ops`        | Operations, deployment                         | `ops/database-migration-script`   |
+| `proto`      | Prototype, experimental                        | `proto/new-caching-strategy`      |
+| `ds`         | Design system                                  | `ds/component-library-update`     |
+| `api`        | API changes                                    | `api/rest-endpoint-versioning`    |
+| `schema`     | Data schema                                    | `schema/user-model-changes`       |
+| `telemetry`  | Analytics, monitoring                          | `telemetry/event-tracking-setup`  |
+| `content`    | Content changes                                | `content/blog-post-updates`       |
+| `seo`        | SEO optimizations                              | `seo/meta-tag-improvements`       |
+| `config`     | Configuration                                  | `config/environment-variables`    |
+| `migrate`    | Data/schema migrations                         | `migrate/user-table-migration`    |
+| `qa`         | QA processes                                   | `qa/test-automation-framework`    |
+| `uat`        | User acceptance testing                        | `uat/staging-validation-suite`    |
+| `audit`      | Audit, compliance, review                      | `audit/security-code-review`      |
+| `codex`      | Code generation, AI-assisted                   | `codex/auto-documentation-tool`   |
+| `aiops`      | AI operations                                  | `aiops/model-monitoring-update`   |
+| `automation` | Workflow automation                            | `automation/issue-routing-update` |
+| `epic`       | Multi-part initiative                          | `epic/platform-modernisation`     |
 
 ### FORBIDDEN Prefixes
 
@@ -87,6 +88,7 @@ Incorrect branch names cause:
 5. **Wasted time** — Humans must manually fix branches, reassign templates, and re-run workflows
 
 **Example failure chain:**
+
 - You create branch `claude/my-feature` (wrong!)
 - PR template routing fails → uses default `pr_feature.md` (wrong template)
 - Validation workflow comments that branch is invalid
@@ -102,6 +104,7 @@ npm run validate:branch-name -- --branch <your-branch>
 ```
 
 Expected output:
+
 ```
 Branch '{your-branch}' matches the repository branching strategy.
 ```
@@ -127,21 +130,21 @@ This is the **LightSpeed organisation `.github` control plane**. It owns:
 
 It also hosts **portable AI operations assets** in top-level source folders that are intended to be reusable outside this repository:
 
-| Folder | Purpose |
-| --- | --- |
-| `agents/` | Portable agent specifications |
-| `cookbook/` | Recipes, playbooks, and implementation guides |
-| `hooks/` | Portable hooks and guardrails |
+| Folder          | Purpose                                               |
+| --------------- | ----------------------------------------------------- |
+| `agents/`       | Portable agent specifications                         |
+| `cookbook/`     | Recipes, playbooks, and implementation guides         |
+| `hooks/`        | Portable hooks and guardrails                         |
 | `instructions/` | Portable instruction files (no `.github` assumptions) |
-| `plugins/` | Installable plugin bundles |
-| `skills/` | Self-contained skills with `SKILL.md` entrypoints |
-| `workflows/` | Portable agentic workflows |
+| `plugins/`      | Installable plugin bundles                            |
+| `skills/`       | Self-contained skills with `SKILL.md` entrypoints     |
+| `workflows/`    | Portable agentic workflows                            |
 
 Do **not** place reusable assets under `.github/`—use the matching top-level folder instead.
 
 ## Git Workflow
 
-**Important:** All development must start from the `develop` branch (see [Branch Naming](#-branch-naming--critical-read-first) above for the required pattern).
+**Important:** All development must start from the `develop` branch (see **Branch Naming** above for the required pattern).
 
 - `main` — production releases only. Never commit feature work directly to `main`.
 - `develop` — active development integration branch. All feature branches must be based on `develop`.
@@ -168,6 +171,7 @@ This ensures your branch includes all latest development work and integrates cle
 ### When to Create Draft PR
 
 Create a draft PR when:
+
 - ✅ Specification is complete and clarified
 - ✅ Implementation plan is solid (you understand the approach)
 - ✅ You're ready for feedback or blocked on decisions
@@ -192,14 +196,14 @@ For features, audits, and significant changes:
 
 ### Quick Reference
 
-| Phase | Skill | Output | Your Role |
-|-------|-------|--------|-----------|
-| 1. Plan | `speckit-specify` | spec.md | Define requirements |
-| 2. Clarify | `speckit-clarify` | Updated spec with Q&A | Answer ambiguity questions |
-| 3. Design | `speckit-plan` | plan.md, research.md | Approve technical approach |
-| 4. Decompose | `speckit-tasks` | tasks.md | Review task breakdown |
-| 5. Implement | Your tools | Branch with commits | Do the work |
-| 6. PR Review | gh / GitHub UI | Draft PR, review, merge | Collaborate with team |
+| Phase        | Skill             | Output                  | Your Role                  |
+| ------------ | ----------------- | ----------------------- | -------------------------- |
+| 1. Plan      | `speckit-specify` | spec.md                 | Define requirements        |
+| 2. Clarify   | `speckit-clarify` | Updated spec with Q&A   | Answer ambiguity questions |
+| 3. Design    | `speckit-plan`    | plan.md, research.md    | Approve technical approach |
+| 4. Decompose | `speckit-tasks`   | tasks.md                | Review task breakdown      |
+| 5. Implement | Your tools        | Branch with commits     | Do the work                |
+| 6. PR Review | gh / GitHub UI    | Draft PR, review, merge | Collaborate with team      |
 
 ### For Small Changes
 
@@ -254,19 +258,21 @@ npm run validate:frontmatter
 
 The following files are **FINAL and manually curated by @ashley**. Do NOT edit these without explicit approval:
 
-| File | Purpose | Status | Change Request |
-|------|---------|--------|-----------------|
-| `.github/labels.yml` | Canonical label definitions (158 labels) | 🔒 LOCKED | Open issue: `[LABEL-UPDATE-REQUEST]` |
-| `.github/issue-types.yml` | Org-wide issue type definitions (24 types) | 🔒 LOCKED | Open issue: `[ISSUE-TYPE-UPDATE-REQUEST]` |
-| `.github/ISSUE_TEMPLATE/*.md` | Issue templates (26 templates) | 🔒 LOCKED | Open issue: `[TEMPLATE-UPDATE-REQUEST]` |
-| `.github/PULL_REQUEST_TEMPLATE/*.md` | PR templates (19 templates) | 🔒 LOCKED | Open issue: `[TEMPLATE-UPDATE-REQUEST]` |
+| File                                 | Purpose                                    | Status    | Change Request                            |
+| ------------------------------------ | ------------------------------------------ | --------- | ----------------------------------------- |
+| `.github/labels.yml`                 | Canonical label definitions (158 labels)   | 🔒 LOCKED | Open issue: `[LABEL-UPDATE-REQUEST]`      |
+| `.github/issue-types.yml`            | Org-wide issue type definitions (24 types) | 🔒 LOCKED | Open issue: `[ISSUE-TYPE-UPDATE-REQUEST]` |
+| `.github/ISSUE_TEMPLATE/*.md`        | Issue templates (26 templates)             | 🔒 LOCKED | Open issue: `[TEMPLATE-UPDATE-REQUEST]`   |
+| `.github/PULL_REQUEST_TEMPLATE/*.md` | PR templates (19 templates)                | 🔒 LOCKED | Open issue: `[TEMPLATE-UPDATE-REQUEST]`   |
 
 **Why these are locked:**
+
 - Labels, issue types, and templates are the backbone of org-wide automation, labeling, and metrics
 - Uncontrolled changes break PR template routing, GitHub Actions workflows, and AI agent decision trees
 - Each change requires careful validation, testing, and coordination across dependent systems
 
 **How to request a change:**
+
 1. Open a new GitHub issue on this repository
 2. Use the appropriate tag: `[LABEL-UPDATE-REQUEST]`, `[ISSUE-TYPE-UPDATE-REQUEST]`, or `[TEMPLATE-UPDATE-REQUEST]`
 3. Describe the specific change needed and why
@@ -305,16 +311,16 @@ When creating issues or PRs programmatically (via CLI, API, or workflow), **ALL 
 
 ## Repository Boundaries
 
-| Asset Type | Belongs In |
-| --- | --- |
-| GitHub-native governance (templates, labels, workflows) | `.github/` |
-| Specification files (features, plans, research) | `.github/specs/` |
-| Repo-local Copilot/agent instructions | `.github/instructions/` or `.github/custom-instructions.md` |
-| Reports, audits, metrics | `.github/reports/{category}/` |
-| Active project artefacts | `.github/projects/active/{slug}/` |
-| Temporary scratch files | `.github/tmp/` (clean up before PR) |
-| Portable reusable AI assets | top-level source folders above |
-| Permanent human documentation | `docs/` |
+| Asset Type                                              | Belongs In                                                  |
+| ------------------------------------------------------- | ----------------------------------------------------------- |
+| GitHub-native governance (templates, labels, workflows) | `.github/`                                                  |
+| Specification files (features, plans, research)         | `.github/specs/`                                            |
+| Repo-local Copilot/agent instructions                   | `.github/instructions/` or `.github/custom-instructions.md` |
+| Reports, audits, metrics                                | `.github/reports/{category}/`                               |
+| Active project artefacts                                | `.github/projects/active/{slug}/`                           |
+| Temporary scratch files                                 | `.github/tmp/` (clean up before PR)                         |
+| Portable reusable AI assets                             | top-level source folders above                              |
+| Permanent human documentation                           | `docs/`                                                     |
 
 ## What Not to Do
 
@@ -336,5 +342,5 @@ When creating issues or PRs programmatically (via CLI, API, or workflow), **ALL 
 - [.github/instructions/file-organisation.instructions.md](./.github/instructions/file-organisation.instructions.md) — canonical file placement rules
 - [.github/instructions/plugin-structure.instructions.md](./.github/instructions/plugin-structure.instructions.md) — WordPress block plugin structure
 
-_Built by 🧱 LightSpeedWP with ☕, 🚀, and open-source spirit!_
+Built by 🧱 LightSpeedWP with ☕, 🚀, and open-source spirit!
 [Contributors](https://github.com/lightspeedwp/.github/graphs/contributors)

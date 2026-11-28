@@ -10,8 +10,10 @@
     "exactMatchThreshold": 1.0
   },
   "agentStructure": {
-    "requiredFiles": ["AGENT.md", "CHANGELOG.md", "package.json", "README.md"],
-    "requiredDirs": ["skills", "tests", "config"]
+    "profilePattern": "*.agent.md",
+    "requiredFields": ["name", "description", "file_type", "title", "last_updated"],
+    "optionalImplementationDir": "agents/{agent-id}",
+    "testDirs": ["tests", "__tests__"]
   },
   "registry": {
     "agentRegistry": "agents/registry.json",

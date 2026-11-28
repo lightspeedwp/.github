@@ -21,6 +21,10 @@ const ORG_LICENSE = 'GPL-3.0-or-later';
 beforeAll(() => {
   fs.mkdirSync(path.join(ORG_ROOT, 'agents', 'other-agent'), { recursive: true });
   fs.writeFileSync(
+    path.join(ORG_ROOT, 'agents', 'other-agent.agent.md'),
+    '---\nname: other-agent\ndescription: Fixture profile.\nfile_type: agent\ntitle: Other Agent\nlast_updated: "2026-11-27"\n---\n\n# Other Agent\n'
+  );
+  fs.writeFileSync(
     path.join(ORG_ROOT, 'package.json'),
     JSON.stringify({ name: '@lightspeedwp/fixture-root', license: ORG_LICENSE })
   );

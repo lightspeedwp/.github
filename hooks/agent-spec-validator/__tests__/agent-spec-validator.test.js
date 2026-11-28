@@ -1,62 +1,65 @@
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
-const hook = require("../index.js");
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const hook = require('../index.js');
 
 function tmpAgent(frontmatter) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "asv-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asv-'));
   fs.writeFileSync(
-    path.join(dir, "AGENT.md"),
-    `---\n${frontmatter}\n---\n\n# Agent\n`,
+    path.join(dir, 'sample-agent.agent.md'),
+    `---\n${frontmatter}\n---\n\n# Agent\n`
   );
   return dir;
 }
 
-describe("agent-spec-validator", () => {
-  test("valid frontmatter passes", () => {
-    const dir = tmpAgent(
-      [
-        "name: Test Agent",
-        "description: A test agent",
-        "version: 1.0.0",
-        "status: active",
-        "providers:\n  - claude\n  - openai",
-        "capabilities:\n  - testing",
-      ].join("\n"),
-    );
-    const result = hook.validate(dir);
+const validFrontmatter = [
+  'name: sample-agent',
+  'description: A test agent',
+  'file_type: agent',
+  'title: Sample Agent',
+  'last_updated: "2026-11-27"',
+  'tools:',
+  '  - Read',
+  '  - Grep',
+].join('\n');
+
+describe('agent-spec-validator', () => {
+  test('valid canonical profile passes', () => {
+    const result = hook.validate(tmpAgent(validFrontmatter));
     expect(result.valid).toBe(true);
     expect(result.errors).toHaveLength(0);
   });
 
-  test("missing AGENT.md fails", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "asv-empty-"));
+  test('missing canonical profile fails', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asv-empty-'));
     const result = hook.validate(dir);
     expect(result.valid).toBe(false);
-    expect(result.errors[0]).toMatch(/AGENT.md not found/);
+    expect(result.errors[0]).toMatch(/Canonical .*agent\.md profile not found/);
   });
 
-  test("missing required fields fail", () => {
-    const dir = tmpAgent("name: Only Name");
-    const result = hook.validate(dir);
+  test('missing governance fields fail', () => {
+    const result = hook.validate(tmpAgent('name: sample-agent\ndescription: Sample.'));
     expect(result.valid).toBe(false);
-    expect(result.errors.join(" ")).toMatch(/description/);
-    expect(result.errors.join(" ")).toMatch(/providers/);
+    expect(result.errors.join(' ')).toMatch(/file_type/);
+    expect(result.errors.join(' ')).toMatch(/title/);
+    expect(result.errors.join(' ')).toMatch(/last_updated/);
   });
 
-  test("invalid provider and version fail", () => {
-    const dir = tmpAgent(
-      [
-        "name: Bad",
-        "description: bad",
-        "version: 2.0",
-        "providers:\n  - grok",
-        "capabilities:\n  - x",
-      ].join("\n"),
+  test('invalid date and comma-separated tools fail', () => {
+    const result = hook.validate(
+      tmpAgent(
+        [
+          'name: sample-agent',
+          'description: Sample.',
+          'file_type: agent',
+          'title: Sample Agent',
+          'last_updated: "2026-11-27T00:00:00Z"',
+          'tools: Read, Grep',
+        ].join('\n')
+      )
     );
-    const result = hook.validate(dir);
     expect(result.valid).toBe(false);
-    expect(result.errors.join(" ")).toMatch(/Invalid providers/);
-    expect(result.errors.join(" ")).toMatch(/Invalid version/);
+    expect(result.errors.join(' ')).toMatch(/last_updated/);
+    expect(result.errors.join(' ')).toMatch(/tools/);
   });
 });

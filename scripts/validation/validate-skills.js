@@ -269,11 +269,14 @@ function walk(directory) {
       continue;
     }
 
-    if (
-      entry.name === 'SKILL.md' ||
-      entry.name === 'AGENTS.md' ||
-      entry.name.endsWith('.agent.md')
-    ) {
+    if (entry.name.endsWith('.agent.md')) {
+      const nonCanonicalExample =
+        relative.startsWith('examples/') || relative.startsWith('agents/_template-agent/');
+      if (!nonCanonicalExample) validateDocument(absolute, relative);
+      return;
+    }
+
+    if (entry.name === 'SKILL.md' || entry.name === 'AGENTS.md') {
       validateDocument(absolute, relative);
     }
   }

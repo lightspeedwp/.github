@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 
 /**
- * Agent Structure Checker (T035)
- * Phase 4: Standardize Agent Folder Structure
- * Validates that all agents conform to the 7-component folder structure
+ * Legacy optional implementation-folder audit.
+ *
+ * Canonical profile validation lives in validate-skills.js and the standalone
+ * agent validators. This checker no longer gates profile-only agents.
  */
 
 import fs from 'fs';
 import path from 'path';
 import PackageJsonValidator from './package-json-validator.js';
-import { NON_AGENT_DIRS } from './package-conventions.js';
 
 /**
  * Required components for agent structure (7-item template)
@@ -297,24 +297,26 @@ class StructureChecker {
       return this.results;
     }
 
-    const entries = fs.readdirSync(this.agentsDir, { withFileTypes: true });
-    const agentDirs = entries
-      .filter(
-        (entry) =>
-          entry.isDirectory() && !entry.name.startsWith('.') && !NON_AGENT_DIRS.has(entry.name)
-      )
-      .map((entry) => path.join(this.agentsDir, entry.name));
+    const profiles = fs
+      .readdirSync(this.agentsDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.agent.md'))
+      .map((entry) => entry.name)
+      .sort();
 
-    for (const agentPath of agentDirs) {
-      const result = this.checkAgent(agentPath);
+    for (const profile of profiles) {
+      const result = {
+        agent: profile.replace(/\.agent\.md$/, ''),
+        path: path.join(this.agentsDir, profile),
+        conformant: true,
+        present: ['canonical profile'],
+        missing: [],
+        issues: [],
+        componentCount: 1,
+        maxComponents: 1,
+      };
       this.results.byAgent.push(result);
-
       this.results.total++;
-      if (result.conformant) {
-        this.results.conformant++;
-      } else {
-        this.results.nonConformant++;
-      }
+      this.results.conformant++;
     }
 
     return this.results;

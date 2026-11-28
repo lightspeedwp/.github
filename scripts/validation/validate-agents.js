@@ -25,7 +25,7 @@ const AGENT_DIRS = [
   path.join(REPO_ROOT, 'agents'),
   path.join(REPO_ROOT, '.github', 'agents'),
 ].filter((dir) => fs.existsSync(dir));
-const SCHEMAS_DIR = path.join(REPO_ROOT, ".schemas");
+const SCHEMAS_DIR = path.join(REPO_ROOT, '.schemas');
 
 // Configuration
 const args = process.argv.slice(2);
@@ -117,13 +117,13 @@ function validateAgent(filePath) {
   }
 
   if (frontmatter.file_type && frontmatter.file_type !== 'agent') {
-    results.skipped++;
+    results.invalid++;
+    results.errors.push(`[${agentName}] file_type must be agent`);
     results.agents[agentName] = {
-      valid: true,
-      skipped: true,
+      valid: false,
       frontmatter,
-      errors: [],
-      warnings: [`Skipped file_type=${frontmatter.file_type}`],
+      errors: ['file_type must be agent'],
+      warnings: [],
     };
     return;
   }

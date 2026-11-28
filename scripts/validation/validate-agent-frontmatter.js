@@ -55,7 +55,7 @@ console.log('🔍 Validating Agent Frontmatter\n');
 console.log('='.repeat(80));
 
 // Validate each agent file
-agentFiles.forEach(({ filename, filePath, displayPath }) => {
+agentFiles.forEach(({ filePath, displayPath }) => {
   if (!fs.existsSync(filePath)) {
     console.log(`⚠️  ${displayPath}: File not found`);
     results.total++;
@@ -81,9 +81,14 @@ agentFiles.forEach(({ filename, filePath, displayPath }) => {
     const frontmatter = yaml.load(frontmatterMatch[1]);
 
     if (!frontmatter || frontmatter.file_type !== 'agent') {
-      const fileTypeLabel = frontmatter?.file_type || 'unknown';
-      console.log(`ℹ️  ${displayPath}: Skipped (file_type=${fileTypeLabel})`);
-      results.skipped++;
+      const fileTypeLabel = frontmatter?.file_type || 'missing';
+      console.log(`❌ ${displayPath}: Invalid (file_type=${fileTypeLabel})`);
+      results.total++;
+      results.failed++;
+      results.errors.push({
+        file: displayPath,
+        error: `file_type must be agent; received ${fileTypeLabel}`,
+      });
       return;
     }
 

@@ -35,8 +35,10 @@ references:
 
 ## Agent Directory
 
-- See [Main Agent Index](agents/agent.md) for all agent implementations and specs.
-- Each agent must have both a code file (`.js`, `.py`, etc.) and a spec (`.md`) following the template.
+- Canonical agent profiles are root `agents/<name>.agent.md`; each profile is the single source of truth for one agent.
+- Optional `agents/<name>/` implementation folders hold code, tests, configuration and supporting documentation. A profile-only agent does not require an implementation folder or a code/spec pair.
+- Shared working instructions belong in `AGENTS.md` and must not be duplicated in individual profiles.
+- Browse the generated [Agent Catalogue](https://github.com/lightspeedwp/.github/blob/develop/docs/AGENT-INDEX.md) and follow the [Agent Standards](https://github.com/lightspeedwp/.github/blob/develop/docs/AGENT_STANDARDS.md) before creating or changing an agent.
 - All contributors must follow the org [Coding Standards](instructions/coding-standards.instructions.md).
 
 ## Agent Test Status
@@ -45,7 +47,7 @@ references:
 | ----- | ----- | ---------------------------- |
 | *TBD* | ⏳    | Awaiting test implementation |
 
-> **Note:** As agents are developed and tested, this table will be updated with their status. ✅ indicates passing tests, ❌ indicates failing tests, and ⏳ indicates tests pending implementation.
+> **Note:** Tests are required for implementation code, not for every profile. As agents are developed and tested, this table will be updated with their status. ✅ indicates passing tests, ❌ indicates failing tests, and ⏳ indicates tests pending implementation.
 
 ---
 
@@ -367,19 +369,15 @@ the steps below, and nothing here needs changing when it does.
 <!-- graft:start -->
 ## Graft — repo context graph
 
-Where a repository has graft built, `graft/` holds small linked markdown nodes
-that explain each system and carry exact file:line spans, kept in sync with the
-code through git. Where it does not, `graft/` is absent and there is nothing to
-ask: grep the code.
+This repo is indexed in `graft/`: small linked markdown nodes that explain each
+system and carry exact file:line spans, kept in sync with the code through git.
 
-**Only in a repository where `graft/` exists.** There, for any task —
-understanding how something works, finding where code lives, or scoping a
-change — get context from the graph before grepping or opening source files.
-
-Re-ask freely (it's cheap) and reuse literal identifiers you already have
-(symbol, error string, file name) as the query. New to a repository, and `graft/`
-exists there? Run `graft map` first — a token-budgeted orientation (dir clusters,
-hubs, hotspots), no LLM, no key.
+For ANY task here — understanding how something works, finding where code lives,
+or scoping a change — get context from the graph before grepping or opening
+source files. Re-ask freely (it's cheap) and reuse literal identifiers you
+already have (symbol, error string, file name) as the query. New to this repo?
+Run `graft map` first — a token-budgeted orientation (dir clusters, hubs,
+hotspots), no LLM, no key.
 
 - Run `graft ask "<your question>" --source` → ranked nodes with the relevant
   code spans inlined (each hit's ≤8-line crux by default; `--full` for whole
@@ -387,7 +385,7 @@ hubs, hotspots), no LLM, no key.
   for understanding or editing, the top node IS the answer — cite its
   `covers:` file:line spans and edit straight from `--source`. For
   exhaustive tasks ("every occurrence / every caller of this pattern"), ranked
-  results are top-N, not complete — run `graft grep --fixed "<literal>"` instead
+  results are top-N, not complete — run `graft grep "<literal>"` instead
   (exhaustive over indexed files, grouped by enclosing symbol), falling back
   to raw `grep -rn` only for unindexed files.
 - `graft skeleton <file>` → every definition's signature + span, ~10× cheaper
@@ -396,8 +394,7 @@ hubs, hotspots), no LLM, no key.
   Add `--direction out` for what it calls, or `--depth N` to walk
   transitively for the full blast radius. For structural questions, skip
   ranking and use this directly.
-- Or browse: `graft/INDEX.md` is the entry point; follow its links. It is not
-  a complete list of nodes; for exhaustive searches use `graft grep --fixed`.
+- Or browse: `graft/INDEX.md` lists every node; follow the links.
 - Monorepos and folders of multiple repos rank fairly across sub-projects —
   hits carry `[scope/]` labels naming which one they're from. Narrow with
   `graft ask "<task>" --in <scope>/` once you know where you're working.

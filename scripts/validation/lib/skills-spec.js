@@ -86,8 +86,8 @@ const CLAUDE_CODE_SKILL_SET = Object.freeze([...SPEC_FIELDS, ...CLAUDE_CODE_SKIL
  * The subagent table at https://code.claude.com/docs/en/sub-agents lists
  * `name`, `description`, `tools`, `disallowedTools`, `model`, `permissionMode`,
  * `maxTurns`, `skills`, `mcpServers`, `hooks`, `memory`, `effort`, `background`,
- * `omitClaudeMd`, `isolation`, `color`, `initialPrompt` and `experimental`, of
- * which only `name` and `description` are required. Unlike a skill, the
+ * `omitClaudeMd`, `isolation`, `color`, `initialPrompt`, `experimental` and
+ * `autoCompactWindow`, of which only `name` and `description` are required. Unlike a skill, the
  * filename need not match `name`, so no directory rule applies.
  *
  * The remainder come from this repository's own schema,
@@ -138,6 +138,7 @@ const SUBAGENT_FIELDS = Object.freeze([
   'color',
   'initialPrompt',
   'experimental',
+  'autoCompactWindow',
   'file_type',
   'title',
   'last_updated',
@@ -295,6 +296,55 @@ function validateOptionalFieldShapes(frontmatter, fileClass) {
         `\`${field}\` must be a string but is ${Array.isArray(value) ? 'a list' : typeof value}. ` +
           'Fix: give it a string value.'
       );
+    }
+  }
+
+  if (fileClass === 'subagent-definition') {
+    const title = frontmatter.title;
+    if (typeof title === 'string' && title.trim() === '') {
+      findings.push('`title` must be a non-empty string. Fix: add a human-readable title.');
+    }
+
+    const fileType = frontmatter.file_type;
+    if (typeof fileType === 'string' && fileType !== 'agent') {
+      findings.push(
+        `\`file_type\` must be \`agent\` on a canonical profile but is ${JSON.stringify(fileType)}. ` +
+          'Fix: use `file_type: agent`, or move non-agent content out of the canonical profile location.'
+      );
+    }
+
+    const lastUpdated = frontmatter.last_updated;
+    if (typeof lastUpdated === 'string') {
+      if (!ISO_DATE_PATTERN.test(lastUpdated)) {
+        findings.push(
+          `\`last_updated\` must be an ISO date, YYYY-MM-DD, but is ${JSON.stringify(lastUpdated)}. ` +
+            'Fix: use a calendar date such as `2026-11-27`.'
+        );
+      } else if (!isIsoDate(lastUpdated)) {
+        findings.push(
+          `\`last_updated\` must be a real calendar date, YYYY-MM-DD, but is ${JSON.stringify(lastUpdated)}. ` +
+            'Fix: correct the date.'
+        );
+      }
+    }
+
+    const agentTools = frontmatter.tools;
+    if (agentTools !== undefined) {
+      if (!Array.isArray(agentTools)) {
+        findings.push(
+          '`tools` must be a YAML list of strings on an agent profile but is ' +
+            `${typeof agentTools}. Fix: use a YAML list such as [Read, Grep].`
+        );
+      } else {
+        for (const entry of agentTools) {
+          if (typeof entry !== 'string') {
+            findings.push(
+              `\`tools\` must be a YAML list of strings, but entry ${JSON.stringify(entry)} is not a string. ` +
+                'Fix: quote every tool name.'
+            );
+          }
+        }
+      }
     }
   }
 
@@ -512,6 +562,23 @@ const MAX_DESCRIPTION_LENGTH = 1024;
 
 /** `compatibility` maximum length. */
 const MAX_COMPATIBILITY_LENGTH = 500;
+
+/** Canonical governance date shape. */
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Is a value a real calendar date in YYYY-MM-DD form?
+ *
+ * @param {unknown} value Parsed frontmatter value.
+ * @returns {boolean} True only for a valid date string.
+ */
+function isIsoDate(value) {
+  if (typeof value !== 'string' || !ISO_DATE_PATTERN.test(value)) {
+    return false;
+  }
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
 
 /**
  * Split a document into YAML frontmatter and Markdown body.

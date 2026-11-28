@@ -37,8 +37,9 @@
         },
         "last_updated": {
           "type": "string",
-          "format": "date-time",
-          "description": "ISO 8601 datetime of last update (must be current for changed content)"
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO date of last update in YYYY-MM-DD format (must be current for changed content)"
         }
       },
       "required": ["file_type", "title", "last_updated"]
@@ -54,6 +55,17 @@
         "description": {
           "type": "string",
           "description": "Brief description of document purpose"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Unique identifier required on a canonical agent profile"
+        },
+        "tools": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Available tools as a YAML list of strings; comma-separated strings are not accepted"
         },
         "version": {
           "type": "string",
@@ -98,6 +110,43 @@
           "description": "License identifier (e.g., GPL-3.0, MIT)"
         }
       }
+    },
+    "agentProfileFrontmatter": {
+      "type": "object",
+      "description": "Reusable contract for canonical root agents/*.agent.md profiles. Date and tools rules match .schemas/frontmatter.schema.json. Intentional difference: this schema configures branding and exposes the profile contract as a definition, while the unified frontmatter schema selects its agent branch for each profile.",
+      "allOf": [
+        { "$ref": "#/definitions/requiredFrontmatterFields" },
+        { "$ref": "#/definitions/optionalFrontmatterFields" }
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "file_type": { "const": "agent" },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "last_updated": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "tools": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["name", "description", "file_type", "title", "last_updated"],
+      "additionalProperties": true
     },
     "categoryFooterTemplate": {
       "type": "object",
