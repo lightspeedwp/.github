@@ -64,7 +64,7 @@ Automate Product Requirements Document generation and project planning by transf
 ## Implementation Reference
 
 - **Folder:** `agents/prd-agent/`
-- **Entry Point:** [AGENT.md](./AGENT.md)
+- **Entry Point:** [prd-agent.agent.md](../prd-agent.agent.md)
 - **Related:** [README.md](./README.md)
 
 ---

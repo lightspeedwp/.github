@@ -1,0 +1,13 @@
+{
+  "name": "lightspeed-agent-marketplace",
+  "owner": {
+    "name": "LightSpeed Team"
+  },
+  "description": "LightSpeed organisation agent profiles for Claude Code.",
+  "plugins": [
+    {
+      "name": "lightspeed-agents",
+      "source": "./agents"
+    }
+  ]
+}

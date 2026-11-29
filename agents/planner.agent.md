@@ -1,7 +1,17 @@
 ---
-description: "Generate an implementation plan for new features or refactoring existing code."
-name: "Planning mode instructions"
-tools: ["codebase", "fetch", "findTestFiles", "githubRepo", "search", "usages"]
+description: Generate an implementation plan for new features or refactoring existing code.
+name: Planning mode instructions
+tools:
+  - codebase
+  - fetch
+  - findTestFiles
+  - githubRepo
+  - search
+  - usages
+  - Read
+file_type: agent
+title: Planning mode instructions
+last_updated: '2026-11-27'
 ---
 
 # Planning mode instructions

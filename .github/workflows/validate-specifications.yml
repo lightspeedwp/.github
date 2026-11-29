@@ -13,6 +13,7 @@ on:
       - 'scripts/validation/__tests__/spec-allocations.test.js'
       - '.specify/scripts/bash/validate-catalog.sh'
       - 'tests/bash/**'
+      - 'scripts/hooks/**'
   push:
     branches:
       - develop
@@ -27,6 +28,7 @@ on:
       - 'scripts/validation/__tests__/spec-allocations.test.js'
       - '.specify/scripts/bash/validate-catalog.sh'
       - 'tests/bash/**'
+      - 'scripts/hooks/**'
 
 permissions:
   contents: read

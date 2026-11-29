@@ -35,6 +35,11 @@ const canonicalLabels = new Set(
 );
 
 describe('governance file refactor', () => {
+  test('creates a new branch without resetting an existing branch', () => {
+    expect(agents).toContain('git checkout -b {type}/{scope}-{title} origin/develop');
+    expect(agents).not.toContain('git checkout -B {type}/{scope}-{title} origin/develop');
+  });
+
   describe('label creation governance', () => {
     const labelHeading = /^## Label Creation Governance \(CRITICAL\).*$/gm;
     const labelSection = extractSection(
@@ -101,12 +106,18 @@ describe('governance file refactor', () => {
   });
 
   describe('specification-first workflow', () => {
-    const workflow = extractSection(claude, /^## Specification-First Workflow \(SpecKit\)$/m);
+    const workflow = extractSection(agents, /^## Specification-First Workflow \(SpecKit\)$/m);
     const overview = extractSection(
       workflow,
       /^\*\*All feature work follows the specification-first process:\*\*$/m,
       /^### /m
     );
+
+    test('loads the shared workflow through the CLAUDE.md import without duplicating it', () => {
+      expect(claude).toMatch(/^@AGENTS\.md[ \t]*$/m);
+      expect('See `@AGENTS.md` for details.').not.toMatch(/^@AGENTS\.md[ \t]*$/m);
+      expect(claude).not.toMatch(/^## Specification-First Workflow \(SpecKit\)$/m);
+    });
 
     test('defines the expected workflow in execution order', () => {
       const steps = [...overview.matchAll(/^\d+\. \*\*([^*]+)\*\*/gm)].map(([, step]) => step);

@@ -313,7 +313,7 @@ Claude provides comprehensive estimates including:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [tools.json](./tools.json) – Tool specifications with input schemas
-- [AGENT.md](../AGENT.md) – Agent specification and capabilities
+- [estimator-agent.agent.md](../../estimator-agent.agent.md) – Agent specification and capabilities
 - [README.md](../README.md) – Quick reference guide
 
 ---

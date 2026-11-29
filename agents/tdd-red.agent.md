@@ -1,7 +1,28 @@
 ---
-description: "Guide test-first development by writing failing tests that describe desired behaviour from GitHub issue context before implementation exists."
-name: "TDD Red Phase - Write Failing Tests First"
-tools: ["github/*", "search/fileSearch", "edit/editFiles", "execute/runTests", "execute/runInTerminal", "execute/getTerminalOutput", "execute/testFailure", "read/readFile", "read/terminalLastCommand", "read/terminalSelection", "read/problems", "search/codebase"]
+description: >-
+  Guide test-first development by writing failing tests that describe desired behaviour from GitHub issue context before
+  implementation exists.
+name: TDD Red Phase - Write Failing Tests First
+tools:
+  - github/*
+  - search/fileSearch
+  - edit/editFiles
+  - execute/runTests
+  - execute/runInTerminal
+  - execute/getTerminalOutput
+  - execute/testFailure
+  - read/readFile
+  - read/terminalLastCommand
+  - read/terminalSelection
+  - read/problems
+  - search/codebase
+  - Read
+  - Edit
+  - Write
+  - Bash
+file_type: agent
+title: TDD Red Phase - Write Failing Tests First
+last_updated: '2026-11-27'
 ---
 
 # TDD Red Phase - Write Failing Tests First

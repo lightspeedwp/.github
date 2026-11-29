@@ -13,7 +13,7 @@
  */
 
 const fs = require("fs");
-const { execSync } = require("child_process");
+const { execFileSync, execSync } = require("child_process");
 const commitParser = require("./commitParser");
 const categoryMapper = require("./categoryMapper");
 const changelogBuilder = require("./changelogBuilder");
@@ -47,13 +47,17 @@ function parseArgs(args) {
  * @returns {Object} Entries organized by section
  */
 function generateEntriesFromCommits(since = "origin/develop..HEAD") {
-  if (since && !/^[a-zA-Z0-9_./~^@:-]+$/.test(since)) {
+  if (since && (!/^[a-zA-Z0-9_./~^@:-]+$/.test(since) || since.startsWith("-"))) {
     throw new Error("Invalid git reference format");
   }
   try {
     const format = "%H%n%an%n%ae%n%s%n%b%n---END-COMMIT---%n";
-    const cmd = 'git log --format="' + format + '" ' + since;
-    const output = execSync(cmd, { encoding: "utf8", stdio: "pipe" });
+    // Arguments go to git directly, with no shell involved.
+    const output = execFileSync(
+      "git",
+      ["log", `--format=${format}`, ...(since ? [since] : [])],
+      { encoding: "utf8", stdio: "pipe" },
+    );
     const commits = [];
     const commitStrings = output
       .split("---END-COMMIT---\n")
