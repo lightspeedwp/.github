@@ -7,7 +7,10 @@ set -euo pipefail
 REPO_ROOT=$(git rev-parse --show-toplevel)
 VALIDATOR="$REPO_ROOT/hooks/agent-spec-validator/index.js"
 
-mapfile -t agent_specs < <(
+agent_specs=()
+while IFS= read -r file; do
+	agent_specs+=("$file")
+done < <(
 	git -C "$REPO_ROOT" diff --cached --name-only --diff-filter=ACM |
 		grep -E '^agents/[^/]+\.agent\.md$' || true
 )

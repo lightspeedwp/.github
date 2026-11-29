@@ -275,6 +275,37 @@ describe('adjustLinks', () => {
       ].join('\n')
     );
   });
+
+  it.each([
+    { style: 'double-quoted', title: '"Implementation"' },
+    { style: 'single-quoted', title: "'Implementation'" },
+    { style: 'parenthesised', title: '(Implementation)' },
+  ])('rebases inline links with $style titles', ({ title }) => {
+    const oldDirectory = '/repo/agents/example-agent';
+    const newDirectory = '/repo/agents';
+
+    expect(adjustLinks(`[Guide](README.md ${title})`, oldDirectory, newDirectory)).toBe(
+      `[Guide](example-agent/README.md ${title})`
+    );
+  });
+
+  it('rebases nested badge links while preserving titled angle and external destinations', () => {
+    const oldDirectory = '/repo/agents/example-agent';
+    const newDirectory = '/repo/agents';
+    const body = [
+      '[![Badge](badge.svg "Build status")](README.md \'Profile\')',
+      '[![Guide](<local guide.svg> (Local guide))](<README.md#setup> "Local profile")',
+      "[![Web](<https://example.com/badge.svg> 'External badge')](https://example.com (External profile))",
+    ].join('\n');
+
+    expect(adjustLinks(body, oldDirectory, newDirectory)).toBe(
+      [
+        '[![Badge](example-agent/badge.svg "Build status")](example-agent/README.md \'Profile\')',
+        '[![Guide](<example-agent/local guide.svg> (Local guide))](<example-agent/README.md#setup> "Local profile")',
+        "[![Web](<https://example.com/badge.svg> 'External badge')](https://example.com (External profile))",
+      ].join('\n')
+    );
+  });
 });
 
 describe('collectChanges', () => {
@@ -288,6 +319,39 @@ describe('collectChanges', () => {
 
     expect(result.errors).toEqual([]);
     expect(result.changes).toEqual([]);
+  });
+
+  it('parses CRLF frontmatter and preserves the body during migration', () => {
+    const root = makeTree({
+      'agents/legacy-agent/AGENT.md': [
+        '---',
+        'name: Legacy Agent',
+        'description: Legacy agent.',
+        'file_type: documentation',
+        'last_updated: "2026-11-27"',
+        '---',
+        '',
+        '# Legacy Agent',
+        '',
+        '[README](README.md)',
+        '',
+      ].join('\r\n'),
+    });
+
+    const result = collectChanges(root);
+
+    expect(result.errors).toEqual([]);
+    expect(result.changes).toHaveLength(1);
+    const migration = result.changes[0];
+    expect(migration.type).toBe('migrate');
+    expect(migration.output).toContain('name: Legacy Agent');
+    expect(migration.output).toContain('description: Legacy agent.');
+    expect(migration.output).toContain('file_type: agent');
+    expect(migration.output).toContain("last_updated: '2026-11-27'");
+    expect(migration.output).toContain('implementation: agents/legacy-agent/');
+    expect(migration.output).toContain(
+      '# Legacy Agent\r\n\r\n[README](legacy-agent/README.md)\r\n'
+    );
   });
 
   it('preserves double quotes in a valid single-quoted description', () => {

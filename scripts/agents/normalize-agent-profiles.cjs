@@ -34,7 +34,7 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 const DEFAULT_DATE = '2026-11-27';
 
 function parseFrontmatter(content) {
-  const match = content.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   if (!match) return { data: null, body: content, match: null, repaired: false };
   const source = match[1];
   let repaired = false;
@@ -105,7 +105,7 @@ function adjustLinks(body, oldDirectory, newDirectory) {
   };
 
   const inlineAdjusted = body.replace(
-    /\]\((<[^>]*>|[^)\s]+)(\s+"[^"]*")?\)/g,
+    /\]\((<[^>]*>|[^)\s]+)(\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)/g,
     (full, rawTarget, title = '') => {
       const angled = rawTarget.startsWith('<') && rawTarget.endsWith('>');
       const href = angled ? rawTarget.slice(1, -1) : rawTarget;

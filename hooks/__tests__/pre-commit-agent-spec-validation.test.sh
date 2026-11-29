@@ -72,6 +72,15 @@ run_hook_case() {
 
 printf '%s\n' 'Pre-commit agent profile hook tests'
 
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+if grep -Fq 'mapfile' "$REPO_ROOT/scripts/hooks/pre-commit-agent-spec-validation.sh"; then
+	TESTS_FAILED=$((TESTS_FAILED + 1))
+	printf 'FAIL: pre-commit hook must not depend on mapfile\n'
+else
+	TESTS_PASSED=$((TESTS_PASSED + 1))
+	printf 'PASS: pre-commit hook does not depend on mapfile\n'
+fi
+
 run_hook_case 'valid profile with list tools and experimental status passes' 'pass' "$valid_profile"
 run_hook_case 'missing title fails' 'fail' "${valid_profile/title: Example Agent/}"
 run_hook_case 'wrong file_type fails' 'fail' "${valid_profile/file_type: agent/file_type: template}"
@@ -82,7 +91,7 @@ run_hook_case 'missing frontmatter fails' 'fail' '# Example'
 run_hook_case 'draft status passes' 'pass' "${valid_profile/status: experimental/status: draft}"
 run_hook_case 'unknown status fails' 'fail' "${valid_profile/status: experimental/status: bogus}"
 run_hook_case 'nested implementation definitions are out of hook scope' 'pass' '# Nested reference' 'agents/example/nested.agent.md'
-run_hook_case 'no staged agent profiles passes' 'pass' ''
+run_hook_case 'empty staged agent profile set succeeds' 'pass' ''
 
 printf '\nTotal: %s\nPassed: %s\nFailed: %s\n' "$TESTS_TOTAL" "$TESTS_PASSED" "$TESTS_FAILED"
 [ "$TESTS_FAILED" -eq 0 ]

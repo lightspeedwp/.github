@@ -17,13 +17,20 @@ const testFixturesDir = path.join(__dirname, '../__fixtures__');
 // list come from here, so the tests do not depend on the live repository.
 const ORG_ROOT = path.join(testFixturesDir, 'org-root');
 const ORG_LICENSE = 'GPL-3.0-or-later';
+const VALID_AGENT_PROFILE = `---
+name: other-agent
+description: Fixture profile.
+file_type: agent
+title: Other Agent
+last_updated: "2026-11-27"
+---
+
+# Other Agent
+`;
 
 beforeAll(() => {
   fs.mkdirSync(path.join(ORG_ROOT, 'agents', 'other-agent'), { recursive: true });
-  fs.writeFileSync(
-    path.join(ORG_ROOT, 'agents', 'other-agent.agent.md'),
-    '---\nname: other-agent\ndescription: Fixture profile.\nfile_type: agent\ntitle: Other Agent\nlast_updated: "2026-11-27"\n---\n\n# Other Agent\n'
-  );
+  fs.writeFileSync(path.join(ORG_ROOT, 'agents', 'other-agent.agent.md'), VALID_AGENT_PROFILE);
   fs.writeFileSync(
     path.join(ORG_ROOT, 'package.json'),
     JSON.stringify({ name: '@lightspeedwp/fixture-root', license: ORG_LICENSE })
@@ -365,6 +372,49 @@ describe('StructureChecker', () => {
         componentCount: 1,
         maxComponents: 1,
       });
+    });
+
+    it('rejects a broken-only profile whilst accepting a valid profile without an implementation folder', () => {
+      const rootDir = fs.mkdtempSync(path.join(testFixturesDir, 'profile-validation-'));
+      const profilesDir = path.join(rootDir, 'agents');
+
+      try {
+        fs.mkdirSync(profilesDir, { recursive: true });
+        fs.writeFileSync(path.join(profilesDir, 'broken.agent.md'), '# Broken-only profile\n');
+        fs.writeFileSync(path.join(profilesDir, 'other-agent.agent.md'), VALID_AGENT_PROFILE);
+
+        const results = new StructureChecker({ rootDir }).checkAllAgents();
+        const broken = results.byAgent.find((entry) => entry.agent === 'broken');
+        const valid = results.byAgent.find((entry) => entry.agent === 'other-agent');
+
+        expect(results).toMatchObject({ total: 2, conformant: 1, nonConformant: 1 });
+        expect(valid).toMatchObject({
+          conformant: true,
+          present: ['canonical profile'],
+          missing: [],
+          issues: [],
+          componentCount: 1,
+          maxComponents: 1,
+        });
+        expect(broken).toMatchObject({
+          conformant: false,
+          present: ['canonical profile'],
+          missing: [],
+          componentCount: 1,
+          maxComponents: 1,
+        });
+        expect(broken.issues).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              component: 'broken.agent.md',
+              severity: 'error',
+              message: 'No YAML frontmatter found',
+            }),
+          ])
+        );
+      } finally {
+        fs.rmSync(rootDir, { recursive: true, force: true });
+      }
     });
 
     it('should not count the audit output directory as an agent', () => {

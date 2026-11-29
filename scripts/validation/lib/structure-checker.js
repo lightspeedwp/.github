@@ -3,15 +3,19 @@
 /**
  * Canonical root-profile inventory for the Phase 4 report.
  *
- * Profile validation lives in validate-skills.js and the standalone agent
- * validators. Implementation folders are optional, so checkAllAgents() records
- * one entry per root profile instead of imposing the legacy seven-component
- * folder template. checkAgent() remains available for explicit folder audits.
+ * Profile validation uses the canonical agent-spec-validator. Implementation
+ * folders are optional, so checkAllAgents() records one entry per root profile
+ * instead of imposing the legacy seven-component folder template. checkAgent()
+ * remains available for explicit folder audits.
  */
 
 import fs from 'fs';
+import { createRequire } from 'module';
 import path from 'path';
 import PackageJsonValidator from './package-json-validator.js';
+
+const moduleRequire = createRequire(import.meta.url);
+const { validate: validateAgentProfile } = moduleRequire('../../../hooks/agent-spec-validator');
 
 /**
  * Required components for agent structure (7-item template)
@@ -306,19 +310,36 @@ class StructureChecker {
       .sort();
 
     for (const profile of profiles) {
+      const profilePath = path.join(this.agentsDir, profile);
+      const validation = validateAgentProfile(profilePath);
       const result = {
         agent: profile.replace(/\.agent\.md$/, ''),
-        path: path.join(this.agentsDir, profile),
-        conformant: true,
+        path: profilePath,
+        conformant: validation.valid,
         present: ['canonical profile'],
         missing: [],
-        issues: [],
+        issues: [
+          ...validation.errors.map((message) => ({
+            component: profile,
+            severity: 'error',
+            message,
+          })),
+          ...validation.warnings.map((message) => ({
+            component: profile,
+            severity: 'warning',
+            message,
+          })),
+        ],
         componentCount: 1,
         maxComponents: 1,
       };
       this.results.byAgent.push(result);
       this.results.total++;
-      this.results.conformant++;
+      if (result.conformant) {
+        this.results.conformant++;
+      } else {
+        this.results.nonConformant++;
+      }
     }
 
     return this.results;
