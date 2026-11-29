@@ -237,7 +237,7 @@ def choose_model(analysis_type):
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [tools.json](./tools.json) – Function specifications
-- [AGENT.md](../AGENT.md) – Agent specification
+- [pagespeed-agent.agent.md](../../pagespeed-agent.agent.md) – Agent specification
 - [README.md](../README.md) – Quick reference
 
 ---

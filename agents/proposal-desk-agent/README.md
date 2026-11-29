@@ -139,7 +139,7 @@ Agent:
 
 - 🐛 [Report issues](https://github.com/lightspeedwp/.github/issues)
 - 💡 [Feature requests](https://github.com/lightspeedwp/.github/discussions)
-- 📖 [Documentation](./AGENT.md)
+- 📖 [Documentation](../proposal-desk-agent.agent.md)
 
 ## Contributing
 

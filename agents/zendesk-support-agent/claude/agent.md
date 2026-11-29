@@ -271,7 +271,7 @@ Claude ensures high-quality responses:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [tools.json](./tools.json) – Tool specifications
-- [AGENT.md](../AGENT.md) – Agent specification
+- [zendesk-support-agent.agent.md](../../zendesk-support-agent.agent.md) – Agent specification
 
 ---
 
