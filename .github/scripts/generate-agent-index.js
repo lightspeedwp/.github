@@ -136,14 +136,18 @@ function buildImplementationLink(spec) {
   return `[\`${display}\`](../${implPath}/)`;
 }
 
-// Resolve category metadata without reading inherited Object properties.
 /**
- * Escape table separators so a canonical name such as `Review | Agent` keeps its row shape.
+ * Keep a canonical name on one table row: line breaks (for example from a YAML
+ * block scalar) become spaces and table separators are escaped.
  */
 function escapeTableCell(value) {
-  return String(value).replace(/\|/g, '\\|');
+  return String(value)
+    .replace(/\s*[\r\n]+\s*/g, ' ')
+    .trim()
+    .replace(/\|/g, '\\|');
 }
 
+// Resolve category metadata without reading inherited Object properties.
 function getCategoryInfo(category) {
   return Object.hasOwn(CATEGORY_INFO, category)
     ? CATEGORY_INFO[category]

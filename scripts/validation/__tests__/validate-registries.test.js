@@ -30,6 +30,9 @@ function commit(rootDir, message) {
       'user.name=Registry Tests',
       '-c',
       'user.email=registry-tests@example.invalid',
+      // A global commit.gpgSign must not break fixture commits.
+      '-c',
+      'commit.gpgsign=false',
       'commit',
       '-qm',
       message,

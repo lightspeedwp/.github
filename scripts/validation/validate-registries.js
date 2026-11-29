@@ -224,8 +224,11 @@ function expectedRegistry(registry, context) {
 }
 
 function compareById(a, b) {
+  // Distinct skill records can share an id and location, so category breaks the tie.
   return (
-    String(a.id).localeCompare(String(b.id)) || String(a.location).localeCompare(String(b.location))
+    String(a.id).localeCompare(String(b.id)) ||
+    String(a.location).localeCompare(String(b.location)) ||
+    String(a.category).localeCompare(String(b.category))
   );
 }
 
@@ -295,7 +298,7 @@ export function validateFreshness(rootDir = process.cwd()) {
       const expectedComparable = comparableRegistry(expected, context.comparableStatuses);
       if (!isDeepStrictEqual(actualComparable, expectedComparable)) {
         errors.push(
-          `${file}: staged registry is stale; regenerate it from the current filesystem and stage the result`
+          `${file}: staged registry is stale; update it to match the current profiles and skills (expected content comes from agents/*.agent.md and skills/**/SKILL.md; no command writes it yet) and stage the result`
         );
       }
     } catch (error) {

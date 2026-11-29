@@ -27,13 +27,28 @@ Do the thing.
 `;
 }
 
+/** The dependency directory from a repository-root or scripts/validation install. */
+function installedModules() {
+  const candidates = [
+    path.join(repositoryRoot, 'node_modules'),
+    path.join(repositoryRoot, 'scripts', 'validation', 'node_modules'),
+  ];
+  const found = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!found) {
+    throw new Error(
+      `Install dependencies first (npm ci at the repository root); looked in ${candidates.join(', ')}`
+    );
+  }
+  return found;
+}
+
 /** Build an isolated repository containing the validator, schema and profiles. */
 function makeTree(files) {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'validate-agents-'));
   temporaryTrees.push(tree);
 
   fs.writeFileSync(path.join(tree, 'package.json'), JSON.stringify({ type: 'module' }));
-  fs.symlinkSync(path.join(repositoryRoot, 'node_modules'), path.join(tree, 'node_modules'), 'dir');
+  fs.symlinkSync(installedModules(), path.join(tree, 'node_modules'), 'dir');
 
   const validationDirectory = path.join(tree, 'scripts', 'validation');
   const schemasDirectory = path.join(tree, '.schemas');

@@ -64,10 +64,12 @@ agentFiles.forEach(({ filePath, displayPath }) => {
     return;
   }
 
-  const content = fs.readFileSync(filePath, 'utf8');
+  const raw = fs.readFileSync(filePath, 'utf8');
+  // Accept a UTF-8 BOM, blanks after the opener and CRLF, like the canonical hook.
+  const content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
 
   // Extract frontmatter
-  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
+  const frontmatterMatch = content.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---/);
 
   if (!frontmatterMatch) {
     console.log(`❌ ${displayPath}: No frontmatter found`);

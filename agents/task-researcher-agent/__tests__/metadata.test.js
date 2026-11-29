@@ -12,10 +12,12 @@ const repositoryRoot = path.join(agentRoot, '..', '..');
 const profilePath = path.join(agentRoot, '..', 'task-researcher-agent.agent.md');
 
 function readProfileFrontmatter() {
-  const content = fs.readFileSync(profilePath, 'utf8');
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  const raw = fs.readFileSync(profilePath, 'utf8');
+  // Same delimiters as the canonical hook: optional BOM, blanks after the opener, LF or CRLF.
+  const content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  const match = content.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---/);
 
-  expect(match).toBeDefined();
+  expect(match).not.toBeNull();
   return yaml.load(match[1]);
 }
 
