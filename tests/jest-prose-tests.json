@@ -60,6 +60,7 @@
     "scripts/validation/__tests__/validate-linear-guidance.test.js",
     "scripts/validation/__tests__/validate-mermaid-accessibility.test.js",
     "scripts/validation/__tests__/validate-mermaid-syntax.test.js",
+    "scripts/validation/__tests__/validate-registries.test.js",
     "scripts/validation/__tests__/validate-skill-doc-contracts.test.js",
     "scripts/validation/__tests__/validate-skills.test.js",
     "scripts/validation/__tests__/validator-docs-references.test.js",
