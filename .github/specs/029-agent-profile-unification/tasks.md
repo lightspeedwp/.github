@@ -85,7 +85,7 @@ Checked on 2026-11-29:
 - The real pre-commit hook integration suite passes 12/12, including impossible dates, comma-separated tools rejection and Bash 3.2-compatible staged-file collection.
 - The canonical schema accepts all 67 profiles. The migration link comparison reports zero newly broken links, and the generated catalogue contains exactly 67 unique canonical entries.
 - `validate:skills` checks 67 canonical profiles and seven plugin agents, inventories 478 nested implementation skills and 16 nested `AGENTS.md` files as explicitly out of scope, and passes with exactly 111 reviewed baseline findings. `validate:agents` reports 67 passed, zero failed and zero skipped; agent-hook and structure validation pass.
-- Full `npm test` passes: 396 suites and 8,952 tests, with three skipped and 14 marked todo.
+- Full `npm test` passes: 397 suites and 8,965 tests, with three skipped and 14 marked todo.
 - PR preflight passes. The aggregate `devcheck full` reaches `npm run check` and stops only on the pre-existing whole-repository Markdown backlog (7,057 issues in 1,327 unchanged files); changed-file Markdown checks pass.
 - The follow-up CodeRabbit review findings are covered by focused regressions for schema metadata, profile selection, scaffold literals, migration links, duplicate-name attribution, secret detection and strict-mode shell hooks.
 - The next full-review findings are covered by regressions for non-resetting branch creation, 43 Claude tool lists, shared optional-field validation, impossible dates, angle-delimited links, one-pass scaffold replacement, registry freshness, Phase 4 profile inventory and large-body hook pipelines.

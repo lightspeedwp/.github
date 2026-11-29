@@ -46,6 +46,7 @@
     "scripts/validation/__tests__/agent-permissions-frontmatter.test.js",
     "scripts/validation/__tests__/agent-profile-schema.test.js",
     "scripts/validation/__tests__/changelog-merge-strategy.test.js",
+    "scripts/validation/__tests__/git-without-shell.test.js",
     "scripts/validation/__tests__/issue-template-contract.test.js",
     "scripts/validation/__tests__/label-audit-evidence.test.js",
     "scripts/validation/__tests__/label-audit-stage-one.test.js",
