@@ -6,12 +6,12 @@
 #
 # References:
 # - AGENTS.md: PR template routing by branch prefix
-# - CLAUDE.md: Branch naming and PR governance rules
+# - AGENTS.md: Branch naming and PR governance rules
 # - docs/BRANCHING_STRATEGY.md: Complete branching rules
 #
 # Reads hook input from stdin
 
-set -e
+set -euo pipefail
 
 # Parse hook input from stdin
 hook_input=$(cat)

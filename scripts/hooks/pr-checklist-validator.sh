@@ -4,7 +4,7 @@
 # Validates branch naming, commit messages, and PR template requirements
 # Prevents governance violations BEFORE push/PR creation
 
-set -e
+set -euo pipefail
 
 # Colors for output
 RED='\033[0;31m'
