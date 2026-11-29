@@ -10,12 +10,16 @@ const yaml = require('js-yaml');
 const spec = require('../lib/skills-spec.js');
 
 const repositoryRoot = path.join(__dirname, '..', '..', '..');
+const canonicalSchema = JSON.parse(
+  fs.readFileSync(path.join(repositoryRoot, '.schemas', 'frontmatter.schema.json'), 'utf8')
+);
 const schema = JSON.parse(
   fs.readFileSync(path.join(repositoryRoot, 'schemas', 'agent-config.schema.json'), 'utf8')
 );
 const ajv = new Ajv({ allErrors: true, strict: false });
 addFormats(ajv);
 
+const validateCanonicalProfile = ajv.compile(canonicalSchema);
 const validateProfile = ajv.compile({
   $ref: '#/definitions/agentProfileFrontmatter',
   definitions: schema.definitions,
@@ -101,6 +105,34 @@ describe('canonical agent profile schema', () => {
         max_tokens: 1024,
       })
     ).toBe(true);
+  });
+
+  describe.each([
+    ['canonical frontmatter schema', validateCanonicalProfile, validProfile],
+    ['agent profile configuration schema', validateProfile, validProfile],
+    ['shared optional frontmatter schema', validateOptionalFields, {}],
+  ])('%s metadata', (_schemaName, validate, baseFrontmatter) => {
+    it('accepts string guardrails and migration provenance', () => {
+      expect(
+        validate({
+          ...baseFrontmatter,
+          metadata: {
+            guardrails: 'Review changes before merge.',
+            original_status: 'draft',
+          },
+        })
+      ).toBe(true);
+    });
+
+    it.each([
+      ['numeric', { original_status: 42 }, '/metadata/original_status'],
+      ['nested', { migration: { original_status: 'draft' } }, '/metadata/migration'],
+    ])('rejects %s values', (_label, metadata, instancePath) => {
+      expect(validate({ ...baseFrontmatter, metadata })).toBe(false);
+      expect(validate.errors).toEqual(
+        expect.arrayContaining([expect.objectContaining({ instancePath })])
+      );
+    });
   });
 
   it('keeps status and permissions aligned with skills-spec.js', () => {

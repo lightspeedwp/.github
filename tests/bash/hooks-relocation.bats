@@ -40,3 +40,40 @@ JS
   [ "$status" -eq 0 ]
   [ "$(cat "$VALIDATION_MARKER")" = "--check-freshness" ]
 }
+
+@test "PR checklist tolerates an unset editor and drains a large staged diff" {
+  mkdir -p scripts/hooks
+  cp "$HOOKS_DIR/pr-checklist-validator.sh" scripts/hooks/
+  git checkout -q -b docs/hook-test
+  seq 1 100 | sed 's/^/line /' > staged.txt
+  git add staged.txt
+
+  run env -u GIT_EDITOR bash scripts/hooks/pr-checklist-validator.sh
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"PRE-COMMIT CHECKS COMPLETE"* ]]
+}
+
+@test "PR merge hook preserves the current-PR fallback under pipefail" {
+  mkdir -p scripts/hooks bin
+  cp "$HOOKS_DIR/pr-merge-governance-validator.sh" scripts/hooks/
+  cat > bin/gh <<'SH'
+#!/bin/bash
+set -euo pipefail
+if [ "$1 $2 $3" = "pr view --json" ]; then
+  printf '%s\n' '4141'
+  printf '%s\n' 'called' > "${FALLBACK_MARKER:?}"
+elif [ "$1 $2 $3" = "pr view 4141" ]; then
+  printf '%s\n' '{"body":"Closes #4142","headRefName":"docs/test-hook","template":"pr_docs.md"}'
+else
+  exit 1
+fi
+SH
+  chmod +x bin/gh
+
+  export FALLBACK_MARKER="$BATS_TEST_TMPDIR/fallback.called"
+  run bash -c 'printf "%s\n" "{\"tool_input\":{\"command\":\"gh pr merge --squash\"}}" | PATH="$1:$PATH" bash scripts/hooks/pr-merge-governance-validator.sh' _ "$TEST_REPO/bin"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat "$FALLBACK_MARKER")" = "called" ]
+}

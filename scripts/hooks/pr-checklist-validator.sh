@@ -62,10 +62,10 @@ echo ""
 echo "📝 COMMIT MESSAGE VALIDATION"
 
 # Get the commit message from editor or stdin
-if [ -n "$GIT_EDITOR" ]; then
+if [ -n "${GIT_EDITOR:-}" ]; then
 	COMMIT_MSG=$($GIT_EDITOR --print-only 2>/dev/null || echo "")
 else
-	COMMIT_MSG=$(git diff --cached --diff-filter=d | head -20)
+	COMMIT_MSG=$(git diff --cached --diff-filter=d | sed -n '1,20p')
 fi
 
 if [ -z "$COMMIT_MSG" ]; then

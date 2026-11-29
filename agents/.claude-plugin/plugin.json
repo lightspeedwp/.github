@@ -40,7 +40,7 @@
     "./modernization.agent.md",
     "./pagespeed-agent.agent.md",
     "./php-mcp-expert.agent.md",
-    "./plan.agent.md",
+    "./adapters/claude/plan.agent.md",
     "./planner.agent.md",
     "./playwright-tester.agent.md",
     "./pr-agent.agent.md",

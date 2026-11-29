@@ -18,11 +18,11 @@ function resolveProfile(target) {
   if (!fs.existsSync(target)) return null;
   if (fs.statSync(target).isFile()) return target.endsWith('.agent.md') ? target : null;
 
-  const localProfile = path.join(target, `${path.basename(target)}.agent.md`);
-  if (fs.existsSync(localProfile)) return localProfile;
-
   const siblingProfile = path.join(path.dirname(target), `${path.basename(target)}.agent.md`);
   if (fs.existsSync(siblingProfile)) return siblingProfile;
+
+  const localProfile = path.join(target, `${path.basename(target)}.agent.md`);
+  if (fs.existsSync(localProfile)) return localProfile;
 
   const profiles = fs
     .readdirSync(target, { withFileTypes: true })
@@ -88,6 +88,15 @@ function validate(target) {
       errors.push('tools must be a YAML list of strings');
     } else if (frontmatter.tools.some((tool) => typeof tool !== 'string' || !tool.trim())) {
       errors.push('tools must contain non-empty strings');
+    }
+  }
+
+  if (frontmatter?.metadata !== undefined) {
+    const metadata = frontmatter.metadata;
+    if (metadata === null || typeof metadata !== 'object' || Array.isArray(metadata)) {
+      errors.push('metadata must be an object with string-valued entries');
+    } else if (Object.values(metadata).some((value) => typeof value !== 'string')) {
+      errors.push('metadata values must be strings');
     }
   }
 

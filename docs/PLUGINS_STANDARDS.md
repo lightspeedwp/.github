@@ -53,7 +53,7 @@ The manifest is optional in Claude Code and only `name` is required by the manif
 
 ## Validated manifest example
 
-This manifest passed `claude plugin validate --strict --json` on Claude Code 2.1.332. The repository's real agent adapter and root marketplace also pass strict validation; the adapter lists all 67 canonical profiles.
+This manifest passed `claude plugin validate --strict --json` on Claude Code 2.1.332. The repository's real agent adapter and root marketplace also pass strict validation; the adapter maps all 67 canonical profiles, using one thin Claude-specific planning adapter for tool-name compatibility.
 
 `plugins/sample-plugin/.claude-plugin/plugin.json`:
 

@@ -21,10 +21,10 @@ import { globSync } from 'glob';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(__dirname, '../..');
-const AGENT_DIRS = [
-  path.join(REPO_ROOT, 'agents'),
-  path.join(REPO_ROOT, '.github', 'agents'),
-].filter((dir) => fs.existsSync(dir));
+const CANONICAL_AGENT_DIR = path.join(REPO_ROOT, 'agents');
+const AGENT_DIRS = [CANONICAL_AGENT_DIR, path.join(REPO_ROOT, '.github', 'agents')].filter((dir) =>
+  fs.existsSync(dir)
+);
 const SCHEMAS_DIR = path.join(REPO_ROOT, '.schemas');
 
 // Configuration
@@ -47,6 +47,7 @@ const results = {
   errors: [],
   agents: {},
 };
+const canonicalAgentResults = new Map();
 
 /**
  * Load JSON schema
@@ -78,6 +79,16 @@ function extractFrontmatter(content) {
 }
 
 /**
+ * Store a per-file result without losing canonical references to same-stem overrides.
+ */
+function recordAgentResult(filePath, agentName, agentResult) {
+  results.agents[agentName] = agentResult;
+  if (path.dirname(filePath) === CANONICAL_AGENT_DIR) {
+    canonicalAgentResults.set(filePath, agentResult);
+  }
+}
+
+/**
  * Validate agent file
  */
 function validateAgent(filePath) {
@@ -93,7 +104,7 @@ function validateAgent(filePath) {
   } catch (err) {
     results.invalid++;
     results.errors.push(`[${agentName}] Cannot read file: ${err.message}`);
-    results.agents[agentName] = { valid: false, errors: [err.message] };
+    recordAgentResult(filePath, agentName, { valid: false, errors: [err.message] });
     return;
   }
 
@@ -102,29 +113,29 @@ function validateAgent(filePath) {
   if (!frontmatter) {
     results.invalid++;
     results.errors.push(`[${agentName}] No frontmatter found`);
-    results.agents[agentName] = {
+    recordAgentResult(filePath, agentName, {
       valid: false,
       errors: ['No frontmatter found'],
-    };
+    });
     return;
   }
 
   if (frontmatter.error) {
     results.invalid++;
     results.errors.push(`[${agentName}] ${frontmatter.error}`);
-    results.agents[agentName] = { valid: false, errors: [frontmatter.error] };
+    recordAgentResult(filePath, agentName, { valid: false, errors: [frontmatter.error] });
     return;
   }
 
   if (frontmatter.file_type && frontmatter.file_type !== 'agent') {
     results.invalid++;
     results.errors.push(`[${agentName}] file_type must be agent`);
-    results.agents[agentName] = {
+    recordAgentResult(filePath, agentName, {
       valid: false,
       frontmatter,
       errors: ['file_type must be agent'],
       warnings: [],
-    };
+    });
     return;
   }
 
@@ -158,7 +169,7 @@ function validateAgent(filePath) {
     results.warnings += agentResult.warnings.length;
   }
 
-  results.agents[agentName] = agentResult;
+  recordAgentResult(filePath, agentName, agentResult);
 }
 
 /**
@@ -264,13 +275,11 @@ function findAgentFiles() {
  * filename, and same-named definitions in implementation or `.github/agents`
  * trees do not create a canonical duplicate.
  */
-function validateCanonicalProfileNames(agentFiles) {
-  const canonicalRoot = path.join(REPO_ROOT, 'agents');
+function validateCanonicalProfileNames() {
   const profilesByName = new Map();
+  const canonicalFiles = globSync(path.join(CANONICAL_AGENT_DIR, '*.agent.md'));
 
-  for (const filePath of agentFiles) {
-    if (path.dirname(filePath) !== canonicalRoot) continue;
-
+  for (const filePath of canonicalFiles) {
     let frontmatter;
     try {
       frontmatter = extractFrontmatter(fs.readFileSync(filePath, 'utf-8'));
@@ -298,7 +307,7 @@ function validateCanonicalProfileNames(agentFiles) {
       const message =
         `Duplicate canonical YAML name ${JSON.stringify(name)} is also used by ${otherIds.join(', ')}. ` +
         'Fix: give every root agents/*.agent.md profile a unique YAML name.';
-      const result = results.agents[profile.agentName];
+      const result = canonicalAgentResults.get(profile.filePath);
       if (!result) continue;
 
       const wasValid = result.valid;
@@ -383,7 +392,7 @@ function main() {
     validateAgent(file);
   }
 
-  validateCanonicalProfileNames(agentFiles);
+  validateCanonicalProfileNames();
   generateReport();
 }
 

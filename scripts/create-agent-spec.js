@@ -421,7 +421,7 @@ async function gatherAgentDetails(prefilledCategory = null, profileOnly = false)
   }
 
   // Optional tools
-  let toolsInput = '';
+  let toolsInput = null;
   while (toolsInput === null) {
     toolsInput = await prompt('Tools (comma-separated, optional)', '', validateTools);
   }
@@ -488,6 +488,12 @@ function generateSpecContent(details) {
   content = renderTemplateBlock(content, 'IMPLEMENTATION', hasImplementation);
   content = renderTemplateBlock(content, 'TOOLS', toolsValidation.tools.length > 0);
 
+  // Keep Markdown paths literal while giving the frontmatter scalar its own YAML-safe value.
+  content = content.replace(
+    'implementation: "{{IMPLEMENTATION}}"',
+    'implementation: "{{IMPLEMENTATION_YAML}}"'
+  );
+
   const implementation = hasImplementation ? details.implementationDir : '';
   const implementationFolder = hasImplementation
     ? path
@@ -507,6 +513,7 @@ function generateSpecContent(details) {
     '{{CREATED_DATE}}': escapeYamlString(details.createdDate),
     '{{LAST_UPDATED}}': escapeYamlString(details.lastUpdated),
     '{{AUTHOR}}': escapeYamlString(details.author),
+    '{{IMPLEMENTATION_YAML}}': escapeYamlString(implementation),
     '{{IMPLEMENTATION}}': implementation,
     '{{IMPLEMENTATION_FOLDER}}': implementationFolder,
     '{{TOOLS}}': toolsYaml,
@@ -514,7 +521,7 @@ function generateSpecContent(details) {
   };
 
   for (const [key, value] of Object.entries(replacements)) {
-    content = content.replace(new RegExp(key, 'g'), value);
+    content = content.replace(new RegExp(key, 'g'), () => value);
   }
 
   return content;
@@ -651,7 +658,7 @@ async function processBatchFile(batchFilePath) {
 
       const author = String(agent.author || 'LightSpeed Team').trim();
       const purpose = String(agent.purpose || description).trim();
-      const displayName = String(agent.title || agent.name).trim();
+      const displayName = String(agent.title || '').trim() || String(agent.name).trim();
       const toolsValidation = validateTools(agent.tools);
       if (!toolsValidation.valid) {
         console.error(`❌ ${agent.name}: ${toolsValidation.error}`);

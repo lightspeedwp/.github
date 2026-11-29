@@ -72,13 +72,29 @@ function normaliseTools(value) {
 
 function adjustLinks(body, oldDirectory, newDirectory) {
   if (oldDirectory === newDirectory) return body;
-  return body.replace(/(!?\[[^\]]*\])\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (full, label, href) => {
-    if (/^(?:https?:|mailto:|#|\/)/.test(href)) return full;
-    const [target, suffix = ''] = href.split(/(?=[?#])/, 2);
+
+  const rebaseHref = (href) => {
+    if (/^(?:[A-Za-z][A-Za-z0-9+.-]*:|#|\/)/.test(href)) return href;
+    const suffixIndex = href.search(/[?#]/);
+    const target = suffixIndex === -1 ? href : href.slice(0, suffixIndex);
+    const suffix = suffixIndex === -1 ? '' : href.slice(suffixIndex);
     const absoluteTarget = path.resolve(oldDirectory, target);
-    const relativeTarget = path.relative(newDirectory, absoluteTarget).split(path.sep).join('/');
-    return `${label}(${relativeTarget || '.'}${suffix})`;
-  });
+    return `${path.relative(newDirectory, absoluteTarget).split(path.sep).join('/') || '.'}${suffix}`;
+  };
+
+  const inlineAdjusted = body.replace(
+    /(!?\[[^\]]*\])\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
+    (full, label, href) => `${label}(${rebaseHref(href)})`
+  );
+
+  return inlineAdjusted.replace(
+    /^(\s*\[[^\]]+\]:\s*)(<[^>]+>|\S+)(.*)$/gm,
+    (full, prefix, rawTarget, trailing = '') => {
+      const angled = rawTarget.startsWith('<') && rawTarget.endsWith('>');
+      const href = angled ? rawTarget.slice(1, -1) : rawTarget;
+      return `${prefix}${angled ? '<' : ''}${rebaseHref(href)}${angled ? '>' : ''}${trailing}`;
+    }
+  );
 }
 
 function normaliseProfile({ data, body, slug, legacyDirectory }) {

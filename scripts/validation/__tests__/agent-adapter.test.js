@@ -21,20 +21,35 @@ const rootProfiles = fs
   .filter((entry) => entry.isFile() && entry.name.endsWith('.agent.md'))
   .map((entry) => `./${entry.name}`)
   .sort();
+const claudeAdapterProfiles = ['./adapters/claude/plan.agent.md'];
+const expectedAgentPaths = [
+  ...rootProfiles.filter((profile) => profile !== './plan.agent.md'),
+  ...claudeAdapterProfiles,
+].sort();
 
 describe('Claude agent adapter', () => {
-  it('lists every root profile exactly once', () => {
+  it('maps every root profile exactly once', () => {
     expect(rootProfiles.length).toBeGreaterThan(0);
     expect(Array.isArray(adapter.agents)).toBe(true);
-    expect([...adapter.agents].sort()).toEqual(rootProfiles);
+    expect([...adapter.agents].sort()).toEqual(expectedAgentPaths);
     expect(new Set(adapter.agents).size).toBe(adapter.agents.length);
   });
 
-  it('lists only direct canonical profile files', () => {
+  it('lists only direct canonical profiles and the approved Claude adapter', () => {
     for (const agentPath of adapter.agents) {
-      expect(agentPath).toMatch(/^\.\/[^/]+\.agent\.md$/);
+      expect(
+        /^\.\/[^/]+\.agent\.md$/.test(agentPath) || claudeAdapterProfiles.includes(agentPath)
+      ).toBe(true);
       expect(fs.statSync(path.join(agentsRoot, agentPath)).isFile()).toBe(true);
     }
+  });
+
+  it('keeps the planning adapter restricted to Claude tool names', () => {
+    const adapterPath = path.join(agentsRoot, 'adapters/claude/plan.agent.md');
+    const content = fs.readFileSync(adapterPath, 'utf8');
+    const frontmatter = YAML.parse(content.split(/^---$/m)[1]);
+    expect(frontmatter.tools).toEqual(['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch']);
+    expect(content).toContain('agents/plan.agent.md');
   });
 
   it('excludes legacy AGENT.md files and templates', () => {

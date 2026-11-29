@@ -56,16 +56,22 @@ const PLACEHOLDER_RE =
 /**
  * Decide whether an assigned value looks like a real hardcoded secret.
  * @param {string} rawValue captured value (may be quoted)
+ * @param {{allowRuntimeReferences?: boolean}} options Whether unquoted JavaScript property references are safe.
  * @returns {boolean}
  */
-function isLikelySecret(rawValue) {
-  const value = rawValue.replace(/^['"]|['"]$/g, '').trim();
+function isLikelySecret(rawValue, options = {}) {
+  const captured = rawValue.trim();
+  const value = captured.replace(/^['"]|['"]$/g, '').trim();
   if (value.length < 8) return false;
   if (SAFE_VALUE_RE.test(value)) return false;
-  // Known runtime configuration objects hold references, not embedded literals.
+  // Only unquoted JavaScript property expressions are runtime references. A
+  // quoted string, YAML scalar or .env value with the same text remains a literal.
+  const quoted = /^(?:'[^']*'|"[^"]*")$/.test(captured);
   if (
+    !quoted &&
+    options.allowRuntimeReferences &&
     /^(?:appCredentials|credentials|config|options|params|context|self|tokens)\.[A-Za-z_$][\w$]*[;,)\]}]*$/i.test(
-      value
+      captured
     )
   ) {
     return false;
@@ -105,6 +111,31 @@ function lineOf(content, index) {
   return content.slice(0, index).split('\n').length;
 }
 
+function isInFencedCodeBlock(content, index) {
+  let openFence = null;
+  for (const line of content.slice(0, index).split('\n')) {
+    const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (!match) continue;
+
+    const marker = match[1];
+    const character = marker[0];
+    const length = marker.length;
+    const remainder = match[2];
+
+    if (!openFence) {
+      if (character === '`' && remainder.includes('`')) continue;
+      openFence = { character, length };
+    } else if (
+      character === openFence.character &&
+      length >= openFence.length &&
+      remainder.trim() === ''
+    ) {
+      openFence = null;
+    }
+  }
+  return openFence !== null;
+}
+
 /**
  * @param {string} targetPath Path to an agent (or any) directory.
  * @returns {{valid: boolean, errors: string[], warnings: string[]}}
@@ -127,7 +158,10 @@ function validate(targetPath) {
 
     for (const m of content.matchAll(ASSIGN_RE)) {
       const value = m.groups && m.groups.val ? m.groups.val : '';
-      if (isLikelySecret(value)) {
+      const extension = path.extname(file);
+      const allowRuntimeReferences =
+        extension === '.js' || (extension === '.md' && isInFencedCodeBlock(content, m.index));
+      if (isLikelySecret(value, { allowRuntimeReferences })) {
         errors.push(`Hardcoded credential in ${rel}:${lineOf(content, m.index)}`);
       }
     }

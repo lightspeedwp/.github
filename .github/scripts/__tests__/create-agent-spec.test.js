@@ -24,13 +24,15 @@ const CREATE_AGENT_SCRIPT = path.join(PROJECT_ROOT, 'scripts/create-agent-spec.j
 const VALIDATOR_SCRIPT = path.join(PROJECT_ROOT, 'scripts/validation/validate-skills.js');
 const VALIDATOR_LIB = path.join(PROJECT_ROOT, 'scripts/validation/lib/skills-spec.js');
 const VALIDATOR_BASELINE = path.join(PROJECT_ROOT, 'scripts/validation/skills-baseline.json');
-const TEST_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'create-agent-spec-'));
-const TEST_SCRIPT = path.join(TEST_ROOT, 'scripts/create-agent-spec.mjs');
-const TEST_TEMPLATE = path.join(TEST_ROOT, 'scripts/templates/agent.template.md');
-const TEST_AGENTS_DIR = path.join(TEST_ROOT, 'agents');
+let TEST_ROOT;
+let TEST_SCRIPT;
+let TEST_TEMPLATE;
+let TEST_AGENTS_DIR;
 
 process.on('exit', () => {
-  fs.rmSync(TEST_ROOT, { recursive: true, force: true });
+  if (TEST_ROOT) {
+    fs.rmSync(TEST_ROOT, { recursive: true, force: true });
+  }
 });
 
 // Test tracking
@@ -66,6 +68,15 @@ function assert(condition, message) {
  * Copy the scaffold into an isolated repository so generation never touches real agents.
  */
 function prepareTestRepository() {
+  if (TEST_ROOT) {
+    fs.rmSync(TEST_ROOT, { recursive: true, force: true });
+  }
+
+  TEST_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'create-agent-spec-'));
+  TEST_SCRIPT = path.join(TEST_ROOT, 'scripts/create-agent-spec.mjs');
+  TEST_TEMPLATE = path.join(TEST_ROOT, 'scripts/templates/agent.template.md');
+  TEST_AGENTS_DIR = path.join(TEST_ROOT, 'agents');
+
   fs.mkdirSync(path.dirname(TEST_SCRIPT), { recursive: true });
   fs.mkdirSync(path.dirname(TEST_TEMPLATE), { recursive: true });
   fs.mkdirSync(TEST_AGENTS_DIR, { recursive: true });
@@ -518,6 +529,85 @@ test('Batch rejects implementation paths outside agents/', () => {
     failed = true;
   }
   assert(failed, 'Path traversal was accepted');
+});
+
+test('Batch YAML-escapes implementation paths without changing Markdown references', () => {
+  const implementation = 'agents/quoted-"implementation"/';
+  runBatch([
+    {
+      name: 'quoted-implementation-agent',
+      title: 'Quoted Implementation Agent',
+      description: 'An agent with a quoted implementation path.',
+      implementation,
+    },
+  ]);
+
+  const content = readGeneratedProfile('quoted-implementation-agent');
+  const frontmatter = parseFrontmatter(content);
+  assert(
+    frontmatter.implementation === implementation,
+    'YAML escaping changed the implementation path'
+  );
+  assert(
+    content.includes(`- **Folder:** \`${implementation}\``),
+    'Markdown folder reference was YAML-escaped'
+  );
+  assert(
+    content.includes('[SKILL.md](./quoted-"implementation"/SKILL.md)'),
+    'Markdown entry-point reference was YAML-escaped'
+  );
+  assertGeneratedProfileValidates();
+});
+
+test('Batch preserves dollar replacement sequences in tool names', () => {
+  const tools = ['search/$$', 'search/$&'];
+  runBatch([
+    {
+      name: 'literal-tools-agent',
+      title: 'Literal Tools Agent',
+      description: 'An agent with literal dollar sequences in tool names.',
+      tools,
+      profileOnly: true,
+    },
+  ]);
+
+  const frontmatter = parseFrontmatter(readGeneratedProfile('literal-tools-agent'));
+  assert(
+    JSON.stringify(frontmatter.tools) === JSON.stringify(tools),
+    'Template replacement expanded dollar sequences in tool names'
+  );
+});
+
+test('Batch falls back to the agent name for a blank explicit title', () => {
+  runBatch([
+    {
+      name: 'blank-title-agent',
+      title: '   ',
+      description: 'An agent whose explicit title is blank.',
+      profileOnly: true,
+    },
+  ]);
+
+  const content = readGeneratedProfile('blank-title-agent');
+  const frontmatter = parseFrontmatter(content);
+  assertProfileContract(frontmatter, {
+    name: 'blank-title-agent',
+    title: 'blank-title-agent',
+    description: 'An agent whose explicit title is blank.',
+  });
+  assert(!content.includes('title: ""'), 'Blank title emitted an empty YAML scalar');
+});
+
+test('Interactive tools input starts unset so an empty answer remains optional', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(
+    /let toolsInput = null;\s*while \(toolsInput === null\)/.test(content),
+    'Interactive tools input must start unset and enter the prompt loop'
+  );
+  assert(
+    /prompt\('Tools \(comma-separated, optional\)', '', validateTools\)/.test(content),
+    'The tools prompt must continue accepting an empty answer'
+  );
 });
 
 /**

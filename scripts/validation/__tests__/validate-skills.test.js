@@ -396,7 +396,7 @@ describe('repository walk', () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(/Canonical agent profiles\s+67/);
     expect(result.stdout).toMatch(/subagent-definition\s+74/);
-    expect(result.stdout).toMatch(/Nested agent definitions skipped\s+46/);
+    expect(result.stdout).toMatch(/Nested agent definitions skipped\s+47/);
     expect(result.stdout).toMatch(/Agent templates skipped\s+1/);
     expect(result.stdout).toMatch(/Nested implementation skills skipped\s+478/);
     expect(result.stdout).toMatch(/Nested implementation AGENTS.md skipped\s+16/);

@@ -23,7 +23,7 @@ if ! echo "$command" | grep -q "gh pr merge"; then
 fi
 
 # Extract PR number from command (e.g., "gh pr merge 1234")
-pr_number=$(echo "$command" | grep -oE '\s[0-9]+(\s|$)' | tr -d ' ' | head -1)
+pr_number=$(echo "$command" | grep -oE '\s[0-9]+(\s|$)' | tr -d ' ' | head -1) || true
 
 # If no explicit PR, get current PR
 if [ -z "$pr_number" ]; then

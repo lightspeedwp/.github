@@ -81,14 +81,15 @@ domain: governance
 
 Checked on 2026-11-29:
 
-- The canonical validator/schema Jest suites pass 201/201, the meta-agent suites pass 64/64, the repaired metadata suites pass 30/30, the scaffold suite passes 28/28, the migration suite passes 7/7, the generated-index suite passes 20/20 and the hook-relocation Bats suite passes 2/2.
+- The canonical validator/schema Jest suites pass 201/201, the meta-agent suites pass 64/64, the repaired metadata suites pass 30/30, the scaffold suite passes 32/32, the migration suite passes 7/7, the generated-index suite passes 20/20 and the hook-relocation Bats suite passes 4/4.
 - The real pre-commit hook integration suite passes 11/11, including impossible dates and comma-separated tools rejection.
 - The canonical schema accepts all 67 profiles. The migration link comparison reports zero newly broken links, and the generated catalogue contains exactly 67 unique canonical entries.
 - `validate:skills` checks 67 canonical profiles and seven plugin agents, inventories 478 nested implementation skills and 16 nested `AGENTS.md` files as explicitly out of scope, and passes with exactly 111 reviewed baseline findings. `validate:agents` reports 67 passed, zero failed and zero skipped; agent-hook and structure validation pass.
-- Full `npm test` passes: 395 suites and 8,786 tests, with three skipped and 14 marked todo.
+- Full `npm test` passes: 395 suites and 8,810 tests, with three skipped and 14 marked todo.
 - PR preflight passes. The aggregate `devcheck full` reaches `npm run check` and stops only on the pre-existing whole-repository Markdown backlog (7,059 issues in 1,328 unchanged files); changed-file Markdown checks pass.
+- The follow-up CodeRabbit review findings are covered by focused regressions for schema metadata, profile selection, scaffold literals, migration links, duplicate-name attribution, secret detection and strict-mode shell hooks.
 - ShellCheck, actionlint, focused ESLint and changed-file Markdown checks pass.
-- Claude Code 2.1.332 strict validation passes for the adapter and marketplace. An isolated marketplace installation loads all 67 plugin agents; `/context all` lists repository `CLAUDE.md` and imported `AGENTS.md` as memory files.
+- Claude Code 2.1.332 strict validation passes for the adapter and marketplace. An isolated marketplace installation loads all 67 plugin agents, including the Claude-specific planning adapter; `/context all` lists repository `CLAUDE.md` and imported `AGENTS.md` as memory files.
 - GitHub Copilot organisation discovery and repository override precedence are documented separately in `docs/AGENT_STANDARDS.md`; the canonical root profiles use the organisation `.github` layout.
 
 ## Dependencies

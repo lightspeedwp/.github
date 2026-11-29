@@ -71,6 +71,38 @@ describe('agent-security-auditor', () => {
     expect(hook.validate(dir).valid).toBe(true);
   });
 
+  test('quoted and non-JavaScript runtime-looking credentials remain literals', () => {
+    const dir = tmpDir({
+      'config.js': 'const auth = { privateKey: "appCredentials.privateKey" };\n',
+      'config.yaml': 'privateKey: appCredentials.privateKey\n',
+      '.env': 'PRIVATE_KEY=appCredentials.privateKey\n',
+    });
+    const result = hook.validate(dir);
+    expect(result.valid).toBe(false);
+    expect(result.errors).toHaveLength(3);
+  });
+
+  test('runtime references are limited to JavaScript and fenced Markdown examples', () => {
+    const dir = tmpDir({
+      'example.md': '```python\nparams = {"api_key": self.api_key}\n```\n\napi_key: self.api_key\n',
+    });
+    const result = hook.validate(dir);
+    expect(result.valid).toBe(false);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain('example.md:5');
+  });
+
+  test('mismatched fence markers do not hide literals after a real closing fence', () => {
+    const dir = tmpDir({
+      'example.md':
+        '```python\nparams = {"api_key": self.api_key}\n~~~\n```\n\napi_key: self.api_key\n',
+    });
+    const result = hook.validate(dir);
+    expect(result.valid).toBe(false);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain('example.md:6');
+  });
+
   test('exact repository fixture values are exempt without exempting near misses', () => {
     const dir = tmpDir({
       'config.js':

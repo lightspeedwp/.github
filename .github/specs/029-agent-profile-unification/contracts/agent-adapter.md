@@ -17,7 +17,7 @@ The adapter is a Claude Code plugin rooted at `agents/`.
 Rules:
 
 - Every listed path starts with `./` and names a Markdown file under `agents/`.
-- The list is explicit and complete for active profiles.
+- The list is explicit and complete for active profiles. A thin platform adapter may map a canonical prompt to platform-specific fields without copying the prompt body.
 - The key replaces default agent scanning, so legacy reference documents are excluded.
 - No profile is copied or symlinked into another source tree.
 - Plugin-unsupported frontmatter is moved to supported plugin configuration.

@@ -63,6 +63,44 @@ describe('normaliseProfile', () => {
 });
 
 describe('adjustLinks', () => {
+  it('rebases reference-style definitions while preserving external and fragment targets', () => {
+    const oldDirectory = '/repo/agents/example-agent';
+    const newDirectory = '/repo/agents';
+    const body = [
+      '[Implementation][impl]',
+      '[Local][local]',
+      '[Web][web]',
+      '[Section][section]',
+      '[Complex][complex]',
+      '[FTP][ftp]',
+      '',
+      '[impl]: README.md',
+      '[local]: <README.md#setup> "Implementation"',
+      '[web]: https://example.com',
+      '[section]: #overview',
+      '[complex]: README.md#section?query',
+      '[ftp]: ftp://example.com/file',
+    ].join('\n');
+
+    expect(adjustLinks(body, oldDirectory, newDirectory)).toBe(
+      [
+        '[Implementation][impl]',
+        '[Local][local]',
+        '[Web][web]',
+        '[Section][section]',
+        '[Complex][complex]',
+        '[FTP][ftp]',
+        '',
+        '[impl]: example-agent/README.md',
+        '[local]: <example-agent/README.md#setup> "Implementation"',
+        '[web]: https://example.com',
+        '[section]: #overview',
+        '[complex]: example-agent/README.md#section?query',
+        '[ftp]: ftp://example.com/file',
+      ].join('\n')
+    );
+  });
+
   it('rewrites relative links when a legacy profile moves to the agents root', () => {
     const oldDirectory = '/repo/agents/example-agent';
     const newDirectory = '/repo/agents';

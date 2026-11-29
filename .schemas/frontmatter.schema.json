@@ -307,6 +307,7 @@
               "description": "Safety constraints"
             }
           },
+          "additionalProperties": { "type": "string" },
           "description": "Additional agent metadata"
         },
         "id": {

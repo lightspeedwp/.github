@@ -53,10 +53,10 @@ function makeTree(files) {
   return tree;
 }
 
-function run(tree) {
+function run(tree, ...args) {
   const result = spawnSync(
     process.execPath,
-    [path.join(tree, 'scripts', 'validation', 'validate-agents.js'), '--json'],
+    [path.join(tree, 'scripts', 'validation', 'validate-agents.js'), ...args, '--json'],
     {
       cwd: tree,
       encoding: 'utf8',
@@ -100,6 +100,58 @@ describe('validate-agents.js', () => {
       result.report.errors.filter((error) => error.includes('Duplicate canonical YAML name'))
     ).toHaveLength(2);
     expect(result.report.agents.alpha.valid).toBe(false);
+    expect(result.report.agents.beta.valid).toBe(false);
+  });
+
+  it('detects duplicate canonical names during a selected-agent run', () => {
+    const tree = makeTree({
+      'agents/alpha.agent.md': profile('Shared Reviewer'),
+      'agents/beta.agent.md': profile('Shared Reviewer'),
+      '.github/agents/alpha.agent.md': profile('Override Alpha'),
+    });
+    const result = run(tree, 'alpha');
+
+    expect(result.status).toBe(1);
+    expect(result.report.total).toBe(1);
+    expect(result.report.valid).toBe(0);
+    expect(result.report.invalid).toBe(1);
+    expect(Object.keys(result.report.agents)).toEqual(['alpha']);
+    expect(result.report.agents.alpha.frontmatter.name).toBe('Shared Reviewer');
+    expect(result.report.agents.alpha.errors).toEqual([
+      expect.stringContaining('Duplicate canonical YAML name "Shared Reviewer"'),
+    ]);
+    expect(result.report.errors).toContain(
+      '[alpha] Duplicate canonical YAML name "Shared Reviewer" is also used by beta. ' +
+        'Fix: give every root agents/*.agent.md profile a unique YAML name.'
+    );
+  });
+
+  it('attributes canonical duplicates without invalidating a same-stem override', () => {
+    const tree = makeTree({
+      'agents/alpha.agent.md': profile('Shared Reviewer'),
+      'agents/beta.agent.md': profile('Shared Reviewer'),
+      '.github/agents/alpha.agent.md': profile('Override Alpha'),
+    });
+    const result = run(tree);
+
+    expect(result.status).toBe(1);
+    expect(result.report.total).toBe(3);
+    expect(result.report.valid).toBe(1);
+    expect(result.report.invalid).toBe(2);
+    expect(
+      result.report.errors.filter((error) => error.includes('Duplicate canonical YAML name'))
+    ).toHaveLength(2);
+    expect(result.report.errors).toContain(
+      '[alpha] Duplicate canonical YAML name "Shared Reviewer" is also used by beta. ' +
+        'Fix: give every root agents/*.agent.md profile a unique YAML name.'
+    );
+    expect(result.report.errors).toContain(
+      '[beta] Duplicate canonical YAML name "Shared Reviewer" is also used by alpha. ' +
+        'Fix: give every root agents/*.agent.md profile a unique YAML name.'
+    );
+    expect(result.report.agents.alpha.frontmatter.name).toBe('Override Alpha');
+    expect(result.report.agents.alpha.valid).toBe(true);
+    expect(result.report.agents.alpha.errors).toEqual([]);
     expect(result.report.agents.beta.valid).toBe(false);
   });
 
