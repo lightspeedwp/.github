@@ -26,7 +26,7 @@ This agent's implementation is located in [`agents/discovery-agent/`](./).
 
 ### Entry Points
 
-- **Agent Definition:** [AGENT.md](./AGENT.md)
+- **Agent Definition:** [discovery-agent.agent.md](../discovery-agent.agent.md)
 - **README:** [README.md](./README.md)
 
 ### Quick Links

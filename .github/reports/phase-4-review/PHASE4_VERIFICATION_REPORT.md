@@ -23,7 +23,7 @@ Phase 4 of the Agent Specification Audit has been successfully merged and all de
 - **Permissions**: Minimal set (contents:read, pull-requests:write, checks:write)
 
 ### 2. Pre-commit Hook Enforcement ✅
-**File**: `hooks/pre-commit-agent-spec-validation.sh` (3.1 KB, executable)
+**File**: `scripts/hooks/pre-commit-agent-spec-validation.sh` (3.1 KB, executable)
 - **Status**: Production-ready
 - **Validation Scope**: All 10 required frontmatter fields
 - **Field Requirements**:

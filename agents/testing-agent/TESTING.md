@@ -239,7 +239,7 @@ npx jest --config .jest.config.cjs hooks/
 
 ## Related
 
-- [AGENT.md](./AGENT.md) · [shared/core-prompt.md](./shared/core-prompt.md)
+- [testing-agent.agent.md](../testing-agent.agent.md) · [shared/core-prompt.md](./shared/core-prompt.md)
 - [Plugin README](../../plugins/lightspeed-playwright-testing/README.md)
 - [Cookbook playbook](../../cookbook/playwright-agent-creation-guide.md)
 
