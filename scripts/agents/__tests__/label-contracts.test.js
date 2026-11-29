@@ -220,26 +220,27 @@ describe('label governance contracts (#3545)', () => {
       }
     });
 
-    test('labeler leaves PR type and priority defaults to the router and agent', () => {
+    test('labeler leaves every PR type label to the router', () => {
       const labeler = repoYaml('.github/labeler.yml');
-      const declaredDefaults = Object.keys(labeler).filter(
-        (label) => label.startsWith('type:') || label.startsWith('priority:')
-      );
+      const declaredTypes = Object.keys(labeler).filter((label) => label.startsWith('type:'));
 
-      expect(declaredDefaults).toEqual([]);
+      expect(declaredTypes).toEqual([]);
     });
 
-    test('hotfix and accessibility priorities remain owned by the router', () => {
-      const mapping = repoYaml('.github/branch-labels.yml').branch_labels;
+    test('hotfix and accessibility priorities remain owned by the labeler', () => {
       const labeler = repoYaml('.github/labeler.yml');
+      const patternsFor = (label) =>
+        (labeler[label] || []).flatMap((rule) => rule['head-branch'] || []);
 
-      expect(mapping.hotfix.default_labels).toEqual(
-        expect.arrayContaining(['type:release', 'priority:critical'])
-      );
-      expect(mapping.a11y.default_labels).toEqual(
-        expect.arrayContaining(['type:a11y', 'priority:important'])
-      );
-      expect(Object.keys(labeler).filter((label) => label.startsWith('priority:'))).toEqual([]);
+      expect(
+        patternsFor('priority:critical').some((p) => new RegExp(p).test('hotfix/example'))
+      ).toBe(true);
+      expect(
+        patternsFor('priority:critical').some((p) => new RegExp(p).test('security/example'))
+      ).toBe(true);
+      expect(
+        patternsFor('priority:important').some((p) => new RegExp(p).test('a11y/example'))
+      ).toBe(true);
     });
   });
 
@@ -388,14 +389,13 @@ describe('label governance contracts (#3545)', () => {
       expect(result.status).toBe(0);
     });
 
-    test.each([
-      ['type:bug', [{ 'head-branch': ['^fix/.*'] }]],
-      ['priority:critical', [{ 'head-branch': ['^hotfix/.*'] }]],
-    ])('labeler rejects router-owned %s labels', (label, rules) => {
-      const result = runValidatorWithLabeler({ [label]: rules });
+    test('labeler rejects router-owned type labels', () => {
+      const result = runValidatorWithLabeler({
+        'type:bug': [{ 'head-branch': ['^fix/.*'] }],
+      });
 
       expect(result.status).not.toBe(0);
-      expect(result.stderr).toMatch(/must not declare type:\* or priority:\* labels/);
+      expect(result.stderr).toMatch(/must not declare type:\* labels/);
     });
   });
 
@@ -1036,22 +1036,23 @@ describe('label governance contracts (#3545)', () => {
       ).toContain('area:ci');
     });
 
-    test('router filters area labels before applying defaults', () => {
+    test('router applies only type defaults', () => {
       const workflow = fs.readFileSync(
         path.join(REPO_ROOT, '.github/workflows/pr-template-routing.yml'),
         'utf8'
       );
-      expect(workflow).toMatch(/map\(select\(startswith\("type:"\) or startswith\("priority:"\)\)/);
+      expect(workflow).toMatch(/map\(select\(startswith\("type:"\)\)/);
     });
 
-    test('labeler does not declare defaults owned by the router or agent', () => {
+    test('labeler does not declare router-owned types or agent-owned status defaults', () => {
       // The workflow runs the labeler with sync-labels: true, which removes a declared
-      // label whenever its rule stops matching. Type and branch-priority defaults belong
-      // to the router; status and fallback priority defaults belong to the agent.
+      // label whenever its rule stops matching. Type labels belong to the router and
+      // status/fallback priority defaults belong to the agent; branch priorities and
+      // file-derived area/lang labels remain labeler-owned.
       const declared = Object.keys(repoYaml('.github/labeler.yml'));
       expect(declared.filter((label) => label.startsWith('type:'))).toEqual([]);
-      expect(declared.filter((label) => label.startsWith('priority:'))).toEqual([]);
       expect(declared).not.toContain('status:needs-review');
+      expect(declared).not.toContain('priority:normal');
       const workflow = fs.readFileSync(
         path.join(REPO_ROOT, '.github/workflows/labeling-unified.yml'),
         'utf8'

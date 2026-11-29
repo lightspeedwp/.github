@@ -185,14 +185,11 @@ function assertLabelerParity(labeler, labelNames) {
     );
   }
 
-  const routerOwnedLabels = emittedLabels.filter(
-    (label) => label.startsWith('type:') || label.startsWith('priority:')
-  );
-  if (routerOwnedLabels.length > 0) {
+  const routerOwnedTypes = emittedLabels.filter((label) => label.startsWith('type:'));
+  if (routerOwnedTypes.length > 0) {
     fail(
-      '.github/labeler.yml must not declare type:* or priority:* labels; PR type and ' +
-        `branch-priority defaults are owned by .github/branch-labels.yml and ` +
-        `scripts/pr-template-router.js (${routerOwnedLabels.join(', ')})`
+      '.github/labeler.yml must not declare type:* labels; PR types are owned by ' +
+        `.github/branch-labels.yml and scripts/pr-template-router.js (${routerOwnedTypes.join(', ')})`
     );
   }
 }

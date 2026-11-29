@@ -25,7 +25,7 @@
 [![workflow-lint](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml)
 <!-- BADGES-END -->
 
-> **Note:** PR `type:*` and branch-derived priority defaults are owned by the branch/template router, status and fallback priority defaults by the unified labeling agent, and file-derived `area:*`/`lang:*` labels by the syncing labeler. Canonical definitions remain in ../.github/labels.yml.
+> **Note:** PR `type:*` labels are owned by the branch/template router, branch-derived priority and file-derived `area:*`/`lang:*` labels by the syncing labeler, and status/fallback priority defaults by the unified labeling agent. Canonical definitions remain in ../.github/labels.yml.
 
 ---
 
@@ -112,7 +112,7 @@ Every PR should use a standard branch prefix for correct label and template auto
 
 ---
 
-*PR type and branch-derived priority defaults are router-owned; status and fallback priority defaults are agent-owned; file-derived area and language labels are labeler-owned.*
+*PR type labels are router-owned; branch-derived priority and file-derived area/language labels are labeler-owned; status and fallback priority defaults are agent-owned.*
 
 _Built by 🧱 LightSpeedWP with ☕, 🚀, and open-source spirit!_
 [Contributors](https://github.com/lightspeedwp/.github/graphs/contributors)

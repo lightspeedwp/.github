@@ -77,7 +77,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ### A. Automated & Manual Application
 
-- **Branch Prefix Mapping:** PR branch names (e.g., `feat/`, `fix/`, `docs/`, `revert/`) auto-assign `type:*` and any branch-derived priority through the PR template router; the labeling agent assigns `status:needs-review` and fallback priority.
+- **Branch Prefix Mapping:** PR branch names (e.g., `feat/`, `fix/`, `docs/`, `revert/`) auto-assign `type:*` through the PR template router and branch-derived priority through the file labeler; the labeling agent assigns `status:needs-review` and fallback priority.
 - **File Path Matching:** PRs touching specific files/folders auto-get `area:*`, `comp:*`, or language labels.
 - **PR Templates:** Prompt for changelog entries, release labels, and linked issues.
 
@@ -122,9 +122,9 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 ## 6. Automation, Workflow, and Agents
 
 - **Router Config:**
-  `.github/branch-labels.yml` and `scripts/pr-template-router.js` own PR type and branch-derived priority defaults.
+  `.github/branch-labels.yml` and `scripts/pr-template-router.js` own PR type defaults.
 - **Labeler Config:**
-  `.github/labeler.yml` auto-applies file-owned labels based on file paths/globs (e.g., `src/blocks/**` → `area:block-editor`). It must not declare type or priority defaults.
+  `.github/labeler.yml` owns branch-derived priority defaults and file-owned area/lang labels. It must not declare PR type defaults.
 - **Workflow Enforcement:**
   - CI fails if required labels are missing or conflicting.
   - Status and priority labels drive automation in project boards and release gating.
@@ -140,7 +140,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 ## 5. How Labels Are Applied
 
 - **Automation:**
-  - File changes trigger file-owned labels via the labeling agent; branch changes trigger PR type and branch-priority defaults via the router.
+  - File changes trigger area/lang labels via the file labeler; branch changes trigger PR type via the router and branch-priority via the labeler.
   - The agent enforces one-hot status and fallback priority; the router supplies the canonical PR type.
   - Missing or non-canonical labels are auto-corrected to match `.github/labels.yml`.
   - Changelog and release hygiene labels are nudged as needed (`meta:needs-changelog`, etc).
@@ -196,7 +196,7 @@ This document provides detailed instructions for using the unified labeling agen
 
 ## 1. **Purpose**
 
-The labeling agent automates issue labelling, status/priority enforcement, issue type assignment and label standardization. The PR router owns PR type and branch-derived priority defaults, while the file labeler owns area/lang labels.
+The labeling agent automates issue labelling, status/priority enforcement, issue type assignment and label standardization. The PR router owns PR type labels; the file labeler owns branch-priority and area/lang labels.
 
 ---
 
@@ -303,7 +303,7 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 ## 5. **Configuration & Files**
 
 - `.github/labels.yml`: Canonical label definitions (names, colors, aliases)
-- `.github/branch-labels.yml` + `scripts/pr-template-router.js`: PR type and branch-priority defaults
+- `.github/branch-labels.yml` + `scripts/pr-template-router.js`: PR type defaults
 - `.github/labeler.yml`: File-owned area/lang label rules
 - `.github/issue-types.yml`: Canonical issue type definitions
 - `../scripts/agents/includes/`: Shared JS helpers for all agents/scripts

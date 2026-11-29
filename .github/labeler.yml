@@ -3,12 +3,19 @@
 # Each label maps to a LIST of match objects. File matchers use the v5+ shape
 # `changed-files: [ { any-glob-to-any-file: [...] } ]`; the v4 mapping form is
 # rejected by actions/labeler v7.
-# Status and priority defaults are owned by the labeling agent and the PR
-# router; PR type:* labels are owned exclusively by .github/branch-labels.yml
-# and scripts/pr-template-router.js. With sync-labels: true, declaring any of
-# those families here would remove labels added by their owner whenever a
-# branch does not match a duplicate rule. This file owns file-derived area:*
-# and lang:* labels only.
+# PR type:* labels are owned exclusively by .github/branch-labels.yml and
+# scripts/pr-template-router.js. With sync-labels: true, declaring type rules
+# here would remove router labels whenever a branch does not match a duplicate
+# rule. This file owns branch-derived priority defaults and file-derived
+# area:* and lang:* labels. Status and fallback priority defaults remain owned
+# by the labeling agent.
+priority:critical:
+  - head-branch:
+      - ^hotfix/.*
+      - ^security/.*
+priority:important:
+  - head-branch:
+      - ^a11y/.*
 area:block-editor:
   - changed-files:
       - any-glob-to-any-file:

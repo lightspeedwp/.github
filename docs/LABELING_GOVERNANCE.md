@@ -177,7 +177,7 @@ Defines issue type categories and their associated labels.
 
 ### PR Router and File Labeler Rules
 
-PR type and branch-priority defaults live in `.github/branch-labels.yml`; file-owned area/lang rules live in `.github/labeler.yml`.
+PR type defaults live in `.github/branch-labels.yml`; branch-priority and file-owned area/lang rules live in `.github/labeler.yml`.
 
 **Router example:**
 

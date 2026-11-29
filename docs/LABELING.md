@@ -31,7 +31,7 @@ This document provides detailed instructions for using the unified labeling agen
 
 ## 1. **Purpose**
 
-The labeling agent automates issue labelling, status/priority enforcement, issue type assignment and label standardization. The PR router owns PR type and branch-priority defaults; the file labeler owns area/lang labels.
+The labeling agent automates issue labelling, status/priority enforcement, issue type assignment and label standardization. The PR router owns PR type labels; the file labeler owns branch-priority and area/lang labels.
 
 ---
 
