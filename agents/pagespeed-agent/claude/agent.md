@@ -254,7 +254,7 @@ When encountering limitations:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology and 6-phase process
 - [tools.json](./tools.json) – Tool specifications with input schemas
-- [AGENT.md](../AGENT.md) – Agent specification and capabilities
+- [pagespeed-agent.agent.md](../../pagespeed-agent.agent.md) – Agent specification and capabilities
 - [README.md](../README.md) – Quick reference guide
 
 ---

@@ -527,7 +527,7 @@ try {
 
 ## Related Documentation
 
-- [AGENT.md](../AGENT.md) – Complete agent specification
+- [design-partner-agent.agent.md](../../design-partner-agent.agent.md) – Complete agent specification
 - [tools.json](./tools.json) – Function schemas
 - [../claude/agent.md](../claude/agent.md) – Claude implementation
 - [../copilot/agent.md](../copilot/agent.md) – Copilot implementation

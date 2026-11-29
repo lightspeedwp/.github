@@ -78,7 +78,7 @@ The agent examines your repository structure to determine project type:
 ## Related Documentation
 
 - **[README.md](README.md)** — Product overview, quick start guide
-- **[AGENT.md](AGENT.md)** — Agent metadata, capabilities, configuration
+- **[prd-agent.agent.md](../prd-agent.agent.md)** — Agent metadata, capabilities, configuration
 - **[CONTEXT_DETECTION.md](CONTEXT_DETECTION.md)** — Technical details on detection logic
 - **[INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md)** — GitHub workflows, CI/CD patterns, roadmap sync
 

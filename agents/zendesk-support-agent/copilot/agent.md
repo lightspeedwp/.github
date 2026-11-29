@@ -241,7 +241,7 @@ Works with:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [skills.yaml](./skills.yaml) – Skill definitions
-- [AGENT.md](../AGENT.md) – Agent specification
+- [zendesk-support-agent.agent.md](../../zendesk-support-agent.agent.md) – Agent specification
 
 ---
 

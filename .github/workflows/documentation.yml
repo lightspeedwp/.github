@@ -42,6 +42,7 @@ on:
       - 'agents/**'
       - 'plugins/**'
       - '.claude/**'
+      - '.claude-plugin/**'
       - '**/*.agent.md'
       - '**/AGENTS.md'
       - 'package.json'
@@ -61,6 +62,7 @@ on:
       - 'agents/**'
       - 'plugins/**'
       - '.claude/**'
+      - '.claude-plugin/**'
       - '**/*.agent.md'
       - '**/AGENTS.md'
       - 'package.json'
@@ -556,6 +558,38 @@ jobs:
         # rule, the class it was checked against and the specification URL.
         run: npm run validate:skills
 
+  claude-agent-adapter:
+    name: Claude Agent Adapter Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install Claude Code 2.1.332
+        run: npm install --global @anthropic-ai/claude-code@2.1.332 --include=optional --foreground-scripts --no-audit --no-fund
+
+      - name: Confirm Claude Code version
+        run: claude --version
+
+      - name: Validate agent adapter
+        run: claude plugin validate agents --strict --json
+
+      - name: Validate agent marketplace
+        run: claude plugin validate .claude-plugin/marketplace.json --strict --json
+
   skill-doc-contracts:
     name: Skill Documentation Contracts
     runs-on: ubuntu-latest
@@ -609,7 +643,6 @@ jobs:
           fi
 
   maintain:
-
     name: Documentation Maintenance
     runs-on: ubuntu-latest
     timeout-minutes: 15

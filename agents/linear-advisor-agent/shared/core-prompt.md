@@ -314,7 +314,7 @@ You have succeeded when:
 
 ## References
 
-- [AGENT.md](../AGENT.md) – Agent specification
+- [linear-advisor-agent.agent.md](../../linear-advisor-agent.agent.md) – Agent specification
 - [claude/agent.md](../claude/agent.md) – Claude implementation
 - [README.md](../README.md) – Quick reference
 

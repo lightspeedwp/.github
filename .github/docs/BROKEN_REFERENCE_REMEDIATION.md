@@ -272,7 +272,7 @@ When fixing broken references, update:
 The pre-commit hook checks:
 
 ```bash
-.github/hooks/pre-commit-registry.sh
+scripts/hooks/pre-commit-registry.sh
 ```
 
 Validates registries are fresh before commit.
