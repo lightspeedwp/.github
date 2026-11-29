@@ -70,9 +70,12 @@ JS
   [[ "$output" != *"Checking: staged.txt"* ]]
 }
 
-@test "meta-agent hook accepts a generated canonical agent profile without language" {
-  mkdir -p agents/meta-agent
-  ln -s "$REPO_ROOT/hooks" hooks
+@test "meta-agent hook routes a generated canonical agent profile to the canonical validator" {
+  mkdir -p agents/meta-agent hooks/agent-spec-validator
+  cat > hooks/agent-spec-validator/index.js <<'JS'
+const fs = require('node:fs');
+fs.writeFileSync(process.env.CANONICAL_VALIDATED_FILES, process.argv[2]);
+JS
   cat > agents/generated-agent.agent.md <<'MD'
 ---
 name: generated-agent
@@ -94,11 +97,13 @@ tools:
 # Generated Agent
 MD
   git add agents/generated-agent.agent.md
+  export CANONICAL_VALIDATED_FILES="$BATS_TEST_TMPDIR/canonical-validated-files"
 
   run bash "$HOOKS_DIR/meta-agent-validate.sh"
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"Checking: agents/generated-agent.agent.md ... passed"* ]]
+  [ "$(cat "$CANONICAL_VALIDATED_FILES")" = 'agents/generated-agent.agent.md' ]
 }
 
 @test "registry hook validates an ASCII registry path from scripts/hooks" {
