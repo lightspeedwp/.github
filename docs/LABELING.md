@@ -31,7 +31,7 @@ This document provides detailed instructions for using the unified labeling agen
 
 ## 1. **Purpose**
 
-The labeling agent automates all aspects of labeling, status/priority enforcement, issue type assignment, and label standardization for issues and pull requests. It replaces multiple legacy agents and workflows with a single, unified logic and configuration set.
+The labeling agent automates issue labelling, status/priority enforcement, issue type assignment and label standardization. The PR router owns PR type and branch-priority defaults; the file labeler owns area/lang labels.
 
 ---
 
@@ -40,9 +40,9 @@ The labeling agent automates all aspects of labeling, status/priority enforcemen
 - **Entry Point:**
   The agent is triggered via the `labeling.yml` workflow on issue and PR events.
 - **Config-Driven:**
-  It uses `.github/labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml` for all canonical label/type logic.
+  It uses `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml` for canonical label/type logic.
 - **Modular Utilities:**
-  The agent orchestrates core logic by calling a suite of shared utility modules in `scripts/agent/includes/`, each responsible for one aspect (label lookup, type assignment, file/branch rules, reporting, etc.).
+  The agent orchestrates shared utility modules in `scripts/agents/includes/` for label lookup, issue type assignment, file-owned rules and reporting.
 
 ---
 
@@ -101,7 +101,7 @@ async function runLabelingAgent(context, configs, dryRun = false) {
   const labelerRules = fetchLabelerRules();
   const issueTypes = loadIssueTypes();
 
-  // 1. File/branch-based labeling using labeler rules
+  // 1. File-owned area/lang labelling; PR type labels are router-owned
   await applyLabelerRules(context, labelerRules, dryRun);
 
   // 2. One-hot status enforcement
@@ -138,7 +138,8 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 ## 5. **Configuration & Files**
 
 - `.github/labels.yml`: Canonical label definitions (names, colors, aliases)
-- `.github/labeler.yml`: File/branch-based label rules
+- `.github/branch-labels.yml` + `scripts/pr-template-router.js`: PR type defaults
+- `.github/labeler.yml`: File-owned area/lang label rules
 - `.github/issue-types.yml`: Canonical issue type definitions
 - `.github/includes/`: Shared JS helpers for all agents/scripts
 

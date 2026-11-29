@@ -131,6 +131,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **PR label ownership** — The syncing labeler no longer removes router-owned type or branch-priority defaults, ending add/remove churn while preserving one repository-classified PR type. ([#3545](https://github.com/lightspeedwp/.github/issues/3545))
 - **Changelog rule errors** — A rule that cannot run now fails validation as an error instead of being skipped, so a broken rule can no longer pass every entry. ([#4118](https://github.com/lightspeedwp/.github/issues/4118))
 - **Changelog validator command** — It now exits 0 when an entry passes, 1 when it fails and 2 for an operational error. The rule loader no longer reuses another file's rules. ([#4118](https://github.com/lightspeedwp/.github/issues/4118))
 - **Readme metadata reader** — `readMetadata` returned no plugin name or fields for a real `readme.txt`. It now reads the header between the title and the first section. ([#4112](https://github.com/lightspeedwp/.github/issues/4112))

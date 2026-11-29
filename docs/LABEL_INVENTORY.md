@@ -102,7 +102,7 @@ Labels classifying the type of work. Assign exactly one per issue. Each maps to 
 | `type:chore` | 57606A | Routine task or maintenance update | Chore | Hygiene change, typos, config |
 | `type:ci` | C5DEF5 | CI | CI | CI/CD infrastructure |
 | `type:automation` | D0D7DE | Automation tasks or scripts | Automation | Bots, actions, scripts |
-| `type:test` | D29922 | Test coverage | Test Coverage | Testing and QA work; branch mapping rule: head-branch ["^test/.*", "^qa/.*"] |
+| `type:test` | D29922 | Test coverage | Test Coverage | Testing and QA work; router mapping: `test/` and `qa/` in `.github/branch-labels.yml` |
 | `type:performance` | F2D06D | Performance improvement | Performance | Speed, efficiency optimisation |
 | `type:a11y` | 8957E5 | Accessibility | Accessibility | Accessibility/WCAG work |
 | `type:security` | CF222E | Security issue | Security | Security concern/hardening |
@@ -356,7 +356,7 @@ Labels for GitHub Discussions categorisation (not for issues/PRs).
 
 **Creating a PR?**
 
-1. Choose ONE **Type** label based on branch (automated by labeler)
+1. The branch/template router assigns ONE **Type** label from the branch prefix
 2. Add **Area** labels if domain-specific (optional)
 3. Add **Language** labels if code-specific (optional)
 

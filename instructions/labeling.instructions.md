@@ -13,7 +13,7 @@ Applies to labelling automation across issues, PRs, and discussions. Covers miss
 
 ## General Rules
 
-- Use the canonical YAML configs (`labels.yml`, `labeler.yml`, `issue-types.yml`) as the single source of truth.
+- Use the canonical YAML configs (`labels.yml`, `branch-labels.yml`, `labeler.yml`, `issue-types.yml`) as the single source of truth.
 - Enforce one-hot constraints for `status:*`, `priority:*`, and `type:*`.
 - Standardise labels to canonical names; avoid hardcoded logic.
 - Generate audit reports as part of automation.
@@ -36,20 +36,21 @@ Applies to labelling automation across issues, PRs, and discussions. Covers miss
 
 ## Mission
 
-Automate the application, enforcement, and standardization of labels across issues, pull requests, and discussions. The unified labeling system uses a config-driven architecture where three canonical YAML files define all labeling logic, eliminating hardcoded rules and ensuring consistency across the organization.
+Automate the application, enforcement, and standardization of labels across issues, pull requests, and discussions. The unified labeling system uses a config-driven architecture where four canonical YAML files define label policy, eliminating duplicate branch/type maps and ensuring consistency across the organization.
 
 ## Strategy
 
 The labeling system operates on two complementary principles:
 
-1. **Config-Driven Architecture**: All labeling rules, definitions, and type mappings are stored in three canonical YAML files (not in code):
+1. **Config-Driven Architecture**: All labeling rules, definitions, and type mappings are stored in four canonical YAML files (not in code):
    - `.github/labels.yml` — Canonical label definitions (names, colors, descriptions, aliases)
-   - `.github/labeler.yml` — Pattern-to-label rules (branch prefixes, file paths)
+   - `.github/branch-labels.yml` — PR branch-type defaults (type and branch-derived priority)
+   - `.github/labeler.yml` — File-owned area/lang pattern rules
    - `.github/issue-types.yml` — Issue template type-to-label mappings
 
 2. **Agent-Driven Automation**: A unified agent (`labeling.agent.md`, `labeling.agent.js`) orchestrates all labeling tasks:
    - Fetches rules from canonical configuration files
-   - Applies labels based on file changes, branch patterns, and content heuristics
+   - Applies file-owned labels and issue content heuristics; the PR router owns branch-derived type/priority defaults
    - Enforces one-hot constraints (exactly one `status:*`, `priority:*`, and `type:*` per issue/PR)
    - Standardizes non-canonical labels to match the canonical set
    - Generates audit reports and optional GitHub artifacts
@@ -59,10 +60,10 @@ The labeling system operates on two complementary principles:
 The labeling system follows this 7-step execution flow:
 
 1. **Triggered**: GitHub Actions workflow (`labeling.yml`) detects issue, PR, or discussion event
-2. **Fetch Config**: Agent fetches canonical rules from three YAML files
+2. **Fetch Config**: Agent fetches canonical rules from four YAML files
 3. **Analyze**: Determine which labels should apply based on:
    - File changes (via `labeler.yml` patterns)
-   - Branch names (via `labeler.yml` branch patterns)
+   - Branch names (via `.github/branch-labels.yml` and the PR router)
    - Issue type or template (via `issue-types.yml`)
    - Content heuristics (commit messages, issue body, PR description)
 4. **Apply**: Add labels that match canonical set in `labels.yml`
@@ -121,20 +122,18 @@ The labeling system follows this 7-step execution flow:
 
 **Location**: `.github/labeler.yml` (formerly stored in the retired automation folder)
 
-**Purpose**: Rules engine mapping file patterns and branch names to labels.
+**Purpose**: Rules engine mapping file patterns to file-owned `area:*` and `lang:*` labels. Branch-derived type and priority defaults belong to `.github/branch-labels.yml` and the PR router.
 
 **Structure**:
 
-- Each label can have `head-branch` patterns (branch name regex matching)
 - Each label can have `changed-files` patterns (file path glob matching)
 - Patterns are tested against each PR or push event
 - Supports both `any-glob-to-any-file` (OR logic) and `all-globs-to-all-files` (AND logic)
 
 **Common Patterns**:
 
-- **Branch Prefixes**: `feat/*, fix/*, docs/*, chore/*, refactor/*, test/*, perf/*`
-  - Maps to corresponding type labels (e.g., `feat/*` → `type:feature`)
-  - Status labels (e.g., `feat/*` or `fix/*` → `status:needs-review`)
+- **Branch Prefixes**: handled by `.github/branch-labels.yml` and `scripts/pr-template-router.js`, which exclusively own PR `type:*` labels. Do not duplicate those rules in `.github/labeler.yml`; the labeler runs with `sync-labels: true` and would remove router labels when its duplicate rule does not match.
+- **System Boundary**: GitHub PR classification follows repository taxonomy. Linear classification is independent; do not copy a linked issue's type or export Linear-only labels to GitHub.
 - **File Paths**: `src/blocks/**, **/theme.json, .github/workflows/**, docs/**`
   - Maps to area labels (e.g., `src/blocks/**` → `area:block-editor`)
   - Maps to language labels (e.g., `**/*.php` → `lang:php`)
@@ -144,9 +143,6 @@ The labeling system follows this 7-step execution flow:
 **Example Rule**:
 
 ```yaml
-"type:feature":
-  head-branch: ["^feat/.*"]
-
 "area:block-editor":
   changed-files:
     any-glob-to-any-file:
@@ -184,7 +180,8 @@ labeling.yml Workflow Triggered
     ↓
 Fetch Canonical Rules
 ├── labels.yml (definitions & aliases)
-├── labeler.yml (branch & file patterns)
+├── branch-labels.yml + pr-template-router.js (PR type defaults)
+├── labeler.yml (file-owned area/lang patterns only)
 └── issue-types.yml (template mappings)
     ↓
 Analyze Item
@@ -280,8 +277,8 @@ The labeling system produces:
 A: Check the following in order:
 
 1. Verify the label is defined in `.github/labels.yml` (if not, add it)
-2. Check `.github/labeler.yml` for matching rules (branch name or file path patterns)
-3. If branch name pattern, verify your branch follows the expected convention (e.g., `feat/`, `fix/`)
+2. For file-owned area/lang labels, check `.github/labeler.yml` for matching file patterns
+3. For PR type or branch-priority defaults, check `.github/branch-labels.yml` and verify your branch follows the expected convention (e.g., `feat/`, `fix/`, `revert/`)
 4. Review workflow logs in GitHub Actions for the exact reason labels weren't applied
 5. Test rule in dry-run mode to preview without applying
 

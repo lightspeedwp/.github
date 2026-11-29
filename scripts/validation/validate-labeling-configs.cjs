@@ -184,6 +184,17 @@ function assertLabelerParity(labeler, labelNames) {
       `.github/labeler.yml emits labels not defined in .github/labels.yml (${missingLabels.length}): ${missingLabels.join(', ')}`
     );
   }
+
+  const routerOwnedLabels = emittedLabels.filter(
+    (label) => label.startsWith('type:') || label.startsWith('priority:')
+  );
+  if (routerOwnedLabels.length > 0) {
+    fail(
+      '.github/labeler.yml must not declare type:* or priority:* labels; PR type and ' +
+        `branch-priority defaults are owned by .github/branch-labels.yml and ` +
+        `scripts/pr-template-router.js (${routerOwnedLabels.join(', ')})`
+    );
+  }
 }
 
 function assertBranchLabelsParity(branchLabels, labelNames) {

@@ -181,6 +181,7 @@ branch_labels:
   a11y:
     default_labels:
       - type:a11y
+      - priority:important
     area_keywords:
       - a11y
       - accessibility

@@ -175,19 +175,26 @@ labels:
 
 Defines issue type categories and their associated labels.
 
-### Labeler Rules (`.github/labeler.yml`)
+### PR Router and File Labeler Rules
 
-Pattern-based rules for automatically labeling PRs based on files changed and branch names.
+PR type and branch-priority defaults live in `.github/branch-labels.yml`; file-owned area/lang rules live in `.github/labeler.yml`.
 
-**Example:**
+**Router example:**
 
 ```yaml
-'type:feature':
-  - head-branch: '^feat/'
+branch_labels:
+  feat:
+    default_labels:
+      - type:feature
+```
 
+**File labeler example:**
+
+```yaml
 'area:docs':
   - changed-files:
-      - any-glob-to-any-file: 'docs/**'
+      - any-glob-to-any-file:
+          - 'docs/**'
 ```
 
 ---
