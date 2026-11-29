@@ -115,7 +115,7 @@ See [BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md) for full details and 
    Example: `[Feature] Block Patterns: Add new testimonial pattern (Closes #201)`
 
 5. **Review and confirm labels**
-   - Labels are auto-applied via frontmatter and `.github/labeler.yml` based on branch prefix and file paths.
+   - The PR router assigns the branch-derived `type:*`; the labeler assigns branch-priority and file-derived `area:*`/`lang:*`; the labeling agent assigns status and fallback priority. Template frontmatter does not apply labels.
    - **Minimum required labels:**
      - One `status:*` (e.g. `status:needs-review`)
      - One `type:*` (e.g. `type:feature`, `type:bug`, etc.)
@@ -132,10 +132,10 @@ See [BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md) for full details and 
 
 ## 5. Labeling & Automation
 
-- **Labeler automation:**
-  - `.github/labeler.yml` maps branch prefixes and file globs to labels.
-  - Branch prefix sets `type:*` and `status:needs-review`.
-  - File paths set `area:*`, `comp:*`, `lang:*`, etc.
+- **Label ownership:**
+  - `.github/branch-labels.yml` and `scripts/pr-template-router.js` own PR `type:*` defaults.
+  - `.github/labeler.yml` owns branch-derived `priority:*` defaults and file-derived `area:*`/`lang:*` labels.
+  - `labeling.agent.js` owns status and fallback priority defaults, issue-type resolution and one-hot reconciliation.
 - **Workflows enforce:**
   - Only one `status:*`, one `priority:*`, one `release:*` at a time
   - Changelog label (`meta:needs-changelog`) is added if missing
@@ -144,7 +144,7 @@ See [BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md) for full details and 
 - **Release automation:**
   - PRs grouped and versioned based on `release:*` label ([release-label-guidance.md](../.github/SAVED_REPLIES/pull-requests/release-label-guidance.md))
   - Changelog section in PR description required ([changelog-required.md](../.github/SAVED_REPLIES/pull-requests/changelog-required.md))
-  - Release workflow ([labeling.yml](../.github/workflows/labeling.yml)) automates changelog, labeling, and review steps.
+  - The labelling workflow ([labeling-unified.yml](../.github/workflows/labeling-unified.yml)) applies and reconciles labels.
 
 ---
 

@@ -25,7 +25,7 @@
 [![workflow-lint](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml)
 <!-- BADGES-END -->
 
-> **Note:** All labeling, status, type, and standardization is now handled by the unified labeling agent and labeling workflow. The canonical label definitions and automation rules are maintained in ../.github/labels.yml and ../.github/labeler.yml. This file provides human-readable guidance, while the YAML files are used for automation and syncing across the organization.
+> **Note:** Issue-template defaults and the unified labeling agent handle issue labels, status and issue types. PR types are router-owned; branch-priority and file-derived labels are labeler-owned. Canonical definitions remain in ../.github/labels.yml, ../.github/branch-labels.yml and ../.github/labeler.yml. Linear classification is independent.
 
 ---
 
@@ -72,7 +72,7 @@ Colors are assigned by family and purpose; see `../.github/labels.yml` for mappi
 
 ## Automation
 
-- **Labeling, status, type, and standardization** are all handled by the **unified agent and workflow** ([labeling.agent.js](../scripts/agents/labeling.agent.js), [labeling.yml](../.github/workflows/labeling.yml)).
+- **Issue labelling, status, type, and standardization** are handled by issue-template defaults and the **unified agent and workflow** ([labeling.agent.js](../scripts/agents/labeling.agent.js), [labeling-unified.yml](../.github/workflows/labeling-unified.yml)).
 - **Default labels** are applied and enforced on all issues.
 - **Label conflicts and non-canonical labels** are removed or migrated automatically.
 

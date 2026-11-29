@@ -19,10 +19,10 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ## 2. Unified Labeling Agent & Workflow
 
-- **Single Agent, Single Workflow:** All issue and PR labeling, status/priority enforcement, and type assignment is handled by the unified `labeling.agent.js` and `labeling.yml`.
-- **Agent-Driven:** No separate status/type/standardization agents—everything is managed by the labeling agent, using canonical configs.
-- **File/Branch/Front Matter/Heuristics:** Labels are applied automatically based on file changes, branch prefixes, PR body front matter, and content heuristics.
-- **Org-wide Config:** All label logic is controlled by `.github/labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml`.
+- **Single Agent, Single Workflow:** Issue labelling, status/priority enforcement and standardisation are handled by the unified `labeling.agent.js` and `labeling-unified.yml`.
+- **Router-Owned PR Types:** PR `type:*` labels are assigned exclusively by `.github/branch-labels.yml` and `scripts/pr-template-router.js`, preserving the repository's one-type convention. Linear classification remains independent: do not infer it from GitHub labels or copy a linked issue's type.
+- **Labeler-Owned Defaults:** `.github/labeler.yml` manages branch-derived `priority:*` defaults and file-derived `area:*`/`lang:*` labels. It must not declare router-owned type labels because `sync-labels: true` would remove them when duplicate branch rules do not match.
+- **Org-wide Config:** Label logic is controlled by `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml`.
 
 ---
 
@@ -56,7 +56,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ### C. Issue Automation
 
-- **Labeler:** `.github/labeler.yml` auto-applies labels based on file paths, branch prefixes, and patterns.
+- **Issue Labels:** Issue-template frontmatter applies defaults at creation; the labeling agent resolves native issue type, content and fallback type, then applies status and fallback priority. `.github/labeler.yml` does not assign issue types.
 - **Workflow Enforcement:** Issues must have required labels before work can begin or before closing.
 - **Project Board Sync:** Labels map to project fields for auto-triage, status tracking, and reporting.
 - **Changelog/Release:** Meta and release labels (`meta:needs-changelog`, `release:*`) trigger automation for changelog generation and versioning.
@@ -67,7 +67,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ### A. Automated & Manual Application
 
-- **Branch Prefix Mapping:** PR branch names (e.g., `feat/`, `fix/`, `docs/`) auto-assign `type:*` and `status:needs-review`.
+- **Branch Prefix Mapping:** PR branch names (e.g., `feat/`, `fix/`, `docs/`, `revert/`) auto-assign `type:*` through the PR template router and branch-derived priority through the file labeler; the labeling agent assigns `status:needs-review` and fallback priority.
 - **File Path Matching:** PRs touching specific files/folders auto-get `area:*`, `comp:*`, or language labels.
 - **PR Templates:** Prompt for changelog entries, release labels, and linked issues.
 
@@ -82,7 +82,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ### C. PR Automation
 
-- **Labeler:** `.github/labeler.yml` applies labels based on branch and file changes.
+- **Labeler:** `.github/labeler.yml` applies branch-derived `priority:*` defaults and file-owned `area:*`/`lang:*` labels. PR `type:*` labels remain router-owned and are never declared in the syncing labeler.
 - **Changelog Enforcement:** PRs missing changelog/release labels block merges; workflows auto-add `meta:needs-changelog` if absent.
 - **Status Transition:** Only one `status:*` at a time (e.g., `needs-review` → `needs-qa` → `ready-for-deployment`)
 - **Release Workflow:** Labels guide automated changelog compilation and semantic versioning after merge.
@@ -111,10 +111,10 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ## 6. Automation, Workflow, and Agents
 
+- **Router Config:**
+  `.github/branch-labels.yml` and `scripts/pr-template-router.js` own PR type defaults.
 - **Labeler Config:**
-  `.github/labeler.yml` auto-applies labels based on:
-  - Branch prefixes (e.g., `feat/`, `fix/`)
-  - File paths/globs (e.g., `src/blocks/**` → `area:block-editor`)
+  `.github/labeler.yml` owns branch-derived priority defaults and file-owned area/lang labels. It must not declare PR type defaults.
 - **Workflow Enforcement:**
   - CI fails if required labels are missing or conflicting.
   - Status and priority labels drive automation in project boards and release gating.
@@ -130,8 +130,8 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 ## 5. How Labels Are Applied
 
 - **Automation:**
-  - File/branch changes and PR body front matter trigger label application via the labeling agent.
-  - The agent enforces one-hot (single) status, priority, and type.
+  - File changes trigger area/lang labels via the file labeler; branch changes trigger PR type via the router and branch-priority via the labeler.
+  - The agent enforces one-hot status and fallback priority; the router supplies the canonical PR type.
   - Missing or non-canonical labels are auto-corrected to match `.github/labels.yml`.
   - Changelog and release hygiene labels are nudged as needed (`meta:needs-changelog`, etc).
 
@@ -172,7 +172,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 - [GitHub Discussions](https://github.com/orgs/lightspeedwp/discussions)
 - [Agent Spec for Labeling](../.gith../.github/agents/labeling.agent.md)
-- [labeling.yml Workflow](../.github/workflows/labeling.yml)
+- [labeling-unified.yml Workflow](../.github/workflows/labeling-unified.yml)
 
 *For questions or changes, open a PR or discussion in the `.github` repository.*
 
@@ -186,24 +186,24 @@ This document provides detailed instructions for using the unified labeling agen
 
 ## 1. **Purpose**
 
-The labeling agent automates all aspects of labeling, status/priority enforcement, issue type assignment, and label standardization for issues and pull requests. It replaces multiple legacy agents and workflows with a single, unified logic and configuration set.
+The labeling agent automates issue labelling, status/priority enforcement, issue type assignment and label standardization. The PR router owns PR type labels; the file labeler owns branch-priority and area/lang labels.
 
 ---
 
 ## 2. **How It Works**
 
 - **Entry Point:**
-  The agent is triggered via the `labeling.yml` workflow on issue and PR events.
+  The agent is triggered via the `labeling-unified.yml` workflow on issue and PR events.
 - **Config-Driven:**
-  It uses `.github/labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml` for all canonical label/type logic.
+  It uses `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml` for canonical label/type logic.
 - **Modular Utilities:**
-  The agent orchestrates core logic by calling a suite of shared utility modules in `scripts/utility/`, each responsible for one aspect (label lookup, type assignment, file/branch rules, reporting, etc.).
+  The agent orchestrates shared utility modules in `scripts/agents/includes/` for label lookup, issue type assignment, file-owned rules and reporting.
 
 ---
 
 ## 3. **Utility Modules (Modularization)**
 
-**Utilities are located in `.gith../.github/agents/includes/` and imported as needed:**
+**Utilities are located in `scripts/agents/includes/` and imported as needed:**
 
 | Utility File          | Core Functions (examples)                                                  | Used by                       |
 | --------------------- | -------------------------------------------------------------------------- | ----------------------------- |
@@ -225,30 +225,30 @@ const {
   fetchCanonicalLabels,
   buildLabelAliasMap,
   findStandardLabel,
-} = require("../../.gith../.github/agents/includes/label-lookup");
+} = require("../../scripts/agents/includes/label-lookup");
 const {
   fetchLabelerRules,
   applyLabelerRules,
-} = require("../../.gith../.github/agents/includes/labeler-utils");
+} = require("../../scripts/agents/includes/labeler-utils");
 const {
   syncLabelsWithCanonical,
   standardizeLabelsOnRepo,
-} = require("../../.gith../.github/agents/includes/label-sync");
+} = require("../../scripts/agents/includes/label-sync");
 const {
   enforceOneHotStatus,
   applyDefaultStatus,
   applyDefaultPriority,
-} = require("../../.gith../.github/agents/includes/status-enforcer");
+} = require("../../scripts/agents/includes/status-enforcer");
 const {
   buildLabelingReport,
-} = require("../../.gith../.github/agents/includes/label-reporting");
+} = require("../../scripts/agents/includes/label-reporting");
 const {
   loadIssueTypes,
   findIssueTypeByNameOrAlias,
-} = require("../../.gith../.github/agents/includes/type-lookup");
+} = require("../../scripts/agents/includes/type-lookup");
 const {
   suggestLabelsFromContent,
-} = require("../../.gith../.github/agents/includes/label-heuristics");
+} = require("../../scripts/agents/includes/label-heuristics");
 
 // Example usage in agent's main function:
 async function runLabelingAgent(context, configs, dryRun = false) {
@@ -256,7 +256,7 @@ async function runLabelingAgent(context, configs, dryRun = false) {
   const labelerRules = fetchLabelerRules();
   const issueTypes = loadIssueTypes();
 
-  // 1. File/branch-based labeling using labeler rules
+  // 1. File-owned area/lang labelling; PR type labels are router-owned
   await applyLabelerRules(context, labelerRules, dryRun);
 
   // 2. One-hot status enforcement
@@ -293,9 +293,10 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 ## 5. **Configuration & Files**
 
 - `.github/labels.yml`: Canonical label definitions (names, colors, aliases)
-- `.github/labeler.yml`: File/branch-based label rules
+- `.github/branch-labels.yml` + `scripts/pr-template-router.js`: PR type defaults
+- `.github/labeler.yml`: Branch-priority and file-owned area/lang label rules
 - `.github/issue-types.yml`: Canonical issue type definitions
-- `.gith../.github/agents/includes/`: Shared JS helpers for all agents/scripts
+- `scripts/agents/includes/`: Shared JS helpers for all agents/scripts
 
 ---
 
@@ -306,7 +307,7 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 - **Always use canonical config:**
   Never hardcode label/type lists; always read from YAML.
 - **Write utility tests:**
-  Each utility in `scrip../.github/agents/includes/` should have a test in `scrip../.github/agents/includes/__tests__/`.
+  Each utility in `scripts/agents/includes/` should have a test in `scripts/agents/includes/__tests__/`.
 - **Keep logic DRY:**
   Avoid duplicate logic for label lookup, migration, or reporting.
 - **Document all new utility functions:**
@@ -319,9 +320,9 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 - **Missing labels or types?**
   Check `.github/labels.yml` and `.github/issue-types.yml` for missing/typo entries.
 - **Label not applied as expected?**
-  Debug with utility tests in `.gith../.github/agents/includes/__tests__/`.
+  Debug with utility tests in `scripts/agents/includes/__tests__/`.
 - **Want to add a new heuristic or report?**
-  Add it as a new utility in `.gith../.github/agents/includes/`, write a test in `__tests__/`, and import it in the agent.
+  Add it as a new utility in `scripts/agents/includes/`, write a test in `__tests__/`, and import it in the agent.
 
 ---
 

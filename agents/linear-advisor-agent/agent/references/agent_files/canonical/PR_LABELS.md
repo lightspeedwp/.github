@@ -25,7 +25,7 @@
 [![workflow-lint](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml)
 <!-- BADGES-END -->
 
-> **Note:** All PR labeling, status, type, and standardization is handled by the unified labeling agent and labeling workflow. The canonical PR labels and assignment rules are maintained in ../.github/labels.yml and ../.github/labeler.yml.
+> **Note:** PR `type:*` labels are owned by the branch/template router, branch-derived priority and file-derived `area:*`/`lang:*` labels by the syncing labeler, and status/fallback priority defaults by the unified labeling agent. Canonical definitions remain in ../.github/labels.yml.
 
 ---
 
@@ -38,37 +38,14 @@ Use this reference for consistent, correct PR labels and full alignment with aut
 
 ## Branch Prefixes
 
-Every PR should use a standard branch prefix for correct label and template automation:
-
-| Prefix    | Purpose                    | Maps to Type / Label | PR Template                                    |
-| --------- | -------------------------- | -------------------- | ---------------------------------------------- |
-| fix/      | Bugfix or regression       | bug                  | .github/PULL_REQUEST_TEMPLATE/pr_bug.md        |
-| chore/    | Maintenance/hygiene tasks  | chore                | .github/PULL_REQUEST_TEMPLATE/pr_chore.md      |
-| ci/       | CI/CD or workflow changes  | ci                   | .github/PULL_REQUEST_TEMPLATE/pr_ci.md         |
-| ci/       | CI/CD or workflow changes  | ci                   | .github/PULL_REQUEST_TEMPLATE/pr_dep_update.md |
-| docs/     | Documentation changes      | documentation        | .github/PULL_REQUEST_TEMPLATE/pr_docs.md       |
-| hotfix/   | Emergency production fix   | hotfix / bug         | .github/PULL_REQUEST_TEMPLATE/pr_hotfix.md     |
-| feat/     | New feature or enhancement | feature              | .github/PULL_REQUEST_TEMPLATE/pr_feature.md    |
-| refactor/ | Internal code refactoring  | refactor             | .github/PULL_REQUEST_TEMPLATE/pr_refactor.md   |
-| release/  | Release prep/deployment    | release              | .github/PULL_REQUEST_TEMPLATE/pr_release.md    |
-
-### Branch specific PR Templates to be created
-
-| Prefix    | Purpose                     | Maps to Type / Label | PR Template to be created                          |
-| --------- | --------------------------- | -------------------- | -------------------------------------------------- |
-| build/    | Build/CI/automation changes | build / ci           | .github/PULL_REQUEST_TEMPLATE/pr_build.md          |
-| test/     | Add or update tests         | test                 | .github/PULL_REQUEST_TEMPLATE/pr_test.md           |
-| design/   | Design changes/assets       | design               | .github/PULL_REQUEST_TEMPLATE/pr_design.md         |
-| research/ | Technical spike/research    | research             | .github/PULL_REQUEST_TEMPLATE/pr_research.md       |
-| perf/     | Performance improvements    | performance          | .github/PULL_REQUEST_TEMPLATE/pr_performance.md    |
-| --------- | --------------------------- | -------------------- | -------------------------------------------------- |
+Use `.github/branch-types.yml` for PR templates and `.github/branch-labels.yml` for exactly one branch-derived `type:*` label. The router consumes those files; do not duplicate PR type rules in `.github/labeler.yml` or PR-template frontmatter.
 
 ---
 
 ## PR Templates & Usage
 
 - Select the correct template for your PR type.
-- **Labels** are set automatically by the [unified agent and workflow](../.github/workflows/labeling.yml).
+- **Labels** are set automatically by the branch/template router, unified labeling agent and file labeler.
 - Each PR must have:
   - Exactly one `status:*` (e.g., `status:needs-review`)
   - Exactly one `priority:*`
@@ -80,8 +57,8 @@ Every PR should use a standard branch prefix for correct label and template auto
 
 ## Label Automation
 
-- All label assignment, enforcement, and standardization is handled by the **unified labeling agent** ([labeling.agent.js](../.gith../.github/agents/labeling.agent.js)).
-- **File/branch-based rules** are defined in [labeler.yml](../.github/labeler.yml).
+- PR `type:*` assignment is handled by the **branch/template router** ([pr-template-router.js](../scripts/pr-template-router.js)).
+- **Branch-priority and file-owned `area:*`/`lang:*` rules** are defined in [labeler.yml](../.github/labeler.yml). The syncing labeler must not declare router-owned PR type labels.
 - **Non-canonical or legacy labels** are automatically removed or migrated.
 
 ---
@@ -90,13 +67,13 @@ Every PR should use a standard branch prefix for correct label and template auto
 
 - All PRs affecting user-facing features/fixes must include a valid changelog label; if missing, the agent will add `meta:needs-changelog`.
 - Only one `status:*` and one `release:*` label per PR.
-- See [labels.yml](../.github/abels.yml) for the current canonical options.
+- See [labels.yml](../.github/labels.yml) for the current canonical options.
 
 ---
 
 ## Usage Notes
 
-- All PR labeling, status, type, and standardization is automated and validated; maintainers may adjust as needed.
+- PR type, status, priority and file-owned labels are automated and validated; maintainers may adjust them within the repository taxonomy. Linear classification remains independent.
 - For a full list of canonical PR labels and colors, see [labels.yml](../.github/labels.yml).
 
 ---
@@ -104,9 +81,10 @@ Every PR should use a standard branch prefix for correct label and template auto
 ## References
 
 - [labels.yml](../.github/labels.yml)
+- [branch-labels.yml](../.github/branch-labels.yml) and [pr-template-router.js](../scripts/pr-template-router.js)
 - [labeler.yml](../.github/labeler.yml)
 - [issue-types.yml](../.github/issue-types.yml)
-- [labeling.agent.md](../.gith../.github/agents/labeling.agent.md)
-- [labeling.yml](../.github/workflows/labeling.yml)
+- [labeling.agent.md](../agents/labeling.agent.md)
+- [labeling-unified.yml](../.github/workflows/labeling-unified.yml)
 - [Labeling Strategy](./LABEL_STRATEGY.md)
 - [Automation Governance](https://github.com/lightspeedwp/.github/blob/develop/docs/AUTOMATION.md)

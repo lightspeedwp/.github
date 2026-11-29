@@ -29,9 +29,9 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ## 2. Unified Labeling Agent & Workflow
 
-- **Single Agent, Single Workflow:** Issue labelling, status/priority enforcement and standardisation are handled by the unified `labeling.agent.js` and `labeling.yml`.
-- **Router-Owned PR Defaults:** PR `type:*` and branch-derived `priority:*` labels are assigned exclusively by `.github/branch-labels.yml` and `scripts/pr-template-router.js`, preserving the repository's one-type convention. Linear classification remains independent: do not infer it from GitHub labels or copy a linked issue's type.
-- **File-Owned Labels:** `.github/labeler.yml` manages file-derived `area:*` and `lang:*` labels. It must not declare router-owned type labels because `sync-labels: true` would remove them when duplicate branch rules do not match.
+- **Single Agent, Single Workflow:** Issue labelling, status/priority enforcement and standardisation are handled by the unified `labeling.agent.js` and `labeling-unified.yml`.
+- **Router-Owned PR Types:** PR `type:*` labels are assigned exclusively by `.github/branch-labels.yml` and `scripts/pr-template-router.js`, preserving the repository's one-type convention. Linear classification remains independent: do not infer it from GitHub labels or copy a linked issue's type.
+- **Labeler-Owned Defaults:** `.github/labeler.yml` manages branch-derived `priority:*` defaults and file-derived `area:*`/`lang:*` labels. It must not declare router-owned type labels because `sync-labels: true` would remove them when duplicate branch rules do not match.
 - **Org-wide Config:** Label logic is controlled by `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml`.
 
 ---
@@ -92,7 +92,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ### C. PR Automation
 
-- **Labeler:** `.github/labeler.yml` applies file-owned `area:*` and `lang:*` labels. PR `type:*` labels remain router-owned and are never declared in the syncing labeler.
+- **Labeler:** `.github/labeler.yml` applies branch-derived `priority:*` defaults and file-owned `area:*`/`lang:*` labels. PR `type:*` labels remain router-owned and are never declared in the syncing labeler.
 - **Changelog Enforcement:** PRs missing changelog/release labels block merges; workflows auto-add `meta:needs-changelog` if absent.
 - **Status Transition:** Only one `status:*` at a time (e.g., `needs-review` → `needs-qa` → `ready-for-deployment`)
 - **Release Workflow:** Labels guide automated changelog compilation and semantic versioning after merge.
@@ -182,7 +182,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 - [GitHub Discussions](https://github.com/orgs/lightspeedwp/discussions)
 - [Agent Spec for Labeling](../agents/labeling.agent.md)
-- [labeling.yml Workflow](../.github/workflows/labeling.yml)
+- [labeling-unified.yml Workflow](../.github/workflows/labeling-unified.yml)
 
 *For questions or changes, open a PR or discussion in the `.github` repository.*
 
@@ -203,7 +203,7 @@ The labeling agent automates issue labelling, status/priority enforcement, issue
 ## 2. **How It Works**
 
 - **Entry Point:**
-  The agent is triggered via the `labeling.yml` workflow on issue and PR events.
+  The agent is triggered via the `labeling-unified.yml` workflow on issue and PR events.
 - **Config-Driven:**
   It uses `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml` for canonical label/type logic.
 - **Modular Utilities:**
@@ -304,7 +304,7 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 
 - `.github/labels.yml`: Canonical label definitions (names, colors, aliases)
 - `.github/branch-labels.yml` + `scripts/pr-template-router.js`: PR type defaults
-- `.github/labeler.yml`: File-owned area/lang label rules
+- `.github/labeler.yml`: Branch-priority and file-owned area/lang label rules
 - `.github/issue-types.yml`: Canonical issue type definitions
 - `../scripts/agents/includes/`: Shared JS helpers for all agents/scripts
 

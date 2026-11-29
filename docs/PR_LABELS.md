@@ -79,7 +79,7 @@ Every PR should use a standard branch prefix for correct label and template auto
 ## Label Automation
 
 - PR `type:*` assignment is handled by the **branch/template router** ([pr-template-router.js](../scripts/pr-template-router.js)).
-- **File-owned `area:*` and `lang:*` rules** are defined in [labeler.yml](../.github/labeler.yml). The syncing labeler must not declare router-owned type labels.
+- **Branch-priority and file-owned `area:*`/`lang:*` rules** are defined in [labeler.yml](../.github/labeler.yml). The syncing labeler must not declare router-owned PR type labels.
 - **Non-canonical or legacy labels** are automatically removed or migrated.
 
 ---
@@ -106,7 +106,7 @@ Every PR should use a standard branch prefix for correct label and template auto
 - [labeler.yml](../.github/labeler.yml)
 - [issue-types.yml](../.github/issue-types.yml)
 - [labeling.agent.md](../agents/labeling.agent.md)
-- [labeling.yml](../.github/workflows/labeling.yml)
+- [labeling-unified.yml](../.github/workflows/labeling-unified.yml)
 - [Labeling Strategy](./LABEL_STRATEGY.md)
 - [Automation Governance](./AUTOMATION_GOVERNANCE.md)
 

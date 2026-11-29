@@ -76,7 +76,7 @@ If your project allows hotfixes directly to `main`, ensure validation workflows 
 
 | Workflow | Branch | Purpose | Agent |
 | --- | --- | --- | --- |
-| **labeling.yml** | develop | Unified labelling, status/priority, and type automation | labeling.agent.js |
+| **labeling-unified.yml** | develop | Unified labelling, status/priority and issue-type automation; PR types are router-owned | labeling.agent.js |
 | **changelog-management.yml** | develop | Enforce changelog requirements and PR labelling standards | changelog validation |
 | **metadata-governance.yml** | issues / pull_request_target | Apply assignee and relationship metadata; inherit milestones only when explicitly linked | issue-pr-metadata.cjs |
 | **validate-footers** | validation step | Enforce branded footers on changed Markdown and catch missing footer drift | `scripts/validate-footers.js` |
@@ -325,7 +325,7 @@ All workflows must:
 | File | Purpose | Owner | Approval Required |
 | --- | --- | --- | --- |
 | `.github/labels.yml` | Label definitions, colours, aliases | Governance Team | 2 approvals |
-| `.github/labeler.yml` | File/branch-based label rules | Governance Team | 2 approvals |
+| `.github/labeler.yml` | Branch-priority and file-derived area/lang rules | Governance Team | 2 approvals |
 | `.github/issue-types.yml` | Issue type definitions and mappings | Governance Team | 2 approvals |
 
 ### Configuration Validation

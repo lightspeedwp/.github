@@ -50,7 +50,7 @@ The labeling system operates on two complementary principles:
 
 2. **Agent-Driven Automation**: A unified agent (`labeling.agent.md`, `labeling.agent.js`) orchestrates all labeling tasks:
    - Fetches rules from canonical configuration files
-   - Applies file-owned labels and issue content heuristics; the PR router owns branch-derived type defaults
+   - Applies labeler-owned branch-priority/file labels and issue content heuristics; the PR router owns PR type defaults
    - Enforces one-hot constraints (exactly one `status:*`, `priority:*`, and `type:*` per issue/PR)
    - Standardizes non-canonical labels to match the canonical set
    - Generates audit reports and optional GitHub artifacts
@@ -59,14 +59,14 @@ The labeling system operates on two complementary principles:
 
 The labeling system follows this 7-step execution flow:
 
-1. **Triggered**: GitHub Actions workflow (`labeling.yml`) detects issue, PR, or discussion event
+1. **Triggered**: GitHub Actions workflow (`labeling-unified.yml`) detects issue, PR, or discussion event
 2. **Fetch Config**: Agent fetches canonical rules from four YAML files
 3. **Analyze**: Determine which labels should apply based on:
    - File changes (via `labeler.yml` patterns)
-   - Branch names (via `.github/branch-labels.yml` and the PR router)
-   - Issue type or template (via `issue-types.yml`)
-   - Content heuristics (commit messages, issue body, PR description)
-4. **Apply**: Add labels that match canonical set in `labels.yml`
+   - Branch names (via `.github/branch-labels.yml` and the PR router, for PR type precedence)
+   - Native issue type (via `issue-types.yml`)
+   - Issue content heuristics (issue title and body only)
+4. **Apply**: The router adds PR types; the labeler adds branch-priority/file labels; the agent adds status, fallback priority and issue types
 5. **Enforce**: Remove conflicting labels (e.g., ensure only one `status:*`)
 6. **Standardize**: Migrate non-canonical labels to canonical equivalents (using aliases if defined)
 7. **Report**: Generate audit summary and optionally commit to repository
@@ -176,12 +176,12 @@ The labeling system follows this 7-step execution flow:
 ```
 GitHub Event (issue/PR/discussion)
     ↓
-labeling.yml Workflow Triggered
+labeling-unified.yml Workflow Triggered
     ↓
 Fetch Canonical Rules
 ├── labels.yml (definitions & aliases)
 ├── branch-labels.yml + pr-template-router.js (PR type defaults)
-├── labeler.yml (file-owned area/lang patterns only)
+├── labeler.yml (branch-priority + file-owned area/lang patterns)
 └── issue-types.yml (template mappings)
     ↓
 Analyze Item
@@ -261,7 +261,7 @@ The labeling system produces:
 | Component      | File                                                                 | Purpose                                |
 | -------------- | -------------------------------------------------------------------- | -------------------------------------- |
 | Agent Spec     | [../agents/labeling.agent.md](../agents/labeling.agent.md)      | Master specification and configuration |
-| Workflow       | [.github/workflows/labeling.yml](../.github/workflows/labeling.yml)          | GitHub Actions automation trigger      |
+| Workflow       | [.github/workflows/labeling-unified.yml](../.github/workflows/labeling-unified.yml)          | GitHub Actions automation trigger      |
 | Labels         | [.github/labels.yml](../.github/labels.yml)                                  | Canonical label definitions            |
 | Rules          | [.github/labeler.yml](../.github/labeler.yml)                                | Pattern-to-label mapping engine        |
 | Types          | [.github/issue-types.yml](../.github/issue-types.yml)                        | Issue type to label mappings           |
@@ -310,16 +310,16 @@ A: The agent performs alias-based migration for legacy label names. If you see a
 
 ## Execution Snapshot
 
-- Triggered on issue/PR open, update, or label events (`labeling.yml`).
+- Triggered on issue/PR open, update, or label events (`labeling-unified.yml`).
 - Analyse content, files, and metadata.
-- Apply or remove labels based on `.github/labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml`.
-- Enforce required labels (`status:*`, `priority:*`, `type:*`).
+- Apply or remove labels based on `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml`.
+- Enforce required labels (`status:*`, `priority:*`, `type:*`) without adding a competing PR type.
 - Remove redundant or conflicting labels.
 
 ## What It Checks
 
 - Presence of status, priority, and type labels.
-- File path, branch, and frontmatter-based label mapping.
+- Router-owned PR branch/type mapping and labeler-owned branch-priority/file mapping.
 - Conflict and redundancy resolution.
 
 ## Best Practices

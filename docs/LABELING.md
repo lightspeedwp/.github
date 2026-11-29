@@ -38,7 +38,7 @@ The labeling agent automates issue labelling, status/priority enforcement, issue
 ## 2. How It Works
 
 - **Entry Point:**
-  The agent is triggered via the `labeling.yml` workflow on issue and PR events.
+  The agent is triggered via the `labeling-unified.yml` workflow on issue and PR events.
 - **Config-Driven:**
   It uses `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml` for canonical label/type logic.
 - **Modular Utilities:**
@@ -139,9 +139,9 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 
 - `.github/labels.yml`: Canonical label definitions (names, colors, aliases)
 - `.github/branch-labels.yml` + `scripts/pr-template-router.js`: PR type defaults
-- `.github/labeler.yml`: File-owned area/lang label rules
+- `.github/labeler.yml`: Branch-priority and file-owned area/lang label rules
 - `.github/issue-types.yml`: Canonical issue type definitions
-- `.github/includes/`: Shared JS helpers for all agents/scripts
+- `scripts/agents/includes/`: Shared JS helpers for all agents/scripts
 
 ---
 

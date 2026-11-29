@@ -192,7 +192,7 @@ Opt-outs: use `<!-- meta: off -->` (legacy `<!-- branding: off -->`) for body-le
 | File              | Purpose                       | Owner         | Approval Required |
 | ----------------- | ----------------------------- | ------------- | ----------------- |
 | `labels.yml`      | Label definitions             | Platform Team | 2 approvals       |
-| `labeler.yml`     | File/branch-based label rules | Platform Team | 2 approvals       |
+| `labeler.yml`     | Branch-priority and file-derived area/lang rules | Platform Team | 2 approvals       |
 | `issue-types.yml` | Issue type definitions        | Platform Team | 2 approvals       |
 
 ### 5.2 Configuration Validation

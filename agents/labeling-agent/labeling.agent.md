@@ -1,7 +1,7 @@
 ---
 name: Labeling
 title: Labeling Agent
-description: Unified agent for dynamic, canonical, and automated labeling of issues and PRs. Handles status, type, priority, and project-field enforcement, label standardization, and migration based on .github/labels.yml.
+description: Unified agent for canonical labelling of issues and PRs. Handles status, priority, issue-type resolution, one-hot enforcement, standardisation and migration. The PR router owns PR type labels; Linear classification remains independent.
 target: github-copilot
 handoffs:
   - label: Start Implementation
@@ -9,7 +9,7 @@ handoffs:
     prompt: Now implement the labeling changes outlined above.
     send: false
 version: v2.0
-last_updated: "2026-10-06"
+last_updated: "2026-11-29"
 author: LightSpeedWP
 maintainer: Ash Shaw
 file_type: agent
@@ -74,7 +74,7 @@ created_date: '2026-08-29'
 ## Purpose
 
 - Single, canonical agent automating label application, enforcement, and standardization.
-- Applies labels by file/branch heuristics, content, and front matter.
+- Applies labeler-owned branch-priority/file rules and issue-type heuristics; the PR router owns PR `type:*` labels.
 - Ensures all labels conform to `.github/labels.yml`.
 - Removes/migrates legacy or non-canonical labels.
 - Replaces all prior status/type/label-standardization agents and workflows.
@@ -85,15 +85,16 @@ created_date: '2026-08-29'
 
 - **Config-Driven Architecture:**
   - `.github/labels.yml`: Canonical label set (names, colors, descriptions, aliases)
-  - `.github/labeler.yml`: File glob and branch pattern rules
-  - `.github/issue-types.yml`: Issue template type-to-label mappings
-  - All labeling logic is externalized in YAML - zero hardcoded rules
+  - `.github/branch-labels.yml`: Canonical PR branch-to-type mapping used by the router and for one-hot precedence
+  - `.github/labeler.yml`: Branch-priority and file-derived area/lang rules
+  - `.github/issue-types.yml`: Native issue type-to-label mappings
+  - Canonical label sets and file/branch mappings live in YAML; explicit content fallback markers live in the agent
 
 - **Intelligent Label Detection:**
-  - **Branch Prefix Matching**: Auto-detects types from branch names (`feat/`, `fix/`, `docs/`, etc.)
-  - **File Path Analysis**: Applies area/component labels based on changed files
-  - **Content Heuristics**: Analyzes title and body for keywords with priority ordering
-  - **Template Integration**: Pre-assigns labels based on issue template selection
+  - **Branch Prefix Matching**: Reads the router's canonical PR type mapping for precedence; it never adds a competing PR type
+  - **File Path Analysis**: Applies labeler-owned area/lang labels based on changed files
+  - **Content Heuristics**: Analyzes issue title and body for keywords with priority ordering
+  - **Native Issue Types**: Uses the native issue type before content fallbacks and the `type:task` default
 
 - **Robust Enforcement:**
   - **One-Hot Constraints**: Exactly one `status:*`, `priority:*`, and `type:*` per item
@@ -116,7 +117,7 @@ created_date: '2026-08-29'
   - All utilities are fully tested and independently reusable
 
 - **Unified Workflow:**
-  - Single workflow file ([labeling.yml](../.github/workflows/labeling.yml))
+  - Single workflow file ([labeling-unified.yml](../.github/workflows/labeling-unified.yml))
   - No separate status/type/standardization workflows
   - Event-driven triggers (issues, PRs, labels)
 
@@ -130,44 +131,36 @@ created_date: '2026-08-29'
 
 ## Execution Flow
 
-The labeling agent executes in 7 sequential steps:
+The labeling agent executes in 7 sequential stages:
 
-1. **Load Configurations**
-   - Parse `.github/labels.yml` for canonical label definitions
-   - Load `.github/labeler.yml` for pattern-matching rules
-   - Load `.github/issue-types.yml` for template mappings
-   - Build alias map for legacy label migration
+1. **Load Configurations and Live State**
+   - Parse `.github/labels.yml` for canonical labels and aliases
+   - Load `.github/labeler.yml`, `.github/issue-types.yml` and `.github/branch-labels.yml`
+   - Read live labels so queued events do not act on stale payload state
 
 2. **Apply Labeler Rules**
-   - Fetch changed files (PRs only)
-   - Match file paths against glob patterns
-   - Match branch name against prefix patterns
-   - Apply matching labels from labeler.yml
+   - Fetch changed files for PRs
+   - Apply branch-priority and file-derived area/lang rules
+   - Skip `type:*` rules for PRs because the router owns that family
 
-3. **Branch Prefix Detection** (PRs only)
-   - Extract branch name from PR head ref
-   - Match against `BRANCH_PREFIX_TYPE_MAP`
-   - Apply detected type label if missing
+3. **Enforce One-Hot Constraints**
+   - Reconcile `status:*`, `priority:*` and `type:*` against tracked live state
+   - Use the canonical branch mapping as PR type precedence, never as a competing type add
 
-4. **Enforce One-Hot Constraints**
-   - Group existing labels by category (`status:*`, `priority:*`, `type:*`)
-   - Remove duplicates using priority ordering for status
-   - Keep only one label per category
-
-5. **Apply Default Labels**
+4. **Apply Default Labels**
    - If no `status:*`: apply `status:needs-triage` (issues) or `status:needs-review` (PRs)
    - If no `priority:*`: apply `priority:normal`
-   - If no `type:*`: apply `type:task` (issues) or `type:chore` (PRs)
 
-6. **Content-Based Type Detection**
-   - Analyse title for keywords (higher confidence)
-   - Analyse body for keywords (fallback)
-   - Apply detected type if no type label exists
+5. **Resolve Issue Types** (issues only)
+   - Prefer the native issue type, then content detection, then `type:task`
+   - Never add a PR type; the router has already assigned it
 
-7. **Standardise/Migrate Labels**
-   - Find non-canonical labels
-   - Migrate using alias map
-   - Remove non-canonical labels
+6. **Apply PR Changelog Nudge**
+   - Add `meta:needs-changelog` when neither changelog meta label is present
+
+7. **Reconcile and Standardise**
+   - Re-read live labels and converge on the deterministic managed state
+   - Migrate aliases and remove non-canonical labels
 
 ## Best Practices
 
@@ -206,15 +199,29 @@ Defines all canonical labels with name, colour, description, and optional aliase
   description: "Awaiting code review"
 ```
 
-### `.github/labeler.yml`
+### `.github/branch-labels.yml`
 
-Maps file patterns and branch names to labels:
+Maps PR branch prefixes to exactly one canonical type label:
 
 ```yaml
-"type:feature":
+branch_labels:
+  fix:
+    default_labels:
+      - type:bug
+  revert:
+    default_labels:
+      - type:bug
+```
+
+### `.github/labeler.yml`
+
+Maps branch prefixes to priority defaults and file patterns to area/lang labels:
+
+```yaml
+priority:critical:
   - head-branch:
-      - "^feat/.*"
-      - "^feature/.*"
+      - "^hotfix/.*"
+      - "^security/.*"
 
 "area:block-editor":
   - changed-files:
@@ -249,7 +256,7 @@ whole-word signals rather than substring matches.
 - [labels.yml](../.github/labels.yml) - Canonical label definitions
 - [labeler.yml](../.github/labeler.yml) - Pattern-to-label rules
 - [issue-types.yml](../.github/issue-types.yml) - Template type mappings
-- [labeling.yml](../.github/workflows/labeling.yml) - GitHub Actions workflow
+- [labeling-unified.yml](../.github/workflows/labeling-unified.yml) - GitHub Actions workflow
 - [labeling.agent.js](../../scripts/agents/labeling.agent.js) - Main implementation
 - [Labeling Documentation](../../docs/LABELING.md) - Complete labeling system docs
 - [Label Strategy](../../docs/LABEL_STRATEGY.md) - Label philosophy and best practices

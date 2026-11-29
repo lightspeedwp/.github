@@ -191,7 +191,7 @@ See [docs/frontmatter/issue-templates.md](../docs/frontmatter/issue-templates.md
 
 ## 4. Label and Status Automation
 
-- Labels are applied automatically by the template’s frontmatter, by `.github/labeler.yml` (file/branch/type), and by agent workflows.
+- Issue-template frontmatter applies default labels when an issue is created. The labeling agent then assigns issue types from the native issue type, then content, then the `type:task` fallback, and applies status and fallback priority defaults. PR-template frontmatter does not apply labels; `.github/labeler.yml` owns PR branch-priority and file-derived area/lang rules, not PR types.
 - **Required labels per issue** (see [docs/LABEL_STRATEGY.md](../docs/LABEL_STRATEGY.md)):
   - One `status:*` (e.g., `status:needs-triage`)
   - One `priority:*` (e.g., `priority:normal`)
@@ -205,7 +205,7 @@ See [docs/frontmatter/issue-templates.md](../docs/frontmatter/issue-templates.md
 
 - Issues start as `status:needs-triage`, then move through `status:ready`, `status:in-progress`, `status:needs-review`, etc.
 - Automation ensures only one `status:*` and one `priority:*` label at any time.
-- The `labeling.yml` workflow, powered by `labeling.agent.js`, enforces label hygiene and triggers project meta sync.
+- The `labeling-unified.yml` workflow, powered by `labeling.agent.js`, enforces label hygiene and triggers project meta sync.
 
 ---
 

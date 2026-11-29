@@ -22,7 +22,7 @@ stability: stable
 
 # Issue Types Reference Guide
 
-> **Note:** All type assignment for issues and PRs is handled by the unified [labeling agent](../.gith../.github/agents/labeling.agent.md) and [labeling workflow](../.github/workflows/labeling.yml). The canonical type mapping is maintained in [issue-types.yml](../.github/issue-types.yml).
+> **Note:** Issue types are resolved by the unified [labeling agent](../agents/labeling.agent.md) and [labeling workflow](../.github/workflows/labeling-unified.yml) using [issue-types.yml](../.github/issue-types.yml). PR types are assigned exclusively by the branch/template router; Linear classification remains independent.
 
 ---
 

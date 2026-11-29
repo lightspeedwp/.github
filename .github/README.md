@@ -221,9 +221,10 @@ Refer to the organisation-wide [CHANGELOG.md](../CHANGELOG.md) for historical ch
 
 This repository is the **canonical, organisation-wide source** for:
 
-- **Labels** ([automation/labels.yml](./automation/labels.yml)): Official label names, colours, and descriptions.
-- **Labeler Rules** ([automation/labeler.yml](./automation/labeler.yml)): Automation for applying labels based on file paths, branch names, or PR type.
-- **Issue Types** ([automation/issue-types.yml](./automation/issue-types.yml)): Machine-readable definitions mapping issue templates, types, and automation.
+- **Labels** ([labels.yml](./labels.yml)): Official label names, colours, and descriptions.
+- **PR Type Routing** ([branch-labels.yml](./branch-labels.yml) and [pr-template-router.js](../scripts/pr-template-router.js)): Canonical PR template selection and exactly one branch-derived `type:*` label.
+- **Labeler Rules** ([labeler.yml](./labeler.yml)): Branch-derived priority defaults and file-derived `area:*`/`lang:*` labels. PR types remain router-owned.
+- **Issue Types** ([issue-types.yml](./issue-types.yml)): Machine-readable definitions mapping native issue types to canonical labels.
 
 ## GitHub Automation Workflow Process
 
@@ -304,7 +305,7 @@ graph TB
         H2[labeler.yml]
         H3[issue-types.yml]
         H4[AUTOMATION_GOVERNANCE.md]
-        D1[labeling.yml]
+        D1[labeling-unified.yml]
     end
 
     A --> A1
@@ -351,7 +352,7 @@ accDescr: Detailed diagram
 │   └── agent.md
 │
 ├── workflows/              # Reusable GitHub Actions workflows
-│   ├── labeling.yml
+│   ├── labeling-unified.yml
 │   └── ... (other workflows)
 │
 ├── metrics/                # Metrics collection and reporting
