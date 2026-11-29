@@ -49,7 +49,20 @@ describe('Claude agent adapter', () => {
     const content = fs.readFileSync(adapterPath, 'utf8');
     const frontmatter = YAML.parse(content.split(/^---$/m)[1]);
     expect(frontmatter.tools).toEqual(['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch']);
-    expect(content).toContain('agents/plan.agent.md');
+  });
+
+  it('resolves the canonical planning profile from the installed plugin root', () => {
+    const adapterPath = path.join(agentsRoot, 'adapters/claude/plan.agent.md');
+    const content = fs.readFileSync(adapterPath, 'utf8');
+    const pluginRoot = path.resolve(
+      repositoryRoot,
+      marketplace.plugins.find((plugin) => plugin.name === adapter.name).source
+    );
+
+    expect(content).toContain('${CLAUDE_PLUGIN_ROOT}/plan.agent.md');
+    expect(fs.readFileSync(path.join(pluginRoot, 'plan.agent.md'), 'utf8')).toBe(
+      fs.readFileSync(path.join(agentsRoot, 'plan.agent.md'), 'utf8')
+    );
   });
 
   it('excludes legacy AGENT.md files and templates', () => {
