@@ -31,7 +31,7 @@ stability: "stable"
 - Canonical agent profiles are root `agents/<name>.agent.md`; each profile is the single source of truth for one agent.
 - Optional `agents/<name>/` implementation folders hold code, tests, configuration and supporting documentation. A profile-only agent does not require an implementation folder or a code/spec pair.
 - Shared working instructions belong in `AGENTS.md` and must not be duplicated in individual profiles.
-- Browse the generated [Agent Catalogue](https://github.com/lightspeedwp/.github/blob/develop/docs/AGENT-INDEX.md) and follow the [Agent Standards](https://github.com/lightspeedwp/.github/blob/develop/docs/AGENT_STANDARDS.md) before creating or changing an agent.
+- Browse the generated [Agent Catalogue](docs/AGENT-INDEX.md) and follow the [Agent Standards](docs/AGENT_STANDARDS.md) before creating or changing an agent.
 - All contributors must follow the org [Coding Standards](instructions/coding-standards.instructions.md).
 
 ## Agent Test Status

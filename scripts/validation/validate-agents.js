@@ -15,7 +15,7 @@ import fs from 'fs';
 import path from 'path';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
-import { load } from 'js-yaml';
+import { load, JSON_SCHEMA } from 'js-yaml';
 import { fileURLToPath } from 'url';
 import { globSync } from 'glob';
 
@@ -67,14 +67,17 @@ function loadSchema(schemaPath) {
  * Extract frontmatter from agent file
  */
 function extractFrontmatter(content) {
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
+  // Same tolerance as the canonical hook: UTF-8 BOM, trailing blanks, LF or CRLF.
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---/);
   if (!match) {
     return null;
   }
   try {
-    return load(match[1]);
+    // JSON_SCHEMA keeps unquoted YYYY-MM-DD scalars as strings, like the hook.
+    return { data: load(match[1], { schema: JSON_SCHEMA }), parseError: null };
   } catch (err) {
-    return { error: `Failed to parse YAML: ${err.message}` };
+    return { data: null, parseError: `Failed to parse YAML: ${err.message}` };
   }
 }
 
@@ -109,8 +112,12 @@ function validateAgent(filePath) {
   }
 
   // Extract frontmatter
-  const frontmatter = extractFrontmatter(content);
-  if (!frontmatter) {
+  const extracted = extractFrontmatter(content);
+  if (
+    !extracted ||
+    (!extracted.parseError &&
+      (extracted.data === null || typeof extracted.data !== 'object' || Array.isArray(extracted.data)))
+  ) {
     results.invalid++;
     results.errors.push(`[${agentName}] No frontmatter found`);
     recordAgentResult(filePath, agentName, {
@@ -120,12 +127,14 @@ function validateAgent(filePath) {
     return;
   }
 
-  if (frontmatter.error) {
+  if (extracted.parseError) {
     results.invalid++;
-    results.errors.push(`[${agentName}] ${frontmatter.error}`);
-    recordAgentResult(filePath, agentName, { valid: false, errors: [frontmatter.error] });
+    results.errors.push(`[${agentName}] ${extracted.parseError}`);
+    recordAgentResult(filePath, agentName, { valid: false, errors: [extracted.parseError] });
     return;
   }
+
+  const frontmatter = extracted.data;
 
   if (frontmatter.file_type && frontmatter.file_type !== 'agent') {
     results.invalid++;
@@ -280,14 +289,16 @@ function validateCanonicalProfileNames() {
   const canonicalFiles = globSync(path.join(CANONICAL_AGENT_DIR, '*.agent.md'));
 
   for (const filePath of canonicalFiles) {
-    let frontmatter;
+    let extracted;
     try {
-      frontmatter = extractFrontmatter(fs.readFileSync(filePath, 'utf-8'));
+      extracted = extractFrontmatter(fs.readFileSync(filePath, 'utf-8'));
     } catch {
       // The per-file validation has already reported the read failure.
       continue;
     }
-    if (!frontmatter || frontmatter.error || typeof frontmatter.name !== 'string') continue;
+    if (!extracted || extracted.parseError) continue;
+    const frontmatter = extracted.data;
+    if (!frontmatter || typeof frontmatter.name !== 'string') continue;
     if (frontmatter.name.trim() === '') continue;
 
     const agentName = path.basename(filePath).replace(/\.agent\.md$/, '');

@@ -42,6 +42,25 @@ describe('agent-spec-validator', () => {
     expect(result.errors).toHaveLength(0);
   });
 
+  test('accepts a UTF-8 BOM and spaces after the opening delimiter', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asv-'));
+    fs.writeFileSync(
+      path.join(dir, 'sample-agent.agent.md'),
+      `﻿---  \n${validFrontmatter}\n---\n\n# Agent\n`
+    );
+    const result = hook.validate(dir);
+    expect(result.valid).toBe(true);
+    expect(result.errors).toHaveLength(0);
+  });
+
+  test('keeps an unquoted YYYY-MM-DD last_updated as a string', () => {
+    const result = hook.validate(
+      tmpAgent(validFrontmatter.replace('last_updated: "2026-11-27"', 'last_updated: 2026-11-27'))
+    );
+    expect(result.valid).toBe(true);
+    expect(result.errors).toHaveLength(0);
+  });
+
   test('accepts string metadata values', () => {
     const result = hook.validate(
       tmpAgent(

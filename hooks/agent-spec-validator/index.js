@@ -13,6 +13,18 @@ const Ajv = require('ajv');
 const addFormats = require('ajv-formats');
 const frontmatterSchema = require('../../.schemas/frontmatter.schema.json');
 
+/**
+ * Split YAML frontmatter, accepting a UTF-8 BOM, trailing blanks after the
+ * delimiters and LF or CRLF endings. Kept local so the hook stays portable.
+ * @param {string} content
+ * @returns {{frontmatter: string} | null}
+ */
+function splitFrontmatter(content) {
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(normalised);
+  return match ? { frontmatter: match[1] } : null;
+}
+
 const REQUIRED_FIELDS = ['name', 'description', 'file_type', 'title', 'last_updated'];
 const MANUALLY_VALIDATED_FIELDS = new Set([...REQUIRED_FIELDS, 'tools', 'metadata']);
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -77,14 +89,15 @@ function validate(target) {
   }
 
   const content = fs.readFileSync(profilePath, 'utf8');
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!match) {
+  const split = splitFrontmatter(content);
+  if (!split) {
     return { valid: false, errors: ['No YAML frontmatter found'], warnings };
   }
 
   let frontmatter;
   try {
-    frontmatter = yaml.load(match[1]);
+    // JSON_SCHEMA keeps unquoted YYYY-MM-DD scalars as strings, matching validate-skills.js.
+    frontmatter = yaml.load(split.frontmatter, { schema: yaml.JSON_SCHEMA });
   } catch (error) {
     return { valid: false, errors: [`YAML parse error: ${error.message}`], warnings };
   }

@@ -16,6 +16,22 @@ import PackageJsonValidator from './package-json-validator.js';
 
 const moduleRequire = createRequire(import.meta.url);
 const { validate: validateAgentProfile } = moduleRequire('../../../hooks/agent-spec-validator');
+const yaml = moduleRequire('js-yaml');
+const { splitFrontmatter } = moduleRequire('./skills-spec.js');
+
+/**
+ * Read a root profile's YAML `name`, or undefined when it is missing or unreadable.
+ * Parse problems are reported by the profile validator, so they are ignored here.
+ */
+function readProfileName(profilePath) {
+  try {
+    const split = splitFrontmatter(fs.readFileSync(profilePath, 'utf8'));
+    const data = split ? yaml.load(split.frontmatter, { schema: yaml.JSON_SCHEMA }) : null;
+    return typeof data?.name === 'string' && data.name.trim() !== '' ? data.name : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Required components for agent structure (7-item template)
@@ -309,9 +325,29 @@ class StructureChecker {
       .map((entry) => entry.name)
       .sort();
 
+    // Unique YAML names across the root set, matching validate-agents.js.
+    const idsByName = new Map();
+    for (const profile of profiles) {
+      const name = readProfileName(path.join(this.agentsDir, profile));
+      if (name === undefined) continue;
+      const ids = idsByName.get(name) || [];
+      ids.push(profile.replace(/\.agent\.md$/, ''));
+      idsByName.set(name, ids);
+    }
+
     for (const profile of profiles) {
       const profilePath = path.join(this.agentsDir, profile);
       const validation = validateAgentProfile(profilePath);
+      const agentId = profile.replace(/\.agent\.md$/, '');
+      const name = readProfileName(profilePath);
+      const sharedWith = name === undefined ? [] : (idsByName.get(name) || []).filter((id) => id !== agentId);
+      if (sharedWith.length > 0) {
+        validation.valid = false;
+        validation.errors.push(
+          `Duplicate canonical YAML name ${JSON.stringify(name)} is also used by ${sharedWith.sort().join(', ')}. ` +
+            'Fix: give every root agents/*.agent.md profile a unique YAML name.'
+        );
+      }
       const result = {
         agent: profile.replace(/\.agent\.md$/, ''),
         path: profilePath,

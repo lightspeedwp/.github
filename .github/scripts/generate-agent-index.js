@@ -137,6 +137,13 @@ function buildImplementationLink(spec) {
 }
 
 // Resolve category metadata without reading inherited Object properties.
+/**
+ * Escape table separators so a canonical name such as `Review | Agent` keeps its row shape.
+ */
+function escapeTableCell(value) {
+  return String(value).replace(/\|/g, '\\|');
+}
+
 function getCategoryInfo(category) {
   return Object.hasOwn(CATEGORY_INFO, category)
     ? CATEGORY_INFO[category]
@@ -203,7 +210,7 @@ Complete searchable index of all ${specs.length} canonical agent profiles in the
             ? '📝 Draft'
             : '🚫 Deprecated';
       const tags = agent.tags.length > 0 ? agent.tags.map((t) => `\`${t}\``).join(', ') : '—';
-      const specLink = `[${agent.name}](../${agent.path})`;
+      const specLink = `[${escapeTableCell(agent.name)}](../${agent.path})`;
 
       markdown += `| ${specLink} | ${statusBadge} | ${agent.version} | ${tags} |\n`;
     }
@@ -219,7 +226,7 @@ Complete searchable index of all ${specs.length} canonical agent profiles in the
 
   for (const spec of specs) {
     const statusBadge = spec.status === 'active' ? '✅' : spec.status === 'draft' ? '📝' : '🚫';
-    const specLink = `[${spec.name}](../${spec.path})`;
+    const specLink = `[${escapeTableCell(spec.name)}](../${spec.path})`;
     const catInfo = getCategoryInfo(spec.category);
 
     markdown += `| ${specLink} | ${catInfo.icon} ${spec.category} | ${statusBadge} ${spec.status} | ${spec.version} | ${spec.last_updated} |\n`;

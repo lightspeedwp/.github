@@ -73,7 +73,7 @@ function stagedRegistryFiles(rootDir) {
     'diff',
     '--cached',
     '--name-only',
-    '--diff-filter=AM',
+    '--diff-filter=AMT',
     '--no-renames',
     '-z',
   ]);

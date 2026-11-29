@@ -289,6 +289,53 @@ describe('adjustLinks', () => {
     );
   });
 
+  it('leaves fenced blocks and inline code untouched while rebasing real links', () => {
+    const oldDirectory = '/repo/agents/example-agent';
+    const newDirectory = '/repo/agents';
+    const body = [
+      '[Guide](README.md)',
+      '```md',
+      '[Guide](README.md)',
+      '```',
+      'Literal `[Guide](README.md)` stays.',
+    ].join('\n');
+
+    expect(adjustLinks(body, oldDirectory, newDirectory)).toBe(
+      [
+        '[Guide](example-agent/README.md)',
+        '```md',
+        '[Guide](README.md)',
+        '```',
+        'Literal `[Guide](README.md)` stays.',
+      ].join('\n')
+    );
+  });
+
+  it('keeps every line of an unterminated or longer fence literal', () => {
+    const oldDirectory = '/repo/agents/example-agent';
+    const newDirectory = '/repo/agents';
+    const unterminated = '```md\n[A](README.md)\n[B](README.md)';
+    const nested = '````md\n```\n[A](README.md)\n```\n[B](README.md)\n````\n[Real](README.md)';
+
+    expect(adjustLinks(unterminated, oldDirectory, newDirectory)).toBe(unterminated);
+    expect(adjustLinks(nested, oldDirectory, newDirectory)).toBe(
+      nested.replace('[Real](README.md)', '[Real](example-agent/README.md)')
+    );
+  });
+
+  it('points links to the legacy AGENT.md at the migrated canonical profile', () => {
+    const oldDirectory = '/repo/agents/example-agent';
+    const newDirectory = '/repo/agents';
+    const rewrite = {
+      from: '/repo/agents/example-agent/AGENT.md',
+      to: '/repo/agents/example-agent.agent.md',
+    };
+
+    expect(adjustLinks('[Self](AGENT.md#purpose)', oldDirectory, newDirectory, rewrite)).toBe(
+      '[Self](example-agent.agent.md#purpose)'
+    );
+  });
+
   it('rebases nested badge links while preserving titled angle and external destinations', () => {
     const oldDirectory = '/repo/agents/example-agent';
     const newDirectory = '/repo/agents';

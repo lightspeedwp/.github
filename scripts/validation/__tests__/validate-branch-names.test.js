@@ -146,8 +146,14 @@ describe('branch type contract', () => {
   });
 
   test('loads the shared branch rules through CLAUDE.md without duplicating the table', () => {
-    expect(claudeMd).toContain('@AGENTS.md');
+    const activeImport = /^@AGENTS\.md[ \t]*$/m;
+
+    expect(claudeMd).toMatch(activeImport);
     expect(claudeMd).not.toMatch(/### Allowed Type Values \(Use Exactly\)/);
+  });
+
+  test('does not treat a code-span mention as the CLAUDE.md import', () => {
+    expect('Shared rules live in `@AGENTS.md` for reference.').not.toMatch(/^@AGENTS\.md[ \t]*$/m);
   });
 
   test('keeps the portable branch instructions aligned with the validators', () => {

@@ -103,6 +103,14 @@ describe('Claude agent adapter', () => {
     expect(invalidProfiles).toEqual([]);
   });
 
+  it('gives the linting profile a Claude shell tool so it can run its lint checks', () => {
+    const content = fs.readFileSync(path.join(agentsRoot, 'linting-agent.agent.md'), 'utf8');
+    const frontmatter = parseFrontmatter(content);
+
+    expect(adapter.agents).toContain('./linting-agent.agent.md');
+    expect(frontmatter.tools).toEqual(expect.arrayContaining(['Read', 'Bash']));
+  });
+
   it('gives every TDD profile the Claude tools needed to implement and test changes', () => {
     const requiredTools = ['Edit', 'Write', 'Bash'];
     const tddProfiles = ['tdd-green', 'tdd-red', 'tdd-refactor'];

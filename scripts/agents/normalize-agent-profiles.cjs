@@ -92,15 +92,67 @@ function normaliseTools(value) {
   return undefined;
 }
 
-function adjustLinks(body, oldDirectory, newDirectory) {
+const INLINE_CODE = /(`[^`\n]*`)/;
+const FENCE_LINE = /^[ \t]{0,3}(`{3,}|~{3,})/;
+
+/**
+ * Rebase links outside code. Fenced blocks (``` or ~~~, closed by a fence of the
+ * same character and at least the same length, or the end of the body) and
+ * inline code spans hold literal text, not links, so they are copied unchanged.
+ */
+function adjustLinks(body, oldDirectory, newDirectory, profileRewrite) {
   if (oldDirectory === newDirectory) return body;
 
+  const rebaseProse = (text) =>
+    text
+      .split(INLINE_CODE)
+      .map((part, index) =>
+        index % 2 === 1 ? part : adjustLinkSegment(part, oldDirectory, newDirectory, profileRewrite)
+      )
+      .join('');
+
+  const output = [];
+  let prose = [];
+  let fence = null;
+
+  const flushProse = () => {
+    if (prose.length > 0) output.push(rebaseProse(prose.join('\n')));
+    prose = [];
+  };
+
+  for (const line of body.split('\n')) {
+    const opening = FENCE_LINE.exec(line);
+    if (fence) {
+      output.push(line);
+      if (opening && opening[1][0] === fence.char && opening[1].length >= fence.length) {
+        fence = null;
+      }
+    } else if (opening) {
+      flushProse();
+      output.push(line);
+      fence = { char: opening[1][0], length: opening[1].length };
+    } else {
+      prose.push(line);
+      continue;
+    }
+  }
+  flushProse();
+
+  // Lines were split on '\n', so rejoining preserves the original layout.
+  return output.join('\n');
+}
+
+function adjustLinkSegment(body, oldDirectory, newDirectory, profileRewrite) {
   const rebaseHref = (href) => {
     if (/^(?:[A-Za-z][A-Za-z0-9+.-]*:|#|\/)/.test(href)) return href;
     const suffixIndex = href.search(/[?#]/);
     const target = suffixIndex === -1 ? href : href.slice(0, suffixIndex);
     const suffix = suffixIndex === -1 ? '' : href.slice(suffixIndex);
-    const absoluteTarget = path.resolve(oldDirectory, target);
+    let absoluteTarget = path.resolve(oldDirectory, target);
+    // A link to the legacy AGENT.md must follow the migrated canonical profile.
+    if (profileRewrite && absoluteTarget === path.resolve(profileRewrite.from)) {
+      absoluteTarget = path.resolve(profileRewrite.to);
+    }
     return `${path.relative(newDirectory, absoluteTarget).split(path.sep).join('/') || '.'}${suffix}`;
   };
 
@@ -256,7 +308,10 @@ function collectChanges(repoRoot = REPO_ROOT) {
     });
     errors.push(...normalised.errors);
     if (normalised.errors.length > 0) continue;
-    const adjustedBody = adjustLinks(parsed.body, path.dirname(legacyPath), agentsDir);
+    const adjustedBody = adjustLinks(parsed.body, path.dirname(legacyPath), agentsDir, {
+      from: legacyPath,
+      to: targetPath,
+    });
     const output = serialiseProfile(normalised.data, adjustedBody);
     changes.push({ type: 'migrate', filePath: targetPath, legacyPath, output });
   }

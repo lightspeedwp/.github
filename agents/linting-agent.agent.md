@@ -63,6 +63,7 @@ tools:
   - search
   - edit
   - Read
+  - Bash
 permissions:
   - read
   - write

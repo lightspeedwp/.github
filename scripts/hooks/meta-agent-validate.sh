@@ -40,6 +40,20 @@ for FILE in "${STAGED_FILES[@]}"; do
 	fi
 
 	printf '  Checking: %s ... ' "$FILE"
+
+	# Root agent profiles follow the canonical profile contract, which has no
+	# repository-type fields such as `language`; use the canonical validator.
+	if [[ "$FILE" =~ ^agents/[^/]+\.agent\.md$ ]]; then
+		if CANONICAL_OUTPUT=$(node "$REPO_ROOT/hooks/agent-spec-validator/index.js" "$REPO_ROOT/$FILE" 2>&1); then
+			printf '%s\n' 'passed'
+		else
+			printf '%s\n' 'failed'
+			ERRORS=$((ERRORS + 1))
+			printf '%s\n' "$CANONICAL_OUTPUT" | sed 's/^/    /'
+		fi
+		continue
+	fi
+
 	VALIDATION_OUTPUT=$(
 		AGENT_PATH="$AGENT_PATH" AGENT_FILE="$FILE" node --input-type=commonjs - 2>&1 <<'NODE' || printf '%s\n' 'ERROR'
 const fs = require('fs');

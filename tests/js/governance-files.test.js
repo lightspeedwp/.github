@@ -114,7 +114,8 @@ describe('governance file refactor', () => {
     );
 
     test('loads the shared workflow through the CLAUDE.md import without duplicating it', () => {
-      expect(claude).toContain('@AGENTS.md');
+      expect(claude).toMatch(/^@AGENTS\.md[ \t]*$/m);
+      expect('See `@AGENTS.md` for details.').not.toMatch(/^@AGENTS\.md[ \t]*$/m);
       expect(claude).not.toMatch(/^## Specification-First Workflow \(SpecKit\)$/m);
     });
 

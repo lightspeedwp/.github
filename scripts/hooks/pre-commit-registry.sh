@@ -28,8 +28,18 @@ log_error() {
 }
 
 # Check if registry files exist in staging area
-staged_files="$(git diff --cached --name-only --no-renames)"
-if grep -qE '^(agents/registry\.json|skills/registry\.json|agents/[^/]+/registry\.json|skills/by-category/[^/]+\.json|skills/[^/]+/registry\.json)$' <<<"$staged_files"; then
+# NUL-delimited paths avoid Git's core.quotePath quoting of non-ASCII names.
+# Read every record (no early exit) so git is never killed by SIGPIPE under pipefail;
+# a bash read loop avoids relying on grep -z, which differs between GNU and BSD.
+registry_pattern='^(agents/registry\.json|skills/registry\.json|agents/[^/]+/registry\.json|skills/by-category/[^/]+\.json|skills/[^/]+/registry\.json)$'
+registry_staged=0
+while IFS= read -r -d '' staged_file; do
+	if [[ "$staged_file" =~ $registry_pattern ]]; then
+		registry_staged=1
+	fi
+done < <(git diff --cached --name-only --no-renames -z)
+
+if [ "$registry_staged" -eq 1 ]; then
 	log_info "Registry files detected in staged changes. Validating freshness..."
 
 	# Validate only when the registry checker exists; never silently accept
