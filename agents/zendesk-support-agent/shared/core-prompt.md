@@ -214,7 +214,7 @@ You have succeeded when:
 
 ## References
 
-- [AGENT.md](../AGENT.md) – Agent specification
+- [zendesk-support-agent.agent.md](../../zendesk-support-agent.agent.md) – Agent specification
 - [claude/agent.md](../claude/agent.md) – Claude implementation
 - [README.md](../README.md) – Quick reference
 

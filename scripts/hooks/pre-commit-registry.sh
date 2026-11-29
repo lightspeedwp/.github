@@ -31,7 +31,8 @@ log_error() {
 if git diff --cached --name-only | grep -qE '(agents/registry\.json|skills/registry\.json|agents/.*/registry\.json)'; then
 	log_info "Registry files detected in staged changes. Validating freshness..."
 
-	# Run validation (will be implemented in Phase 2)
+	# Validate only when the registry checker exists; never silently accept
+	# an unvalidated registry change.
 	if [ -f "$VALIDATION_SCRIPT" ]; then
 		if node "$VALIDATION_SCRIPT" --check-freshness; then
 			log_info "Registry validation passed ✓"
@@ -41,7 +42,9 @@ if git diff --cached --name-only | grep -qE '(agents/registry\.json|skills/regis
 			exit 1
 		fi
 	else
-		log_warn "Registry validation script not yet implemented (Phase 2 work)"
+		log_error "Registry validation script not found: $VALIDATION_SCRIPT"
+		log_error "Registry changes cannot be committed until freshness validation is available."
+		exit 1
 	fi
 fi
 

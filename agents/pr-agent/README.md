@@ -76,5 +76,5 @@ When any of these documents change, this agent's skills (particularly `validate-
 
 ## Related Documentation
 
-- **Full Agent Details:** See [AGENT.md](./AGENT.md)
+- **Full Agent Details:** See [pr-agent.agent.md](../pr-agent.agent.md)
 - **Version History:** See [CHANGELOG.md](./CHANGELOG.md)

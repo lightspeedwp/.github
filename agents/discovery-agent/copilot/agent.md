@@ -276,7 +276,7 @@ Copilot provides GitHub-optimized responses:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [skills.yaml](./skills.yaml) – Skill definitions
-- [AGENT.md](../AGENT.md) – Agent specification
+- [discovery-agent.agent.md](../../discovery-agent.agent.md) – Agent specification
 - [README.md](../README.md) – Quick reference
 
 ---

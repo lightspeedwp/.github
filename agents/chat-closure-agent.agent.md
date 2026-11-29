@@ -302,7 +302,6 @@ Memory entries are indexed in `.remember/MEMORY.md`:
 
 ```
 agents/chat-closure-agent/
-├── AGENT.md                           # This file
 ├── README.md                          # Quick reference
 ├── shared/
 │   ├── core-analysis.js               # ✅ Phase 1
@@ -344,7 +343,7 @@ agents/chat-closure-agent/
 | 1 | Core Analysis | ✅ Complete | 29/29 |
 | 2 | Memory & Handoff | ✅ Complete | 58/58 |
 | 3 | Workspace Cleaner | ✅ Complete | 14/14 |
-| 3 | AGENT.md | ⏳ In Progress | — |
+| 3 | chat-closure-agent.agent.md | ⏳ In Progress | — |
 | 3 | claude/prompt.md | ⏳ In Progress | — |
 | 3 | Integration Tests | ⏳ Planned | — |
 | 4 | Documentation | ⏳ Planned | — |

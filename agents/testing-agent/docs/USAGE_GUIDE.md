@@ -457,7 +457,7 @@ Agent provides:
 - [PHPUnit Implementation Guide](../guides/phpunit-implementation-guide.md)
 - [pytest Implementation Guide](../guides/pytest-implementation-guide.md)
 - [Playwright Implementation Guide](../guides/playwright-implementation-guide.md)
-- [Agent AGENT.md](../AGENT.md) — Core agent documentation
+- [Agent profile](../../testing-agent.agent.md) — Core agent documentation
 
 ---
 

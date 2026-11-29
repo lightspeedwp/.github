@@ -11,6 +11,7 @@ const path = require('path');
 const yaml = require('js-yaml');
 
 const REQUIRED_FIELDS = ['name', 'description', 'file_type', 'title', 'last_updated'];
+const VALID_STATUSES = new Set(['active', 'draft', 'deprecated', 'experimental']);
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function resolveProfile(target) {
@@ -76,6 +77,10 @@ function validate(target) {
 
   if (frontmatter?.last_updated !== undefined && !isCalendarDate(frontmatter.last_updated)) {
     errors.push('last_updated must be a valid ISO date, YYYY-MM-DD');
+  }
+
+  if (frontmatter?.status !== undefined && !VALID_STATUSES.has(frontmatter.status)) {
+    errors.push('status must be active, draft, deprecated or experimental');
   }
 
   if (frontmatter?.tools !== undefined) {

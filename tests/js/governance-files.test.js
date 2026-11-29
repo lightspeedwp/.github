@@ -101,12 +101,17 @@ describe('governance file refactor', () => {
   });
 
   describe('specification-first workflow', () => {
-    const workflow = extractSection(claude, /^## Specification-First Workflow \(SpecKit\)$/m);
+    const workflow = extractSection(agents, /^## Specification-First Workflow \(SpecKit\)$/m);
     const overview = extractSection(
       workflow,
       /^\*\*All feature work follows the specification-first process:\*\*$/m,
       /^### /m
     );
+
+    test('loads the shared workflow through the CLAUDE.md import without duplicating it', () => {
+      expect(claude).toContain('@AGENTS.md');
+      expect(claude).not.toMatch(/^## Specification-First Workflow \(SpecKit\)$/m);
+    });
 
     test('defines the expected workflow in execution order', () => {
       const steps = [...overview.matchAll(/^\d+\. \*\*([^*]+)\*\*/gm)].map(([, step]) => step);

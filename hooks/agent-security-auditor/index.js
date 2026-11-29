@@ -2,41 +2,53 @@
 /**
  * Agent Security Auditor Hook
  *
- * Scans an agent's text/config files for likely hardcoded credentials and
- * unsafe patterns. Confirmed credential assignments (quoted OR unquoted, in
- * Markdown, JSON, YAML, JS, and .env files) are reported as errors and block.
+ * Scans an agent's `.json`, `.md`, `.js`, `.yaml`, `.yml` and `.env` files for
+ * likely hardcoded credentials and unsafe patterns. Confirmed credential
+ * assignments (quoted OR unquoted) are reported as errors and block.
  * A file may opt out with the directive `SKIP:agent-security-auditor`; skips
  * are surfaced as warnings so bypasses remain auditable.
  *
  * @module hooks/agent-security-auditor
  */
 
-const fs = require("fs");
-const path = require("path");
+const fs = require('fs');
+const path = require('path');
 
-const SCANNABLE_EXT = new Set([".json", ".md", ".js", ".yaml", ".yml"]);
-const SKIP_DIRECTIVE = "SKIP:agent-security-auditor";
+const SCANNABLE_EXT = new Set(['.json', '.md', '.js', '.yaml', '.yml']);
+const SKIP_DIRECTIVE = 'SKIP:agent-security-auditor';
+
+// Exact fake values used by repository test fixtures and documented negative
+// examples. Near-miss values are deliberately not exempted.
+const FIXTURE_VALUES = new Set([
+  'test-token-12345',
+  'valid_key_pem_format',
+  'gh_test_token',
+  'secret123',
+  'FAKE_TOKEN_1234567890abcdef',
+  'secret-key-123',
+  'my-secret',
+  'my-secret\\n✅',
+]);
 
 // Keys whose assigned values are treated as credentials.
 const SECRET_KEY =
-  "(?:password|passwd|pwd|api[_-]?key|secret[_-]?key|access[_-]?key|aws_secret_access_key|auth[_-]?token|client[_-]?secret|private[_-]?key|secret|token)";
+  '(?:password|passwd|pwd|api[_-]?key|secret[_-]?key|access[_-]?key|aws_secret_access_key|auth[_-]?token|client[_-]?secret|private[_-]?key|secret|token)';
 // key <:|=> value, where value is single/double quoted or an unquoted scalar.
 const ASSIGN_RE = new RegExp(
   `${SECRET_KEY}["']?\\s*[:=]\\s*(?<val>'[^']+'|"[^"]+"|[^\\s#'"]+)`,
-  "gi",
+  'gi'
 );
 
 const SOFT_PATTERNS = [
-  { name: "Bearer token", regex: /bearer\s+[A-Za-z0-9._-]{16,}/gi },
-  { name: "Private key block", regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
+  { name: 'Bearer token', regex: /bearer\s+[A-Za-z0-9._-]{16,}/gi },
+  { name: 'Private key block', regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
 ];
 
 // Values that are references or placeholders, not real secrets.
 const SAFE_VALUE_RE =
   /^(?:\$\{|\$\{\{|<|secrets\.|env\.|process\.env|os\.environ|vault:|process\.|import\.meta)/i;
 // Prefixes that mark a value as an obvious placeholder (matched at start).
-const PLACEHOLDER_PREFIX_RE =
-  /^(?:your[-_]|example|placeholder|changeme|change-me)/i;
+const PLACEHOLDER_PREFIX_RE = /^(?:your[-_]|example|placeholder|changeme|change-me)/i;
 // Whole-value placeholder tokens.
 const PLACEHOLDER_RE =
   /^(?:xxx+|redacted|none|null|true|false|test|dummy|sample|todo|tbd|\.\.\.|\*+)$/i;
@@ -47,12 +59,21 @@ const PLACEHOLDER_RE =
  * @returns {boolean}
  */
 function isLikelySecret(rawValue) {
-  const value = rawValue.replace(/^['"]|['"]$/g, "").trim();
+  const value = rawValue.replace(/^['"]|['"]$/g, '').trim();
   if (value.length < 8) return false;
   if (SAFE_VALUE_RE.test(value)) return false;
+  // Known runtime configuration objects hold references, not embedded literals.
+  if (
+    /^(?:appCredentials|credentials|config|options|params|context|self|tokens)\.[A-Za-z_$][\w$]*[;,)\]}]*$/i.test(
+      value
+    )
+  ) {
+    return false;
+  }
+  if (FIXTURE_VALUES.has(value)) return false;
   if (PLACEHOLDER_PREFIX_RE.test(value)) return false;
   if (PLACEHOLDER_RE.test(value)) return false;
-  if (value.includes("example") || value.includes("YOUR_")) return false;
+  if (value.includes('example') || value.includes('YOUR_')) return false;
   // Pure UPPER_SNAKE_CASE tokens are env-var-name references, not secrets.
   if (/^[A-Z][A-Z0-9_]+$/.test(value)) return false;
   return true;
@@ -60,15 +81,17 @@ function isLikelySecret(rawValue) {
 
 function isScannable(file) {
   const base = path.basename(file);
-  if (base === ".env" || base.startsWith(".env.")) return true;
+  if (base === '.env' || base.startsWith('.env.')) return true;
   return SCANNABLE_EXT.has(path.extname(file));
 }
 
-function getAllFiles(dir) {
+function getAllFiles(target) {
+  if (fs.statSync(target).isFile()) return [target];
+
   const out = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === ".git") continue;
-    const full = path.join(dir, entry.name);
+  for (const entry of fs.readdirSync(target, { withFileTypes: true })) {
+    if (entry.name === '.git') continue;
+    const full = path.join(target, entry.name);
     if (entry.isDirectory()) {
       out.push(...getAllFiles(full));
     } else {
@@ -79,7 +102,7 @@ function getAllFiles(dir) {
 }
 
 function lineOf(content, index) {
-  return content.slice(0, index).split("\n").length;
+  return content.slice(0, index).split('\n').length;
 }
 
 /**
@@ -91,10 +114,11 @@ function validate(targetPath) {
   const warnings = [];
 
   const files = getAllFiles(targetPath).filter(isScannable);
+  const displayRoot = fs.statSync(targetPath).isFile() ? path.dirname(targetPath) : targetPath;
 
   for (const file of files) {
-    const content = fs.readFileSync(file, "utf8");
-    const rel = path.relative(targetPath, file);
+    const content = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(displayRoot, file);
 
     if (content.includes(SKIP_DIRECTIVE)) {
       warnings.push(`Security audit skipped via directive in ${rel}`);
@@ -102,11 +126,9 @@ function validate(targetPath) {
     }
 
     for (const m of content.matchAll(ASSIGN_RE)) {
-      const value = m.groups && m.groups.val ? m.groups.val : "";
+      const value = m.groups && m.groups.val ? m.groups.val : '';
       if (isLikelySecret(value)) {
-        errors.push(
-          `Hardcoded credential in ${rel}:${lineOf(content, m.index)}`,
-        );
+        errors.push(`Hardcoded credential in ${rel}:${lineOf(content, m.index)}`);
       }
     }
     for (const { name, regex } of SOFT_PATTERNS) {
@@ -120,8 +142,8 @@ function validate(targetPath) {
 }
 
 module.exports = {
-  name: "agent-security-auditor",
-  description: "Scans agent files for hardcoded secrets and unsafe patterns",
+  name: 'agent-security-auditor',
+  description: 'Scans agent files for hardcoded secrets and unsafe patterns',
   validate,
   isLikelySecret,
 };

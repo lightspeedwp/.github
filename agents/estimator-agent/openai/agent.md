@@ -298,7 +298,7 @@ def estimate_with_retry(project_description):
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [tools.json](./tools.json) – Function specifications
-- [AGENT.md](../AGENT.md) – Agent specification
+- [estimator-agent.agent.md](../../estimator-agent.agent.md) – Agent specification
 - [README.md](../README.md) – Quick reference
 
 ---

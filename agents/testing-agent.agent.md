@@ -226,7 +226,7 @@ point-in-time historical snapshot from migration** — for reference only:
 > tamper-evidence. Do not treat the snapshot as authoritative or re-introduce a
 > self-referential checksum over files that are actively edited.
 
-The **canonical behaviour** is defined by this `AGENT.md`,
+The **canonical behaviour** is defined by this `testing-agent.agent.md`,
 [`shared/core-prompt.md`](testing-agent/shared/core-prompt.md), and the provider configs; the
 core agent-attached skill is `test-pack-builder`
 ([`skills/agent-attached/hermes/test-pack-builder/SKILL.md`](testing-agent/skills/agent-attached/hermes/test-pack-builder/SKILL.md)).

@@ -295,7 +295,7 @@ openai assistant call design-partner
 
 ## Related Resources
 
-- [AGENT.md](./AGENT.md) – Complete agent specification
+- [design-partner-agent.agent.md](../design-partner-agent.agent.md) – Complete agent specification
 - [claude/agent.md](./claude/agent.md) – Claude implementation
 - [copilot/agent.md](./copilot/agent.md) – Copilot integration
 - [openai/agent.md](./openai/agent.md) – OpenAI setup
@@ -309,7 +309,7 @@ For issues, feature requests, or agent improvements:
 
 - 🐛 [Report issues](https://github.com/lightspeedwp/.github/issues)
 - 💡 [Feature requests](https://github.com/lightspeedwp/.github/discussions)
-- 📖 [Documentation](./AGENT.md)
+- 📖 [Documentation](../design-partner-agent.agent.md)
 
 ## Contributing
 

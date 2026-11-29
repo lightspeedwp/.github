@@ -45,6 +45,12 @@ describe('agent-spec-validator', () => {
     expect(result.errors.join(' ')).toMatch(/last_updated/);
   });
 
+  test('unknown status fails', () => {
+    const result = hook.validate(tmpAgent(`${validFrontmatter}\nstatus: bogus`));
+    expect(result.valid).toBe(false);
+    expect(result.errors.join(' ')).toMatch(/status/);
+  });
+
   test('invalid date and comma-separated tools fail', () => {
     const result = hook.validate(
       tmpAgent(

@@ -19,6 +19,7 @@ setup() {
     pre-commit-agent-spec-validation.sh \
     pre-commit-registry.sh; do
     [ -f "$HOOKS_DIR/$hook" ]
+    [ -x "$HOOKS_DIR/$hook" ]
     [ ! -e "$REPO_ROOT/hooks/$hook" ]
   done
 }

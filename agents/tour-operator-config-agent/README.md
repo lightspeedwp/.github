@@ -43,7 +43,7 @@ The Tour Operator Config Agent helps establish and optimise tour operator websit
 
 ## Related Documentation
 
-- [`AGENT.md`](./AGENT.md) — full specification with capabilities and limitations
+- [`AGENT.md`](../tour-operator-config-agent.agent.md) — full specification with capabilities and limitations
 - [`claude/agent.md`](./claude/agent.md) — Claude-specific system prompt and tools
 - [`copilot/agent.md`](./copilot/agent.md) — Copilot GitHub integration and skills
 - [`openai/agent.md`](./openai/agent.md) — OpenAI API-first configuration
