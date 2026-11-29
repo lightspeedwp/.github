@@ -278,7 +278,7 @@ node --version
 npm run setup:restructuring  # (to be implemented in Phase 1)
 
 # Verify git hook is in place
-ls -la .github/hooks/pre-commit-registry.sh
+ls -la scripts/hooks/pre-commit-registry.sh
 ```
 
 ### Phase 2: Foundational (Execute in Order)

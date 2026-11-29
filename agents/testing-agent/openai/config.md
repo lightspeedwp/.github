@@ -52,7 +52,7 @@ production deployments.
 
    ```bash
    # .env.local (git-ignored)
-   OPENAI_API_KEY=sk-proj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   OPENAI_API_KEY=your_key_here
    OPENAI_ORG_ID=org-xxxxxxxxxxxxxxxxxxxxxxxx  # Optional; if using org accounts
    ```
 

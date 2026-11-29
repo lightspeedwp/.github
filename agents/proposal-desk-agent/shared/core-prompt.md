@@ -373,7 +373,7 @@ You have succeeded when:
 
 ## References
 
-- [AGENT.md](../AGENT.md) – Full agent specification
+- [proposal-desk-agent.agent.md](../../proposal-desk-agent.agent.md) – Full agent specification
 - [claude/agent.md](../claude/agent.md) – Claude implementation
 - [README.md](../README.md) – Quick reference guide
 - [tools.json](../claude/tools.json) – Available tools and schemas

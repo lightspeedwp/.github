@@ -276,7 +276,7 @@ You will:
 
 - [core-prompt.md](../shared/core-prompt.md) – Provider-agnostic methodology
 - [tools.json](./tools.json) – Complete tool specifications with schemas
-- [AGENT.md](../AGENT.md) – Full agent specification
+- [proposal-desk-agent.agent.md](../../proposal-desk-agent.agent.md) – Full agent specification
 - [README.md](../README.md) – Quick reference for all providers
 
 _Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_

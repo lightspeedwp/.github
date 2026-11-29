@@ -291,7 +291,7 @@ started Phase 4 documentation (architecture, usage guide, testing guide).
 
 ## Reference Materials
 
-- **Agent Specification:** [AGENT.md](../AGENT.md)
+- **Agent Specification:** [Canonical agent profile](../../chat-closure-agent.agent.md)
 - **Architecture:** [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)
 - **Implementation:** [claude/prompt.md](../claude/prompt.md)
 - **Test Suite:** [tests/](../tests/)
@@ -499,5 +499,5 @@ I was working on completing the Phase 4 documentation. Let me continue with the 
 - [ARCHITECTURE.md](../docs/ARCHITECTURE.md) — System design and components
 - [USAGE_GUIDE.md](../docs/USAGE_GUIDE.md) — API reference and invocation patterns
 - [TESTING_GUIDE.md](../docs/TESTING_GUIDE.md) — Test patterns and coverage
-- [AGENT.md](../AGENT.md) — Full agent specification
+- [chat-closure-agent.agent.md](../../chat-closure-agent.agent.md) — Full agent specification
 - [claude/prompt.md](../claude/prompt.md) — Claude provider implementation
