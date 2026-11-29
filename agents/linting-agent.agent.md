@@ -93,4 +93,6 @@ title: Linting Agent
 **Instructions**:
 When activated, analyze code changes for lint errors/warnings, summarize findings, and recommend fixes. Output a checklist for remediation and highlight any blocking issues for CI/CD.
 
+In Claude Code, `Bash` runs the repository's lint commands; existing Copilot identifiers remain available on the Copilot path.
+
 *Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP*

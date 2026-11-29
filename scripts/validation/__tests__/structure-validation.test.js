@@ -374,6 +374,51 @@ describe('StructureChecker', () => {
       });
     });
 
+    it('marks every root profile with a duplicate YAML name non-conformant', () => {
+      const rootDir = fs.mkdtempSync(path.join(testFixturesDir, 'duplicate-profile-names-'));
+      const profilesDir = path.join(rootDir, 'agents');
+
+      try {
+        fs.mkdirSync(profilesDir, { recursive: true });
+        const duplicateProfile = VALID_AGENT_PROFILE.replace(
+          'name: other-agent',
+          'name: Shared Reviewer'
+        );
+        fs.writeFileSync(path.join(profilesDir, 'alpha.agent.md'), `\uFEFF${duplicateProfile}`);
+        fs.writeFileSync(path.join(profilesDir, 'beta.agent.md'), duplicateProfile);
+
+        const results = new StructureChecker({ rootDir }).checkAllAgents();
+
+        expect(results).toMatchObject({ total: 2, conformant: 0, nonConformant: 2 });
+        expect(results.byAgent.map((entry) => entry.agent)).toEqual(['alpha', 'beta']);
+        for (const [agentName, otherId] of [
+          ['alpha', 'beta'],
+          ['beta', 'alpha'],
+        ]) {
+          const result = results.byAgent.find((entry) => entry.agent === agentName);
+          expect(result).toMatchObject({
+            agent: agentName,
+            conformant: false,
+            present: ['canonical profile'],
+            missing: [],
+            componentCount: 1,
+            maxComponents: 1,
+          });
+          expect(result.issues).toEqual([
+            {
+              component: `${agentName}.agent.md`,
+              severity: 'error',
+              message:
+                `Duplicate canonical YAML name "Shared Reviewer" is also used by ${otherId}. ` +
+                'Fix: give every root agents/*.agent.md profile a unique YAML name.',
+            },
+          ]);
+        }
+      } finally {
+        fs.rmSync(rootDir, { recursive: true, force: true });
+      }
+    });
+
     it('rejects a broken-only profile whilst accepting a valid profile without an implementation folder', () => {
       const rootDir = fs.mkdtempSync(path.join(testFixturesDir, 'profile-validation-'));
       const profilesDir = path.join(rootDir, 'agents');

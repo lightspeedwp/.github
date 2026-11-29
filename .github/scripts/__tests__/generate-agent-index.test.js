@@ -517,6 +517,54 @@ testCase('Category grouping supports ordinary and inherited-property names');
   );
 }
 
+// Test 22: pipe characters in profile names must not split Markdown table cells
+testCase('Profile names with pipes retain Markdown table cell boundaries');
+{
+  const nameCases = [
+    {
+      name: 'Review Agent',
+      file: 'review-agent.agent.md',
+      displayName: 'Review Agent',
+    },
+    {
+      name: 'Review | Agent',
+      file: 'review-pipe-agent.agent.md',
+      displayName: 'Review \\| Agent',
+    },
+  ];
+  const baseSpec = {
+    description: 'Test profile',
+    category: 'configuration',
+    status: 'active',
+    version: '1.0.0',
+    implementation: null,
+    tags: [],
+    created_date: '',
+    last_updated: '',
+    author: 'Test Author',
+    language: 'en',
+  };
+  const nameSpecs = nameCases.map(({ name, file }) => ({
+    ...baseSpec,
+    name,
+    file,
+    path: `agents/${file}`,
+  }));
+  const nameMarkdown = generateIndex(nameSpecs);
+  const tableRows = nameMarkdown.split('\n').filter((line) => line.startsWith('| ['));
+
+  for (const { name, file, displayName } of nameCases) {
+    const link = `[${displayName}](../agents/${file})`;
+    const rows = tableRows.filter((row) => row.includes(link));
+    assertEqual(rows.length, 2, `${name} should have one row in each Markdown table`);
+    assertEqual(
+      rows.map((row) => row.split(/(?<!\\)\|/).length - 2).join(','),
+      '4,5',
+      `${name} should retain four category cells and five catalogue cells`
+    );
+  }
+}
+
 console.log('');
 console.log('════════════════════════════════════════════════════════════');
 console.log('Test Summary');

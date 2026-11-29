@@ -289,53 +289,6 @@ describe('adjustLinks', () => {
     );
   });
 
-  it('leaves fenced blocks and inline code untouched while rebasing real links', () => {
-    const oldDirectory = '/repo/agents/example-agent';
-    const newDirectory = '/repo/agents';
-    const body = [
-      '[Guide](README.md)',
-      '```md',
-      '[Guide](README.md)',
-      '```',
-      'Literal `[Guide](README.md)` stays.',
-    ].join('\n');
-
-    expect(adjustLinks(body, oldDirectory, newDirectory)).toBe(
-      [
-        '[Guide](example-agent/README.md)',
-        '```md',
-        '[Guide](README.md)',
-        '```',
-        'Literal `[Guide](README.md)` stays.',
-      ].join('\n')
-    );
-  });
-
-  it('keeps every line of an unterminated or longer fence literal', () => {
-    const oldDirectory = '/repo/agents/example-agent';
-    const newDirectory = '/repo/agents';
-    const unterminated = '```md\n[A](README.md)\n[B](README.md)';
-    const nested = '````md\n```\n[A](README.md)\n```\n[B](README.md)\n````\n[Real](README.md)';
-
-    expect(adjustLinks(unterminated, oldDirectory, newDirectory)).toBe(unterminated);
-    expect(adjustLinks(nested, oldDirectory, newDirectory)).toBe(
-      nested.replace('[Real](README.md)', '[Real](example-agent/README.md)')
-    );
-  });
-
-  it('points links to the legacy AGENT.md at the migrated canonical profile', () => {
-    const oldDirectory = '/repo/agents/example-agent';
-    const newDirectory = '/repo/agents';
-    const rewrite = {
-      from: '/repo/agents/example-agent/AGENT.md',
-      to: '/repo/agents/example-agent.agent.md',
-    };
-
-    expect(adjustLinks('[Self](AGENT.md#purpose)', oldDirectory, newDirectory, rewrite)).toBe(
-      '[Self](example-agent.agent.md#purpose)'
-    );
-  });
-
   it('rebases nested badge links while preserving titled angle and external destinations', () => {
     const oldDirectory = '/repo/agents/example-agent';
     const newDirectory = '/repo/agents';
@@ -350,6 +303,118 @@ describe('adjustLinks', () => {
         '[![Badge](example-agent/badge.svg "Build status")](example-agent/README.md \'Profile\')',
         '[![Guide](<example-agent/local guide.svg> (Local guide))](<example-agent/README.md#setup> "Local profile")',
         "[![Web](<https://example.com/badge.svg> 'External badge')](https://example.com (External profile))",
+      ].join('\n')
+    );
+  });
+
+  it('maps legacy self-links before rebasing implementation and external destinations', () => {
+    const oldDirectory = '/repo/agents/example-agent';
+    const newDirectory = '/repo/agents';
+    const body = [
+      '[Self](AGENT.md#purpose)',
+      '[Self with query](<./AGENT.md?view=full#details> "Profile")',
+      '[Self reference][self]',
+      '[README](README.md)',
+      '[External](https://example.com/AGENT.md#purpose)',
+      '',
+      "[self]: <AGENT.md#overview> 'Overview'",
+    ].join('\n');
+
+    expect(adjustLinks(body, oldDirectory, newDirectory)).toBe(
+      [
+        '[Self](example-agent.agent.md#purpose)',
+        '[Self with query](<example-agent.agent.md?view=full#details> "Profile")',
+        '[Self reference][self]',
+        '[README](example-agent/README.md)',
+        '[External](https://example.com/AGENT.md#purpose)',
+        '',
+        "[self]: <example-agent.agent.md#overview> 'Overview'",
+      ].join('\n')
+    );
+  });
+
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n'],
+  ])(
+    'leaves fenced code links and definitions unchanged with %s line endings',
+    (_style, newline) => {
+      const oldDirectory = '/repo/agents/example-agent';
+      const newDirectory = '/repo/agents';
+      const body = [
+        '[Before](README.md)',
+        '```md',
+        '[Example](README.md "Example")',
+        '[![Badge](badge.svg)](<README.md#setup> "Badge")',
+        '[ref]: <README.md#overview>',
+        '`[Inline](README.md)`',
+        '```',
+        '~~~~',
+        '[Still code](<README.md#setup> "Guide")',
+        '~~~',
+        '[Nested fence](README.md)',
+        '~~~~',
+        '[After](README.md)',
+      ].join(newline);
+
+      expect(adjustLinks(body, oldDirectory, newDirectory)).toBe(
+        [
+          '[Before](example-agent/README.md)',
+          '```md',
+          '[Example](README.md "Example")',
+          '[![Badge](badge.svg)](<README.md#setup> "Badge")',
+          '[ref]: <README.md#overview>',
+          '`[Inline](README.md)`',
+          '```',
+          '~~~~',
+          '[Still code](<README.md#setup> "Guide")',
+          '~~~',
+          '[Nested fence](README.md)',
+          '~~~~',
+          '[After](example-agent/README.md)',
+        ].join(newline)
+      );
+    }
+  );
+
+  it('preserves backticks inside real link destinations', () => {
+    const oldDirectory = '/repo/agents/example-agent';
+    const newDirectory = '/repo/agents';
+    const body = [
+      '[Angle destination](<folder`name`part/README.md>)',
+      '[Bare destination](folder`name`part/README.md)',
+      '`[Code example](folder`name`part/README.md)`',
+    ].join('\n');
+
+    expect(adjustLinks(body, oldDirectory, newDirectory)).toBe(
+      [
+        '[Angle destination](<example-agent/folder`name`part/README.md>)',
+        '[Bare destination](example-agent/folder`name`part/README.md)',
+        '`[Code example](folder`name`part/README.md)`',
+      ].join('\n')
+    );
+  });
+
+  it('leaves inline code spans unchanged while rebasing surrounding Markdown nodes', () => {
+    const oldDirectory = '/repo/agents/example-agent';
+    const newDirectory = '/repo/agents';
+    const body = [
+      '`[Inline](README.md)`',
+      '``[Inline](<README.md#setup> "Guide") ` [ref]: README.md``',
+      '`[Multi\nline](README.md)`',
+      '[Real](README.md "Guide")',
+      '![Real badge](badge.svg)',
+      '[ref]: README.md',
+    ].join('\n');
+
+    expect(adjustLinks(body, oldDirectory, newDirectory)).toBe(
+      [
+        '`[Inline](README.md)`',
+        '``[Inline](<README.md#setup> "Guide") ` [ref]: README.md``',
+        '`[Multi\nline](README.md)`',
+        '[Real](example-agent/README.md "Guide")',
+        '![Real badge](example-agent/badge.svg)',
+        '[ref]: example-agent/README.md',
       ].join('\n')
     );
   });
@@ -380,6 +445,7 @@ describe('collectChanges', () => {
         '',
         '# Legacy Agent',
         '',
+        '[Self](AGENT.md#purpose)',
         '[README](README.md)',
         '',
       ].join('\r\n'),
@@ -397,7 +463,7 @@ describe('collectChanges', () => {
     expect(migration.output).toContain("last_updated: '2026-11-27'");
     expect(migration.output).toContain('implementation: agents/legacy-agent/');
     expect(migration.output).toContain(
-      '# Legacy Agent\r\n\r\n[README](legacy-agent/README.md)\r\n'
+      '# Legacy Agent\r\n\r\n[Self](legacy-agent.agent.md#purpose)\r\n[README](legacy-agent/README.md)\r\n'
     );
   });
 

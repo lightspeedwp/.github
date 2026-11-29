@@ -14,14 +14,14 @@ const repositoryRoot = path.join(__dirname, '..', '..', '..');
 const scriptPath = path.join(__dirname, '..', 'validate-agents.js');
 const temporaryTrees = [];
 
-function profile(name) {
+function profile(name, extraFrontmatter = '') {
   return `---
 name: ${JSON.stringify(name)}
 description: Reviews things.
 file_type: agent
 title: Example Agent
 last_updated: "2026-10-01"
----
+${extraFrontmatter}---
 
 Do the thing.
 `;
@@ -85,9 +85,38 @@ describe('validate-agents.js', () => {
     expect(result.report.invalid).toBe(0);
   });
 
+  it('accepts a string-valued error frontmatter extension', () => {
+    const tree = makeTree({
+      'agents/alpha.agent.md': profile('Alpha', 'error: Optional validation status\n'),
+    });
+    const result = run(tree);
+
+    expect(result.status).toBe(0);
+    expect(result.report).toMatchObject({ total: 1, valid: 1, invalid: 0 });
+    expect(result.report.agents.alpha.frontmatter.error).toBe('Optional validation status');
+    expect(result.report.agents.alpha.errors).toEqual([]);
+  });
+
+  it('still rejects malformed YAML frontmatter', () => {
+    const tree = makeTree({
+      'agents/broken.agent.md': profile('Broken').replace('name: "Broken"', 'name: [unterminated'),
+    });
+    const result = run(tree);
+
+    expect(result.status).toBe(1);
+    expect(result.report).toMatchObject({ total: 1, valid: 0, invalid: 1 });
+    expect(result.report.agents.broken.valid).toBe(false);
+    expect(result.report.agents.broken.errors).toEqual([
+      expect.stringMatching(/^Failed to parse YAML:/),
+    ]);
+    expect(result.report.errors).toContainEqual(
+      expect.stringMatching(/^\[broken\] Failed to parse YAML:/)
+    );
+  });
+
   it('reports duplicate canonical YAML names as failures for every involved profile', () => {
     const tree = makeTree({
-      'agents/alpha.agent.md': profile('Shared Reviewer'),
+      'agents/alpha.agent.md': profile('Shared Reviewer', 'error: Optional validation status\n'),
       'agents/beta.agent.md': profile('Shared Reviewer'),
     });
     const result = run(tree);

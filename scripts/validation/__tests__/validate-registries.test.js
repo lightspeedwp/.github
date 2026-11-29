@@ -358,6 +358,25 @@ describe('validate-registries --check-freshness', () => {
     expect(result.stdout).toContain('No staged registry files to validate.');
   });
 
+  it('validates a staged registry type change', () => {
+    const file = 'skills/registry.json';
+    const filePath = path.join(rootDir, file);
+    writeJson(rootDir, file, skillsRegistry());
+    stage(rootDir, file);
+    commit(rootDir, 'Add skills registry');
+
+    fs.rmSync(filePath);
+    fs.symlinkSync('missing-registry.json', filePath);
+    stage(rootDir, file);
+
+    const result = runValidator(rootDir);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Registry freshness validation failed:');
+    expect(result.stderr).toContain(`${file}:`);
+    expect(result.stdout).not.toContain('No staged registry files to validate.');
+  });
+
   it('rejects stale added and modified registries alongside an intentional deletion', () => {
     const deletedFile = 'skills/by-category/testing.json';
     const modifiedFile = 'skills/registry.json';

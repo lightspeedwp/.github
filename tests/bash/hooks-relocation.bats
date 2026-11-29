@@ -35,7 +35,7 @@ setup() {
   [[ "$output" == *"No staged Markdown files to validate."* ]]
 }
 
-@test "meta-agent hook validates staged Markdown only" {
+@test "meta-agent hook validates staged non-agent Markdown by repository type" {
   mkdir -p docs \
     agents/meta-agent/skills/frontmatter-validation \
     agents/meta-agent/skills/repo-type-detection
@@ -48,30 +48,87 @@ exports.validateFrontmatter = (file) => {
 };
 JS
   cat > agents/meta-agent/skills/repo-type-detection/repo-type-detection.js <<'JS'
-exports.detectRepoType = () => 'test';
+const fs = require('node:fs');
+
+exports.detectRepoType = () => {
+  fs.writeFileSync(process.env.DETECTED_REPO_TYPE, 'test');
+  return 'test';
+};
 JS
   printf '# Staged Markdown\n' > 'docs/staged note.md'
   printf 'not markdown\n' > staged.txt
   git add 'docs/staged note.md' staged.txt
   export VALIDATED_FILES="$BATS_TEST_TMPDIR/validated-files"
+  export DETECTED_REPO_TYPE="$BATS_TEST_TMPDIR/detected-repo-type"
 
   run bash "$HOOKS_DIR/meta-agent-validate.sh"
 
   [ "$status" -eq 0 ]
   [ "$(cat "$VALIDATED_FILES")" = 'docs/staged note.md' ]
+  [ "$(cat "$DETECTED_REPO_TYPE")" = 'test' ]
   [[ "$output" == *"Checking: docs/staged note.md ... passed"* ]]
   [[ "$output" != *"Checking: staged.txt"* ]]
 }
 
-@test "registry hook resolves the repository root from scripts/hooks" {
-  mkdir -p scripts/hooks scripts/validation agents
+@test "meta-agent hook accepts a generated canonical agent profile without language" {
+  mkdir -p agents/meta-agent
+  ln -s "$REPO_ROOT/hooks" hooks
+  cat > agents/generated-agent.agent.md <<'MD'
+---
+name: generated-agent
+description: A generated canonical agent profile.
+file_type: agent
+title: Generated Agent
+last_updated: "2026-11-27"
+version: 1.0.0
+status: active
+domain: governance
+tags:
+  - agents
+  - validation
+tools:
+  - Read
+  - Grep
+---
+
+# Generated Agent
+MD
+  git add agents/generated-agent.agent.md
+
+  run bash "$HOOKS_DIR/meta-agent-validate.sh"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Checking: agents/generated-agent.agent.md ... passed"* ]]
+}
+
+@test "registry hook validates an ASCII registry path from scripts/hooks" {
+  mkdir -p scripts/hooks scripts/validation agents/reviewer
   cp "$HOOKS_DIR/pre-commit-registry.sh" scripts/hooks/pre-commit-registry.sh
   cat > scripts/validation/validate-registries.js <<'JS'
 const fs = require('node:fs');
 fs.writeFileSync(process.env.VALIDATION_MARKER, process.argv.slice(2).join('\n'));
 JS
-  printf '{"version":"v1.0.0"}\n' > agents/registry.json
-  git add agents/registry.json
+  printf '{"version":"v1.0.0"}\n' > agents/reviewer/registry.json
+  git add agents/reviewer/registry.json
+  export VALIDATION_MARKER="$BATS_TEST_TMPDIR/validation.args"
+
+  run bash scripts/hooks/pre-commit-registry.sh
+
+  [ "$status" -eq 0 ]
+  [ "$(cat "$VALIDATION_MARKER")" = "--check-freshness" ]
+}
+
+@test "registry hook validates a non-ASCII quoted registry path" {
+  registry_path='agents/équipe "review"/registry.json'
+  mkdir -p scripts/hooks scripts/validation "$(dirname "$registry_path")"
+  cp "$HOOKS_DIR/pre-commit-registry.sh" scripts/hooks/pre-commit-registry.sh
+  cat > scripts/validation/validate-registries.js <<'JS'
+const fs = require('node:fs');
+fs.writeFileSync(process.env.VALIDATION_MARKER, process.argv.slice(2).join('\n'));
+JS
+  printf '{"version":"v1.0.0"}\n' > "$registry_path"
+  git config core.quotePath true
+  git add "$registry_path"
   export VALIDATION_MARKER="$BATS_TEST_TMPDIR/validation.args"
 
   run bash scripts/hooks/pre-commit-registry.sh

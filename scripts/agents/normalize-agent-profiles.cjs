@@ -92,87 +92,149 @@ function normaliseTools(value) {
   return undefined;
 }
 
-const INLINE_CODE = /(`[^`\n]*`)/;
-const FENCE_LINE = /^[ \t]{0,3}(`{3,}|~{3,})/;
-
-/**
- * Rebase links outside code. Fenced blocks (``` or ~~~, closed by a fence of the
- * same character and at least the same length, or the end of the body) and
- * inline code spans hold literal text, not links, so they are copied unchanged.
- */
-function adjustLinks(body, oldDirectory, newDirectory, profileRewrite) {
-  if (oldDirectory === newDirectory) return body;
-
-  const rebaseProse = (text) =>
-    text
-      .split(INLINE_CODE)
-      .map((part, index) =>
-        index % 2 === 1 ? part : adjustLinkSegment(part, oldDirectory, newDirectory, profileRewrite)
-      )
-      .join('');
-
-  const output = [];
-  let prose = [];
-  let fence = null;
-
-  const flushProse = () => {
-    if (prose.length > 0) output.push(rebaseProse(prose.join('\n')));
-    prose = [];
-  };
-
-  for (const line of body.split('\n')) {
-    const opening = FENCE_LINE.exec(line);
-    if (fence) {
-      output.push(line);
-      if (opening && opening[1][0] === fence.char && opening[1].length >= fence.length) {
-        fence = null;
-      }
-    } else if (opening) {
-      flushProse();
-      output.push(line);
-      fence = { char: opening[1][0], length: opening[1].length };
-    } else {
-      prose.push(line);
-      continue;
-    }
+function maskCharacters(characters, start, end) {
+  for (let index = start; index < end; index++) {
+    if (characters[index] !== '\r' && characters[index] !== '\n') characters[index] = ' ';
   }
-  flushProse();
-
-  // Lines were split on '\n', so rejoining preserves the original layout.
-  return output.join('\n');
 }
 
-function adjustLinkSegment(body, oldDirectory, newDirectory, profileRewrite) {
+function maskInlineCode(body, characters, start, end) {
+  let index = start;
+  while (index < end) {
+    if (body[index] === '\\') {
+      index += 2;
+      continue;
+    }
+    if (body[index] !== '`') {
+      index++;
+      continue;
+    }
+
+    const openingEnd = index + 1;
+    let runEnd = openingEnd;
+    while (runEnd < end && body[runEnd] === '`') runEnd++;
+    const runLength = runEnd - index;
+    let cursor = runEnd;
+    let closingEnd = -1;
+
+    while (cursor < end) {
+      const closingStart = body.indexOf('`', cursor);
+      if (closingStart === -1 || closingStart >= end) break;
+      let tickEnd = closingStart + 1;
+      while (tickEnd < end && body[tickEnd] === '`') tickEnd++;
+      if (tickEnd - closingStart === runLength) {
+        closingEnd = tickEnd;
+        break;
+      }
+      cursor = tickEnd;
+    }
+
+    if (closingEnd === -1) {
+      index = runEnd;
+      continue;
+    }
+    maskCharacters(characters, index, closingEnd);
+    index = closingEnd;
+  }
+}
+
+function maskCodeRanges(body) {
+  const characters = body.split('');
+  let fence = null;
+  let segmentStart = 0;
+  let lineStart = 0;
+
+  while (lineStart < body.length) {
+    let contentEnd = lineStart;
+    while (contentEnd < body.length && body[contentEnd] !== '\r' && body[contentEnd] !== '\n') {
+      contentEnd++;
+    }
+    let lineEnd = contentEnd;
+    if (body[lineEnd] === '\r' && body[lineEnd + 1] === '\n') lineEnd += 2;
+    else if (body[lineEnd] === '\r' || body[lineEnd] === '\n') lineEnd++;
+
+    const line = body.slice(lineStart, contentEnd);
+    if (fence) {
+      const closing = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
+      if (closing && closing[1][0] === fence.character && closing[1].length >= fence.length) {
+        maskCharacters(characters, fence.start, lineEnd);
+        segmentStart = lineEnd;
+        fence = null;
+      }
+    } else {
+      const opening = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      if (opening && (opening[1][0] !== '`' || !opening[2].includes('`'))) {
+        maskInlineCode(body, characters, segmentStart, lineStart);
+        fence = {
+          start: lineStart,
+          character: opening[1][0],
+          length: opening[1].length,
+        };
+      }
+    }
+    lineStart = lineEnd;
+  }
+
+  if (fence) {
+    maskCharacters(characters, fence.start, body.length);
+    segmentStart = body.length;
+  }
+  maskInlineCode(body, characters, segmentStart, body.length);
+  return characters.join('');
+}
+
+function adjustLinks(body, oldDirectory, newDirectory) {
+  if (oldDirectory === newDirectory) return body;
+
+  const legacySelfPath = path.resolve(oldDirectory, 'AGENT.md');
+  const canonicalSelfPath = path.resolve(newDirectory, `${path.basename(oldDirectory)}.agent.md`);
   const rebaseHref = (href) => {
     if (/^(?:[A-Za-z][A-Za-z0-9+.-]*:|#|\/)/.test(href)) return href;
     const suffixIndex = href.search(/[?#]/);
     const target = suffixIndex === -1 ? href : href.slice(0, suffixIndex);
     const suffix = suffixIndex === -1 ? '' : href.slice(suffixIndex);
-    let absoluteTarget = path.resolve(oldDirectory, target);
-    // A link to the legacy AGENT.md must follow the migrated canonical profile.
-    if (profileRewrite && absoluteTarget === path.resolve(profileRewrite.from)) {
-      absoluteTarget = path.resolve(profileRewrite.to);
-    }
+    const sourceTarget = path.resolve(oldDirectory, target);
+    const absoluteTarget = sourceTarget === legacySelfPath ? canonicalSelfPath : sourceTarget;
     return `${path.relative(newDirectory, absoluteTarget).split(path.sep).join('/') || '.'}${suffix}`;
   };
 
-  const inlineAdjusted = body.replace(
+  const maskedBody = maskCodeRanges(body);
+  const replacements = [];
+  const replaceTarget = (rawTarget, offset, targetOffset) => {
+    const angled = rawTarget.startsWith('<') && rawTarget.endsWith('>');
+    const href = angled ? rawTarget.slice(1, -1) : rawTarget;
+    const replacement = `${angled ? '<' : ''}${rebaseHref(href)}${angled ? '>' : ''}`;
+    if (replacement !== rawTarget) {
+      replacements.push({
+        start: offset + targetOffset,
+        end: offset + targetOffset + rawTarget.length,
+        value: replacement,
+      });
+    }
+  };
+
+  body.replace(
     /\]\((<[^>]*>|[^)\s]+)(\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)/g,
-    (full, rawTarget, title = '') => {
-      const angled = rawTarget.startsWith('<') && rawTarget.endsWith('>');
-      const href = angled ? rawTarget.slice(1, -1) : rawTarget;
-      return `](${angled ? '<' : ''}${rebaseHref(href)}${angled ? '>' : ''}${title})`;
+    (full, rawTarget, _title = '', offset) => {
+      if (maskedBody[offset] !== ']' || maskedBody[offset + 1] !== '(') return full;
+      replaceTarget(rawTarget, offset, 2);
+      return full;
+    }
+  );
+  body.replace(
+    /^(\s*\[[^\]]+\]:\s*)(<[^>]+>|\S+)(.*)$/gm,
+    (full, prefix, rawTarget, _trailing = '', offset) => {
+      const targetOffset = offset + prefix.length;
+      if (maskedBody[targetOffset] === ' ') return full;
+      replaceTarget(rawTarget, offset, prefix.length);
+      return full;
     }
   );
 
-  return inlineAdjusted.replace(
-    /^(\s*\[[^\]]+\]:\s*)(<[^>]+>|\S+)(.*)$/gm,
-    (full, prefix, rawTarget, trailing = '') => {
-      const angled = rawTarget.startsWith('<') && rawTarget.endsWith('>');
-      const href = angled ? rawTarget.slice(1, -1) : rawTarget;
-      return `${prefix}${angled ? '<' : ''}${rebaseHref(href)}${angled ? '>' : ''}${trailing}`;
-    }
-  );
+  for (const replacement of replacements.sort((left, right) => right.start - left.start)) {
+    body = `${body.slice(0, replacement.start)}${replacement.value}${body.slice(replacement.end)}`;
+  }
+  return body;
 }
 
 function normaliseProfile({ data, body, slug, legacyDirectory }) {
@@ -308,10 +370,7 @@ function collectChanges(repoRoot = REPO_ROOT) {
     });
     errors.push(...normalised.errors);
     if (normalised.errors.length > 0) continue;
-    const adjustedBody = adjustLinks(parsed.body, path.dirname(legacyPath), agentsDir, {
-      from: legacyPath,
-      to: targetPath,
-    });
+    const adjustedBody = adjustLinks(parsed.body, path.dirname(legacyPath), agentsDir);
     const output = serialiseProfile(normalised.data, adjustedBody);
     changes.push({ type: 'migrate', filePath: targetPath, legacyPath, output });
   }

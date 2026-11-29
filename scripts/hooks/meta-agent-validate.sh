@@ -33,29 +33,15 @@ if ! command -v node >/dev/null 2>&1; then
 	exit 1
 fi
 
-ERRORS=0
-for FILE in "${STAGED_FILES[@]}"; do
-	if [ ! -f "$FILE" ]; then
-		continue
+validate_markdown() {
+	local file="$1"
+
+	if [[ "$file" =~ ^agents/[^/]+\.agent\.md$ ]]; then
+		node "$REPO_ROOT/hooks/agent-spec-validator/index.js" "$file"
+		return
 	fi
 
-	printf '  Checking: %s ... ' "$FILE"
-
-	# Root agent profiles follow the canonical profile contract, which has no
-	# repository-type fields such as `language`; use the canonical validator.
-	if [[ "$FILE" =~ ^agents/[^/]+\.agent\.md$ ]]; then
-		if CANONICAL_OUTPUT=$(node "$REPO_ROOT/hooks/agent-spec-validator/index.js" "$REPO_ROOT/$FILE" 2>&1); then
-			printf '%s\n' 'passed'
-		else
-			printf '%s\n' 'failed'
-			ERRORS=$((ERRORS + 1))
-			printf '%s\n' "$CANONICAL_OUTPUT" | sed 's/^/    /'
-		fi
-		continue
-	fi
-
-	VALIDATION_OUTPUT=$(
-		AGENT_PATH="$AGENT_PATH" AGENT_FILE="$FILE" node --input-type=commonjs - 2>&1 <<'NODE' || printf '%s\n' 'ERROR'
+	AGENT_PATH="$AGENT_PATH" AGENT_FILE="$file" node --input-type=commonjs - <<'NODE'
 const fs = require('fs');
 const { validateFrontmatter } = require(`./${process.env.AGENT_PATH}/skills/frontmatter-validation/frontmatter-validation.js`);
 const { detectRepoType } = require(`./${process.env.AGENT_PATH}/skills/repo-type-detection/repo-type-detection.js`);
@@ -73,23 +59,24 @@ if (result.valid) {
 } else {
   console.log('INVALID');
   console.error(`ERRORS: ${result.errors.join('|')}`);
+  process.exitCode = 1;
 }
 NODE
-	)
+}
 
-	if [[ "$VALIDATION_OUTPUT" == *INVALID* ]]; then
-		printf '%s\n' 'failed'
-		ERRORS=$((ERRORS + 1))
-		ERROR_MSG=$(printf '%s\n' "$VALIDATION_OUTPUT" | grep '^ERRORS:' | cut -d: -f2- || true)
-		if [ -n "$ERROR_MSG" ]; then
-			printf '%s\n' "$ERROR_MSG" | tr '|' '\n' | sed 's/^/    /'
-		fi
-	elif [[ "$VALIDATION_OUTPUT" == *VALID* ]]; then
+ERRORS=0
+for FILE in "${STAGED_FILES[@]}"; do
+	if [ ! -f "$FILE" ]; then
+		continue
+	fi
+
+	printf '  Checking: %s ... ' "$FILE"
+	if VALIDATION_OUTPUT=$(validate_markdown "$FILE" 2>&1); then
 		printf '%s\n' 'passed'
 	else
 		printf '%s\n' 'failed'
 		ERRORS=$((ERRORS + 1))
-		printf '    %s\n' "$VALIDATION_OUTPUT"
+		printf '%s\n' "$VALIDATION_OUTPUT" | sed 's/^/    /'
 	fi
 done
 
