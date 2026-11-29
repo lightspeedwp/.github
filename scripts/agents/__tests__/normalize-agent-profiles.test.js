@@ -1,8 +1,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from '@jest/globals';
-import { adjustLinks, collectChanges, normaliseProfile } from '../normalize-agent-profiles.cjs';
+import yaml from 'js-yaml';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  adjustLinks,
+  applyChanges,
+  collectChanges,
+  normaliseProfile,
+} from '../normalize-agent-profiles.cjs';
 
 const temporaryDirectories = [];
 
@@ -82,7 +88,7 @@ describe('normaliseProfile', () => {
         name: 'sample-agent',
         description: 'Sample agent.',
         created_date: '2024-02-29',
-        last_updated: '2024-02-29T23:59:59Z',
+        last_updated: '2024-02-29T23:59:59.125-05:00',
       },
       body: '# Sample Agent\n',
       slug: 'sample-agent',
@@ -91,6 +97,102 @@ describe('normaliseProfile', () => {
     expect(result.errors).toEqual([]);
     expect(result.data.created_date).toBe('2024-02-29');
     expect(result.data.last_updated).toBe('2024-02-29');
+  });
+
+  it('converts valid Date values for created_date and last_updated', () => {
+    const result = normaliseProfile({
+      data: {
+        name: 'sample-agent',
+        description: 'Sample agent.',
+        created_date: new Date('2024-02-29T12:00:00.000Z'),
+        last_updated: new Date('2026-11-27T23:30:00.000Z'),
+      },
+      body: '# Sample Agent\n',
+      slug: 'sample-agent',
+    });
+
+    expect(result.errors).toEqual([]);
+    expect(result.data.created_date).toBe('2024-02-29');
+    expect(result.data.last_updated).toBe('2026-11-27');
+  });
+
+  it('preserves an unquoted YAML last_updated Date', () => {
+    const data = yaml.load('last_updated: 2026-11-27', { schema: yaml.YAML11_SCHEMA });
+    expect(data.last_updated).toBeInstanceOf(Date);
+
+    const result = normaliseProfile({
+      data: { name: 'sample-agent', description: 'Sample agent.', ...data },
+      body: '# Sample Agent\n',
+      slug: 'sample-agent',
+    });
+
+    expect(result.errors).toEqual([]);
+    expect(result.data.last_updated).toBe('2026-11-27');
+  });
+
+  it.each([
+    ['created_date', new Date('invalid')],
+    ['last_updated', new Date('invalid')],
+    ['created_date', 20261127],
+    ['last_updated', false],
+    ['last_updated', { date: '2026-11-27' }],
+  ])('rejects the invalid %s value %s', (field, value) => {
+    const result = normaliseProfile({
+      data: { name: 'sample-agent', description: 'Sample agent.', [field]: value },
+      body: '# Sample Agent\n',
+      slug: 'sample-agent',
+    });
+
+    expect(result.errors).toEqual([`sample-agent: ${field} is not a valid calendar date`]);
+    expect(result.data).not.toHaveProperty(field);
+  });
+
+  it.each([undefined, null])('uses the default date for the %s last_updated value', (value) => {
+    const result = normaliseProfile({
+      data: { name: 'sample-agent', description: 'Sample agent.', last_updated: value },
+      body: '# Sample Agent\n',
+      slug: 'sample-agent',
+    });
+
+    expect(result.errors).toEqual([]);
+    expect(result.data.last_updated).toBe('2026-11-27');
+  });
+
+  it.each([
+    '2024-02-29T23:59:59Z',
+    '2024-02-29T23:59Z',
+    '2024-02-29t23:59:59z',
+    '2024-02-29 23:59:59',
+  ])('accepts the valid timestamp %s', (value) => {
+    const result = normaliseProfile({
+      data: { name: 'sample-agent', description: 'Sample agent.', last_updated: value },
+      body: '# Sample Agent\n',
+      slug: 'sample-agent',
+    });
+
+    expect(result.errors).toEqual([]);
+    expect(result.data.last_updated).toBe('2024-02-29');
+  });
+
+  it.each([
+    '2026-11-27T24:00:00Z',
+    '2026-11-27T12:60:00Z',
+    '2026-11-27T12:00:60Z',
+    '2026-11-27T12:00:00+24:00',
+    '2026-11-27T12:00:00+12:60',
+    '2026-11-27T12:00:00+0100',
+    '2026-11-27T12:00:00.Z',
+    '2026-11-27T12:00:00Zjunk',
+    '2026-11-27 trailing garbage',
+  ])('rejects the malformed timestamp %s', (value) => {
+    const result = normaliseProfile({
+      data: { name: 'sample-agent', description: 'Sample agent.', last_updated: value },
+      body: '# Sample Agent\n',
+      slug: 'sample-agent',
+    });
+
+    expect(result.errors).toEqual(['sample-agent: last_updated is not a valid calendar date']);
+    expect(result.data).not.toHaveProperty('last_updated');
   });
 });
 
@@ -137,10 +239,10 @@ describe('adjustLinks', () => {
     const oldDirectory = '/repo/agents/example-agent';
     const newDirectory = '/repo/agents';
     const body =
-      '[README](README.md)\n[Rules](../../../instructions/rules.md)\n[Web](https://example.com)';
+      '[README](README.md)\n[Rules](../../../instructions/rules.md)\n[![Badge](badge.svg)](README.md)\n[Web](https://example.com)';
 
     expect(adjustLinks(body, oldDirectory, newDirectory)).toBe(
-      '[README](example-agent/README.md)\n[Rules](../../instructions/rules.md)\n[Web](https://example.com)'
+      '[README](example-agent/README.md)\n[Rules](../../instructions/rules.md)\n[![Badge](example-agent/badge.svg)](example-agent/README.md)\n[Web](https://example.com)'
     );
   });
 
@@ -286,5 +388,74 @@ describe('collectChanges', () => {
 
     expect(result.errors).toContain('example-agent: canonical profile already exists');
     expect(result.changes.some((change) => change.type === 'migrate')).toBe(false);
+  });
+});
+
+describe('applyChanges', () => {
+  it('writes a normal update once', () => {
+    const root = makeTree({
+      'agents/root-agent.agent.md':
+        '---\nname: root-agent\ndescription: Root agent.\n---\n\n# Root Agent\n',
+    });
+    const result = collectChanges(root);
+    const writeSpy = jest.spyOn(fs, 'writeFileSync');
+
+    try {
+      applyChanges(result.changes);
+
+      expect(writeSpy).toHaveBeenCalledTimes(1);
+      expect(fs.readFileSync(result.changes[0].filePath, 'utf8')).toBe(result.changes[0].output);
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
+  it('writes a migrated profile before deleting its legacy source', () => {
+    const root = makeTree({
+      'agents/legacy-agent/AGENT.md':
+        '---\nname: Legacy Agent\ndescription: Legacy agent.\nfile_type: documentation\n---\n\n# Legacy Agent\n',
+    });
+    const result = collectChanges(root);
+    const migration = result.changes[0];
+    const writeSpy = jest.spyOn(fs, 'writeFileSync');
+    const unlinkSpy = jest.spyOn(fs, 'unlinkSync');
+
+    try {
+      applyChanges(result.changes);
+
+      expect(writeSpy).toHaveBeenCalledTimes(1);
+      expect(unlinkSpy).toHaveBeenCalledWith(migration.legacyPath);
+      expect(writeSpy.mock.invocationCallOrder[0]).toBeLessThan(
+        unlinkSpy.mock.invocationCallOrder[0]
+      );
+      expect(fs.readFileSync(migration.filePath, 'utf8')).toBe(migration.output);
+      expect(fs.existsSync(migration.legacyPath)).toBe(false);
+    } finally {
+      writeSpy.mockRestore();
+      unlinkSpy.mockRestore();
+    }
+  });
+
+  it('leaves the legacy source intact when the canonical write fails', () => {
+    const legacyContent =
+      '---\nname: Legacy Agent\ndescription: Legacy agent.\nfile_type: documentation\n---\n\n# Legacy Agent\n';
+    const root = makeTree({ 'agents/legacy-agent/AGENT.md': legacyContent });
+    const result = collectChanges(root);
+    const migration = result.changes[0];
+    const writeSpy = jest.spyOn(fs, 'writeFileSync').mockImplementationOnce(() => {
+      throw new Error('simulated write failure');
+    });
+    const unlinkSpy = jest.spyOn(fs, 'unlinkSync');
+
+    try {
+      expect(() => applyChanges(result.changes)).toThrow('simulated write failure');
+
+      expect(unlinkSpy).not.toHaveBeenCalled();
+      expect(fs.readFileSync(migration.legacyPath, 'utf8')).toBe(legacyContent);
+      expect(fs.existsSync(migration.filePath)).toBe(false);
+    } finally {
+      writeSpy.mockRestore();
+      unlinkSpy.mockRestore();
+    }
   });
 });

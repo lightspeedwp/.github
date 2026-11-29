@@ -386,14 +386,16 @@ function validateOptionalFieldShapes(frontmatter, fileClass) {
       }
     }
 
+    // Claude Code accepts a comma-separated string or a YAML list here. Canonical
+    // root profiles take the schema-only branch above and remain array-only.
     const agentTools = frontmatter.tools;
     if (agentTools !== undefined) {
-      if (!Array.isArray(agentTools)) {
+      if (!Array.isArray(agentTools) && typeof agentTools !== 'string') {
         findings.push(
-          '`tools` must be a YAML list of strings on an agent profile but is ' +
-            `${typeof agentTools}. Fix: use a YAML list such as [Read, Grep].`
+          '`tools` must be a comma-separated string or a YAML list of strings on a subagent definition but is ' +
+            `${typeof agentTools}. Fix: use a comma-separated string or a YAML list such as [Read, Grep].`
         );
-      } else {
+      } else if (Array.isArray(agentTools)) {
         for (const entry of agentTools) {
           if (typeof entry !== 'string') {
             findings.push(

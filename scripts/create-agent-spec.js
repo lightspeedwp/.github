@@ -509,7 +509,8 @@ function generateSpecContent(details) {
 
   const replacements = {
     '{{NAME}}': escapeYamlString(details.agentName),
-    '{{DISPLAY_NAME}}': escapeYamlString(details.displayName),
+    '{{DISPLAY_NAME_YAML}}': escapeYamlString(details.displayName),
+    '{{DISPLAY_NAME}}': details.displayName,
     '{{DESCRIPTION}}': escapeYamlString(details.description),
     '{{CATEGORY}}': escapeYamlString(details.category),
     '{{STATUS}}': escapeYamlString(details.status),
@@ -522,7 +523,7 @@ function generateSpecContent(details) {
     '{{IMPLEMENTATION_FOLDER}}': implementationFolder,
     '{{IMPLEMENTATION_LINK}}': implementationLink,
     '{{TOOLS}}': toolsYaml,
-    '{{PURPOSE}}': escapeYamlString(details.purpose),
+    '{{PURPOSE}}': details.purpose,
   };
 
   // Resolve placeholders once so values containing placeholders or dollar sequences stay literal.
@@ -735,6 +736,13 @@ async function main() {
   if (options.help) {
     printHelp();
     process.exit(0);
+  }
+
+  if (options.batchFile && options.profileOnly) {
+    console.error(
+      '❌ --batch cannot be combined with --profile-only; set profileOnly in each batch entry instead.'
+    );
+    process.exit(1);
   }
 
   if (options.batchFile) {

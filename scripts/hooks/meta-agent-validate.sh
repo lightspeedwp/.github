@@ -15,7 +15,10 @@ fi
 
 printf '%s\n' 'Running Meta Agent validation...'
 
-mapfile -t STAGED_FILES < <(
+STAGED_FILES=()
+while IFS= read -r FILE; do
+	STAGED_FILES+=("$FILE")
+done < <(
 	git diff --cached --name-only --diff-filter=ACM |
 		grep '\.md$' || true
 )

@@ -24,6 +24,45 @@ setup() {
   done
 }
 
+@test "meta-agent hook avoids mapfile and tolerates an empty staged set" {
+  run grep -n 'mapfile' "$HOOKS_DIR/meta-agent-validate.sh"
+  [ "$status" -eq 1 ]
+
+  mkdir -p agents/meta-agent
+  run bash "$HOOKS_DIR/meta-agent-validate.sh"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"No staged Markdown files to validate."* ]]
+}
+
+@test "meta-agent hook validates staged Markdown only" {
+  mkdir -p docs \
+    agents/meta-agent/skills/frontmatter-validation \
+    agents/meta-agent/skills/repo-type-detection
+  cat > agents/meta-agent/skills/frontmatter-validation/frontmatter-validation.js <<'JS'
+const fs = require('node:fs');
+
+exports.validateFrontmatter = (file) => {
+  fs.appendFileSync(process.env.VALIDATED_FILES, `${file}\n`);
+  return { valid: true, errors: [] };
+};
+JS
+  cat > agents/meta-agent/skills/repo-type-detection/repo-type-detection.js <<'JS'
+exports.detectRepoType = () => 'test';
+JS
+  printf '# Staged Markdown\n' > 'docs/staged note.md'
+  printf 'not markdown\n' > staged.txt
+  git add 'docs/staged note.md' staged.txt
+  export VALIDATED_FILES="$BATS_TEST_TMPDIR/validated-files"
+
+  run bash "$HOOKS_DIR/meta-agent-validate.sh"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat "$VALIDATED_FILES")" = 'docs/staged note.md' ]
+  [[ "$output" == *"Checking: docs/staged note.md ... passed"* ]]
+  [[ "$output" != *"Checking: staged.txt"* ]]
+}
+
 @test "registry hook resolves the repository root from scripts/hooks" {
   mkdir -p scripts/hooks scripts/validation agents
   cp "$HOOKS_DIR/pre-commit-registry.sh" scripts/hooks/pre-commit-registry.sh

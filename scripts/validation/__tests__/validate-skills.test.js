@@ -1321,6 +1321,25 @@ describe('skills-spec: compatibility length', () => {
   });
 });
 
+describe('skills-spec: subagent tools shape', () => {
+  const shapes = (tools, fileClass = 'subagent-definition') =>
+    spec.validateOptionalFieldShapes({ tools }, fileClass);
+
+  it.each([
+    ['comma-separated string', 'Read, Grep'],
+    ['YAML list', ['Read', 'Grep']],
+  ])('accepts %s tools on a subagent definition', (_label, tools) => {
+    expect(shapes(tools)).toEqual([]);
+  });
+
+  it('rejects comma-separated tools on a canonical root profile', () => {
+    const findings = shapes('Read, Grep', 'canonical-profile');
+
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toContain('`tools`');
+  });
+});
+
 describe('skills-spec: permissions shape', () => {
   const shapes = (permissions) =>
     spec.validateOptionalFieldShapes({ permissions }, 'subagent-definition');

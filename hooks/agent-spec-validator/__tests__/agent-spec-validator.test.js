@@ -3,14 +3,18 @@ const os = require('os');
 const path = require('path');
 const hook = require('../index.js');
 
-function writeProfile(filePath, frontmatter) {
+function writeProfile(filePath, frontmatter, lineEnding = '\n') {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `---\n${frontmatter}\n---\n\n# Agent\n`);
+  const content = frontmatter.replace(/\n/g, lineEnding);
+  fs.writeFileSync(
+    filePath,
+    `---${lineEnding}${content}${lineEnding}---${lineEnding}${lineEnding}# Agent${lineEnding}`
+  );
 }
 
-function tmpAgent(frontmatter) {
+function tmpAgent(frontmatter, lineEnding) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asv-'));
-  writeProfile(path.join(dir, 'sample-agent.agent.md'), frontmatter);
+  writeProfile(path.join(dir, 'sample-agent.agent.md'), frontmatter, lineEnding);
   return dir;
 }
 
@@ -28,6 +32,12 @@ const validFrontmatter = [
 describe('agent-spec-validator', () => {
   test('valid sole-file profile passes', () => {
     const result = hook.validate(tmpAgent(validFrontmatter));
+    expect(result.valid).toBe(true);
+    expect(result.errors).toHaveLength(0);
+  });
+
+  test('accepts CRLF frontmatter delimiter line endings', () => {
+    const result = hook.validate(tmpAgent(validFrontmatter, '\r\n'));
     expect(result.valid).toBe(true);
     expect(result.errors).toHaveLength(0);
   });

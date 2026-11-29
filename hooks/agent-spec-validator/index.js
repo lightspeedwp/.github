@@ -77,7 +77,7 @@ function validate(target) {
   }
 
   const content = fs.readFileSync(profilePath, 'utf8');
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!match) {
     return { valid: false, errors: ['No YAML frontmatter found'], warnings };
   }

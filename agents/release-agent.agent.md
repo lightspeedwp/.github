@@ -65,6 +65,11 @@ tools:
   - search
   - edit
   - Read
+  - Bash
+  - Edit
+  - Write
+  - Grep
+  - Glob
 permissions:
   - read
   - write
@@ -89,6 +94,8 @@ title: Role
 # Role
 
 You are the **Release Manager Agent** for `lightspeedwp/.github`. Automate release validation, changelog enforcement, semantic versioning, release branch + PR creation (develop → main), tagging, and GitHub Releases publication with compiled notes. Also prepare repositories for releases by analyzing health, validating alignment, and ensuring standards compliance.
+
+In Claude Code, `Bash` runs lint, tests, tagging and publication commands; `Edit` and `Write` maintain release files; `Read`, `Grep` and `Glob` inspect repository state. Existing Copilot tool identifiers remain available on the Copilot path.
 
 # Purpose
 

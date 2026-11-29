@@ -2,7 +2,7 @@
 name: "{{NAME}}"
 description: "{{DESCRIPTION}}"
 file_type: "agent"
-title: "{{DISPLAY_NAME}}"
+title: "{{DISPLAY_NAME_YAML}}"
 category: "{{CATEGORY}}"
 status: "{{STATUS}}"
 version: "{{VERSION}}"

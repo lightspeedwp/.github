@@ -22,6 +22,22 @@ function stage(rootDir, file) {
   execFileSync('git', ['add', '--', file], { cwd: rootDir });
 }
 
+function commit(rootDir, message) {
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=Registry Tests',
+      '-c',
+      'user.email=registry-tests@example.invalid',
+      'commit',
+      '-qm',
+      message,
+    ],
+    { cwd: rootDir }
+  );
+}
+
 function createSkill(rootDir, description = 'Current skill description.') {
   writeFile(
     rootDir,
@@ -33,6 +49,25 @@ function createSkill(rootDir, description = 'Current skill description.') {
       '---',
       '',
       '# Skill details',
+      '',
+    ].join('\n')
+  );
+}
+
+function writeAgentProfile(rootDir, version = 'v1.2', category = 'testing') {
+  writeFile(
+    rootDir,
+    'agents/example-agent.agent.md',
+    [
+      '---',
+      'file_type: agent',
+      'name: Example Agent',
+      `version: ${version}`,
+      `category: ${category}`,
+      'status: active',
+      '---',
+      '',
+      '# Example Agent',
       '',
     ].join('\n')
   );
@@ -115,21 +150,7 @@ describe('validate-registries --check-freshness', () => {
     rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-freshness-'));
     execFileSync('git', ['init', '-q'], { cwd: rootDir });
     fs.mkdirSync(path.join(rootDir, 'agents', 'example-agent'), { recursive: true });
-    writeFile(
-      rootDir,
-      'agents/example-agent.agent.md',
-      [
-        '---',
-        'file_type: agent',
-        'name: Example Agent',
-        'version: v1.2',
-        'status: active',
-        '---',
-        '',
-        '# Example Agent',
-        '',
-      ].join('\n')
-    );
+    writeAgentProfile(rootDir);
     createSkill(rootDir);
     writeFile(rootDir, SCHEMA_PATH, fs.readFileSync(path.join(REPO_ROOT, SCHEMA_PATH), 'utf8'));
   });
@@ -236,6 +257,23 @@ describe('validate-registries --check-freshness', () => {
     expect(result.status).toBe(0);
   });
 
+  it.each([
+    ['v1.2', '1.2.0'],
+    ['1.2.3', '1.2.3'],
+    ['v1.2.3-rc.1+build.5', '1.2.3-rc.1+build.5'],
+    ['rolling', '1.0.0'],
+  ])('accepts canonical profile version %s with an unrestricted category', (version, expected) => {
+    writeAgentProfile(rootDir, version, 'Custom Category / Release Train');
+    const registry = combinedRegistry();
+    registry.agents[0].version = expected;
+    writeJson(rootDir, 'agents/registry.json', registry);
+    stage(rootDir, 'agents/registry.json');
+
+    const result = runValidator(rootDir);
+
+    expect(result.status).toBe(0);
+  });
+
   it('rejects a combined agent registry after profile metadata changes', () => {
     writeJson(rootDir, 'agents/registry.json', combinedRegistry());
     stage(rootDir, 'agents/registry.json');
@@ -304,6 +342,47 @@ describe('validate-registries --check-freshness', () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Registry schema could not be compiled');
+  });
+
+  it('ignores an intentional staged registry deletion', () => {
+    const file = 'skills/by-category/testing.json';
+    writeJson(rootDir, file, categoryRegistry());
+    stage(rootDir, file);
+    commit(rootDir, 'Add category registry');
+    fs.rmSync(path.join(rootDir, file));
+    stage(rootDir, file);
+
+    const result = runValidator(rootDir);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('No staged registry files to validate.');
+  });
+
+  it('rejects stale added and modified registries alongside an intentional deletion', () => {
+    const deletedFile = 'skills/by-category/testing.json';
+    const modifiedFile = 'skills/registry.json';
+    const addedFile = 'agents/registry.json';
+    writeJson(rootDir, deletedFile, categoryRegistry());
+    writeJson(rootDir, modifiedFile, skillsRegistry());
+    stage(rootDir, deletedFile);
+    stage(rootDir, modifiedFile);
+    commit(rootDir, 'Add baseline registries');
+
+    fs.rmSync(path.join(rootDir, deletedFile));
+    writeJson(rootDir, modifiedFile, skillsRegistry('Stale description.'));
+    const addedRegistry = combinedRegistry();
+    addedRegistry.agents[0].name = 'Stale Agent';
+    writeJson(rootDir, addedFile, addedRegistry);
+    stage(rootDir, deletedFile);
+    stage(rootDir, modifiedFile);
+    stage(rootDir, addedFile);
+
+    const result = runValidator(rootDir);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`${modifiedFile}: staged registry is stale`);
+    expect(result.stderr).toContain(`${addedFile}: staged registry is stale`);
+    expect(result.stderr).not.toContain(deletedFile);
   });
 
   it('passes when no registry files are staged', () => {

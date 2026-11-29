@@ -69,7 +69,14 @@ export function classifyRegistry(file) {
 }
 
 function stagedRegistryFiles(rootDir) {
-  const output = git(rootDir, ['diff', '--cached', '--name-only', '--no-renames', '-z']);
+  const output = git(rootDir, [
+    'diff',
+    '--cached',
+    '--name-only',
+    '--diff-filter=AM',
+    '--no-renames',
+    '-z',
+  ]);
   return output.split('\0').filter((file) => file && classifyRegistry(file));
 }
 
@@ -84,16 +91,19 @@ function readStagedRegistry(rootDir, file) {
   }
 }
 
-/** Convert legacy profile versions such as v2.1 to the registry's SemVer shape. */
-function normaliseVersion(value, file) {
-  if (value === undefined || value === null || value === '') return '1.0.0';
+const REGISTRY_VERSION_FALLBACK = '1.0.0';
+
+/**
+ * Project an unrestricted canonical profile version onto the registry contract.
+ * Legacy partial SemVer is padded; other values use the generators' fallback.
+ */
+function toRegistryVersion(value) {
+  if (value === undefined || value === null || value === '') return REGISTRY_VERSION_FALLBACK;
 
   const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.exec(
     String(value).trim()
   );
-  if (!match) {
-    throw new Error(`${file}: version ${JSON.stringify(value)} is not a supported version`);
-  }
+  if (!match) return REGISTRY_VERSION_FALLBACK;
 
   return `${match[1]}.${match[2] ?? '0'}.${match[3] ?? '0'}${match[4] ?? ''}${match[5] ?? ''}`;
 }
@@ -139,7 +149,7 @@ function collectAgents(rootDir) {
       return {
         id,
         name: frontmatter.name,
-        version: normaliseVersion(frontmatter.version, file),
+        version: toRegistryVersion(frontmatter.version),
         folder_path: `agents/${id}`,
         // Draft/experimental profile statuses have no equivalent in the registry
         // contract. Schema validation still applies; freshness ignores status only

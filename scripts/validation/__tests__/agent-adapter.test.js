@@ -115,6 +115,15 @@ describe('Claude agent adapter', () => {
     }
   });
 
+  it('gives the release profile the Claude tools needed to validate and publish', () => {
+    const content = fs.readFileSync(path.join(agentsRoot, 'release-agent.agent.md'), 'utf8');
+    const frontmatter = parseFrontmatter(content);
+
+    expect(frontmatter.tools).toEqual(
+      expect.arrayContaining(['Read', 'Bash', 'Edit', 'Write', 'Grep', 'Glob'])
+    );
+  });
+
   it('rejects a fixture whose tools list contains only unknown identifiers', () => {
     const frontmatter = parseFrontmatter(allUnknownToolsFixture);
 

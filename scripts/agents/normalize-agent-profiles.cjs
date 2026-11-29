@@ -61,17 +61,24 @@ function firstHeading(body) {
 }
 
 function normaliseDate(value) {
-  if (typeof value === 'string') {
-    const date = value.match(/^(\d{4}-\d{2}-\d{2})/);
-    if (date) {
-      const parsed = new Date(`${date[1]}T00:00:00.000Z`);
-      if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date[1]) {
-        return date[1];
-      }
-    }
+  if (value === undefined || value === null) return DEFAULT_DATE;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return undefined;
+    return value.toISOString().slice(0, 10);
+  }
+  if (typeof value !== 'string') return undefined;
+
+  const match = value.match(
+    /^(\d{4}-\d{2}-\d{2})(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/
+  );
+  if (!match) return undefined;
+
+  const date = match[1];
+  const calendarDate = new Date(`${date}T00:00:00.000Z`);
+  if (Number.isNaN(calendarDate.getTime()) || calendarDate.toISOString().slice(0, 10) !== date) {
     return undefined;
   }
-  return DEFAULT_DATE;
+  return date;
 }
 
 function normaliseTools(value) {
@@ -98,11 +105,11 @@ function adjustLinks(body, oldDirectory, newDirectory) {
   };
 
   const inlineAdjusted = body.replace(
-    /(!?\[[^\]]*\])\((<[^>]*>|[^)\s]+)(\s+"[^"]*")?\)/g,
-    (full, label, rawTarget, title = '') => {
+    /\]\((<[^>]*>|[^)\s]+)(\s+"[^"]*")?\)/g,
+    (full, rawTarget, title = '') => {
       const angled = rawTarget.startsWith('<') && rawTarget.endsWith('>');
       const href = angled ? rawTarget.slice(1, -1) : rawTarget;
-      return `${label}(${angled ? '<' : ''}${rebaseHref(href)}${angled ? '>' : ''}${title})`;
+      return `](${angled ? '<' : ''}${rebaseHref(href)}${angled ? '>' : ''}${title})`;
     }
   );
 
@@ -147,7 +154,7 @@ function normaliseProfile({ data, body, slug, legacyDirectory }) {
     next.status = 'draft';
   }
 
-  if (typeof next.created_date === 'string') {
+  if (Object.hasOwn(next, 'created_date')) {
     const createdDate = normaliseDate(next.created_date);
     if (createdDate) next.created_date = createdDate;
     else {
@@ -260,8 +267,8 @@ function collectChanges(repoRoot = REPO_ROOT) {
 function applyChanges(changes) {
   for (const change of changes) {
     fs.mkdirSync(path.dirname(change.filePath), { recursive: true });
-    if (change.type === 'migrate') fs.renameSync(change.legacyPath, change.filePath);
     fs.writeFileSync(change.filePath, change.output);
+    if (change.type === 'migrate') fs.unlinkSync(change.legacyPath);
   }
 }
 
@@ -287,4 +294,4 @@ function main(args) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { collectChanges, normaliseProfile, adjustLinks };
+module.exports = { collectChanges, normaliseProfile, adjustLinks, applyChanges };

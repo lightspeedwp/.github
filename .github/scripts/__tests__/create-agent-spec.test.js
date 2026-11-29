@@ -193,6 +193,7 @@ test('Template has required placeholders', () => {
   const requiredPlaceholders = [
     '{{NAME}}',
     '{{DISPLAY_NAME}}',
+    '{{DISPLAY_NAME_YAML}}',
     '{{DESCRIPTION}}',
     '{{CATEGORY}}',
     '{{STATUS}}',
@@ -472,6 +473,46 @@ test('Batch creates a profile-only agent with governance fields and no attributi
   assertGeneratedProfileValidates();
 });
 
+test('Batch rejects the CLI profile-only flag before creating any agent files', () => {
+  prepareTestRepository();
+  const batchPath = path.join(TEST_ROOT, 'agents.json');
+  fs.writeFileSync(
+    batchPath,
+    JSON.stringify([
+      {
+        name: 'batch-profile-agent',
+        description: 'Must not create files when batch mode conflicts with profile-only mode.',
+      },
+    ]),
+    'utf-8'
+  );
+
+  let error;
+  try {
+    execFileSync(process.execPath, [TEST_SCRIPT, '--batch', batchPath, '--profile-only'], {
+      cwd: TEST_ROOT,
+      encoding: 'utf-8',
+    });
+  } catch (caughtError) {
+    error = caughtError;
+  }
+
+  assert(error, 'Conflicting batch and profile-only options were accepted');
+  const output = `${error.stdout || ''}${error.stderr || ''}`;
+  assert(
+    output.includes('--batch cannot be combined with --profile-only'),
+    'Conflicting options error was not reported'
+  );
+  assert(
+    !fs.existsSync(path.join(TEST_AGENTS_DIR, 'batch-profile-agent.agent.md')),
+    'Profile was created for conflicting options'
+  );
+  assert(
+    !fs.existsSync(path.join(TEST_AGENTS_DIR, 'batch-profile-agent')),
+    'Implementation directory was created for conflicting options'
+  );
+});
+
 test('Batch keeps the complex-agent default and creates implementation support', () => {
   runBatch([
     {
@@ -515,19 +556,26 @@ test('Batch keeps the complex-agent default and creates implementation support',
   assertGeneratedProfileValidates();
 });
 
-test('Batch escapes YAML values without changing their parsed content', () => {
+test('Batch escapes frontmatter values while retaining raw title and purpose text in the body', () => {
+  const title = 'Escaping "Quoted" \\ Agent';
   const description = 'Handles "quoted" values and \\ paths.';
+  const purpose = 'Preserves "quoted" purpose and \\ paths literally.';
   runBatch([
     {
       name: 'escaping-agent',
-      title: 'Escaping Agent',
+      title,
       description,
+      purpose,
       profileOnly: true,
     },
   ]);
 
-  const frontmatter = parseFrontmatter(readGeneratedProfile('escaping-agent'));
+  const content = readGeneratedProfile('escaping-agent');
+  const frontmatter = parseFrontmatter(content);
+  assert(frontmatter.title === title, 'YAML escaping changed the title');
   assert(frontmatter.description === description, 'YAML escaping changed the description');
+  assert(content.includes(`# ${title}\n`), 'Markdown heading was YAML-escaped');
+  assert(content.includes(`## Purpose\n\n${purpose}\n`), 'Markdown purpose was YAML-escaped');
 });
 
 test('Batch treats placeholder-like descriptions and dollar sequences literally', () => {
@@ -554,7 +602,7 @@ test('Batch treats placeholder-like descriptions and dollar sequences literally'
 });
 
 test('Batch rejects implementation paths outside agents/', () => {
-  let failed = false;
+  let error;
   try {
     runBatch([
       {
@@ -563,10 +611,21 @@ test('Batch rejects implementation paths outside agents/', () => {
         implementation: '../outside/',
       },
     ]);
-  } catch {
-    failed = true;
+  } catch (caughtError) {
+    error = caughtError;
   }
-  assert(failed, 'Path traversal was accepted');
+
+  assert(error, 'Path traversal was accepted');
+  const output = `${error.stdout || ''}${error.stderr || ''}`;
+  assert(
+    output.includes('implementation path outside agents directory'),
+    'Path traversal error was not reported'
+  );
+  assert(!fs.existsSync(path.join(TEST_ROOT, 'outside')), 'Outside directory was created');
+  assert(
+    !fs.existsSync(path.join(TEST_AGENTS_DIR, 'traversal-agent.agent.md')),
+    'Profile was created for a rejected traversal path'
+  );
 });
 
 test('Batch URL-encodes quoted Markdown links while keeping implementation metadata raw', () => {

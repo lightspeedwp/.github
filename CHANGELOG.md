@@ -397,6 +397,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+<!-- Released history contains pre-existing MD049 debt; Unreleased remains linted. -->
 <!-- markdownlint-disable MD049 -->
 
 ## [1.0.0] - 2026-08-24
@@ -1727,6 +1728,8 @@ Thank you to everyone who contributed to these improvements!
 [0.4.0]: https://github.com/lightspeedwp/.github/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lightspeedwp/.github/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/lightspeedwp/.github/releases/tag/v0.2.0
+
+<!-- markdownlint-enable MD049 -->
 
 ---
 
