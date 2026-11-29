@@ -335,7 +335,7 @@ claude agent run design-partner --task "extract and validate tokens"
 
 ## Related Documentation
 
-- [AGENT.md](../AGENT.md) – Complete agent specification
+- [design-partner-agent.agent.md](../../design-partner-agent.agent.md) – Complete agent specification
 - [tools.json](./tools.json) – Claude tool schemas
 - [../copilot/agent.md](../copilot/agent.md) – Copilot implementation
 - [../openai/agent.md](../openai/agent.md) – OpenAI implementation

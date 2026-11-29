@@ -15,7 +15,7 @@ Phase 4 of the Agent Specification Audit was successfully merged into the develo
    - Validates frontmatter, cross-references, and coverage
    - Posts results as PR comments
 
-2. **Pre-commit Hook** (`hooks/pre-commit-agent-spec-validation.sh`)
+2. **Pre-commit Hook** (`scripts/hooks/pre-commit-agent-spec-validation.sh`)
    - Client-side validation preventing commits with invalid specs
    - Validates all 10 required frontmatter fields
    - Color-coded output with actionable error messages
@@ -223,7 +223,7 @@ All deliverables verified, integrated, and production-ready. Recommend proceedin
 
 4. **Validate Locally** (Pre-commit hook runs automatically)
    ```bash
-   hooks/pre-commit-agent-spec-validation.sh
+   scripts/hooks/pre-commit-agent-spec-validation.sh
    ```
 
 5. **Create PR** (Workflow validates automatically)

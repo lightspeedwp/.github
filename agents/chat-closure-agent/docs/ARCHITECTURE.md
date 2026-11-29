@@ -428,7 +428,7 @@ The agent is designed for extension:
 
 ## References
 
-- [AGENT.md](../AGENT.md) — Full agent specification
+- [chat-closure-agent.agent.md](../../chat-closure-agent.agent.md) — Full agent specification
 - [claude/prompt.md](../claude/prompt.md) — Claude implementation
 - [USAGE_GUIDE.md](./USAGE_GUIDE.md) — How to invoke and customize
 - [TESTING_GUIDE.md](./TESTING_GUIDE.md) — Testing strategies

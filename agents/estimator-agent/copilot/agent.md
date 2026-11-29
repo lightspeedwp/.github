@@ -268,7 +268,7 @@ Team experience: Medium
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [skills.yaml](./skills.yaml) – Skill definitions
-- [AGENT.md](../AGENT.md) – Agent specification
+- [estimator-agent.agent.md](../../estimator-agent.agent.md) – Agent specification
 - [README.md](../README.md) – Quick reference
 
 ---

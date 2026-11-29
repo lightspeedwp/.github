@@ -238,7 +238,7 @@ When integrating with other tools:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [tools.json](./tools.json) – Tool specifications
-- [AGENT.md](../AGENT.md) – Agent specification
+- [linear-advisor-agent.agent.md](../../linear-advisor-agent.agent.md) – Agent specification
 
 ---
 

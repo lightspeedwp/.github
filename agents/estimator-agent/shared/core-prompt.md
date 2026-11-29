@@ -408,7 +408,7 @@ Estimate = (O + 4M + P) / 6
 
 ## References
 
-- [AGENT.md](../AGENT.md) – Agent specification
+- [estimator-agent.agent.md](../../estimator-agent.agent.md) – Agent specification
 - [claude/agent.md](../claude/agent.md) – Claude implementation
 - [openai/agent.md](../openai/agent.md) – OpenAI implementation
 - [copilot/agent.md](../copilot/agent.md) – GitHub Copilot integration
