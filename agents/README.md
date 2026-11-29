@@ -1,5 +1,5 @@
 ---
-file_type: index
+file_type: agent-index
 title: Agent Profiles Library
 description: Canonical agent profiles, optional implementation support and validation entry points.
 created_date: '2026-08-29'

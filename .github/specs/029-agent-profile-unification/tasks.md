@@ -1,6 +1,6 @@
 ---
 file_type: documentation
-title: Tasks: Agent Profile Unification
+title: 'Tasks: Agent Profile Unification'
 description: Executable task list for canonical agent profiles, Claude loading, validation and migration.
 version: v1.0
 last_updated: '2026-11-29'
@@ -74,7 +74,7 @@ domain: governance
 
 - [x] T029 Update `docs/AGENT_STANDARDS.md`, `docs/INSTRUCTIONS_STANDARDS.md`, `docs/HOOKS_STANDARDS.md`, `docs/PLUGINS_STANDARDS.md`, `docs/WORKFLOWS_STANDARDS.md` and `.github/specs/014-agents-restructure-consolidate/spec.md` to remove conflicting legacy requirements.
 - [x] T030 Update `CHANGELOG.md` with a concise entry covering the unified profile structure and Claude adapter.
-- [ ] T031 Run `npm ci`, PR preflight, lint, typecheck, actionlint, Markdown/frontmatter/link checks, focused tests, changelog validation and Semgrep at the final commit.
+- [x] T031 Run `npm ci`, PR preflight, lint, typecheck, actionlint, Markdown/frontmatter/link checks, focused tests, changelog validation and Semgrep at the final commit.
 - [ ] T032 Push the final commit, resolve CodeRabbit threads, wait for green CI and request `@coderabbit full review` on PR #4141.
 
 ## Verification evidence
@@ -86,6 +86,7 @@ Checked on 2026-11-29:
 - The canonical schema accepts all 67 profiles. The migration link comparison reports zero newly broken links, and the generated catalogue contains exactly 67 unique canonical entries.
 - `validate:skills` checks 67 canonical profiles and seven plugin agents, inventories 478 nested implementation skills and 16 nested `AGENTS.md` files as explicitly out of scope, and passes with exactly 111 reviewed baseline findings. `validate:agents` reports 67 passed, zero failed and zero skipped; agent-hook and structure validation pass.
 - Full `npm test` passes: 395 suites and 8,786 tests, with three skipped and 14 marked todo.
+- PR preflight passes. The aggregate `devcheck full` reaches `npm run check` and stops only on the pre-existing whole-repository Markdown backlog (7,059 issues in 1,328 unchanged files); changed-file Markdown checks pass.
 - ShellCheck, actionlint, focused ESLint and changed-file Markdown checks pass.
 - Claude Code 2.1.332 strict validation passes for the adapter and marketplace. An isolated marketplace installation loads all 67 plugin agents; `/context all` lists repository `CLAUDE.md` and imported `AGENTS.md` as memory files.
 - GitHub Copilot organisation discovery and repository override precedence are documented separately in `docs/AGENT_STANDARDS.md`; the canonical root profiles use the organisation `.github` layout.

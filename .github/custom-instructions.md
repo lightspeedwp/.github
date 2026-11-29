@@ -1,6 +1,14 @@
 ---
-mode: "agent"
+file_type: custom-instructions
+title: LightSpeed .github Copilot And Agent Instructions
 description: "Repo-local Copilot and agent instructions for maintaining the LightSpeed .github control-plane repository."
+mode: "agent"
+last_updated: '2026-11-29'
+status: active
+stability: stable
+domain: governance
+owners: ["lightspeedwp/maintainers"]
+tags: ["copilot", "agents", "governance", "repository-instructions"]
 ---
 
 # LightSpeed .github Copilot And Agent Instructions
