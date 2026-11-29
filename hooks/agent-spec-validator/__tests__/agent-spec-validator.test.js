@@ -46,7 +46,7 @@ describe('agent-spec-validator', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asv-'));
     fs.writeFileSync(
       path.join(dir, 'sample-agent.agent.md'),
-      `﻿---  \n${validFrontmatter}\n---\n\n# Agent\n`
+      `${String.fromCharCode(0xfeff)}---  \n${validFrontmatter}\n---\n\n# Agent\n`
     );
     const result = hook.validate(dir);
     expect(result.valid).toBe(true);
