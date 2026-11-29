@@ -11,7 +11,7 @@
  * is already handled by the schema validator.
  */
 
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
@@ -30,18 +30,37 @@ function parseArgs(argv) {
   return args;
 }
 
-function runGit(cmd) {
-  return execSync(cmd, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' }).trim();
+/**
+ * Run git with an argument array: no shell, so refs and file names cannot inject commands.
+ * @param {string[]} args
+ */
+function runGit(args) {
+  return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' }).trim();
+}
+
+function assertSafeRef(ref) {
+  if (typeof ref !== 'string' || ref === '' || ref.startsWith('-')) {
+    throw new Error(`Invalid git ref: ${JSON.stringify(ref)}`);
+  }
+  return ref;
 }
 
 function changedMarkdownFiles({ base, head, staged }) {
   let output;
   if (staged) {
-    output = runGit("git diff --cached --name-only -- '*.md' '*.mdx'");
+    output = runGit(['diff', '--cached', '--name-only', '--', '*.md', '*.mdx']);
   } else if (base && head) {
-    output = runGit(`git diff --name-only ${base} ${head} -- '*.md' '*.mdx'`);
+    output = runGit([
+      'diff',
+      '--name-only',
+      assertSafeRef(base),
+      assertSafeRef(head),
+      '--',
+      '*.md',
+      '*.mdx',
+    ]);
   } else {
-    output = runGit("git diff --name-only HEAD~1 HEAD -- '*.md' '*.mdx'");
+    output = runGit(['diff', '--name-only', 'HEAD~1', 'HEAD', '--', '*.md', '*.mdx']);
   }
 
   return output
@@ -67,7 +86,7 @@ function extractFrontmatter(content) {
 
 function gitShowFile(rev, file) {
   try {
-    return runGit(`git show ${rev}:${file}`);
+    return runGit(['show', `${assertSafeRef(rev)}:${file}`]);
   } catch {
     return null;
   }
