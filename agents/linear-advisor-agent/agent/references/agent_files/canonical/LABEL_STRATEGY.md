@@ -1,5 +1,5 @@
 ---
-*Note: This file follows LightSpeedWP governance, frontmatter, naming, and versioning conventions as described in [VERSIONING.md](./VERSIONING.md) and [FRONTMATTER_SCHEMA.md](./FRONTMATTER_SCHEMA.md).*
+*Note: This file follows LightSpeedWP governance, frontmatter, naming, and versioning conventions as described in [VERSIONING.md](../../../../../../docs/VERSIONING.md) and [FRONTMATTER_SCHEMA.md](../../../../../../docs/FRONTMATTER_SCHEMA.md).*
 ---
 
 # LightSpeed GitHub Labelling Strategy
@@ -145,7 +145,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 - Use the most specific `area:*` or `comp:*` for filtering.
 - Update labels as work progresses or scope changes.
 - Review and clean up labels quarterly; remove unused or redundant entries.
-- Reference [labeling.agent.md]../.github/agents/labeling.agent.md) for agent logic details.
+- Reference [labeling.agent.md]../../../../../../.github/agents/labeling.agent.md) for agent logic details.
 - See `.github/labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml` for configs.
 
 ---
@@ -164,15 +164,15 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 - [Automation Governance](https://github.com/lightspeedwp/.github/blob/develop/docs/AUTOMATION.md)
 - [Issue Labels Guide](./ISSUE_LABELS.md)
-- [Canonical Labels & Colours](../.github/labels.yml)
-- [Labeler rules](../.github/labeler.yml)
+- [Canonical Labels & Colours](../../../../../../.github/labels.yml)
+- [Labeler rules](../../../../../../.github/labeler.yml)
 - [Issue Types Guide](./ISSUE_TYPES.md)
-- [Canonical Issue Types](../.github/issue-types.yml)
+- [Canonical Issue Types](../../../../../../.github/issue-types.yml)
 - [PR Labels Guide](./PR_LABELS.md)
-- [CONTRIBUTING.md](../CONTRIBUTING.md)
+- [CONTRIBUTING.md](../../../../../../CONTRIBUTING.md)
 - [GitHub Discussions](https://github.com/orgs/lightspeedwp/discussions)
-- [Agent Spec for Labeling](../.gith../.github/agents/labeling.agent.md)
-- [labeling-unified.yml Workflow](../.github/workflows/labeling-unified.yml)
+- [Agent Spec for Labeling](../../../../../labeling-agent.agent.md)
+- [labeling-unified.yml Workflow](../../../../../../.github/workflows/labeling-unified.yml)
 
 *For questions or changes, open a PR or discussion in the `.github` repository.*
 
@@ -225,30 +225,30 @@ const {
   fetchCanonicalLabels,
   buildLabelAliasMap,
   findStandardLabel,
-} = require("../../scripts/agents/includes/label-lookup");
+} = require("../../../../../../../scripts/agents/includes/label-lookup");
 const {
   fetchLabelerRules,
   applyLabelerRules,
-} = require("../../scripts/agents/includes/labeler-utils");
+} = require("../../../../../../../scripts/agents/includes/labeler-utils");
 const {
   syncLabelsWithCanonical,
   standardizeLabelsOnRepo,
-} = require("../../scripts/agents/includes/label-sync");
+} = require("../../../../../../../scripts/agents/includes/label-sync");
 const {
   enforceOneHotStatus,
   applyDefaultStatus,
   applyDefaultPriority,
-} = require("../../scripts/agents/includes/status-enforcer");
+} = require("../../../../../../../scripts/agents/includes/status-enforcer");
 const {
   buildLabelingReport,
-} = require("../../scripts/agents/includes/label-reporting");
+} = require("../../../../../../../scripts/agents/includes/label-reporting");
 const {
   loadIssueTypes,
   findIssueTypeByNameOrAlias,
-} = require("../../scripts/agents/includes/type-lookup");
+} = require("../../../../../../../scripts/agents/includes/type-lookup");
 const {
   suggestLabelsFromContent,
-} = require("../../scripts/agents/includes/label-heuristics");
+} = require("../../../../../../../scripts/agents/includes/label-heuristics");
 
 // Example usage in agent's main function:
 async function runLabelingAgent(context, configs, dryRun = false) {
@@ -328,9 +328,9 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 
 ## 8. **References**
 
-- [labels.yml](../.github/labels.yml)
-- [labeler.yml](../.github/labeler.yml)
-- [issue-types.yml](../.github/issue-types.yml)
-- [Coding Standards](../.github/instructions/coding-standards.instructions.md)
-- [Custom Instructions](../.github/custom-instructions.md)
-- [Main Agent Spec](../.gith../.github/agents/labeling.agent.md)
+- [labels.yml](../../../../../../.github/labels.yml)
+- [labeler.yml](../../../../../../.github/labeler.yml)
+- [issue-types.yml](../../../../../../.github/issue-types.yml)
+- [Coding Standards](../../../../../../instructions/coding-standards.instructions.md)
+- [Custom Instructions](../../../../../../.github/custom-instructions.md)
+- [Main Agent Spec](../../../../../labeling-agent.agent.md)

@@ -22,7 +22,7 @@ stability: stable
 
 # Issue Types Reference Guide
 
-> **Note:** Issue types are resolved by the unified [labeling agent](../agents/labeling.agent.md) and [labeling workflow](../.github/workflows/labeling-unified.yml) using [issue-types.yml](../.github/issue-types.yml). PR types are assigned exclusively by the branch/template router; Linear classification remains independent.
+> **Note:** Issue types are resolved by the unified [labeling agent](../../../../../labeling-agent.agent.md) and [labeling workflow](../../../../../../.github/workflows/labeling-unified.yml) using [issue-types.yml](../../../../../../.github/issue-types.yml). PR types are assigned exclusively by the branch/template router; Linear classification remains independent.
 
 ---
 
@@ -61,7 +61,7 @@ This guide is for choosing a type, understanding type automation, and aligning w
 - **AI Ops** — AI/automation operations, agents, or datasets. *Label:* `type:ai-ops`
 - **Content Modelling** — Content structure, CPTs, or taxonomy. *Label:* `type:content-modelling`
 
-See [../.github/issue-types.yml](../.github/issue-types.yml) for the machine-readable mapping.
+See [../../../../../../.github/issue-types.yml](../../../../../../.github/issue-types.yml) for the machine-readable mapping.
 
 ---
 
@@ -132,7 +132,7 @@ See [../.github/issue-types.yml](../.github/issue-types.yml) for the machine-rea
 
 - The unified labeling agent automatically assigns and enforces type labels
 - Type assignment uses config, heuristics, branch patterns, and content analysis
-- See [labeling agent spec](../.gith../.github/agents/labeling.agent.md) for details
+- See [labeling agent spec](../../../../../labeling-agent.agent.md) for details
 
 ### Color Palette
 

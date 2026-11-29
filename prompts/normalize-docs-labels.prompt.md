@@ -131,8 +131,10 @@ When editing files, always respect these rules:
 For each Markdown file in `docs/` and `.github/`:
 
 1. **Normalise label semantics:**
-   - Search for any mention of `type:*` labels.
-     - Replace with wording that refers to **Issue Types** and Project fields, not labels. E.g., “Select an Issue Type (Bug, Feature, Task…)” rather than “Apply `type:bug`”.
+   - Preserve accurate `type:*` label documentation:
+     - PRs have exactly one router-assigned type from `branch-labels.yml`.
+     - Issues use native issue type, content and `type:task` fallback resolution.
+     - Never replace all type-label mentions with Issue Types or copy them into Linear.
    - Ensure label family descriptions match the canonical model built from `labels.yml`:
      - Status, priority, area/comp, env, compat, lang, release, meta, contrib, ai-ops, discussion.
    - Where docs currently list label examples that no longer exist, update them to valid labels or remove the examples.
@@ -140,7 +142,7 @@ For each Markdown file in `docs/` and `.github/`:
 2. **Align branching / workflow docs with label strategy:**
    - In `BRANCHING_STRATEGY.md` and `WORKFLOWS.md`, ensure:
      - They say Issue Types + project fields carry the semantics.
-     - Labels are described as **routing and automation signals** (status, priority, area, etc.), not as a parallel type system.
+     - Labels are **routing and automation signals**, including exactly one `type:*`; Issue Types and project fields remain separate semantic metadata.
 
 3. **Normalise discussion/community labels:**
    - Ensure `LABEL_STRATEGY.md` and any community docs use the canonical `discussion:*` family (e.g., `discussion:community`, `discussion:showcase`) instead of bare `community`, `showcase`, etc. :contentReference[oaicite:19]{index=19}
@@ -164,9 +166,10 @@ For each Markdown file in `docs/` and `.github/`:
 ### Phase 3 – Validation & Reporting
 
 1. **Self-checks:**
-   - Search the entire workspace for `type:` labels in YAML and Markdown:
-     - `type:` in `labels.yml` → should only exist as values in `issue-types.yml`, not label names.
-     - `type:` in docs → should not suggest adding `type:*` labels to issues/PRs.
+   - Check `type:` usage in YAML and Markdown:
+     - Canonical `type:*` names remain in `labels.yml`.
+     - PR docs describe router ownership; issue docs describe agent resolution.
+     - Docs never suggest duplicate types or exporting GitHub classification into Linear.
    - Check for references to:
      - `FRONTMATTER-SCHEMA.md` (should be `FRONTMATTER_SCHEMA.md` or whatever the canonical filename is). :contentReference[oaicite:23]{index=23}
      - `labels-guide.md` (should be the current label doc: `ISSUE_LABELS.md` or `LABEL_STRATEGY.md`).

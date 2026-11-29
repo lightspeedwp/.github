@@ -34,7 +34,7 @@
 
 ## Executive Summary
 
-Review priority tiers are guidance for reviewers, not GitHub `priority:*` labels. The labeler assigns `priority:critical` to `hotfix/` and `security/`, `priority:important` to `a11y/`, and the agent supplies `priority:normal` otherwise. The router assigns PR types from `.github/branch-labels.yml`; templates come from `.github/branch-types.yml`.
+Review priority tiers are guidance for reviewers, not GitHub `priority:*` labels. For PRs targeting `develop`, the labeler assigns `priority:critical` to `hotfix/` and `security/`, and `priority:important` to `a11y/`; the agent supplies `priority:normal` otherwise when it runs. The `labeling-unified.yml` pull-request trigger does not target other base branches, although scheduled and manual runs can still reconcile labels. The router assigns PR types from `.github/branch-labels.yml`; templates come from `.github/branch-types.yml`.
 
 This document maps each of the top 15-20 branch types to:
 
@@ -368,7 +368,7 @@ Label ownership is split by signal:
 
 - [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md) — Detailed review guidance for each type
 - [BRANCHING_STRATEGY.md](./BRANCHING_STRATEGY.md) — Complete branch naming rules (30+ types)
-- [.coderabbit.yml](./.coderabbit.yml) — CodeRabbit configuration
+- [.coderabbit.yml](../.coderabbit.yml) — CodeRabbit configuration
 
 ---
 

@@ -77,7 +77,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ### A. Automated & Manual Application
 
-- **Branch Prefix Mapping:** PR branch names (e.g., `feat/`, `fix/`, `docs/`, `revert/`) auto-assign `type:*` through the PR template router and branch-derived priority through the file labeler; the labeling agent assigns `status:needs-review` and fallback priority.
+- **Branch Prefix Mapping:** PR branch names auto-assign `type:*` through the PR template router. The file labeler assigns branch-derived priority only for `hotfix/`, `security/` and `a11y/`; the labeling agent assigns `status:needs-review` and fallback priority for other prefixes.
 - **File Path Matching:** PRs touching specific files/folders auto-get `area:*`, `comp:*`, or language labels.
 - **PR Templates:** Prompt for changelog entries, release labels, and linked issues.
 
@@ -155,7 +155,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 - Use the most specific `area:*` or `comp:*` for filtering.
 - Update labels as work progresses or scope changes.
 - Review and clean up labels quarterly; remove unused or redundant entries.
-- Reference [labeling.agent.md](./agents/labeling.agent.md) for agent logic details.
+- Reference [labeling.agent.md](../agents/labeling-agent.agent.md) for agent logic details.
 - See `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml` for configs.
 
 ---
@@ -181,7 +181,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 - [PR Labels Guide](./PR_LABELS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 - [GitHub Discussions](https://github.com/orgs/lightspeedwp/discussions)
-- [Agent Spec for Labeling](../agents/labeling.agent.md)
+- [Agent Spec for Labeling](../agents/labeling-agent.agent.md)
 - [labeling-unified.yml Workflow](../.github/workflows/labeling-unified.yml)
 
 *For questions or changes, open a PR or discussion in the `.github` repository.*
@@ -343,7 +343,7 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 - [issue-types.yml](../.github/issue-types.yml)
 - [Coding Standards](../instructions/coding-standards.instructions.md)
 - [Custom Instructions](../.github/custom-instructions.md)
-- [Main Agent Spec](../agents/labeling.agent.md)
+- [Main Agent Spec](../agents/labeling-agent.agent.md)
 
 ---
 

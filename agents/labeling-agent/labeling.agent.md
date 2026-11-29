@@ -117,7 +117,7 @@ created_date: '2026-08-29'
   - All utilities are fully tested and independently reusable
 
 - **Unified Workflow:**
-  - Single workflow file ([labeling-unified.yml](../.github/workflows/labeling-unified.yml))
+  - Single workflow file ([labeling-unified.yml](../../.github/workflows/labeling-unified.yml))
   - No separate status/type/standardization workflows
   - Event-driven triggers (issues, PRs, labels)
 
@@ -253,13 +253,13 @@ whole-word signals rather than substring matches.
 
 ## References
 
-- [labels.yml](../.github/labels.yml) - Canonical label definitions
-- [labeler.yml](../.github/labeler.yml) - Pattern-to-label rules
-- [issue-types.yml](../.github/issue-types.yml) - Template type mappings
-- [labeling-unified.yml](../.github/workflows/labeling-unified.yml) - GitHub Actions workflow
+- [labels.yml](../../.github/labels.yml) - Canonical label definitions
+- [labeler.yml](../../.github/labeler.yml) - Pattern-to-label rules
+- [issue-types.yml](../../.github/issue-types.yml) - Template type mappings
+- [labeling-unified.yml](../../.github/workflows/labeling-unified.yml) - GitHub Actions workflow
 - [labeling.agent.js](../../scripts/agents/labeling.agent.js) - Main implementation
 - [Labeling Documentation](../../docs/LABELING.md) - Complete labeling system docs
 - [Label Strategy](../../docs/LABEL_STRATEGY.md) - Label philosophy and best practices
-- [Coding Standards](../instructions/coding-standards.instructions.md) - Development guidelines
+- [Coding Standards](../../instructions/coding-standards.instructions.md) - Development guidelines
 
 _Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_

@@ -44,7 +44,7 @@ The labeling system operates on two complementary principles:
 
 1. **Config-Driven Architecture**: All labeling rules, definitions, and type mappings are stored in four canonical YAML files (not in code):
    - `.github/labels.yml` — Canonical label definitions (names, colors, descriptions, aliases)
-   - `.github/branch-labels.yml` — PR branch-type defaults (type only)
+   - `.github/branch-labels.yml` — PR type defaults plus the legacy `hotfix` priority entry; the router applies type only
    - `.github/labeler.yml` — Branch-priority and file-owned area/lang pattern rules
    - `.github/issue-types.yml` — Issue template type-to-label mappings
 
@@ -174,15 +174,25 @@ The labeling system follows this 7-step execution flow:
 ## Execution Flow Diagram
 
 ```
-GitHub Event (issue/PR/discussion)
+GitHub PR event
     ↓
-labeling-unified.yml Workflow Triggered
+pr-template-routing.yml Workflow
+    ↓
+scripts/pr-template-router.js
+├── branch-types.yml (PR template)
+└── branch-labels.yml (PR type defaults)
+    ↓
+Apply router-owned PR type
+
+GitHub issue/PR/discussion event
+    ↓
+labeling-unified.yml Workflow
     ↓
 Fetch Canonical Rules
 ├── labels.yml (definitions & aliases)
-├── branch-labels.yml + pr-template-router.js (PR type defaults)
+├── branch-labels.yml (agent reads PR type map for precedence only)
 ├── labeler.yml (branch-priority + file-owned area/lang patterns)
-└── issue-types.yml (template mappings)
+└── issue-types.yml (native issue type mappings)
     ↓
 Analyze Item
 ├── Check changed files (PRs)
@@ -260,7 +270,7 @@ The labeling system produces:
 
 | Component      | File                                                                 | Purpose                                |
 | -------------- | -------------------------------------------------------------------- | -------------------------------------- |
-| Agent Spec     | [../agents/labeling.agent.md](../agents/labeling.agent.md)      | Master specification and configuration |
+| Agent Spec     | [../agents/labeling-agent.agent.md](../agents/labeling-agent.agent.md)      | Master specification and configuration |
 | Workflow       | [.github/workflows/labeling-unified.yml](../.github/workflows/labeling-unified.yml)          | GitHub Actions automation trigger      |
 | Labels         | [.github/labels.yml](../.github/labels.yml)                                  | Canonical label definitions            |
 | Rules          | [.github/labeler.yml](../.github/labeler.yml)                                | Pattern-to-label mapping engine        |
@@ -345,7 +355,7 @@ A: The agent performs alias-based migration for legacy label names. If you see a
 - [issue-types.yml](../.github/issue-types.yml)
 - [instructions.instructions.md](instructions.instructions.md)
 - [workflows.instructions.md](workflows.instructions.md)
-- [Labeling Agent Specification](../agents/labeling.agent.md)
+- [Labeling Agent Specification](../agents/labeling-agent.agent.md)
 - [Label Strategy Philosophy](../docs/LABEL_STRATEGY.md)
 - [Automation Governance Policies](../docs/AUTOMATION_GOVERNANCE.md)
 - [Issue Creation Guide](../docs/ISSUE_CREATION_GUIDE.md)

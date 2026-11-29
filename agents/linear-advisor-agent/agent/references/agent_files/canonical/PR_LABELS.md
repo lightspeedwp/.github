@@ -25,7 +25,7 @@
 [![workflow-lint](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml)
 <!-- BADGES-END -->
 
-> **Note:** PR `type:*` labels are owned by the branch/template router, branch-derived priority and file-derived `area:*`/`lang:*` labels by the syncing labeler, and status/fallback priority defaults by the unified labeling agent. Canonical definitions remain in ../.github/labels.yml.
+> **Note:** PR `type:*` labels are owned by the branch/template router, branch-derived priority and file-derived `area:*`/`lang:*` labels by the syncing labeler, and status/fallback priority defaults by the unified labeling agent. Canonical definitions remain in ../../../../../../.github/labels.yml.
 
 ---
 
@@ -57,8 +57,8 @@ Use `.github/branch-types.yml` for PR templates and `.github/branch-labels.yml` 
 
 ## Label Automation
 
-- PR `type:*` assignment is handled by the **branch/template router** ([pr-template-router.js](../scripts/pr-template-router.js)).
-- **Branch-priority and file-owned `area:*`/`lang:*` rules** are defined in [labeler.yml](../.github/labeler.yml). The syncing labeler must not declare router-owned PR type labels.
+- PR `type:*` assignment is handled by the **branch/template router** ([pr-template-router.js](../../../../../../scripts/pr-template-router.js)).
+- **Branch-priority and file-owned `area:*`/`lang:*` rules** are defined in [labeler.yml](../../../../../../.github/labeler.yml). The syncing labeler must not declare router-owned PR type labels.
 - **Non-canonical or legacy labels** are automatically removed or migrated.
 
 ---
@@ -67,24 +67,24 @@ Use `.github/branch-types.yml` for PR templates and `.github/branch-labels.yml` 
 
 - All PRs affecting user-facing features/fixes must include a valid changelog label; if missing, the agent will add `meta:needs-changelog`.
 - Only one `status:*` and one `release:*` label per PR.
-- See [labels.yml](../.github/labels.yml) for the current canonical options.
+- See [labels.yml](../../../../../../.github/labels.yml) for the current canonical options.
 
 ---
 
 ## Usage Notes
 
 - PR type, status, priority and file-owned labels are automated and validated; maintainers may adjust them within the repository taxonomy. Linear classification remains independent.
-- For a full list of canonical PR labels and colors, see [labels.yml](../.github/labels.yml).
+- For a full list of canonical PR labels and colors, see [labels.yml](../../../../../../.github/labels.yml).
 
 ---
 
 ## References
 
-- [labels.yml](../.github/labels.yml)
-- [branch-labels.yml](../.github/branch-labels.yml) and [pr-template-router.js](../scripts/pr-template-router.js)
-- [labeler.yml](../.github/labeler.yml)
-- [issue-types.yml](../.github/issue-types.yml)
-- [labeling.agent.md](../agents/labeling.agent.md)
-- [labeling-unified.yml](../.github/workflows/labeling-unified.yml)
+- [labels.yml](../../../../../../.github/labels.yml)
+- [branch-labels.yml](../../../../../../.github/branch-labels.yml) and [pr-template-router.js](../../../../../../scripts/pr-template-router.js)
+- [labeler.yml](../../../../../../.github/labeler.yml)
+- [issue-types.yml](../../../../../../.github/issue-types.yml)
+- [labeling.agent.md](../../../../../labeling-agent.agent.md)
+- [labeling-unified.yml](../../../../../../.github/workflows/labeling-unified.yml)
 - [Labeling Strategy](./LABEL_STRATEGY.md)
 - [Automation Governance](https://github.com/lightspeedwp/.github/blob/develop/docs/AUTOMATION.md)

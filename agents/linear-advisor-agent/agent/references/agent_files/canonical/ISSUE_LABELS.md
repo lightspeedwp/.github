@@ -25,7 +25,7 @@
 [![workflow-lint](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml)
 <!-- BADGES-END -->
 
-> **Note:** Issue-template defaults and the unified labeling agent handle issue labels, status and issue types. PR types are router-owned; branch-priority and file-derived labels are labeler-owned. Canonical definitions remain in ../.github/labels.yml, ../.github/branch-labels.yml and ../.github/labeler.yml. Linear classification is independent.
+> **Note:** Issue-template defaults and the unified labeling agent handle issue labels, status and issue types. PR types are router-owned; branch-priority and file-derived labels are labeler-owned. Canonical definitions remain in ../../../../../../.github/labels.yml, ../../../../../../.github/branch-labels.yml and ../../../../../../.github/labeler.yml. Linear classification is independent.
 
 ---
 
@@ -47,7 +47,7 @@ Use this reference to classify Issues consistently, apply correct labels, and al
 - **Meta & release labels:** `meta:needs-changelog`, `meta:has-pr`, `meta:no-issue-activity`, `meta:no-pr-activity`, `meta:stale`, `release:patch`, `release:minor`, `release:major`, `release:hotfix`.
 - **Contributor labels:** `contrib:good-first-issue`, `contrib:help-wanted`, `contrib:discussion`.
 
-See ../.github/labels.yml for the up-to-date, authoritative list.
+See ../../../../../../.github/labels.yml for the up-to-date, authoritative list.
 
 ---
 
@@ -66,13 +66,13 @@ These are **enforced automatically** by the unified labeling agent.
 ## Color System
 
 Labels use a consistent color palette for rapid scanning and workflow automation.
-Colors are assigned by family and purpose; see `../.github/labels.yml` for mapping.
+Colors are assigned by family and purpose; see `../../../../../../.github/labels.yml` for mapping.
 
 ---
 
 ## Automation
 
-- **Issue labelling, status, type, and standardization** are handled by issue-template defaults and the **unified agent and workflow** ([labeling.agent.js](../scripts/agents/labeling.agent.js), [labeling-unified.yml](../.github/workflows/labeling-unified.yml)).
+- **Issue labelling, status, type, and standardization** are handled by issue-template defaults and the **unified agent and workflow** ([labeling.agent.js](../../../../../../scripts/agents/labeling.agent.js), [labeling-unified.yml](../../../../../../.github/workflows/labeling-unified.yml)).
 - **Default labels** are applied and enforced on all issues.
 - **Label conflicts and non-canonical labels** are removed or migrated automatically.
 
@@ -102,7 +102,7 @@ labels:
 
 - Keep exactly one `status:*` and one `priority:*` on every issue.
 - All labeling is **automated and enforced**; maintainers may adjust as needed.
-- For a full list of canonical labels and colors, see [labels.yml](../.github/labels.yml).
+- For a full list of canonical labels and colors, see [labels.yml](../../../../../../.github/labels.yml).
 
 ---
 
