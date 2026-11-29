@@ -6,6 +6,7 @@ model: gpt-4o
 tools:
   - codebase
   - terminalCommand
+  - Read
 name: Agent Governance Reviewer
 file_type: agent
 title: Agent Governance Reviewer

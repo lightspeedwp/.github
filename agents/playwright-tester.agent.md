@@ -17,6 +17,7 @@ tools:
   - terminalSelection
   - testFailure
   - playwright
+  - Read
 model: Claude Sonnet 4
 file_type: agent
 title: Playwright Tester Mode

@@ -8,6 +8,7 @@ tools:
   - edit/editFiles
   - terminalCommand
   - search
+  - Read
 file_type: agent
 title: GitHub Actions Node Runtime Upgrade
 last_updated: '2026-11-27'

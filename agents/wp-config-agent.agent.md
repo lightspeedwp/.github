@@ -26,6 +26,7 @@ tools:
   - performance_analyzer
   - security_checker
   - plugin_optimizer
+  - Read
 implementation: agents/wp-config-agent/
 metadata:
   original_domain: wordpress

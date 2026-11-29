@@ -35,6 +35,11 @@ const canonicalLabels = new Set(
 );
 
 describe('governance file refactor', () => {
+  test('creates a new branch without resetting an existing branch', () => {
+    expect(agents).toContain('git checkout -b {type}/{scope}-{title} origin/develop');
+    expect(agents).not.toContain('git checkout -B {type}/{scope}-{title} origin/develop');
+  });
+
   describe('label creation governance', () => {
     const labelHeading = /^## Label Creation Governance \(CRITICAL\).*$/gm;
     const labelSection = extractSection(

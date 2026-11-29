@@ -26,6 +26,7 @@ tools:
   - constraint_extractor
   - context_mapper
   - research_synthesizer
+  - Read
 permissions:
   - read
   - write

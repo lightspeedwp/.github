@@ -8,6 +8,7 @@ tools:
   - githubRepo
   - search
   - usages
+  - Read
 metadata:
   guardrails: >-
     Ask only one probing question at a time, confirm understanding before moving on, never jump to solutions, and

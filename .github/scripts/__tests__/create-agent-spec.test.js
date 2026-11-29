@@ -112,10 +112,16 @@ function readGeneratedProfile(name) {
 function assertGeneratedProfileValidates() {
   const validationDir = path.join(TEST_ROOT, 'scripts/validation');
   const libDir = path.join(validationDir, 'lib');
+  const schemaDir = path.join(TEST_ROOT, '.schemas');
   fs.mkdirSync(libDir, { recursive: true });
+  fs.mkdirSync(schemaDir, { recursive: true });
   fs.copyFileSync(VALIDATOR_SCRIPT, path.join(validationDir, 'validate-skills.js'));
   fs.copyFileSync(VALIDATOR_LIB, path.join(libDir, 'skills-spec.js'));
   fs.copyFileSync(VALIDATOR_BASELINE, path.join(validationDir, 'skills-baseline.json'));
+  fs.copyFileSync(
+    path.join(PROJECT_ROOT, '.schemas/frontmatter.schema.json'),
+    path.join(schemaDir, 'frontmatter.schema.json')
+  );
   execFileSync(process.execPath, [path.join(validationDir, 'validate-skills.js')], {
     cwd: TEST_ROOT,
     encoding: 'utf8',
@@ -513,6 +519,29 @@ test('Batch escapes YAML values without changing their parsed content', () => {
 
   const frontmatter = parseFrontmatter(readGeneratedProfile('escaping-agent'));
   assert(frontmatter.description === description, 'YAML escaping changed the description');
+});
+
+test('Batch treats placeholder-like descriptions and dollar sequences literally', () => {
+  const description = 'Handles {{TOOLS}}, {{NAME}}, $$ and $& literally.';
+  const tools = ['Read', 'Grep'];
+  runBatch([
+    {
+      name: 'literal-description-agent',
+      title: 'Literal Description Agent',
+      description,
+      tools,
+      profileOnly: true,
+    },
+  ]);
+
+  const content = readGeneratedProfile('literal-description-agent');
+  const frontmatter = parseFrontmatter(content);
+  assert(frontmatter.description === description, 'YAML escaping changed the description');
+  assert(
+    JSON.stringify(frontmatter.tools) === JSON.stringify(tools),
+    'Description replacement changed the tools list'
+  );
+  assertGeneratedProfileValidates();
 });
 
 test('Batch rejects implementation paths outside agents/', () => {

@@ -380,7 +380,7 @@ Do **not** place reusable assets under `.github/`; use the matching top-level fo
 
 ```bash
 git fetch origin develop
-git checkout -B {type}/{scope}-{title} origin/develop
+git checkout -b {type}/{scope}-{title} origin/develop
 ```
 
 ## Specification-First Workflow (SpecKit)

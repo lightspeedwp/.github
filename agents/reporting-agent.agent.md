@@ -49,6 +49,7 @@ tools:
   - read
   - search
   - edit
+  - Read
 permissions:
   - read
   - write

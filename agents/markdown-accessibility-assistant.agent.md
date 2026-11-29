@@ -7,6 +7,7 @@ tools:
   - edit
   - search
   - execute
+  - Read
 file_type: agent
 title: Markdown Accessibility Assistant
 last_updated: '2026-11-27'

@@ -26,6 +26,7 @@ tools:
   - Microsoft Docs
   - azure_get_schema_for_Bicep
   - context7
+  - Read
 file_type: agent
 title: Task Researcher Instructions
 last_updated: '2026-11-27'

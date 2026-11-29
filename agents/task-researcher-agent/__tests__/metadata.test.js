@@ -58,6 +58,7 @@ describe('Task Researcher Agent — Metadata Validation', () => {
       'constraint_extractor',
       'context_mapper',
       'research_synthesizer',
+      'Read',
     ]);
     expect(
       frontmatter.tools.every(

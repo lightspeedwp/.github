@@ -16,6 +16,7 @@ tools:
   - update_issue
   - get_issue
   - search_issues
+  - Read
 file_type: agent
 title: Create PRD Chat Mode
 last_updated: '2026-11-27'

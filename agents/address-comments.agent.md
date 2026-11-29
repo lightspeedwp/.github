@@ -24,6 +24,7 @@ tools:
   - vscodeAPI
   - microsoft.docs.mcp
   - github
+  - Read
 file_type: agent
 title: Universal PR Comment Addresser
 last_updated: '2026-11-27'

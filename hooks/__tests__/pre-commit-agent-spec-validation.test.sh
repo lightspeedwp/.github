@@ -39,9 +39,10 @@ run_hook_case() {
 	local status=0
 
 	TESTS_TOTAL=$((TESTS_TOTAL + 1))
-	mkdir -p "$case_dir/scripts/hooks" "$case_dir/hooks/agent-spec-validator" "$case_dir/agents"
+	mkdir -p "$case_dir/scripts/hooks" "$case_dir/hooks/agent-spec-validator" "$case_dir/agents" "$case_dir/.schemas"
 	cp "$REPO_ROOT/scripts/hooks/pre-commit-agent-spec-validation.sh" "$case_dir/scripts/hooks/"
 	cp "$REPO_ROOT/hooks/agent-spec-validator/index.js" "$case_dir/hooks/agent-spec-validator/"
+	cp "$REPO_ROOT/.schemas/frontmatter.schema.json" "$case_dir/.schemas/"
 	git -C "$case_dir" init -q
 
 	if [ -n "$content" ]; then

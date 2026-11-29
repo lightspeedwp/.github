@@ -26,6 +26,7 @@ tools:
   - product_configurator
   - payment_gateway_setup
   - performance_optimizer
+  - Read
 implementation: agents/woo-config-agent/
 metadata:
   original_domain: ecommerce

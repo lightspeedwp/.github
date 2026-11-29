@@ -41,7 +41,7 @@ The canonical source is a Markdown agent profile under root `agents/`, shared wo
     └── marketplace.json                   # Root marketplace with source ./agents
 ```
 
-The root `agents/` and `skills/` folders are the repository's canonical sources. Claude Code does not automatically discover an arbitrary root `agents/` or `skills/` folder; it loads project, user, managed or plugin components. For agents, the plugin root is `agents/` and its manifest explicitly lists canonical profiles, excluding reference Markdown and legacy documents. A thin Claude-specific planning adapter maps the canonical plan prompt to Claude tool names without copying the profile body. The root marketplace resolves `source: "./agents"`, so distribution does not copy profile sources.
+The root `agents/` and `skills/` folders are the repository's canonical sources. Claude Code does not automatically discover an arbitrary root `agents/` or `skills/` folder; it loads project, user, managed or plugin components. For agents, the plugin root is `agents/` and its manifest explicitly lists canonical profiles, excluding reference Markdown and legacy documents. A thin Claude-specific planning adapter maps the canonical plan prompt to Claude tool names without copying the profile body. Every exported profile with an explicit `tools` list must contain at least one Claude-resolvable tool; unknown Copilot identifiers are ignored, and `Read` is the safe baseline used by the migrated profiles. The root marketplace resolves `source: "./agents"`, so distribution does not copy profile sources.
 
 ## Platform layers
 

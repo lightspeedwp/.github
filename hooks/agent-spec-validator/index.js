@@ -9,10 +9,26 @@
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
+const Ajv = require('ajv');
+const addFormats = require('ajv-formats');
+const frontmatterSchema = require('../../.schemas/frontmatter.schema.json');
 
 const REQUIRED_FIELDS = ['name', 'description', 'file_type', 'title', 'last_updated'];
-const VALID_STATUSES = new Set(['active', 'draft', 'deprecated', 'experimental']);
+const MANUALLY_VALIDATED_FIELDS = new Set([...REQUIRED_FIELDS, 'tools', 'metadata']);
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Compile only the canonical root-profile branch. The other oneOf branches are
+// unrelated file types, and their failures would add noise to every invalid
+// profile. Keeping the branch tied to the schema prevents optional-field drift.
+const canonicalProfileSchema = frontmatterSchema.oneOf.find(
+  (branch) => branch.properties?.file_type?.const === 'agent'
+);
+const ajv = new Ajv({ allErrors: true, strict: false });
+addFormats(ajv);
+const validateProfile = ajv.compile({
+  ...canonicalProfileSchema,
+  definitions: frontmatterSchema.definitions,
+});
 
 function resolveProfile(target) {
   if (!fs.existsSync(target)) return null;
@@ -35,6 +51,15 @@ function isCalendarDate(value) {
   if (typeof value !== 'string' || !ISO_DATE.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function schemaPath(instancePath) {
+  if (!instancePath) return 'frontmatter';
+  return instancePath
+    .slice(1)
+    .split('/')
+    .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'))
+    .join('.');
 }
 
 /**
@@ -79,10 +104,6 @@ function validate(target) {
     errors.push('last_updated must be a valid ISO date, YYYY-MM-DD');
   }
 
-  if (frontmatter?.status !== undefined && !VALID_STATUSES.has(frontmatter.status)) {
-    errors.push('status must be active, draft, deprecated or experimental');
-  }
-
   if (frontmatter?.tools !== undefined) {
     if (!Array.isArray(frontmatter.tools)) {
       errors.push('tools must be a YAML list of strings');
@@ -97,6 +118,20 @@ function validate(target) {
       errors.push('metadata must be an object with string-valued entries');
     } else if (Object.values(metadata).some((value) => typeof value !== 'string')) {
       errors.push('metadata values must be strings');
+    }
+  }
+
+  if (!validateProfile(frontmatter)) {
+    const seen = new Set();
+    for (const error of validateProfile.errors || []) {
+      // Required fields, dates, tools and metadata retain the focused diagnostics
+      // above. Every governed optional field is enforced by the canonical schema.
+      const rootField = error.instancePath.split('/')[1];
+      if (MANUALLY_VALIDATED_FIELDS.has(rootField)) continue;
+      const key = `${error.instancePath}:${error.keyword}:${JSON.stringify(error.params)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      errors.push(`${schemaPath(error.instancePath)} ${error.message}`);
     }
   }
 

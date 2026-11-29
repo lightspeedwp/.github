@@ -60,6 +60,38 @@ describe('normaliseProfile', () => {
     expect(result.data.name).toBe('sample-agent');
     expect(result.errors).toEqual(['sample-agent: description is required']);
   });
+
+  it.each([
+    ['created_date', '2026-02-30'],
+    ['created_date', '2026-04-31'],
+    ['last_updated', '2026-02-29'],
+  ])('rejects the impossible %s date %s', (field, value) => {
+    const result = normaliseProfile({
+      data: { name: 'sample-agent', description: 'Sample agent.', [field]: value },
+      body: '# Sample Agent\n',
+      slug: 'sample-agent',
+    });
+
+    expect(result.errors).toEqual([`sample-agent: ${field} is not a valid calendar date`]);
+    expect(result.data).not.toHaveProperty(field);
+  });
+
+  it('preserves a valid leap day and converts timestamps to calendar dates', () => {
+    const result = normaliseProfile({
+      data: {
+        name: 'sample-agent',
+        description: 'Sample agent.',
+        created_date: '2024-02-29',
+        last_updated: '2024-02-29T23:59:59Z',
+      },
+      body: '# Sample Agent\n',
+      slug: 'sample-agent',
+    });
+
+    expect(result.errors).toEqual([]);
+    expect(result.data.created_date).toBe('2024-02-29');
+    expect(result.data.last_updated).toBe('2024-02-29');
+  });
 });
 
 describe('adjustLinks', () => {
@@ -111,6 +143,36 @@ describe('adjustLinks', () => {
       '[README](example-agent/README.md)\n[Rules](../../instructions/rules.md)\n[Web](https://example.com)'
     );
   });
+
+  it('preserves angle-delimited inline destinations while rebasing their complete target', () => {
+    const oldDirectory = '/repo/agents/example-agent';
+    const newDirectory = '/repo/agents';
+    const body = [
+      '[Guide](<example/README.md>)',
+      '[Guide with spaces](<example/My Guide.md#setup?view=full>)',
+      '[Titled guide](<example/My Guide.md> "Implementation")',
+      '[Web](<https://example.com/a guide>)',
+      '[Section](<#overview>)',
+      '[Local](README.md?mode=full#setup)',
+      '[Web](https://example.com)',
+      '[FTP](ftp://example.com/file)',
+      '[Section](#overview)',
+    ].join('\n');
+
+    expect(adjustLinks(body, oldDirectory, newDirectory)).toBe(
+      [
+        '[Guide](<example-agent/example/README.md>)',
+        '[Guide with spaces](<example-agent/example/My Guide.md#setup?view=full>)',
+        '[Titled guide](<example-agent/example/My Guide.md> "Implementation")',
+        '[Web](<https://example.com/a guide>)',
+        '[Section](<#overview>)',
+        '[Local](example-agent/README.md?mode=full#setup)',
+        '[Web](https://example.com)',
+        '[FTP](ftp://example.com/file)',
+        '[Section](#overview)',
+      ].join('\n')
+    );
+  });
 });
 
 describe('collectChanges', () => {
@@ -124,6 +186,32 @@ describe('collectChanges', () => {
 
     expect(result.errors).toEqual([]);
     expect(result.changes).toEqual([]);
+  });
+
+  it('does not queue updates or migrations for profiles with impossible dates', () => {
+    const rootContent =
+      '---\nname: root-agent\ndescription: Root agent.\ncreated_date: "2026-02-30"\n---\n\n# Root Agent\n';
+    const legacyContent =
+      '---\nname: Legacy Agent\ndescription: Legacy agent.\nlast_updated: "2026-04-31"\n---\n\n# Legacy Agent\n';
+    const root = makeTree({
+      'agents/root-agent.agent.md': rootContent,
+      'agents/legacy-agent/AGENT.md': legacyContent,
+    });
+
+    const result = collectChanges(root);
+
+    expect(result.errors).toEqual([
+      'root-agent: created_date is not a valid calendar date',
+      'legacy-agent: last_updated is not a valid calendar date',
+    ]);
+    expect(result.changes).toEqual([]);
+    expect(fs.readFileSync(path.join(root, 'agents/root-agent.agent.md'), 'utf8')).toBe(
+      rootContent
+    );
+    expect(fs.readFileSync(path.join(root, 'agents/legacy-agent/AGENT.md'), 'utf8')).toBe(
+      legacyContent
+    );
+    expect(fs.existsSync(path.join(root, 'agents/legacy-agent.agent.md'))).toBe(false);
   });
 
   it('normalises a root profile and migrates a legacy folder profile', () => {

@@ -56,19 +56,19 @@ template_valid=false
 case "$branch_prefix" in
   feat|feature|perf|api|design|a11y|ux|i18n|ops|proto|ds|telemetry|content|seo|research)
     # feat/ → pr_feature.md requires "## Summary"
-    if echo "$pr_body" | grep -qE "^## Summary"; then
+    if grep -qE "^## Summary" <<< "$pr_body"; then
       template_valid=true
     fi
     ;;
   fix|hotfix|security|revert)
     # fix/ → pr_bug.md requires "## Root" or "## Problem"
-    if echo "$pr_body" | grep -qE "^## (Root|Problem)"; then
+    if grep -qE "^## (Root|Problem)" <<< "$pr_body"; then
       template_valid=true
     fi
     ;;
   refactor|chore|test|build|ci|deps|migrate|qa|uat|config)
     # refactor/chore → pr_chore.md requires "## Motivation" or "## Changes"
-    if echo "$pr_body" | grep -qE "^## (Motivation|Changes)"; then
+    if grep -qE "^## (Motivation|Changes)" <<< "$pr_body"; then
       template_valid=true
     fi
     ;;
@@ -80,13 +80,13 @@ case "$branch_prefix" in
     ;;
   release)
     # release → pr_release.md requires version
-    if echo "$pr_body" | grep -qE "v[0-9]"; then
+    if grep -qE "v[0-9]" <<< "$pr_body"; then
       template_valid=true
     fi
     ;;
   *)
     # Unmapped prefixes must have markdown headers
-    if echo "$pr_body" | grep -qE "^##"; then
+    if grep -qE "^##" <<< "$pr_body"; then
       template_valid=true
     fi
     ;;
@@ -99,7 +99,7 @@ esac
 
 has_linked_issues=false
 
-if echo "$pr_body" | grep -qiE "(fixes|resolves|closes|relates to)[[:space:]]+#[0-9]+"; then
+if grep -qiE "(fixes|resolves|closes|relates to)[[:space:]]+#[0-9]+" <<< "$pr_body"; then
   has_linked_issues=true
 fi
 

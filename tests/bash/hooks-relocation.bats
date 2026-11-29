@@ -41,11 +41,36 @@ JS
   [ "$(cat "$VALIDATION_MARKER")" = "--check-freshness" ]
 }
 
+@test "registry hook fails closed when the checker is unavailable" {
+  mkdir -p scripts/hooks agents
+  cp "$HOOKS_DIR/pre-commit-registry.sh" scripts/hooks/pre-commit-registry.sh
+  printf '{"version":"v1.0.0"}\n' > agents/registry.json
+  git add agents/registry.json
+
+  run bash scripts/hooks/pre-commit-registry.sh
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Registry validation script not found"* ]]
+}
+
+@test "registry hook fails closed when the checker rejects the registry" {
+  mkdir -p scripts/hooks scripts/validation agents
+  cp "$HOOKS_DIR/pre-commit-registry.sh" scripts/hooks/pre-commit-registry.sh
+  printf 'exit 1\n' > scripts/validation/validate-registries.js
+  printf '{"version":"v1.0.0"}\n' > agents/registry.json
+  git add agents/registry.json
+
+  run bash scripts/hooks/pre-commit-registry.sh
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Registry freshness validation failed"* ]]
+}
+
 @test "PR checklist tolerates an unset editor and drains a large staged diff" {
   mkdir -p scripts/hooks
   cp "$HOOKS_DIR/pr-checklist-validator.sh" scripts/hooks/
   git checkout -q -b docs/hook-test
-  seq 1 100 | sed 's/^/line /' > staged.txt
+  dd if=/dev/zero bs=1048576 count=4 2>/dev/null | tr '\0' 'x' > staged.txt
   git add staged.txt
 
   run env -u GIT_EDITOR bash scripts/hooks/pr-checklist-validator.sh
@@ -76,4 +101,32 @@ SH
 
   [ "$status" -eq 0 ]
   [ "$(cat "$FALLBACK_MARKER")" = "called" ]
+}
+
+@test "PR merge hook accepts governance matches at the start of a large body" {
+  mkdir -p scripts/hooks bin
+  cp "$HOOKS_DIR/pr-merge-governance-validator.sh" scripts/hooks/
+  {
+    printf '## Summary\n\nFixes #4142\n\n'
+    head -c 1048576 /dev/zero | tr '\0' x
+  } > "$BATS_TEST_TMPDIR/pr-body.md"
+  jq -n --rawfile body "$BATS_TEST_TMPDIR/pr-body.md" \
+    '{body:$body,headRefName:"feat/large-body",template:"pr_feature.md"}' \
+    > "$BATS_TEST_TMPDIR/pr.json"
+  cat > bin/gh <<'SH'
+#!/bin/bash
+set -euo pipefail
+if [ "$1 $2 $3" = "pr view 9001" ]; then
+  cat "${PR_JSON:?}"
+else
+  exit 1
+fi
+SH
+  chmod +x bin/gh
+
+  export PR_JSON="$BATS_TEST_TMPDIR/pr.json"
+  run bash -c 'printf "%s\n" "{\"tool_input\":{\"command\":\"gh pr merge 9001 --squash\"}}" | PATH="$1:$PATH" bash scripts/hooks/pr-merge-governance-validator.sh' _ "$TEST_REPO/bin"
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }

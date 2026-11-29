@@ -28,6 +28,7 @@ tools:
   - dependency_analyzer
   - milestone_estimator
   - plan_generator
+  - Read
 permissions:
   - read
   - write

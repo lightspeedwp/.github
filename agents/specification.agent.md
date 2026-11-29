@@ -14,6 +14,7 @@ tools:
   - read/terminalSelection
   - execute/testFailure
   - vscode/vscodeAPI
+  - Read
 file_type: agent
 title: Specification mode instructions
 last_updated: '2026-11-27'

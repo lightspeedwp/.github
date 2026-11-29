@@ -17,6 +17,7 @@ tools:
   - execute/createAndRunTask
   - execute/getTaskOutput
   - web/fetch
+  - Read
 file_type: agent
 title: Modernization Agent
 last_updated: '2026-11-27'

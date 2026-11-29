@@ -15,6 +15,7 @@ tools:
   - runCommands
   - search
   - terminalLastCommand
+  - Read
 file_type: agent
 title: Repo Architect Agent
 last_updated: '2026-11-27'

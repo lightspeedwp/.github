@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 
 /**
- * Legacy optional implementation-folder audit.
+ * Canonical root-profile inventory for the Phase 4 report.
  *
- * Canonical profile validation lives in validate-skills.js and the standalone
- * agent validators. This checker no longer gates profile-only agents.
+ * Profile validation lives in validate-skills.js and the standalone agent
+ * validators. Implementation folders are optional, so checkAllAgents() records
+ * one entry per root profile instead of imposing the legacy seven-component
+ * folder template. checkAgent() remains available for explicit folder audits.
  */
 
 import fs from 'fs';

@@ -10,6 +10,7 @@ tools:
   - terminalCommand
   - search
   - githubRepo
+  - Read
 file_type: agent
 title: GitOps & CI Specialist
 last_updated: '2026-11-27'

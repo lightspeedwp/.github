@@ -7,6 +7,7 @@ description: >-
 tools:
   - search/codebase
   - web/fetch
+  - Read
 file_type: agent
 title: Quality Playbook — Orchestrator Agent
 last_updated: '2026-11-27'

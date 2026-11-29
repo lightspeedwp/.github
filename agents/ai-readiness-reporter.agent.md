@@ -11,6 +11,7 @@ tools:
   - search
   - search/codebase
   - editFiles
+  - Read
 model: Claude Sonnet 4.5
 file_type: agent
 title: AI Readiness Reporter

@@ -34,6 +34,7 @@ tools:
   - playwright_spec_generation
   - repository_analysis
   - figma_context_extraction
+  - Read
 permissions:
   - read
   - github:repo

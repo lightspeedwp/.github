@@ -5,8 +5,49 @@
  */
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const YAML = require('yaml');
+
+const claudeBuiltInTools = new Set([
+  'AskUserQuestion',
+  'Bash',
+  'Edit',
+  'ExitPlanMode',
+  'Glob',
+  'Grep',
+  'KillShell',
+  'MultiEdit',
+  'NotebookEdit',
+  'Read',
+  'Skill',
+  'SlashCommand',
+  'Task',
+  'TodoWrite',
+  'WebFetch',
+  'WebSearch',
+  'Write',
+]);
+const claudeMcpToolPattern = /^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_.-]+$/;
+const isClaudeResolvableTool = (tool) =>
+  typeof tool === 'string' && (claudeBuiltInTools.has(tool) || claudeMcpToolPattern.test(tool));
+const parseFrontmatter = (content) => {
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!match) {
+    throw new Error('Agent profile has no frontmatter block');
+  }
+  return YAML.parse(match[1]);
+};
+const allUnknownToolsFixture = `---
+name: Unknown tools fixture
+tools:
+  - search/codebase
+  - read/problems
+  - edit/editFiles
+---
+
+# Unknown tools fixture
+`;
 
 const repositoryRoot = path.resolve(__dirname, '../../..');
 const agentsRoot = path.join(repositoryRoot, 'agents');
@@ -44,25 +85,72 @@ describe('Claude agent adapter', () => {
     }
   });
 
+  it('requires a Claude-resolvable tool for every exported explicit tools list', () => {
+    const exportedRootProfiles = adapter.agents.filter((agentPath) =>
+      /^\.\/[^/]+\.agent\.md$/.test(agentPath)
+    );
+    const invalidProfiles = [...exportedRootProfiles, ...claudeAdapterProfiles].filter(
+      (agentPath) => {
+        const content = fs.readFileSync(path.join(agentsRoot, agentPath), 'utf8');
+        const frontmatter = parseFrontmatter(content);
+        if (!Object.prototype.hasOwnProperty.call(frontmatter, 'tools')) {
+          return false;
+        }
+        return !Array.isArray(frontmatter.tools) || !frontmatter.tools.some(isClaudeResolvableTool);
+      }
+    );
+
+    expect(invalidProfiles).toEqual([]);
+  });
+
+  it('rejects a fixture whose tools list contains only unknown identifiers', () => {
+    const frontmatter = parseFrontmatter(allUnknownToolsFixture);
+
+    expect(frontmatter.tools.some(isClaudeResolvableTool)).toBe(false);
+  });
+
+  it('recognises Claude built-ins and fully qualified MCP tool names', () => {
+    expect(isClaudeResolvableTool('Read')).toBe(true);
+    expect(isClaudeResolvableTool('mcp__github__get_issue')).toBe(true);
+    expect(isClaudeResolvableTool('mcp__github')).toBe(false);
+  });
+
   it('keeps the planning adapter restricted to Claude tool names', () => {
     const adapterPath = path.join(agentsRoot, 'adapters/claude/plan.agent.md');
     const content = fs.readFileSync(adapterPath, 'utf8');
-    const frontmatter = YAML.parse(content.split(/^---$/m)[1]);
+    const frontmatter = parseFrontmatter(content);
     expect(frontmatter.tools).toEqual(['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch']);
   });
 
-  it('resolves the canonical planning profile from the installed plugin root', () => {
-    const adapterPath = path.join(agentsRoot, 'adapters/claude/plan.agent.md');
-    const content = fs.readFileSync(adapterPath, 'utf8');
-    const pluginRoot = path.resolve(
-      repositoryRoot,
-      marketplace.plugins.find((plugin) => plugin.name === adapter.name).source
-    );
+  it('resolves the canonical planning profile from a relocated plugin root', () => {
+    const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-agent-adapter-'));
+    const installedPluginRoot = path.join(temporaryRoot, 'installed-plugin');
+    const outsideRepository = path.join(temporaryRoot, 'outside-repository');
+    const originalCwd = process.cwd();
 
-    expect(content).toContain('${CLAUDE_PLUGIN_ROOT}/plan.agent.md');
-    expect(fs.readFileSync(path.join(pluginRoot, 'plan.agent.md'), 'utf8')).toBe(
-      fs.readFileSync(path.join(agentsRoot, 'plan.agent.md'), 'utf8')
-    );
+    try {
+      fs.cpSync(agentsRoot, installedPluginRoot, { recursive: true });
+      fs.mkdirSync(outsideRepository);
+      process.chdir(outsideRepository);
+
+      expect(process.cwd()).toBe(outsideRepository);
+      const content = fs.readFileSync(
+        path.join(installedPluginRoot, 'adapters/claude/plan.agent.md'),
+        'utf8'
+      );
+      const canonicalReference = '${CLAUDE_PLUGIN_ROOT}/plan.agent.md';
+      expect(content).toContain(canonicalReference);
+
+      const resolvedPromptPath = path.resolve(
+        canonicalReference.replace('${CLAUDE_PLUGIN_ROOT}', installedPluginRoot)
+      );
+      expect(fs.readFileSync(resolvedPromptPath, 'utf8')).toBe(
+        fs.readFileSync(path.join(agentsRoot, 'plan.agent.md'), 'utf8')
+      );
+    } finally {
+      process.chdir(originalCwd);
+      fs.rmSync(temporaryRoot, { recursive: true, force: true });
+    }
   });
 
   it('excludes legacy AGENT.md files and templates', () => {

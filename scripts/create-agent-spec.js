@@ -520,9 +520,10 @@ function generateSpecContent(details) {
     '{{PURPOSE}}': escapeYamlString(details.purpose),
   };
 
-  for (const [key, value] of Object.entries(replacements)) {
-    content = content.replace(new RegExp(key, 'g'), () => value);
-  }
+  // Resolve placeholders once so values containing placeholders or dollar sequences stay literal.
+  content = content.replace(/\{\{[A-Z_]+\}\}/g, (placeholder) =>
+    Object.hasOwn(replacements, placeholder) ? replacements[placeholder] : placeholder
+  );
 
   return content;
 }

@@ -7,6 +7,7 @@ description: >-
 tools:
   - codebase
   - fetch
+  - Read
 file_type: agent
 title: LinkedIn Post Writer
 last_updated: '2026-11-27'

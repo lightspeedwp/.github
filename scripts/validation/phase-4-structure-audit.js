@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * Phase 4: Structure Audit (T036-T038, T043)
- * Generates structure audit reports and remediation recommendations
+ * Phase 4: Canonical Profile Inventory (T036-T038, T043)
+ * Generates root-profile audit reports and remediation recommendations
  */
 
 import fs from 'fs';
@@ -156,7 +156,7 @@ function generateSummaryReport(auditReport, recommendations) {
 
   const summary = {
     timestamp: new Date().toISOString(),
-    phase: 'Phase 4: User Story 2 - Standardize Agent Folder Structure',
+    phase: 'Phase 4: User Story 2 - Canonical Agent Profile Inventory',
     tasks: ['T036', 'T037', 'T038', 'T043'],
     audit: {
       totalAgentsAudited: auditReport.summary.total,
@@ -175,11 +175,11 @@ function generateSummaryReport(auditReport, recommendations) {
       byMissingComponent: {},
     },
     nextSteps: [
-      'Review structure-remediation-recommendations.json for prioritized remediation plan',
-      'Create branches for each non-conformant agent (prioritize high-effort agents)',
-      'Apply remediation steps using templates in .github/templates/agent-structure-template/',
-      'Re-run structure validation to verify conformance',
-      'Update Phase 4 tasks status when all agents are conformant',
+      'Review structure-remediation-recommendations.json for prioritized profile remediation',
+      'Create branches for each non-conformant profile (prioritize high-effort profiles)',
+      'Apply profile remediation using docs/AGENT_STANDARDS.md and the agent scaffold',
+      'Re-run canonical profile validation to verify conformance',
+      'Update Phase 4 tasks status when all canonical profiles are conformant',
     ],
   };
 
@@ -205,11 +205,11 @@ function generateSummaryReport(auditReport, recommendations) {
  */
 function printReport(auditReport, recommendations, summary) {
   console.log('\n' + '='.repeat(70));
-  console.log('Phase 4: Structure Audit Results');
+  console.log('Phase 4: Canonical Profile Inventory Results');
   console.log('='.repeat(70));
 
   console.log(`\n📊 AUDIT SUMMARY:`);
-  console.log(`   Total agents audited: ${summary.audit.totalAgentsAudited}`);
+  console.log(`   Total profiles audited: ${summary.audit.totalAgentsAudited}`);
   console.log(
     `   Conformant: ${summary.audit.conformantAgents} (${summary.audit.conformancePercentage}%)`
   );
@@ -241,7 +241,7 @@ function printReport(auditReport, recommendations, summary) {
 
 // Run audit
 try {
-  console.log('Starting Phase 4 Structure Audit (T036-T038, T043)...');
+  console.log('Starting Phase 4 Canonical Profile Inventory (T036-T038, T043)...');
 
   const auditReport = generateStructureAudit();
   const recommendations = generateRemediationRecommendations(auditReport);

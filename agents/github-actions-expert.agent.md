@@ -10,6 +10,7 @@ tools:
   - execute/runInTerminal
   - read/readFile
   - search/fileSearch
+  - Read
 file_type: agent
 title: GitHub Actions Expert
 last_updated: '2026-11-27'

@@ -27,6 +27,7 @@ tools:
   - setup_validator
   - optimization_planner
   - booking_system_configurator
+  - Read
 permissions:
   - read
   - github:repo

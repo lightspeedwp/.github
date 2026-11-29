@@ -17,6 +17,7 @@ tools:
   - terminalSelection
   - testFailure
   - openSimpleBrowser
+  - Read
 file_type: agent
 title: Frontend Performance Investigator
 last_updated: '2026-11-27'

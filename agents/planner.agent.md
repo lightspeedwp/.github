@@ -8,6 +8,7 @@ tools:
   - githubRepo
   - search
   - usages
+  - Read
 file_type: agent
 title: Planning mode instructions
 last_updated: '2026-11-27'

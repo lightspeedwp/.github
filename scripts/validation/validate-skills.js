@@ -12,8 +12,8 @@
  *
  * - `open-spec-skill`      the six fields of the Agent Skills specification
  * - `claude-code-skill`    those six plus the platform fields Claude Code documents
- * - `subagent-definition`  the Claude Code subagent table plus this repository's
- *                          own `schemas/agent-config.schema.json` frontmatter rules
+ * - `canonical-profile`    the open canonical schema for root agents/*.agent.md
+ * - `subagent-definition`  the closed Claude Code subagent and repository field set
  * - `agents-md`            https://agents.md, which defines no frontmatter
  *
  * Issue #3707 recorded the gap this closes: the validator previously located
@@ -214,6 +214,7 @@ function validateDocument(absolutePath, relativePath) {
   }
 
   const isSkill = fileClass === 'open-spec-skill' || fileClass === 'claude-code-skill';
+  const isCanonicalProfile = fileClass === 'canonical-profile';
 
   const checks = [
     ['closed-field-set', spec.validateFieldSet(frontmatter, fileClass)],
@@ -235,9 +236,11 @@ function validateDocument(absolutePath, relativePath) {
               'name is missing. Only `name` and `description` are required on a subagent definition.',
             ]
           : []
-        : fileClass === 'subagent-definition'
-          ? spec.validateSubagentName(frontmatter.name)
-          : spec.validateName(frontmatter.name, directoryName),
+        : isCanonicalProfile
+          ? []
+          : fileClass === 'subagent-definition'
+            ? spec.validateSubagentName(frontmatter.name)
+            : spec.validateName(frontmatter.name, directoryName),
     ],
     [
       'description',
@@ -250,7 +253,7 @@ function validateDocument(absolutePath, relativePath) {
     ],
     [
       'compatibility',
-      frontmatter.compatibility === undefined
+      isCanonicalProfile || frontmatter.compatibility === undefined
         ? []
         : spec.validateCompatibility(frontmatter.compatibility),
     ],

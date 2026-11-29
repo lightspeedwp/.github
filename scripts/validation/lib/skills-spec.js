@@ -3,9 +3,10 @@
 /**
  * Field rules per file class, and the parsers the validator uses.
  *
- * Every rule below cites the specification it comes from. There is no blanket
- * permission: each class has its own documented set, and a key outside the set
- * for that class is reported.
+ * Every rule below cites the specification it comes from. Most classes have a
+ * documented closed field set. Canonical root agent profiles instead follow the
+ * canonical schema's open-property contract: extension fields are allowed while
+ * recognised fields retain their schema-defined types and values.
  *
  * Sources, all read 2026-10-01:
  * - Agent Skills:            https://agentskills.io/specification
@@ -13,15 +14,22 @@
  * - Claude Code skills:      https://code.claude.com/docs/en/skills
  * - Claude Code subagents:   https://code.claude.com/docs/en/sub-agents
  * - AGENTS.md convention:    https://agents.md
- * - This repository's agent frontmatter schema:
+ * - This repository's agent frontmatter schemas:
  *   schemas/agent-config.schema.json (definitions.requiredFrontmatterFields and
- *   definitions.optionalFrontmatterFields)
+ *   definitions.optionalFrontmatterFields), and the open canonical root-profile
+ *   branch in .schemas/frontmatter.schema.json
  */
 
 const path = require('path');
+const Ajv = require('ajv');
+const addFormats = require('ajv-formats');
+const frontmatterSchema = require('../../../.schemas/frontmatter.schema.json');
 
 /** Specification URL, quoted in error output. */
 const SPEC_URL = 'https://agentskills.io/specification';
+
+/** Canonical root-profile schema, quoted in error output. */
+const CANONICAL_PROFILE_SCHEMA = '.schemas/frontmatter.schema.json';
 
 /** Claude Code skills documentation URL. */
 const CLAUDE_SKILLS_URL = 'https://code.claude.com/docs/en/skills';
@@ -208,13 +216,19 @@ const REQUIRED_SUBAGENT_FIELDS = Object.freeze([
   'last_updated',
 ]);
 
+/** Required fields on a canonical root profile, including its unique name. */
+const REQUIRED_CANONICAL_PROFILE_FIELDS = Object.freeze(['name', ...REQUIRED_SUBAGENT_FIELDS]);
+
 /**
  * Required fields for a class.
  *
- * @param {string} fileClass One of the `CLASS_FIELD_SETS` keys.
+ * @param {string} fileClass One of the `CLASS_FIELD_SETS` keys, or `canonical-profile`.
  * @returns {readonly string[]} Fields that must be present.
  */
 function requiredFieldsFor(fileClass) {
+  if (fileClass === 'canonical-profile') {
+    return REQUIRED_CANONICAL_PROFILE_FIELDS;
+  }
   if (fileClass === 'subagent-definition') {
     return REQUIRED_SUBAGENT_FIELDS;
   }
@@ -227,24 +241,9 @@ function requiredFieldsFor(fileClass) {
 }
 
 /**
- * Value shapes for optional fields that a specification documents.
- *
- * `docs/SKILLS_STANDARDS.md` requires strings for these. Allowing them without
- * checking the shape accepted `allowed-tools: [Read]` and a list-valued
- * `license`, which the documented format does not allow.
- *
- * The tool field is checked per class: open-spec skills document a comma-separated
- * string, Claude Code skills a list, so one rule cannot cover both.
- *
- * @param {Record<string, unknown>} frontmatter Parsed frontmatter.
- * @param {string} fileClass One of the `CLASS_FIELD_SETS` keys.
- * @returns {string[]} Diagnostics.
- */
-/**
- * The scopes an agent's `permissions` list may name. Mirrors the enum under
- * `permissions` in `.schemas/frontmatter.schema.json`; `__tests__/validate-skills.test.js`
- * compares the two, because this module is copied on its own into test trees and
- * cannot read the schema at load time.
+ * The scopes a non-root subagent's `permissions` list may name. Mirrors the enum
+ * under `permissions` in `.schemas/frontmatter.schema.json`; the tests compare the
+ * two. Canonical root profiles validate directly against the schema below.
  */
 const PERMISSION_VALUES = Object.freeze([
   'read',
@@ -262,12 +261,71 @@ const PERMISSION_VALUES = Object.freeze([
 ]);
 
 /**
- * The values an agent's `status` may take. Mirrors the enum under `status` in
- * `.schemas/frontmatter.schema.json` (`commonFields`); a test compares the two.
+ * The values a non-root subagent's `status` may take. Mirrors the enum under
+ * `status` in `.schemas/frontmatter.schema.json` (`commonFields`); a test compares
+ * the two. Canonical root profiles validate directly against the schema below.
  */
 const STATUS_VALUES = Object.freeze(['active', 'deprecated', 'draft', 'experimental']);
 
+// Root profiles are open to extension properties, but every recognised property
+// still follows the canonical branch of the unified frontmatter schema. Required
+// root fields have their own rule, so this validator covers optional values only.
+const canonicalProfileSchema = frontmatterSchema.oneOf.find(
+  (branch) => branch.properties?.file_type?.const === 'agent'
+);
+const ajv = new Ajv({ allErrors: true, strict: false });
+addFormats(ajv);
+const validateCanonicalOptionalFields = ajv.compile({
+  ...canonicalProfileSchema,
+  definitions: frontmatterSchema.definitions,
+  required: [],
+});
+
+function validateCanonicalOptionalFieldShapes(frontmatter) {
+  if (validateCanonicalOptionalFields(frontmatter)) return [];
+
+  const findings = [];
+  const seen = new Set();
+  for (const error of validateCanonicalOptionalFields.errors || []) {
+    const key = `${error.instancePath}:${error.keyword}:${JSON.stringify(error.params)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const parts = error.instancePath
+      ? error.instancePath
+          .slice(1)
+          .split('/')
+          .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'))
+      : [];
+    const field = parts[0] || 'frontmatter';
+    const location = parts.join('.') || field;
+    findings.push(
+      `\`${field}\` must be valid against the canonical profile schema at \`${location}\`: ` +
+        `${error.message}. Fix: correct the recognised field to match ${CANONICAL_PROFILE_SCHEMA}.`
+    );
+  }
+  return findings;
+}
+
+/**
+ * Value shapes for optional fields that a specification documents.
+ *
+ * `docs/SKILLS_STANDARDS.md` requires strings for these. Allowing them without
+ * checking the shape accepted `allowed-tools: [Read]` and a list-valued
+ * `license`, which the documented format does not allow.
+ *
+ * The tool field is checked per class: open-spec skills document a comma-separated
+ * string, Claude Code skills a list, so one rule cannot cover both.
+ *
+ * @param {Record<string, unknown>} frontmatter Parsed frontmatter.
+ * @param {string} fileClass One of the `CLASS_FIELD_SETS` keys, or `canonical-profile`.
+ * @returns {string[]} Diagnostics.
+ */
 function validateOptionalFieldShapes(frontmatter, fileClass) {
+  if (fileClass === 'canonical-profile') {
+    return validateCanonicalOptionalFieldShapes(frontmatter);
+  }
+
   const findings = [];
   // `title`, `last_updated` and `description` sit in this list although they are
   // required rather than optional: the required-field rule only tests *presence*,
@@ -424,6 +482,7 @@ const CLASS_FIELD_SETS = Object.freeze({
 const CLASS_URLS = Object.freeze({
   'open-spec-skill': SPEC_URL,
   'claude-code-skill': CLAUDE_SKILLS_URL,
+  'canonical-profile': CANONICAL_PROFILE_SCHEMA,
   'subagent-definition': SUBAGENT_URL,
   'agents-md': AGENTS_MD_URL,
 });
@@ -530,10 +589,11 @@ function classify(relativePath) {
   }
 
   if (parts[parts.length - 1].endsWith('.agent.md')) {
+    const canonicalProfile = /^agents\/[^/]+\.agent\.md$/.test(posix);
     return {
-      class: 'subagent-definition',
+      class: canonicalProfile ? 'canonical-profile' : 'subagent-definition',
       directoryName: null,
-      specUrl: SUBAGENT_URL,
+      specUrl: canonicalProfile ? CANONICAL_PROFILE_SCHEMA : SUBAGENT_URL,
     };
   }
 
@@ -785,11 +845,16 @@ function hasBody(body) {
 /**
  * Assert that top-level fields fall inside the set for this class.
  *
+ * Canonical root profiles are intentionally open. Their recognised properties are
+ * validated by `validateOptionalFieldShapes`; non-root classes remain closed.
+ *
  * @param {object} frontmatter Parsed frontmatter mapping.
- * @param {string} fileClass One of CLASS_FIELD_SETS.
+ * @param {string} fileClass One of CLASS_FIELD_SETS, or `canonical-profile`.
  * @returns {string[]} Human-readable failures.
  */
 function validateFieldSet(frontmatter, fileClass) {
+  if (fileClass === 'canonical-profile') return [];
+
   const allowed = CLASS_FIELD_SETS[fileClass] || SPEC_FIELDS;
   const unknown = Object.keys(frontmatter).filter((key) => !allowed.includes(key));
   if (unknown.length === 0) {
@@ -1056,6 +1121,7 @@ module.exports = {
   CLAUDE_CODE_SKILL_ROOTS,
   CLAUDE_CODE_SKILL_SET,
   CLAUDE_SKILLS_URL,
+  CANONICAL_PROFILE_SCHEMA,
   CLASS_FIELD_SETS,
   CLASS_URLS,
   MAX_COMPATIBILITY_LENGTH,
@@ -1066,6 +1132,7 @@ module.exports = {
   MAX_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
   NON_SKILL_DIRECTORIES,
+  REQUIRED_CANONICAL_PROFILE_FIELDS,
   REQUIRED_SKILL_FIELDS,
   SCAFFOLD_DIRECTORIES,
   SPEC_FIELDS,

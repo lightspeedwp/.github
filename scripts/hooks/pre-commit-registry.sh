@@ -28,7 +28,8 @@ log_error() {
 }
 
 # Check if registry files exist in staging area
-if git diff --cached --name-only | grep -qE '(agents/registry\.json|skills/registry\.json|agents/.*/registry\.json)'; then
+staged_files="$(git diff --cached --name-only --no-renames)"
+if grep -qE '^(agents/registry\.json|skills/registry\.json|agents/[^/]+/registry\.json|skills/by-category/[^/]+\.json|skills/[^/]+/registry\.json)$' <<<"$staged_files"; then
 	log_info "Registry files detected in staged changes. Validating freshness..."
 
 	# Validate only when the registry checker exists; never silently accept
@@ -38,7 +39,7 @@ if git diff --cached --name-only | grep -qE '(agents/registry\.json|skills/regis
 			log_info "Registry validation passed ✓"
 		else
 			log_error "Registry freshness validation failed"
-			log_warn "Registry files may be stale. Run 'npm run audit:registries' to regenerate."
+			log_warn "Regenerate stale registries from the current filesystem and stage the updated files."
 			exit 1
 		fi
 	else

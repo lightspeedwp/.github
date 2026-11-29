@@ -23,6 +23,7 @@ tools:
   - usages
   - vscodeAPI
   - github
+  - Read
 file_type: agent
 title: Technical Debt Remediation Plan
 last_updated: '2026-11-27'

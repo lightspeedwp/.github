@@ -13,6 +13,7 @@ tools:
   - githubRepo
   - todos
   - runSubagent
+  - Read
 model: Claude Sonnet 4.5 (copilot)
 metadata:
   guardrails: >-

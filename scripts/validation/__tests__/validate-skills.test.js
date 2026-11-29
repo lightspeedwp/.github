@@ -135,7 +135,7 @@ describe('per-class field sets', () => {
 
   it('accepts the subagent fields on a subagent definition', () => {
     const result = check(
-      'agents/example.agent.md',
+      '.github/agents/example.agent.md',
       '---\nname: example\ndescription: Reviews things\ntools:\n  - Read\n  - Grep\nmodel: sonnet\n' +
         'file_type: agent\ntitle: Example Agent\nlast_updated: 2026-10-01\n---\n\nDo the thing.\n'
     );
@@ -144,7 +144,7 @@ describe('per-class field sets', () => {
 
   it('rejects a skill-only field on a subagent definition', () => {
     const result = check(
-      'agents/example.agent.md',
+      '.github/agents/example.agent.md',
       '---\nname: example\ndescription: Reviews things\nargument-hint: "[x]"\n---\n\nDo it.\n'
     );
     expect(result.status).toBe(1);
@@ -156,7 +156,7 @@ describe('per-class field sets', () => {
     // or read by repo tooling (see SUBAGENT_FIELDS in lib/skills-spec.js), so
     // the closed set documents the dialect instead of flagging it.
     const result = check(
-      'agents/example.agent.md',
+      '.github/agents/example.agent.md',
       '---\nname: example\ndescription: Reviews things\nfile_type: agent\ntitle: Example Agent\nlast_updated: 2026-10-01\nlanguage: en\nvisibility: public\ntarget: github-copilot\nmode: conversation\n---\n\nDo it.\n'
     );
     expect(result.status).toBe(0);
@@ -168,7 +168,7 @@ describe('per-class field sets', () => {
     // validators). Rejecting it would flag a live convention, so it stays in
     // the closed set — see SUBAGENT_FIELDS in lib/skills-spec.js.
     const result = check(
-      'agents/example.agent.md',
+      '.github/agents/example.agent.md',
       '---\nname: example\ndescription: Reviews things\nfile_type: agent\ntitle: Example Agent\nlast_updated: 2026-10-01\nimplementation: agents/example/\n---\n\nDo it.\n'
     );
     expect(result.status).toBe(0);
@@ -178,7 +178,7 @@ describe('per-class field sets', () => {
     // Upstream imposes no character set on a subagent identifier. The
     // frontmatter is complete so the assertion is about character rules alone.
     const result = check(
-      'agents/example.agent.md',
+      '.github/agents/example.agent.md',
       '---\nname: Example Reviewer\ndescription: Reviews things\nfile_type: agent\n' +
         'title: Example\nlast_updated: "2026-10-02"\n---\n\nDo it.\n'
     );
@@ -187,7 +187,7 @@ describe('per-class field sets', () => {
 
   it('rejects a colon in a subagent name, which Claude Code reserves', () => {
     const result = check(
-      'agents/example.agent.md',
+      '.github/agents/example.agent.md',
       '---\nname: plugin:reviewer\ndescription: Reviews things\n---\n\nDo it.\n'
     );
     expect(result.status).toBe(1);
@@ -395,7 +395,8 @@ describe('repository walk', () => {
     const result = run(repositoryRoot, '--report');
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(/Canonical agent profiles\s+67/);
-    expect(result.stdout).toMatch(/subagent-definition\s+74/);
+    expect(result.stdout).toMatch(/canonical-profile\s+67/);
+    expect(result.stdout).toMatch(/subagent-definition\s+7/);
     expect(result.stdout).toMatch(/Nested agent definitions skipped\s+47/);
     expect(result.stdout).toMatch(/Agent templates skipped\s+1/);
     expect(result.stdout).toMatch(/Nested implementation skills skipped\s+478/);
@@ -423,7 +424,8 @@ describe('repository walk', () => {
       const report = run(tree, '--report');
       expect(report.status).toBe(0);
       expect(report.stdout).toMatch(/Canonical agent profiles\s+2/);
-      expect(report.stdout).toMatch(/subagent-definition\s+3/);
+      expect(report.stdout).toMatch(/canonical-profile\s+2/);
+      expect(report.stdout).toMatch(/subagent-definition\s+1/);
       expect(report.stdout).toMatch(/Nested agent definitions skipped\s+1/);
       expect(report.stdout).toMatch(/Nested implementation skills skipped\s+1/);
       expect(report.stdout).toMatch(/Nested implementation AGENTS.md skipped\s+1/);
@@ -799,7 +801,7 @@ describe('review findings on this branch', () => {
     }
   });
 
-  it('allows the schema-defined top-level permissions, status and author on an agent', () => {
+  it('keeps root profiles open while non-root subagent definitions stay closed', () => {
     const agent = (extra) =>
       [
         '---',
@@ -814,8 +816,8 @@ describe('review findings on this branch', () => {
         'Body.',
         '',
       ].join('\n');
-    const statusFor = (extra) => {
-      const tree = makeTree({ 'agents/test.agent.md': agent(extra) });
+    const statusFor = (extra, relativePath = 'agents/test.agent.md') => {
+      const tree = makeTree({ [relativePath]: agent(extra) });
       try {
         const validationDir = path.join(tree, 'scripts', 'validation');
         fs.mkdirSync(path.join(validationDir, 'lib'), { recursive: true });
@@ -834,9 +836,26 @@ describe('review findings on this branch', () => {
       }
     };
 
-    expect(statusFor('permissions:\n  - read\n  - write\nstatus: active\nauthor: Someone')).toBe(0);
-    // The closed set still rejects a field that is in no schema.
-    expect(statusFor('invented-field: x')).not.toBe(0);
+    const canonicalFields = [
+      'permissions: [read, write]',
+      'status: active',
+      'author: Someone',
+      'id: legacy-test',
+      'context_window: 8192',
+      'temperature: 0.2',
+      'max_tokens: 1024',
+      'invented-field:',
+      '  nested: [true, 42]',
+      // `compatibility` is an unconstrained extension on a root profile, not a
+      // skill field whose string rule should leak into this class.
+      'compatibility: [not, a, string]',
+    ].join('\n');
+    expect(statusFor(canonicalFields)).toBe(0);
+    expect(statusFor('context_window: "8192"')).not.toBe(0);
+
+    const pluginPath = 'plugins/example/agents/test.agent.md';
+    expect(statusFor('invented-field: x', pluginPath)).not.toBe(0);
+    expect(statusFor('context_window: 8192', pluginPath)).not.toBe(0);
   });
 
   it('skips generated output at the root only, not any directory named graft', () => {
@@ -1156,6 +1175,75 @@ describe('skills-spec: closed top-level field set', () => {
         hint: true,
       });
     }
+  });
+});
+
+describe('skills-spec: canonical root profile contract', () => {
+  it('classifies only direct agents/*.agent.md files as canonical profiles', () => {
+    expect(spec.classify('agents/example.agent.md').class).toBe('canonical-profile');
+    expect(spec.classify('plugins/example/agents/example.agent.md').class).toBe(
+      'subagent-definition'
+    );
+    expect(spec.classify('.github/agents/example.agent.md').class).toBe('subagent-definition');
+  });
+
+  it('allows additional properties without applying the closed subagent field set', () => {
+    expect(
+      spec.validateFieldSet(
+        { invented_field: { nested: [true, 42] }, compatibility: ['extension'] },
+        'canonical-profile'
+      )
+    ).toEqual([]);
+    expect(spec.validateFieldSet({ context_window: 8192 }, 'subagent-definition')[0]).toContain(
+      '`context_window` is not a field'
+    );
+  });
+
+  it('accepts canonical legacy fields and unconstrained extension values', () => {
+    expect(
+      spec.validateOptionalFieldShapes(
+        {
+          id: 'legacy-reviewer',
+          context_window: 8192,
+          temperature: 0.2,
+          max_tokens: 1024,
+          compatibility: ['not', 'a', 'string'],
+          invented_field: { nested: true },
+        },
+        'canonical-profile'
+      )
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['blank name', { name: '   ' }, 'name'],
+    ['non-agent file type', { file_type: 'skill' }, 'file_type'],
+    ['invalid update date', { last_updated: '2026-02-30' }, 'last_updated'],
+    ['scalar tools', { tools: 'Read, Grep' }, 'tools'],
+    ['unknown status', { status: 'bogus' }, 'status'],
+    ['unknown permission', { permissions: ['bogus'] }, 'permissions'],
+    ['numeric model', { model: 42 }, 'model'],
+    ['unknown mode', { mode: 'bogus' }, 'mode'],
+    ['unknown domain', { domain: 'bogus' }, 'domain'],
+    ['unsupported stability', { stability: 'deprecated' }, 'stability'],
+    ['scalar handoffs', { handoffs: 'reviewer' }, 'handoffs'],
+    ['handoff missing prompt', { handoffs: [{ label: 'Review', agent: 'reviewer' }] }, 'handoffs'],
+    ['numeric id', { id: 42 }, 'id'],
+    ['string context window', { context_window: '8192' }, 'context_window'],
+    ['fractional context window', { context_window: 8192.5 }, 'context_window'],
+    ['temperature below minimum', { temperature: -0.1 }, 'temperature'],
+    ['temperature above maximum', { temperature: 2.1 }, 'temperature'],
+    ['string max tokens', { max_tokens: '1024' }, 'max_tokens'],
+    ['fractional max tokens', { max_tokens: 1024.5 }, 'max_tokens'],
+    ['scalar owners', { owners: 'LightSpeed Team' }, 'owners'],
+    ['too many tags', { tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'] }, 'tags'],
+    ['non-boolean deprecated', { deprecated: 'false' }, 'deprecated'],
+    ['unknown target', { target: 'bogus' }, 'target'],
+    ['unknown visibility', { visibility: 'bogus' }, 'visibility'],
+  ])('rejects %s on a canonical profile', (_label, fields, field) => {
+    const findings = spec.validateOptionalFieldShapes(fields, 'canonical-profile');
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.join(' ')).toContain(`\`${field}\``);
   });
 });
 

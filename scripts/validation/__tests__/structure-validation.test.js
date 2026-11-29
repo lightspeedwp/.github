@@ -1,6 +1,6 @@
 /**
  * Unit Tests: Structure Validation (T044)
- * Phase 4: Standardize Agent Folder Structure
+ * Phase 4: Canonical Agent Profile Inventory
  * Jest test suite for StructureChecker and PackageJsonValidator
  */
 
@@ -351,6 +351,20 @@ describe('StructureChecker', () => {
 
     afterEach(() => {
       fs.rmSync(reportsDir, { recursive: true, force: true });
+    });
+
+    it('keeps the canonical profile inventory separate from optional implementation folders', () => {
+      const checker = new StructureChecker({ rootDir: ORG_ROOT });
+      const results = checker.checkAllAgents();
+
+      expect(results.total).toBe(1);
+      expect(results.conformant).toBe(1);
+      expect(results.byAgent[0]).toMatchObject({
+        agent: 'other-agent',
+        conformant: true,
+        componentCount: 1,
+        maxComponents: 1,
+      });
     });
 
     it('should not count the audit output directory as an agent', () => {

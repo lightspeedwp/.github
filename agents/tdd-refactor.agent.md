@@ -16,6 +16,7 @@ tools:
   - read/terminalSelection
   - read/problems
   - search/codebase
+  - Read
 file_type: agent
 title: TDD Refactor Phase - Improve Quality & Security
 last_updated: '2026-11-27'

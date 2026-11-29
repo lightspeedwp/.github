@@ -32,6 +32,7 @@ tools:
   - roadmap_generator
   - risk_assessor
   - sprint_planner
+  - Read
 permissions:
   - read
   - write

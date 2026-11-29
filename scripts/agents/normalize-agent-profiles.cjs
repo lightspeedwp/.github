@@ -54,7 +54,13 @@ function firstHeading(body) {
 function normaliseDate(value) {
   if (typeof value === 'string') {
     const date = value.match(/^(\d{4}-\d{2}-\d{2})/);
-    if (date) return date[1];
+    if (date) {
+      const parsed = new Date(`${date[1]}T00:00:00.000Z`);
+      if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date[1]) {
+        return date[1];
+      }
+    }
+    return undefined;
   }
   return DEFAULT_DATE;
 }
@@ -83,8 +89,12 @@ function adjustLinks(body, oldDirectory, newDirectory) {
   };
 
   const inlineAdjusted = body.replace(
-    /(!?\[[^\]]*\])\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
-    (full, label, href) => `${label}(${rebaseHref(href)})`
+    /(!?\[[^\]]*\])\((<[^>]*>|[^)\s]+)(\s+"[^"]*")?\)/g,
+    (full, label, rawTarget, title = '') => {
+      const angled = rawTarget.startsWith('<') && rawTarget.endsWith('>');
+      const href = angled ? rawTarget.slice(1, -1) : rawTarget;
+      return `${label}(${angled ? '<' : ''}${rebaseHref(href)}${angled ? '>' : ''}${title})`;
+    }
   );
 
   return inlineAdjusted.replace(
@@ -129,7 +139,12 @@ function normaliseProfile({ data, body, slug, legacyDirectory }) {
   }
 
   if (typeof next.created_date === 'string') {
-    next.created_date = normaliseDate(next.created_date);
+    const createdDate = normaliseDate(next.created_date);
+    if (createdDate) next.created_date = createdDate;
+    else {
+      errors.push(`${slug}: created_date is not a valid calendar date`);
+      delete next.created_date;
+    }
   }
 
   if (Array.isArray(next.tags) && next.tags.length > 8) {
@@ -158,7 +173,12 @@ function normaliseProfile({ data, body, slug, legacyDirectory }) {
     typeof next.title === 'string' && next.title.trim() && next.title.trim() !== 'AGENT'
       ? next.title.trim()
       : firstHeading(body) || name;
-  next.last_updated = normaliseDate(next.last_updated);
+  const lastUpdated = normaliseDate(next.last_updated);
+  if (lastUpdated) next.last_updated = lastUpdated;
+  else {
+    errors.push(`${slug}: last_updated is not a valid calendar date`);
+    delete next.last_updated;
+  }
 
   const tools = normaliseTools(next.tools);
   if (tools) next.tools = tools;
@@ -191,6 +211,7 @@ function collectChanges(repoRoot = REPO_ROOT) {
     const slug = entry.name.replace(/\.agent\.md$/, '');
     const normalised = normaliseProfile({ ...parsed, slug });
     errors.push(...normalised.errors);
+    if (normalised.errors.length > 0) continue;
     if (!isDeepStrictEqual(normalised.data, parsed.data)) {
       const output = serialiseProfile(normalised.data, parsed.body);
       changes.push({ type: 'update', filePath, output });
@@ -218,6 +239,7 @@ function collectChanges(repoRoot = REPO_ROOT) {
       legacyDirectory: entry.name,
     });
     errors.push(...normalised.errors);
+    if (normalised.errors.length > 0) continue;
     const adjustedBody = adjustLinks(parsed.body, path.dirname(legacyPath), agentsDir);
     const output = serialiseProfile(normalised.data, adjustedBody);
     changes.push({ type: 'migrate', filePath: targetPath, legacyPath, output });
