@@ -1,14 +1,6 @@
 ---
-file_type: custom-instructions
-title: LightSpeed .github Copilot And Agent Instructions
-description: "Repo-local Copilot and agent instructions for maintaining the LightSpeed .github control-plane repository."
 mode: "agent"
-last_updated: '2026-11-29'
-status: active
-stability: stable
-domain: governance
-owners: ["lightspeedwp/maintainers"]
-tags: ["copilot", "agents", "governance", "repository-instructions"]
+description: "Repo-local Copilot and agent instructions for maintaining the LightSpeed .github control-plane repository."
 ---
 
 # LightSpeed .github Copilot And Agent Instructions
@@ -83,9 +75,9 @@ Branch '{your-branch}' matches the repository branching strategy.
 
 ### Full Reference
 
-- **Complete guidance:** [AGENTS.md — Branch Naming](../AGENTS.md#branch-naming-governance-critical--non-negotiable) (38 types, examples, consequences)
+- **Complete guidance:** [CLAUDE.md — Branch Naming](../CLAUDE.md#-branch-naming--critical-read-first) (34 types, examples, consequences)
 - **Global rules:** [AGENTS.md — Branch Naming Governance](../AGENTS.md#branch-naming-governance-critical)
-- **Detailed rules:** [instructions/branch-naming.instructions.md](../instructions/branch-naming.instructions.md)
+- **Detailed rules:** [.github/instructions/branch-naming.instructions.md](./instructions/branch-naming.instructions.md)
 - **Strategy doc:** [docs/BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md)
 
 ---

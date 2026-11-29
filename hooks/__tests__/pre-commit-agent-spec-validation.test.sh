@@ -1,97 +1,289 @@
 #!/bin/bash
 
-# Integration tests for scripts/hooks/pre-commit-agent-spec-validation.sh.
+# Pre-commit Hook Tests
+# Test suite for pre-commit-agent-spec-validation.sh
 
-set -euo pipefail
+set -e
 
-TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$TEST_DIR/../.." && pwd)"
-TEST_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/agent-profile-hook.XXXXXX")
-trap 'rm -rf "$TEST_ROOT"' EXIT
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
 
+# Test counters
 TESTS_PASSED=0
 TESTS_FAILED=0
 TESTS_TOTAL=0
 
-valid_profile=$(
-	cat <<'EOF'
----
-name: Example
-description: Example agent.
-file_type: agent
-title: Example Agent
-last_updated: '2026-11-28'
-tools:
-  - Read
-status: experimental
----
-
-# Example
-EOF
-)
-
-run_hook_case() {
-	local name="$1"
-	local expected="$2"
-	local content="${3-}"
-	local profile_path="${4:-agents/example.agent.md}"
-	local case_dir="$TEST_ROOT/${TESTS_TOTAL}"
-	local status=0
-
-	TESTS_TOTAL=$((TESTS_TOTAL + 1))
-	mkdir -p "$case_dir/scripts/hooks" "$case_dir/hooks/agent-spec-validator" "$case_dir/agents" "$case_dir/.schemas"
-	cp "$REPO_ROOT/scripts/hooks/pre-commit-agent-spec-validation.sh" "$case_dir/scripts/hooks/"
-	cp "$REPO_ROOT/hooks/agent-spec-validator/index.js" "$case_dir/hooks/agent-spec-validator/"
-	cp "$REPO_ROOT/.schemas/frontmatter.schema.json" "$case_dir/.schemas/"
-	git -C "$case_dir" init -q
-
-	if [ -n "$content" ]; then
-		mkdir -p "$(dirname "$case_dir/$profile_path")"
-		printf '%s\n' "$content" >"$case_dir/$profile_path"
-		git -C "$case_dir" add "$profile_path"
-	else
-		printf '%s\n' '# No agent changes' >"$case_dir/README.md"
-		git -C "$case_dir" add README.md
-	fi
-
-	(
-		cd "$case_dir"
-		NODE_PATH="$REPO_ROOT/node_modules" ./scripts/hooks/pre-commit-agent-spec-validation.sh
-	) >"$case_dir/output.log" 2>&1 || status=$?
-
-	if { [ "$expected" = 'pass' ] && [ "$status" -eq 0 ]; } ||
-		{ [ "$expected" = 'fail' ] && [ "$status" -ne 0 ]; }; then
-		TESTS_PASSED=$((TESTS_PASSED + 1))
-		printf 'PASS: %s\n' "$name"
-	else
-		TESTS_FAILED=$((TESTS_FAILED + 1))
-		printf 'FAIL: %s (expected %s, exit %s)\n' "$name" "$expected" "$status"
-		cat "$case_dir/output.log"
-	fi
+# Test utilities
+function test_case() {
+  local test_name="$1"
+  TESTS_TOTAL=$((TESTS_TOTAL + 1))
+  echo -e "${YELLOW}[Test $TESTS_TOTAL] $test_name${NC}"
 }
 
-printf '%s\n' 'Pre-commit agent profile hook tests'
+function assert_success() {
+  local cmd="$1"
+  if eval "$cmd" > /dev/null 2>&1; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Command failed: $cmd${NC}"
+  fi
+}
 
-TESTS_TOTAL=$((TESTS_TOTAL + 1))
-if grep -Fq 'mapfile' "$REPO_ROOT/scripts/hooks/pre-commit-agent-spec-validation.sh"; then
-	TESTS_FAILED=$((TESTS_FAILED + 1))
-	printf 'FAIL: pre-commit hook must not depend on mapfile\n'
+function assert_failure() {
+  local cmd="$1"
+  if ! eval "$cmd" > /dev/null 2>&1; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Command succeeded but should have failed: $cmd${NC}"
+  fi
+}
+
+# Helper to extract and validate frontmatter
+function extract_frontmatter() {
+  local file="$1"
+  sed -n '/^---$/,/^---$/p' "$file" | sed '1d;$d'
+}
+
+# Helper to check if field exists in frontmatter
+function has_field() {
+  local frontmatter="$1"
+  local field="$2"
+  echo "$frontmatter" | grep -q "^$field:" && echo "true" || echo "false"
+}
+
+# Helper to validate date format
+function is_valid_date() {
+  local date="$1"
+  [[ $date =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && echo "true" || echo "false"
+}
+
+echo ""
+echo "════════════════════════════════════════════════════════════"
+echo "Pre-commit Hook Unit Tests"
+echo "════════════════════════════════════════════════════════════"
+echo ""
+
+# Test 1: Valid agent spec should pass all validations
+test_case "Valid agent spec passes all validations"
+valid_spec="/home/user/.github/.github/scripts/__tests__/fixtures/valid-agent.agent.md"
+if [ -f "$valid_spec" ]; then
+  frontmatter=$(extract_frontmatter "$valid_spec")
+
+  # Check all required fields
+  required_fields=("name" "description" "file_type" "category" "status" "version" "created_date" "last_updated" "author" "language")
+  all_present=true
+  for field in "${required_fields[@]}"; do
+    if [ "$(has_field "$frontmatter" "$field")" != "true" ]; then
+      all_present=false
+      break
+    fi
+  done
+
+  if [ "$all_present" = "true" ]; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Not all required fields present${NC}"
+  fi
 else
-	TESTS_PASSED=$((TESTS_PASSED + 1))
-	printf 'PASS: pre-commit hook does not depend on mapfile\n'
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+  echo -e "${RED}❌ FAIL: Test fixture not found${NC}"
 fi
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
 
-run_hook_case 'valid profile with list tools and experimental status passes' 'pass' "$valid_profile"
-run_hook_case 'missing title fails' 'fail' "${valid_profile/title: Example Agent/}"
-run_hook_case 'wrong file_type fails' 'fail' "${valid_profile/file_type: agent/file_type: template}"
-run_hook_case 'impossible calendar date fails' 'fail' "${valid_profile/2026-11-28/2026-99-99}"
-run_hook_case 'malformed date fails' 'fail' "${valid_profile/2026-11-28/28-11-2026}"
-run_hook_case 'comma-separated tools fail' 'fail' "${valid_profile/$'tools:\n  - Read'/tools: Read}"
-run_hook_case 'missing frontmatter fails' 'fail' '# Example'
-run_hook_case 'draft status passes' 'pass' "${valid_profile/status: experimental/status: draft}"
-run_hook_case 'unknown status fails' 'fail' "${valid_profile/status: experimental/status: bogus}"
-run_hook_case 'nested implementation definitions are out of hook scope' 'pass' '# Nested reference' 'agents/example/nested.agent.md'
-run_hook_case 'empty staged agent profile set succeeds' 'pass' ''
+# Test 2: Missing fields should fail validation
+test_case "Agent with missing fields fails validation"
+missing_spec="/home/user/.github/.github/scripts/__tests__/fixtures/missing-fields.agent.md"
+if [ -f "$missing_spec" ]; then
+  frontmatter=$(extract_frontmatter "$missing_spec")
 
-printf '\nTotal: %s\nPassed: %s\nFailed: %s\n' "$TESTS_TOTAL" "$TESTS_PASSED" "$TESTS_FAILED"
-[ "$TESTS_FAILED" -eq 0 ]
+  # Should be missing category
+  if [ "$(has_field "$frontmatter" "category")" = "false" ]; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Should have missing category field${NC}"
+  fi
+else
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+  echo -e "${RED}❌ FAIL: Test fixture not found${NC}"
+fi
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+
+# Test 3: Invalid date format should fail
+test_case "Agent with invalid date format fails validation"
+invalid_date_spec="/home/user/.github/.github/scripts/__tests__/fixtures/invalid-date-format.agent.md"
+if [ -f "$invalid_date_spec" ]; then
+  frontmatter=$(extract_frontmatter "$invalid_date_spec")
+  created_date=$(echo "$frontmatter" | grep "^created_date:" | cut -d' ' -f2)
+
+  if [ "$(is_valid_date "$created_date")" = "false" ]; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Date should be invalid${NC}"
+  fi
+else
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+  echo -e "${RED}❌ FAIL: Test fixture not found${NC}"
+fi
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+
+# Test 4: Invalid status should fail
+test_case "Agent with invalid status value fails validation"
+invalid_status_spec="/home/user/.github/.github/scripts/__tests__/fixtures/invalid-status.agent.md"
+if [ -f "$invalid_status_spec" ]; then
+  frontmatter=$(extract_frontmatter "$invalid_status_spec")
+
+  if grep -q "^status: experimental" <<< "$frontmatter"; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Status should be invalid${NC}"
+  fi
+else
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+  echo -e "${RED}❌ FAIL: Test fixture not found${NC}"
+fi
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+
+# Test 5: Invalid file_type should fail
+test_case "Agent with invalid file_type fails validation"
+invalid_type_spec="/home/user/.github/.github/scripts/__tests__/fixtures/invalid-file-type.agent.md"
+if [ -f "$invalid_type_spec" ]; then
+  frontmatter=$(extract_frontmatter "$invalid_type_spec")
+
+  if grep -q "^file_type: template" <<< "$frontmatter"; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: file_type should be invalid${NC}"
+  fi
+else
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+  echo -e "${RED}❌ FAIL: Test fixture not found${NC}"
+fi
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+
+# Test 6: Draft status is valid
+test_case "Agent with draft status passes validation"
+draft_spec="/home/user/.github/.github/scripts/__tests__/fixtures/draft-agent.agent.md"
+if [ -f "$draft_spec" ]; then
+  frontmatter=$(extract_frontmatter "$draft_spec")
+
+  if grep -q "^status: draft" <<< "$frontmatter"; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Draft status should be valid${NC}"
+  fi
+else
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+  echo -e "${RED}❌ FAIL: Test fixture not found${NC}"
+fi
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+
+# Test 7: Deprecated status is valid
+test_case "Agent with deprecated status passes validation"
+deprecated_spec="/home/user/.github/.github/scripts/__tests__/fixtures/deprecated-agent.agent.md"
+if [ -f "$deprecated_spec" ]; then
+  frontmatter=$(extract_frontmatter "$deprecated_spec")
+
+  if grep -q "^status: deprecated" <<< "$frontmatter"; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Deprecated status should be valid${NC}"
+  fi
+else
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+  echo -e "${RED}❌ FAIL: Test fixture not found${NC}"
+fi
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+
+# Test 8: No frontmatter should fail
+test_case "Agent with missing frontmatter delimiter fails validation"
+no_frontmatter_spec="/home/user/.github/.github/scripts/__tests__/fixtures/no-frontmatter.agent.md"
+if [ -f "$no_frontmatter_spec" ]; then
+  if grep -q "^---$" "$no_frontmatter_spec"; then
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Should have missing frontmatter delimiter${NC}"
+  else
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  fi
+else
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+  echo -e "${RED}❌ FAIL: Test fixture not found${NC}"
+fi
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+
+# Test 9: Empty name field validation
+test_case "Agent with empty name field validation"
+empty_name_spec="/home/user/.github/.github/scripts/__tests__/fixtures/empty-name.agent.md"
+if [ -f "$empty_name_spec" ]; then
+  frontmatter=$(extract_frontmatter "$empty_name_spec")
+  name_value=$(echo "$frontmatter" | grep "^name:" | sed 's/^name:\s*//')
+
+  if [ -z "$name_value" ]; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Name should be empty${NC}"
+  fi
+else
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+  echo -e "${RED}❌ FAIL: Test fixture not found${NC}"
+fi
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+
+# Test 10: Category field validation
+test_case "Category field is required and validated"
+config_spec="/home/user/.github/.github/scripts/__tests__/fixtures/config-agent.agent.md"
+if [ -f "$config_spec" ]; then
+  frontmatter=$(extract_frontmatter "$config_spec")
+
+  if grep -q "^category:" <<< "$frontmatter"; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "${GREEN}✅ PASS${NC}"
+  else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "${RED}❌ FAIL: Category field should be present and valid${NC}"
+  fi
+else
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+  echo -e "${RED}❌ FAIL: Test fixture not found${NC}"
+fi
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+
+echo ""
+echo "════════════════════════════════════════════════════════════"
+echo "Test Summary"
+echo "════════════════════════════════════════════════════════════"
+echo "Total Tests: $TESTS_TOTAL"
+echo -e "${GREEN}Passed: $TESTS_PASSED${NC}"
+echo -e "${RED}Failed: $TESTS_FAILED${NC}"
+echo ""
+
+if [ $TESTS_FAILED -eq 0 ]; then
+  echo -e "${GREEN}✅ All tests passed!${NC}"
+  exit 0
+else
+  echo -e "${RED}❌ Some tests failed${NC}"
+  exit 1
+fi

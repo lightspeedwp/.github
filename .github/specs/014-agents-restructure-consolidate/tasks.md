@@ -30,7 +30,7 @@
 - [x] T004 [P] Initialize npm workspace for validation scripts (if not already configured)
 - [x] T005 [P] Setup logging and reporting utilities in scripts/validation/lib/reporting.js
 - [x] T006 Create base configuration file scripts/validation/config.json with agent paths and thresholds
-- [x] T007 Setup git hook scripts for pre-commit registry freshness validation in scripts/hooks/pre-commit-registry.sh
+- [x] T007 Setup git hook scripts for pre-commit registry freshness validation in .github/hooks/pre-commit-registry.sh
 - [x] T008 [P] Create documentation: RESTRUCTURING_GUIDE.md with overview and execution instructions in .github/docs/
 
 ---

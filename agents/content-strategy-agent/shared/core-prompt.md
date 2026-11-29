@@ -410,7 +410,7 @@ You have succeeded when:
 
 ## References
 
-- [content-strategy-agent.agent.md](../../content-strategy-agent.agent.md) – Agent specification and capabilities
+- [AGENT.md](../AGENT.md) – Agent specification and capabilities
 - [claude/agent.md](../claude/agent.md) – Claude implementation details
 - [copilot/agent.md](../copilot/agent.md) – GitHub Copilot integration
 - [openai/agent.md](../openai/agent.md) – OpenAI implementation

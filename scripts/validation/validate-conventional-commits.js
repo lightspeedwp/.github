@@ -13,7 +13,7 @@
  * ============================================================================
  */
 
-const { execFileSync } = require('child_process');
+const { execSync } = require('child_process');
 const fs = require('fs');
 const { parseConventionalCommit } = require('../agents/includes/commitParser');
 
@@ -58,23 +58,18 @@ function validateCommit(message) {
  * @returns {Object[]} Array of commit objects
  */
 function getGitLog(since, limit = 50) {
-  if (since && (!/^[a-zA-Z0-9_./~^@:-]+$/.test(since) || since.startsWith('-'))) {
+  if (since && !/^[a-zA-Z0-9_./~^@:-]+$/.test(since)) {
     throw new Error('Invalid git reference format');
-  }
-  const count = Number(limit);
-  if (!Number.isInteger(count) || count < 1) {
-    throw new Error('Invalid commit limit');
   }
   try {
     const format = '%H%n%an%n%ae%n%s%n%b%n---END-COMMIT---%n';
-    // Arguments go to git directly, with no shell involved.
-    const args = ['log', `--format=${format}`, '-n', String(count)];
+    let cmd = 'git log --format="' + format + '" -n ' + limit;
 
     if (since) {
-      args.push(`${since}..HEAD`);
+      cmd += ' ' + since + '..HEAD';
     }
 
-    const commitStrings = execFileSync('git', args, { encoding: 'utf8', stdio: 'pipe' })
+    const commitStrings = execSync(cmd, { encoding: 'utf8', stdio: 'pipe' })
       .split('---END-COMMIT---\n')
       .filter((s) => s.trim());
 

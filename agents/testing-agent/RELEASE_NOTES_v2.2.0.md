@@ -244,7 +244,7 @@ const agent = new TestingAgent({ provider: 'openai' });
 - [USAGE_GUIDE.md](./docs/USAGE_GUIDE.md) — Quick start & patterns
 - [TESTING_GUIDE.md](./docs/TESTING_GUIDE.md) — Framework strategies
 - [MIGRATION_GUIDE.md](./docs/MIGRATION_GUIDE.md) — Upgrade instructions
-- [testing-agent.agent.md](../testing-agent.agent.md) — Agent reference
+- [AGENT.md](./AGENT.md) — Agent reference
 - [Provider Configs](./configs/) — Configuration files
 
 ---

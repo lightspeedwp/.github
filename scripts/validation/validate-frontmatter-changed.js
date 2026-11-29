@@ -22,15 +22,9 @@ const CONFIG = {
  * Get changed files from git diff
  */
 function getChangedFiles(baseSha, headSha) {
-  const { execFileSync } = require('child_process');
+  const { execSync } = require('child_process');
   try {
-    // Refs go to git as arguments, never through a shell, and cannot be read as options.
-    for (const ref of [baseSha, headSha]) {
-      if (typeof ref !== 'string' || ref === '' || ref.startsWith('-')) {
-        throw new Error(`Invalid git ref: ${JSON.stringify(ref)}`);
-      }
-    }
-    const output = execFileSync('git', ['diff', '--name-only', baseSha, headSha], {
+    const output = execSync(`git diff --name-only ${baseSha} ${headSha}`, {
       encoding: 'utf-8',
     });
     return output

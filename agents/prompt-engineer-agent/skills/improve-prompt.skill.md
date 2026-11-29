@@ -186,7 +186,7 @@ Before:
 
 After:
 "Update the theme.json color palette:
-1. Add new colour value: spacing-lg with value 2rem
+1. Add new color token: spacing-lg with value 2rem
 2. Update existing: color-primary from #0066cc to #0052a3 (WCAG AAA compliant)
 3. Remove deprecated: color-legacy-gray (not used in any pattern)
 4. Document usage in patterns/color-palette.md

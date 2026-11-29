@@ -1,130 +1,107 @@
 /**
  * Task Researcher Agent — Metadata Validation Tests
- * Validates the canonical root profile and retained implementation assets.
+ * Validates AGENT.md frontmatter structure and provider implementations
  */
 
-const fs = require('fs');
-const yaml = require('js-yaml');
-const path = require('path');
+const fs = require("fs");
+const yaml = require("js-yaml");
+const path = require("path");
 
-const agentRoot = path.join(__dirname, '..');
-const repositoryRoot = path.join(agentRoot, '..', '..');
-const profilePath = path.join(agentRoot, '..', 'task-researcher-agent.agent.md');
+const agentRoot = path.join(__dirname, "..");
 
-function readProfileFrontmatter() {
-  const raw = fs.readFileSync(profilePath, 'utf8');
-  // Same delimiters as the canonical hook: optional BOM, blanks after the opener, LF or CRLF.
-  const content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-  const match = content.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---/);
+describe("Task Researcher Agent — Metadata Validation", () => {
+  it("should have valid AGENT.md frontmatter", () => {
+    const agentPath = path.join(agentRoot, "AGENT.md");
+    const content = fs.readFileSync(agentPath, "utf8");
 
-  expect(match).not.toBeNull();
-  return yaml.load(match[1]);
-}
+    // Extract frontmatter
+    const match = content.match(/^---\n([\s\S]*?)\n---/);
+    expect(match).toBeDefined();
 
-describe('Task Researcher Agent — Metadata Validation', () => {
-  it('should use the canonical root profile instead of the legacy AGENT.md', () => {
-    expect(fs.existsSync(profilePath)).toBe(true);
-    expect(fs.existsSync(path.join(agentRoot, 'AGENT.md'))).toBe(false);
+    const frontmatter = yaml.load(match[1]);
+
+    // Validate required fields
+    expect(frontmatter.file_type).toBe("agent");
+    expect(frontmatter.name).toBe("task-researcher");
+    expect(frontmatter.title).toBeDefined();
+    expect(frontmatter.description).toBeDefined();
+    expect(frontmatter.version).toBeDefined();
+    expect(frontmatter.status).toBe("in-development");
   });
 
-  it('should have valid canonical frontmatter', () => {
-    const frontmatter = readProfileFrontmatter();
-
-    expect(frontmatter).toEqual(
-      expect.objectContaining({
-        file_type: 'agent',
-        name: 'task-researcher',
-        title: 'Task Researcher Agent',
-        status: 'draft',
-        category: 'planning',
-        maintainer: 'Ash Shaw',
-        owners: ['lightspeedwp/maintainers'],
-        visibility: 'public',
-        domain: 'generic',
-      })
-    );
-    expect(frontmatter.description).toEqual(expect.any(String));
-    expect(frontmatter.description.trim()).not.toBe('');
-    expect(frontmatter.version).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(frontmatter.last_updated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(frontmatter.tags).toEqual(
-      expect.arrayContaining(['task-planning', 'constraint-extraction'])
-    );
-  });
-
-  it('should expose tools as a normalised list without legacy metadata fields', () => {
-    const frontmatter = readProfileFrontmatter();
-
-    expect(frontmatter.tools).toEqual([
-      'requirement_discovery',
-      'constraint_extractor',
-      'context_mapper',
-      'research_synthesizer',
-      'Read',
-    ]);
-    expect(
-      frontmatter.tools.every(
-        (tool) =>
-          typeof tool === 'string' && tool.trim() === tool && tool.length > 0 && !tool.includes(',')
-      )
-    ).toBe(true);
-    expect(frontmatter).not.toHaveProperty('providers');
-    expect(frontmatter).not.toHaveProperty('capabilities');
-  });
-
-  it('should declare the migrated permissions contract', () => {
-    const frontmatter = readProfileFrontmatter();
-
-    expect(frontmatter.permissions).toEqual(['read', 'write']);
-  });
-
-  it('should retain the implementation path and migration provenance', () => {
-    const frontmatter = readProfileFrontmatter();
-    const implementationPath = path.join(repositoryRoot, frontmatter.implementation);
-
-    expect(frontmatter.implementation).toBe('agents/task-researcher-agent/');
-    expect(fs.statSync(implementationPath).isDirectory()).toBe(true);
-    expect(frontmatter.metadata).toEqual({
-      original_domain: 'planning',
-      original_status: 'in-development',
+  it("should have all provider implementations", () => {
+    const providers = ["claude", "copilot", "openai"];
+    providers.forEach((provider) => {
+      const agentPath = path.join(agentRoot, `${provider}/agent.md`);
+      expect(fs.existsSync(agentPath)).toBe(true);
     });
   });
 
-  it('should have shared core-prompt.md', () => {
-    const corePath = path.join(agentRoot, 'shared/core-prompt.md');
+  it("should have shared core-prompt.md", () => {
+    const corePath = path.join(agentRoot, "shared/core-prompt.md");
     expect(fs.existsSync(corePath)).toBe(true);
 
-    const content = fs.readFileSync(corePath, 'utf8');
-    expect(content).toContain('Task Researcher Agent');
-    expect(content).toContain('Core Responsibilities');
+    const content = fs.readFileSync(corePath, "utf8");
+    expect(content).toContain("Task Researcher Agent");
+    expect(content).toContain("Core Responsibilities");
+  });
+
+  it("should list all providers in metadata", () => {
+    const agentPath = path.join(agentRoot, "AGENT.md");
+    const content = fs.readFileSync(agentPath, "utf8");
+
+    const match = content.match(/^---\n([\s\S]*?)\n---/);
+    const frontmatter = yaml.load(match[1]);
+
+    expect(frontmatter.providers).toEqual(["claude", "copilot", "openai"]);
+  });
+
+  it("should have required capabilities listed", () => {
+    const agentPath = path.join(agentRoot, "AGENT.md");
+    const content = fs.readFileSync(agentPath, "utf8");
+
+    const match = content.match(/^---\n([\s\S]*?)\n---/);
+    const frontmatter = yaml.load(match[1]);
+
+    const requiredCapabilities = [
+      "requirement-discovery",
+      "constraint-extraction",
+      "context-mapping",
+      "research-synthesis",
+    ];
+
+    requiredCapabilities.forEach((cap) => {
+      expect(frontmatter.capabilities).toContain(cap);
+    });
   });
 });
 
-describe('Task Researcher Agent — Provider Implementations', () => {
-  const providers = ['claude', 'copilot', 'openai'];
+describe("Task Researcher Agent — Provider Implementations", () => {
+  const providers = ["claude", "copilot", "openai"];
 
   providers.forEach((provider) => {
     describe(`${provider} provider`, () => {
-      const agentPath = path.join(agentRoot, provider, 'agent.md');
-
       it(`should have valid ${provider}/agent.md`, () => {
-        const content = fs.readFileSync(agentPath, 'utf8');
+        const agentPath = path.join(agentRoot, `${provider}/agent.md`);
+        const content = fs.readFileSync(agentPath, "utf8");
 
-        expect(content).toContain('Provider Configuration');
-        expect(content).toContain('Model:');
+        expect(content).toContain("Provider Configuration");
+        expect(content).toContain("Model:");
       });
 
-      it(`should document ${provider}-specific optimisations`, () => {
-        const content = fs.readFileSync(agentPath, 'utf8');
+      it(`should document ${provider}-specific optimizations`, () => {
+        const agentPath = path.join(agentRoot, `${provider}/agent.md`);
+        const content = fs.readFileSync(agentPath, "utf8");
 
-        expect(content).toContain('Optimizations');
-        expect(content).toContain('Implementation Notes');
+        expect(content).toContain("Optimizations");
+        expect(content).toContain("Implementation Notes");
       });
 
       it(`should include testing guidance for ${provider}`, () => {
-        const content = fs.readFileSync(agentPath, 'utf8');
+        const agentPath = path.join(agentRoot, `${provider}/agent.md`);
+        const content = fs.readFileSync(agentPath, "utf8");
 
-        expect(content).toContain('Testing');
+        expect(content).toContain("Testing");
       });
     });
   });

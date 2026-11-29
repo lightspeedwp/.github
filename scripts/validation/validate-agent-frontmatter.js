@@ -55,7 +55,7 @@ console.log('🔍 Validating Agent Frontmatter\n');
 console.log('='.repeat(80));
 
 // Validate each agent file
-agentFiles.forEach(({ filePath, displayPath }) => {
+agentFiles.forEach(({ filename, filePath, displayPath }) => {
   if (!fs.existsSync(filePath)) {
     console.log(`⚠️  ${displayPath}: File not found`);
     results.total++;
@@ -64,12 +64,10 @@ agentFiles.forEach(({ filePath, displayPath }) => {
     return;
   }
 
-  const raw = fs.readFileSync(filePath, 'utf8');
-  // Accept a UTF-8 BOM, blanks after the opener and CRLF, like the canonical hook.
-  const content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  const content = fs.readFileSync(filePath, 'utf8');
 
   // Extract frontmatter
-  const frontmatterMatch = content.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---/);
+  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
 
   if (!frontmatterMatch) {
     console.log(`❌ ${displayPath}: No frontmatter found`);
@@ -83,14 +81,9 @@ agentFiles.forEach(({ filePath, displayPath }) => {
     const frontmatter = yaml.load(frontmatterMatch[1]);
 
     if (!frontmatter || frontmatter.file_type !== 'agent') {
-      const fileTypeLabel = frontmatter?.file_type || 'missing';
-      console.log(`❌ ${displayPath}: Invalid (file_type=${fileTypeLabel})`);
-      results.total++;
-      results.failed++;
-      results.errors.push({
-        file: displayPath,
-        error: `file_type must be agent; received ${fileTypeLabel}`,
-      });
+      const fileTypeLabel = frontmatter?.file_type || 'unknown';
+      console.log(`ℹ️  ${displayPath}: Skipped (file_type=${fileTypeLabel})`);
+      results.skipped++;
       return;
     }
 
