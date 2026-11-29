@@ -11,7 +11,7 @@
  * is already handled by the schema validator.
  */
 
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
@@ -30,23 +30,23 @@ function parseArgs(argv) {
   return args;
 }
 
-function runGit(cmd) {
-  return execSync(cmd, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' }).trim();
+function runGit(args) {
+  return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' });
 }
 
 function changedMarkdownFiles({ base, head, staged }) {
   let output;
+  const diff = ['diff', '--name-only', '-z'];
   if (staged) {
-    output = runGit("git diff --cached --name-only -- '*.md' '*.mdx'");
+    output = runGit([...diff, '--cached', '--', '*.md', '*.mdx']);
   } else if (base && head) {
-    output = runGit(`git diff --name-only ${base} ${head} -- '*.md' '*.mdx'`);
+    output = runGit([...diff, '--end-of-options', base, head, '--', '*.md', '*.mdx']);
   } else {
-    output = runGit("git diff --name-only HEAD~1 HEAD -- '*.md' '*.mdx'");
+    output = runGit([...diff, 'HEAD~1', 'HEAD', '--', '*.md', '*.mdx']);
   }
 
   return output
-    .split('\n')
-    .map((s) => s.trim())
+    .split('\0')
     .filter(Boolean)
     .filter((file) => fs.existsSync(path.join(ROOT, file)));
 }
@@ -67,7 +67,7 @@ function extractFrontmatter(content) {
 
 function gitShowFile(rev, file) {
   try {
-    return runGit(`git show ${rev}:${file}`);
+    return runGit(['show', '--end-of-options', `${rev}:${file}`]).trim();
   } catch {
     return null;
   }

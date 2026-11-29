@@ -10,94 +10,70 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
-# Configuration
-HOOK_NAME="meta-agent-validate"
 REPO_ROOT=$(git rev-parse --show-toplevel)
-AGENT_PATH="agents/meta-agent"
-SCRIPTS_PATH="scripts"
+cd "$REPO_ROOT"
 
-# Check if meta-agent exists
-if [ ! -d "$REPO_ROOT/$AGENT_PATH" ]; then
+if [ ! -d agents/meta-agent ]; then
   echo -e "${YELLOW}⊘ Meta Agent not found in this repository${NC}"
   exit 0
 fi
 
 echo -e "${YELLOW}🔍 Running Meta Agent validation...${NC}"
 
-# Get staged Markdown files
-STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM | grep "\.md$" || true)
-
-if [ -z "$STAGED_FILES" ]; then
+# Keep the NUL delimiters and propagate failures from Git.
+STAGED_FILES=$(mktemp)
+trap 'rm -f -- "$STAGED_FILES"' EXIT
+git diff --cached --name-only -z --diff-filter=ACMR -- '*.md' > "$STAGED_FILES"
+if [ ! -s "$STAGED_FILES" ]; then
   echo -e "${GREEN}✓ No Markdown files to validate${NC}"
   exit 0
 fi
 
-# Check if Node.js is available
-if ! command -v node &> /dev/null; then
-  echo -e "${YELLOW}⚠ Node.js not found. Skipping validation.${NC}"
-  exit 0
-fi
-
-# Validate each file
 ERRORS=0
-for FILE in $STAGED_FILES; do
-  # Skip if file doesn't exist (deleted file)
-  if [ ! -f "$REPO_ROOT/$FILE" ]; then
-    continue
-  fi
-
+while IFS= read -r -d '' FILE; do
   echo -n "  Checking: $FILE ... "
 
-  # Run validation using Node.js
-  VALIDATION_OUTPUT=$(node -e "
-    const fs = require('fs');
-    const path = require('path');
+  if VALIDATION_OUTPUT=$(node --input-type=commonjs - "$FILE" 2>&1 <<'NODE'
+const fs = require('fs');
+const { execFileSync } = require('child_process');
+const { validateFrontmatterContent } = require('./agents/meta-agent/skills/frontmatter-validation/frontmatter-validation');
+const { detectRepoType } = require('./agents/meta-agent/skills/repo-type-detection/repo-type-detection');
 
-    // Import validation skill
-    const { validateFrontmatter } = require('./$AGENT_PATH/skills/frontmatter-validation.js');
-    const { detectRepoType } = require('./$AGENT_PATH/skills/repo-type-detection.js');
+const file = process.argv[2];
+const content = execFileSync('git', ['show', '--end-of-options', `:${file}`], { encoding: 'utf8' });
+const repoType = detectRepoType('.');
+const schemaPath = `./schemas/${repoType}.frontmatter.schema.json`;
+let schema = {};
+if (fs.existsSync(schemaPath)) {
+  try {
+    schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
+  } catch {
+    // Preserve the fallback when the optional schema cannot be parsed.
+  }
+}
 
-    // Detect repo type
-    const repoType = detectRepoType('.');
-
-    // Get schema if available
-    let schema = {};
-    const schemaPath = \`./schemas/\${repoType}.frontmatter.schema.json\`;
-    if (fs.existsSync(schemaPath)) {
-      try {
-        schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
-      } catch (e) {
-        // Schema parsing failed, continue with empty schema
-      }
-    }
-
-    // Validate file
-    const result = validateFrontmatter('$FILE', schema);
-
-    if (result.valid) {
-      console.log('VALID');
-    } else {
-      console.log('INVALID');
-      console.error('ERRORS:', result.errors.join('|'));
-    }
-  " 2>&1 || echo "ERROR")
-
-  if echo "$VALIDATION_OUTPUT" | grep -q "INVALID"; then
-    echo -e "${RED}✗${NC}"
-    ERRORS=$((ERRORS + 1))
-
-    # Extract and display errors
-    ERROR_MSG=$(echo "$VALIDATION_OUTPUT" | grep "^ERRORS:" | cut -d: -f2-)
-    if [ -n "$ERROR_MSG" ]; then
-      echo "$ERROR_MSG" | tr '|' '\n' | sed 's/^/    ❌ /'
+const result = validateFrontmatterContent(content, schema);
+if (result.valid) {
+  console.log('VALID');
+} else {
+  console.log('INVALID');
+  for (const error of result.errors) console.error(error);
+}
+NODE
+  ); then
+    if [ "$VALIDATION_OUTPUT" = "VALID" ]; then
+      echo -e "${GREEN}✓${NC}"
+    else
+      ERRORS=$((ERRORS + 1))
+      echo -e "${RED}✗${NC}"
+      printf '%s\n' "$VALIDATION_OUTPUT" | sed '1{/^INVALID$/d;}; s/^/    /'
     fi
-  elif echo "$VALIDATION_OUTPUT" | grep -q "VALID"; then
-    echo -e "${GREEN}✓${NC}"
   else
-    echo -e "${YELLOW}⚠${NC}"
-    echo "    (Validation skipped: $VALIDATION_OUTPUT)"
+    ERRORS=$((ERRORS + 1))
+    echo -e "${RED}✗ Validator could not run${NC}"
+    printf '    %s\n' "$VALIDATION_OUTPUT"
   fi
-done
+done < "$STAGED_FILES"
 
 # Report results
 echo ""

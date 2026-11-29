@@ -57,6 +57,24 @@ describe("agent-security-auditor", () => {
     expect(hook.validate(dir).valid).toBe(true);
   });
 
+  test("only unquoted JavaScript member references are ignored", () => {
+    const dir = tmpDir({
+      "runtime.js": "const token = credentials.accessToken;",
+      "quoted.js": 'const token = "credentials.accessToken";',
+      "config.yaml": "token: credentials.accessToken",
+      ".env.js": "TOKEN=credentials.accessToken",
+    });
+    try {
+      const { errors } = hook.validate(dir);
+      expect(errors).toHaveLength(3);
+      for (const file of ["quoted.js", "config.yaml", ".env.js"]) {
+        expect(errors).toContain(`Hardcoded credential in ${file}:1`);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("placeholder values are not flagged", () => {
     const dir = tmpDir({
       "example.md":

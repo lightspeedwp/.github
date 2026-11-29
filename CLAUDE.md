@@ -150,7 +150,7 @@ When starting work on an issue, follow the Branch Naming rules above and run:
 
 ```bash
 git fetch origin develop
-git checkout -B {type}/{scope}-{title} origin/develop
+git checkout -b {type}/{scope}-{title} origin/develop
 ```
 
 This ensures your branch includes all latest development work and integrates cleanly without merge conflicts from diverged histories.

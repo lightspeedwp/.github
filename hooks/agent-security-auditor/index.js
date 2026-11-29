@@ -101,8 +101,14 @@ function validate(targetPath) {
       continue;
     }
 
+    const isJavaScript = path.extname(file) === ".js" &&
+      !path.basename(file).startsWith(".env.");
     for (const m of content.matchAll(ASSIGN_RE)) {
       const value = m.groups && m.groups.val ? m.groups.val : "";
+      // Only bare JavaScript member expressions are runtime references.
+      if (isJavaScript && /^[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+[;,)}]*$/i.test(value)) {
+        continue;
+      }
       if (isLikelySecret(value)) {
         errors.push(
           `Hardcoded credential in ${rel}:${lineOf(content, m.index)}`,

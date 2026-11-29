@@ -1,107 +1,73 @@
 #!/bin/bash
 
-# Pre-commit hook for agent spec validation
-# Prevents commits with invalid agent specifications
-
+# Prevent commits with invalid staged agent specifications.
 set -e
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
 
-echo -e "${YELLOW}Validating agent specs...${NC}"
-
-# Get staged files
-staged_files=$(git diff --cached --name-only --diff-filter=ACM)
-
-# Filter for .agent.md files
-agent_specs=$(echo "$staged_files" | grep '\.agent\.md$' || true)
-
-if [ -z "$agent_specs" ]; then
-  echo -e "${GREEN}✅ No agent specs to validate${NC}"
+staged_files=$(mktemp)
+trap 'rm -f -- "$staged_files"' EXIT
+git diff --cached --name-only -z --diff-filter=ACMR -- '*.agent.md' > "$staged_files"
+if [ ! -s "$staged_files" ]; then
+  echo "No agent specs to validate"
   exit 0
 fi
 
-failed=0
+# Resolve dependencies and the schema relative to the installed hook.
+hook_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+node --input-type=commonjs - "$hook_dir" "$staged_files" <<'NODE'
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const { createRequire } = require('module');
+const path = require('path');
 
-# Validate each agent spec
-while IFS= read -r file; do
-  if [ -z "$file" ]; then
-    continue
-  fi
+const [hookDir, stagedFiles] = process.argv.slice(2);
+const requireFromHook = createRequire(path.join(hookDir, 'package.json'));
+const yaml = requireFromHook('js-yaml');
+const Ajv = requireFromHook('ajv');
+const addFormats = requireFromHook('ajv-formats');
+const { definitions } = requireFromHook('../schemas/agent-config.schema.json');
 
-  echo "Checking: $file"
+const ajv = new Ajv();
+addFormats(ajv);
+const nonEmpty = { type: 'string', pattern: '\\S' };
+const validate = ajv.compile({
+  type: 'object',
+  required: ['name', 'description', 'file_type', 'category', 'status', 'version',
+    'created_date', 'last_updated', 'author', 'language'],
+  properties: {
+    name: nonEmpty,
+    file_type: { const: 'agent' },
+    category: nonEmpty,
+    status: { enum: ['active', 'draft', 'deprecated'] },
+    created_date: definitions.optionalFrontmatterFields.properties.created_date,
+    last_updated: {
+      anyOf: [
+        definitions.requiredFrontmatterFields.properties.last_updated,
+        { type: 'string', format: 'date' }, // Preserve the agent spec's YYYY-MM-DD form.
+      ],
+    },
+  },
+});
 
-  # Check if file exists in working tree
-  if [ ! -f "$file" ]; then
-    echo -e "${RED}❌ File not found: $file${NC}"
-    failed=$((failed+1))
-    continue
-  fi
+const files = fs.readFileSync(stagedFiles, 'utf8').split('\0').filter(Boolean);
+for (const file of files) {
+  console.log(`Checking: ${file}`);
+  try {
+    const content = execFileSync('git', ['show', '--end-of-options', `:${file}`], { encoding: 'utf8' });
+    const match = content.match(/^---\r?\n([\s\S]*?)^---[ \t]*\r?$/m);
+    if (!match || match.index !== 0) throw new Error('Missing frontmatter delimiter');
 
-  # Validate frontmatter exists
-  if ! grep -q "^---$" "$file"; then
-    echo -e "${RED}❌ Missing frontmatter delimiter in $file${NC}"
-    failed=$((failed+1))
-    continue
-  fi
+    // Core YAML keeps both quoted and unquoted dates as strings for Ajv.
+    if (!validate(yaml.load(match[1], { schema: yaml.CORE_SCHEMA }))) {
+      throw new Error(ajv.errorsText(validate.errors));
+    }
+  } catch (error) {
+    console.error(`${file}: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
 
-  # Extract frontmatter
-  frontmatter=$(sed -n '/^---$/,/^---$/p' "$file" | sed '1d;$d')
-
-  # Check required fields
-  required_fields=("name" "description" "file_type" "category" "status" "version" "created_date" "last_updated" "author" "language")
-  for field in "${required_fields[@]}"; do
-    if ! echo "$frontmatter" | grep -q "^$field:"; then
-      echo -e "${RED}❌ Missing required field '$field' in $file${NC}"
-      failed=$((failed+1))
-    fi
-  done
-
-  # Validate file_type is 'agent'
-  if ! echo "$frontmatter" | grep -qE 'file_type:\s*["\']?agent["\']?'; then
-    echo -e "${RED}❌ file_type must be 'agent' in $file${NC}"
-    failed=$((failed+1))
-  fi
-
-  # Validate category exists (don't enforce specific set - allows flexibility for new categories)
-  if ! echo "$frontmatter" | grep -qE "^category:\s*\S+"; then
-    echo -e "${RED}❌ Missing or invalid category in $file${NC}"
-    failed=$((failed+1))
-  fi
-
-  # Validate status is valid
-  if ! echo "$frontmatter" | grep -qE "^status:\s*(active|draft|deprecated)"; then
-    echo -e "${RED}❌ Invalid status in $file (must be one of: active, draft, deprecated)${NC}"
-    failed=$((failed+1))
-  fi
-
-  # Validate date formats (YYYY-MM-DD)
-  if ! echo "$frontmatter" | grep -E "^created_date:\s[0-9]{4}-[0-9]{2}-[0-9]{2}$" > /dev/null; then
-    echo -e "${RED}❌ Invalid created_date format in $file (must be YYYY-MM-DD)${NC}"
-    failed=$((failed+1))
-  fi
-
-  if ! echo "$frontmatter" | grep -E "^last_updated:\s[0-9]{4}-[0-9]{2}-[0-9]{2}$" > /dev/null; then
-    echo -e "${RED}❌ Invalid last_updated format in $file (must be YYYY-MM-DD)${NC}"
-    failed=$((failed+1))
-  fi
-
-  # Validate language is set (usually 'en')
-  if ! echo "$frontmatter" | grep -q "^language:"; then
-    echo -e "${RED}❌ Missing language field in $file${NC}"
-    failed=$((failed+1))
-  fi
-
-done <<< "$agent_specs"
-
-if [ $failed -gt 0 ]; then
-  echo -e "${RED}❌ Agent spec validation failed with $failed issues${NC}"
-  echo -e "${YELLOW}Fix the issues above and try committing again${NC}"
-  exit 1
-fi
-
-echo -e "${GREEN}✅ All agent specs are valid${NC}"
-exit 0
+if (!process.exitCode) console.log('All agent specs are valid');
+NODE
