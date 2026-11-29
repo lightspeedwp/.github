@@ -21,6 +21,9 @@ const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.join(__dirname, '../../../');
 const TEMPLATE_PATH = path.join(PROJECT_ROOT, 'scripts/templates/agent.template.md');
 const CREATE_AGENT_SCRIPT = path.join(PROJECT_ROOT, 'scripts/create-agent-spec.js');
+const VALIDATOR_SCRIPT = path.join(PROJECT_ROOT, 'scripts/validation/validate-skills.js');
+const VALIDATOR_LIB = path.join(PROJECT_ROOT, 'scripts/validation/lib/skills-spec.js');
+const VALIDATOR_BASELINE = path.join(PROJECT_ROOT, 'scripts/validation/skills-baseline.json');
 const TEST_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'create-agent-spec-'));
 const TEST_SCRIPT = path.join(TEST_ROOT, 'scripts/create-agent-spec.mjs');
 const TEST_TEMPLATE = path.join(TEST_ROOT, 'scripts/templates/agent.template.md');
@@ -88,6 +91,25 @@ function runBatch(agents) {
  */
 function readGeneratedProfile(name) {
   return fs.readFileSync(path.join(TEST_AGENTS_DIR, `${name}.agent.md`), 'utf-8');
+}
+
+/**
+ * Validate generated canonical profiles with the repository gate. The nested
+ * implementation skill is checked directly because implementation documents are
+ * inventoried outside this gate's scope.
+ */
+function assertGeneratedProfileValidates() {
+  const validationDir = path.join(TEST_ROOT, 'scripts/validation');
+  const libDir = path.join(validationDir, 'lib');
+  fs.mkdirSync(libDir, { recursive: true });
+  fs.copyFileSync(VALIDATOR_SCRIPT, path.join(validationDir, 'validate-skills.js'));
+  fs.copyFileSync(VALIDATOR_LIB, path.join(libDir, 'skills-spec.js'));
+  fs.copyFileSync(VALIDATOR_BASELINE, path.join(validationDir, 'skills-baseline.json'));
+  execFileSync(process.execPath, [path.join(validationDir, 'validate-skills.js')], {
+    cwd: TEST_ROOT,
+    encoding: 'utf8',
+    env: { ...process.env, NODE_PATH: path.join(PROJECT_ROOT, 'node_modules') },
+  });
 }
 
 /**
@@ -430,6 +452,7 @@ test('Batch creates a profile-only agent with governance fields and no attributi
     'Profile-only mode created an implementation folder'
   );
   assert(!frontmatter.implementation, 'Profile-only mode emitted implementation metadata');
+  assertGeneratedProfileValidates();
 });
 
 test('Batch keeps the complex-agent default and creates implementation support', () => {
@@ -455,10 +478,15 @@ test('Batch keeps the complex-agent default and creates implementation support',
     fs.existsSync(path.join(TEST_AGENTS_DIR, 'complex-agent', 'README.md')),
     'Implementation README is missing'
   );
+  const skillPath = path.join(TEST_AGENTS_DIR, 'complex-agent', 'SKILL.md');
+  assert(fs.existsSync(skillPath), 'Implementation skill entry is missing');
+  const skillFrontmatter = parseFrontmatter(fs.readFileSync(skillPath, 'utf-8'));
+  assert(skillFrontmatter.name === 'complex-agent', 'Implementation skill name is invalid');
   assert(
-    fs.existsSync(path.join(TEST_AGENTS_DIR, 'complex-agent', 'SKILL.md')),
-    'Implementation skill entry is missing'
+    skillFrontmatter.description === 'An agent with implementation files.',
+    'Implementation skill description is invalid'
   );
+  assertGeneratedProfileValidates();
 });
 
 test('Batch escapes YAML values without changing their parsed content', () => {

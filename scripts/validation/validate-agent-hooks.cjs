@@ -43,7 +43,14 @@ const profiles = fs.existsSync(agentsDir)
 
 for (const profile of profiles) {
   const profilePath = path.join(agentsDir, profile);
+  const slug = profile.replace(/\.agent\.md$/, '');
+  const implementationPath = path.join(agentsDir, slug);
+
   report(`agent-spec-validator (${profile})`, specValidator.validate(profilePath));
+  report(`agent-security-auditor (${profile})`, security.validate(profilePath));
+  if (fs.existsSync(implementationPath) && fs.statSync(implementationPath).isDirectory()) {
+    report(`agent-security-auditor (${slug}/)`, security.validate(implementationPath));
+  }
 }
 
 const registryPath = path.join(root, 'plugins/PLUGIN_MANIFEST.json');

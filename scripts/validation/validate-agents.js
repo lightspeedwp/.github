@@ -259,6 +259,61 @@ function findAgentFiles() {
 }
 
 /**
+ * Enforce unique YAML display names across the canonical root profile set.
+ * Filename-derived IDs remain separate: a profile's `name` need not equal its
+ * filename, and same-named definitions in implementation or `.github/agents`
+ * trees do not create a canonical duplicate.
+ */
+function validateCanonicalProfileNames(agentFiles) {
+  const canonicalRoot = path.join(REPO_ROOT, 'agents');
+  const profilesByName = new Map();
+
+  for (const filePath of agentFiles) {
+    if (path.dirname(filePath) !== canonicalRoot) continue;
+
+    let frontmatter;
+    try {
+      frontmatter = extractFrontmatter(fs.readFileSync(filePath, 'utf-8'));
+    } catch {
+      // The per-file validation has already reported the read failure.
+      continue;
+    }
+    if (!frontmatter || frontmatter.error || typeof frontmatter.name !== 'string') continue;
+    if (frontmatter.name.trim() === '') continue;
+
+    const agentName = path.basename(filePath).replace(/\.agent\.md$/, '');
+    const profiles = profilesByName.get(frontmatter.name) || [];
+    profiles.push({ agentName, filePath });
+    profilesByName.set(frontmatter.name, profiles);
+  }
+
+  for (const [name, profiles] of profilesByName) {
+    if (profiles.length < 2) continue;
+
+    for (const profile of profiles) {
+      const otherIds = profiles
+        .filter((candidate) => candidate.filePath !== profile.filePath)
+        .map((candidate) => candidate.agentName)
+        .sort();
+      const message =
+        `Duplicate canonical YAML name ${JSON.stringify(name)} is also used by ${otherIds.join(', ')}. ` +
+        'Fix: give every root agents/*.agent.md profile a unique YAML name.';
+      const result = results.agents[profile.agentName];
+      if (!result) continue;
+
+      const wasValid = result.valid;
+      result.valid = false;
+      result.errors.push(message);
+      if (wasValid) {
+        results.valid--;
+        results.invalid++;
+      }
+      results.errors.push(`[${profile.agentName}] ${message}`);
+    }
+  }
+}
+
+/**
  * Generate report
  */
 function generateReport() {
@@ -328,6 +383,7 @@ function main() {
     validateAgent(file);
   }
 
+  validateCanonicalProfileNames(agentFiles);
   generateReport();
 }
 

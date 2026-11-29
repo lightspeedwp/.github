@@ -1,16 +1,131 @@
 /**
- * @jest-environment jsdom
+ * @jest-environment node
  */
 /**
- * Jest suite verifying the baseline behaviour of `validate-agents.js`.
+ * Jest suite for canonical agent validation and YAML display-name uniqueness.
  * @see ../validate-agents.js
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
+
+const repositoryRoot = path.join(__dirname, '..', '..', '..');
+const scriptPath = path.join(__dirname, '..', 'validate-agents.js');
+const temporaryTrees = [];
+
+function profile(name) {
+  return `---
+name: ${JSON.stringify(name)}
+description: Reviews things.
+file_type: agent
+title: Example Agent
+last_updated: "2026-10-01"
+---
+
+Do the thing.
+`;
+}
+
+/** Build an isolated repository containing the validator, schema and profiles. */
+function makeTree(files) {
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'validate-agents-'));
+  temporaryTrees.push(tree);
+
+  fs.writeFileSync(path.join(tree, 'package.json'), JSON.stringify({ type: 'module' }));
+  fs.symlinkSync(path.join(repositoryRoot, 'node_modules'), path.join(tree, 'node_modules'), 'dir');
+
+  const validationDirectory = path.join(tree, 'scripts', 'validation');
+  const schemasDirectory = path.join(tree, '.schemas');
+  fs.mkdirSync(validationDirectory, { recursive: true });
+  fs.mkdirSync(schemasDirectory, { recursive: true });
+  fs.copyFileSync(scriptPath, path.join(validationDirectory, 'validate-agents.js'));
+  fs.copyFileSync(
+    path.join(repositoryRoot, '.schemas', 'frontmatter.schema.json'),
+    path.join(schemasDirectory, 'frontmatter.schema.json')
+  );
+
+  for (const [relative, content] of Object.entries(files)) {
+    const target = path.join(tree, relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  }
+  return tree;
+}
+
+function run(tree) {
+  const result = spawnSync(
+    process.execPath,
+    [path.join(tree, 'scripts', 'validation', 'validate-agents.js'), '--json'],
+    {
+      cwd: tree,
+      encoding: 'utf8',
+    }
+  );
+  return {
+    status: result.status,
+    stdout: result.stdout || '',
+    stderr: result.stderr || '',
+    report: result.stdout ? JSON.parse(result.stdout) : null,
+  };
+}
+
+afterEach(() => {
+  for (const tree of temporaryTrees.splice(0)) {
+    fs.rmSync(tree, { recursive: true, force: true });
+  }
+});
 
 describe('validate-agents.js', () => {
-  it('exists so tooling has an entry point', () => {
-    const scriptPath = path.join(__dirname, '../validate-agents.js');
-    expect(fs.existsSync(scriptPath)).toBe(true);
+  it('validates all 67 canonical root profiles with unique YAML names', () => {
+    const result = run(repositoryRoot);
+    expect(result.status).toBe(0);
+    expect(result.report.total).toBe(67);
+    expect(result.report.valid).toBe(67);
+    expect(result.report.invalid).toBe(0);
+  });
+
+  it('reports duplicate canonical YAML names as failures for every involved profile', () => {
+    const tree = makeTree({
+      'agents/alpha.agent.md': profile('Shared Reviewer'),
+      'agents/beta.agent.md': profile('Shared Reviewer'),
+    });
+    const result = run(tree);
+
+    expect(result.status).toBe(1);
+    expect(result.report.total).toBe(2);
+    expect(result.report.valid).toBe(0);
+    expect(result.report.invalid).toBe(2);
+    expect(
+      result.report.errors.filter((error) => error.includes('Duplicate canonical YAML name'))
+    ).toHaveLength(2);
+    expect(result.report.agents.alpha.valid).toBe(false);
+    expect(result.report.agents.beta.valid).toBe(false);
+  });
+
+  it('keeps filename IDs distinct from YAML display names', () => {
+    const tree = makeTree({
+      'agents/alpha.agent.md': profile('beta'),
+      'agents/beta.agent.md': profile('alpha'),
+    });
+    const result = run(tree);
+
+    expect(result.status).toBe(0);
+    expect(result.report.valid).toBe(2);
+    expect(result.report.invalid).toBe(0);
+  });
+
+  it('checks duplicates only in the canonical root profile set', () => {
+    const tree = makeTree({
+      'agents/alpha.agent.md': profile('Shared Reviewer'),
+      '.github/agents/beta.agent.md': profile('Shared Reviewer'),
+      'agents/implementation/nested.agent.md': profile('Shared Reviewer'),
+    });
+    const result = run(tree);
+
+    expect(result.status).toBe(0);
+    expect(result.report.total).toBe(2);
+    expect(result.report.valid).toBe(2);
+    expect(result.report.invalid).toBe(0);
   });
 });

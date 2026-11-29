@@ -72,6 +72,20 @@ description: Does a thing. Use when you need the thing done.
 Follow these steps to do the thing.
 `;
 
+/** A conforming canonical root agent profile. */
+function agentProfile(name) {
+  return `---
+name: ${JSON.stringify(name)}
+description: Reviews things.
+file_type: agent
+title: Example Agent
+last_updated: "2026-10-01"
+---
+
+Do the thing.
+`;
+}
+
 describe('per-class field sets', () => {
   it('accepts the six specification fields on an open-spec skill', () => {
     const result = check('skills/example-skill/SKILL.md', GOOD_SKILL);
@@ -371,6 +385,61 @@ describe('repository walk', () => {
       expect(result.status).toBe(0);
       expect(result.stdout).toContain('Per-class file counts');
       expect(result.stdout).toContain('open-spec-skill');
+    } finally {
+      fs.rmSync(tree, { recursive: true, force: true });
+    }
+  });
+
+  it('checks all 67 canonical root profiles and the seven plugin agents', () => {
+    const repositoryRoot = path.join(__dirname, '..', '..', '..');
+    const result = run(repositoryRoot, '--report');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/Canonical agent profiles\s+67/);
+    expect(result.stdout).toMatch(/subagent-definition\s+74/);
+    expect(result.stdout).toMatch(/Nested agent definitions skipped\s+46/);
+    expect(result.stdout).toMatch(/Agent templates skipped\s+1/);
+    expect(result.stdout).toMatch(/Nested implementation skills skipped\s+478/);
+    expect(result.stdout).toMatch(/Nested implementation AGENTS.md skipped\s+16/);
+  });
+
+  it('reports nested implementation documents as skipped while validating root profiles, plugins and outside documents', () => {
+    const invalidRoot = agentProfile('last').replace('title: Example Agent\n', '');
+    const invalidPlugin = agentProfile('plugin').replace('file_type: agent\n', '');
+    const tree = makeTree({
+      'agents/first.agent.md': agentProfile('first'),
+      'agents/last.agent.md': invalidRoot,
+      'agents/implementation/nested.agent.md': '---\nname: Bad Name\n---\n',
+      'agents/implementation/skills/bad/SKILL.md':
+        '---\nname: Bad Name\ndescription: Deliberately invalid nested skill.\n---\n',
+      'agents/implementation/AGENTS.md':
+        '---\ntitle: Nested Instructions\nfile_type: agents-index\n---\n\n# Nested instructions\n',
+      'skills/outside/SKILL.md':
+        '---\nname: Bad Name\ndescription: Deliberately invalid outside skill.\n---\n',
+      'outside/AGENTS.md':
+        '---\ntitle: Outside Instructions\nfile_type: agents-index\n---\n\n# Outside instructions\n',
+      'plugins/example/agents/plugin.agent.md': invalidPlugin,
+    });
+    try {
+      const report = run(tree, '--report');
+      expect(report.status).toBe(0);
+      expect(report.stdout).toMatch(/Canonical agent profiles\s+2/);
+      expect(report.stdout).toMatch(/subagent-definition\s+3/);
+      expect(report.stdout).toMatch(/Nested agent definitions skipped\s+1/);
+      expect(report.stdout).toMatch(/Nested implementation skills skipped\s+1/);
+      expect(report.stdout).toMatch(/Nested implementation AGENTS.md skipped\s+1/);
+      expect(report.stdout).toMatch(/open-spec-skill\s+1/);
+      expect(report.stdout).toMatch(/agents-md\s+1/);
+
+      const validation = run(tree);
+      const output = validation.stdout + validation.stderr;
+      expect(validation.status).toBe(1);
+      expect(output).toContain('agents/last.agent.md');
+      expect(output).toContain('plugins/example/agents/plugin.agent.md');
+      expect(output).not.toContain('agents/implementation/nested.agent.md');
+      expect(output).not.toContain('agents/implementation/skills/bad/SKILL.md');
+      expect(output).not.toContain('agents/implementation/AGENTS.md');
+      expect(output).toContain('skills/outside/SKILL.md');
+      expect(output).toContain('outside/AGENTS.md');
     } finally {
       fs.rmSync(tree, { recursive: true, force: true });
     }

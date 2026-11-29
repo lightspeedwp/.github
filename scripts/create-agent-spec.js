@@ -550,7 +550,11 @@ function createImplementationDirectory(details) {
     const skillMdPath = path.join(implPath, 'SKILL.md');
     const readmePath = path.join(implPath, 'README.md');
 
-    fs.writeFileSync(skillMdPath, `# ${details.displayName}\n\n${details.description}\n`, 'utf-8');
+    fs.writeFileSync(
+      skillMdPath,
+      `---\nname: ${JSON.stringify(details.agentName)}\ndescription: ${JSON.stringify(details.description)}\n---\n\n# ${details.displayName}\n\n${details.description}\n`,
+      'utf-8'
+    );
 
     fs.writeFileSync(
       readmePath,

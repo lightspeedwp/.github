@@ -113,11 +113,7 @@
     },
     "agentProfileFrontmatter": {
       "type": "object",
-      "description": "Reusable contract for canonical root agents/*.agent.md profiles. Date and tools rules match .schemas/frontmatter.schema.json. Intentional difference: this schema configures branding and exposes the profile contract as a definition, while the unified frontmatter schema selects its agent branch for each profile.",
-      "allOf": [
-        { "$ref": "#/definitions/requiredFrontmatterFields" },
-        { "$ref": "#/definitions/optionalFrontmatterFields" }
-      ],
+      "description": "Reusable contract for canonical root agents/*.agent.md profiles. Required governance fields, tools and governed optional fields match .schemas/frontmatter.schema.json and scripts/validation/lib/skills-spec.js. Version and category remain strings without the branding-only pattern and enum; compatible optional shapes reuse the shared definitions, which retain their restrictions for unrelated configuration branches.",
       "properties": {
         "name": {
           "type": "string",
@@ -143,6 +139,145 @@
         "tools": {
           "type": "array",
           "items": { "type": "string" }
+        },
+        "metadata": {
+          "$ref": "#/definitions/optionalFrontmatterFields/properties/metadata"
+        },
+        "created_date": {
+          "$ref": "#/definitions/optionalFrontmatterFields/properties/created_date"
+        },
+        "owners": {
+          "$ref": "#/definitions/optionalFrontmatterFields/properties/owners"
+        },
+        "tags": {
+          "$ref": "#/definitions/optionalFrontmatterFields/properties/tags"
+        },
+        "maintainer": {
+          "$ref": "#/definitions/optionalFrontmatterFields/properties/maintainer"
+        },
+        "license": {
+          "$ref": "#/definitions/optionalFrontmatterFields/properties/license"
+        },
+        "author": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "deprecated", "draft", "experimental"]
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "execute",
+              "shell",
+              "filesystem",
+              "network",
+              "github:repo",
+              "github:issues",
+              "github:pulls",
+              "github:workflows",
+              "github:checks",
+              "github:actions"
+            ]
+          }
+        },
+        "model": {
+          "type": "string"
+        },
+        "handoffs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string" },
+              "agent": { "type": "string" },
+              "prompt": { "type": "string" },
+              "send": { "type": "boolean" }
+            },
+            "required": ["label", "agent", "prompt"]
+          }
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "instruction",
+            "information",
+            "conversation",
+            "template",
+            "reference",
+            "agent",
+            "ask",
+            "edit"
+          ]
+        },
+        "domain": {
+          "type": "string",
+          "enum": [
+            "wp-core",
+            "block-theme",
+            "plugin-hardening",
+            "perf",
+            "a11y",
+            "i18n",
+            "security",
+            "headless",
+            "generic",
+            "governance",
+            "awesome-copilot",
+            "lightspeed"
+          ]
+        },
+        "stability": {
+          "type": "string",
+          "enum": ["stable", "experimental", "incubating"]
+        },
+        "extraDomains": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "replacement": {
+          "type": "string"
+        },
+        "labels": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "target": {
+          "type": "string",
+          "enum": ["vscode", "github-copilot", "cli"]
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "private", "internal"]
+        },
+        "id": {
+          "type": "string"
+        },
+        "context_window": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "max_tokens": {
+          "type": "integer"
+        },
+        "version": {
+          "type": "string",
+          "description": "Agent profile version; branding-specific semantic-version patterns do not apply"
+        },
+        "category": {
+          "type": "string",
+          "description": "Agent profile category; branding footer categories do not apply"
         }
       },
       "required": ["name", "description", "file_type", "title", "last_updated"],

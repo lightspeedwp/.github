@@ -2,9 +2,13 @@
 /**
  * Skill and agent-definition validation across the whole repository.
  *
- * Walks every `SKILL.md`, every subagent definition and every `AGENTS.md`,
+ * Walks every `SKILL.md`, every active subagent definition and every `AGENTS.md`,
  * classifies each by file class, and checks it against the specification for
- * that class:
+ * that class. Direct root profiles and plugin definitions are validated. Trees
+ * below a direct `agents/<name>/` directory are implementation material under
+ * specification 029: nested `.agent.md`, `SKILL.md` and `AGENTS.md` files are
+ * inventoried and reported as skipped. The boundary does not apply elsewhere,
+ * so whole-repository skill and instruction validation continues:
  *
  * - `open-spec-skill`      the six fields of the Agent Skills specification
  * - `claude-code-skill`    those six plus the platform fields Claude Code documents
@@ -81,6 +85,52 @@ const findings = [];
 
 /** Files seen, per class, for the report. */
 const classCounts = new Map();
+
+/** Direct root profiles checked as the canonical agent set. */
+const canonicalAgentProfiles = [];
+
+/** Nested, template and example agent definitions deliberately not validated. */
+const skippedAgentDefinitions = new Map();
+
+/** Skills and instruction files inside root agent implementation trees. */
+const skippedImplementationDocuments = new Map();
+
+/** Direct root `agents/*.agent.md` files are the only canonical profiles. */
+const CANONICAL_AGENT_PROFILE_PATTERN = /^agents\/[^/]+\.agent\.md$/;
+
+/**
+ * Classify an agent definition by location, not by its frontmatter.
+ *
+ * Nested definitions belong to implementation, archive, template or reference
+ * trees. They are inventoried explicitly so none can terminate the walk or be
+ * mistaken for a canonical root profile.
+ *
+ * @param {string} relativePath POSIX path from the repository root.
+ * @returns {'canonical-profile'|'nested-material'|'template'|'example'|'subagent-definition'}
+ */
+function classifyAgentDefinition(relativePath) {
+  if (CANONICAL_AGENT_PROFILE_PATTERN.test(relativePath)) return 'canonical-profile';
+  if (relativePath.startsWith('agents/_template-agent/')) return 'template';
+  if (relativePath.startsWith('examples/')) return 'example';
+  if (relativePath.startsWith('agents/')) return 'nested-material';
+  return 'subagent-definition';
+}
+
+/** Count one explicitly skipped agent definition. */
+function countSkippedAgentDefinition(classification) {
+  skippedAgentDefinitions.set(
+    classification,
+    (skippedAgentDefinitions.get(classification) || 0) + 1
+  );
+}
+
+/** Count one explicitly skipped implementation skill or instruction file. */
+function countSkippedImplementationDocument(fileName) {
+  skippedImplementationDocuments.set(
+    fileName,
+    (skippedImplementationDocuments.get(fileName) || 0) + 1
+  );
+}
 
 /**
  * Record one finding.
@@ -237,8 +287,9 @@ function validateDocument(absolutePath, relativePath) {
  * Walk the repository for every document this validator checks.
  *
  * @param {string} directory Absolute directory to walk.
+ * @param {boolean} nestedAgentMaterial Whether this is below a root agent implementation tree.
  */
-function walk(directory) {
+function walk(directory, nestedAgentMaterial = false) {
   let entries;
   try {
     entries = fs.readdirSync(directory, { withFileTypes: true });
@@ -265,19 +316,30 @@ function walk(directory) {
       if (entry.name === 'SKILL.md') {
         continue;
       }
-      walk(absolute);
+      // Continue traversing implementation trees to inventory every skipped
+      // document, while preserving normal validation everywhere else.
+      const insideNestedAgentTree = nestedAgentMaterial || path.dirname(relative) === 'agents';
+      walk(absolute, insideNestedAgentTree);
       continue;
     }
 
     if (entry.name.endsWith('.agent.md')) {
-      const nonCanonicalExample =
-        relative.startsWith('examples/') || relative.startsWith('agents/_template-agent/');
-      if (!nonCanonicalExample) validateDocument(absolute, relative);
-      return;
+      const classification = classifyAgentDefinition(relative);
+      if (classification === 'canonical-profile') {
+        canonicalAgentProfiles.push(relative);
+        validateDocument(absolute, relative);
+      } else if (classification === 'subagent-definition') {
+        // Plugin and other active definitions retain their existing validation.
+        validateDocument(absolute, relative);
+      } else {
+        countSkippedAgentDefinition(classification);
+      }
+      continue;
     }
 
     if (entry.name === 'SKILL.md' || entry.name === 'AGENTS.md') {
-      validateDocument(absolute, relative);
+      if (nestedAgentMaterial) countSkippedImplementationDocument(entry.name);
+      else validateDocument(absolute, relative);
     }
   }
 }
@@ -504,6 +566,19 @@ if (options.report) {
     console.log(`  ${fileClass.padEnd(22)} ${count}`);
   }
   console.log('');
+  console.log(`Canonical agent profiles ${canonicalAgentProfiles.length}`);
+  console.log(
+    `Nested agent definitions skipped ${skippedAgentDefinitions.get('nested-material') || 0}`
+  );
+  console.log(`Agent templates skipped  ${skippedAgentDefinitions.get('template') || 0}`);
+  console.log(`Agent examples skipped   ${skippedAgentDefinitions.get('example') || 0}`);
+  console.log(
+    `Nested implementation skills skipped ${skippedImplementationDocuments.get('SKILL.md') || 0}`
+  );
+  console.log(
+    `Nested implementation AGENTS.md skipped ${skippedImplementationDocuments.get('AGENTS.md') || 0}`
+  );
+  console.log('');
   console.log(`Files checked            ${[...classCounts.values()].reduce((a, b) => a + b, 0)}`);
   console.log(`Findings recorded        ${findings.length}`);
   console.log(`In the baseline          ${baselineHits.length}`);
@@ -528,5 +603,6 @@ if (newFindings.length > 0) {
 console.log(
   `Skill and agent validation passed. ${findings.length} finding(s) match the checked-in baseline ` +
     `(${baselineHits.length} known, ${stale.length} baseline entries now fixed). ` +
+    `${canonicalAgentProfiles.length} canonical agent profile(s) checked. ` +
     'See scripts/validation/skills-baseline.json.'
 );
