@@ -43,5 +43,5 @@ Returns `{ valid: boolean, errors: string[], warnings: string[] }`. Exit code is
 
 Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
-_Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_
+*Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team*
 [Org Profile](https://github.com/lightspeedwp/.github/tree/main/profile)
