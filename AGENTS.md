@@ -2,7 +2,7 @@
 title: "LightSpeed Global AI Rules"
 description: "Organisation-wide AI agent rules, coding standards, and contribution guidelines for all LightSpeed WordPress projects."
 version: "v1.1"
-last_updated: "2026-09-22""
+last_updated: "2026-11-29"
 file_type: "agents-index"
 maintainer: "LightSpeed Team"
 authors: ["LightSpeed Team"]
@@ -10,13 +10,6 @@ license: "GPL-3.0"
 tags: ["agents", "ai", "coding-standards", "governance", "wordpress"]
 domain: "governance"
 stability: "stable"
-references:
-  - path: "agents/agent.md"
-    description: "Main agent implementations index"
-  - path: ".github/custom-instructions.md"
-    description: "Repo-local Copilot and agent instructions"
-  - path: ".github/prompts/prompts.md"
-    description: "Prompts index"
 ---
 
 # LightSpeed – Global AI Rules (AGENTS.md)
@@ -128,6 +121,49 @@ When creating any new script:
 - `feature/...` — Use `feat/` instead
 - Bare names without prefix — Always use `{type}/`
 
+### Allowed Type Values (Use Exactly)
+
+| Type | Purpose | Example |
+|------|---------|---------|
+| `feat` | New feature | `feat/user-preferences-panel` |
+| `fix` | Bug fix | `fix/authentication-timeout` |
+| `hotfix` | Urgent production fix | `hotfix/critical-security-patch` |
+| `release` | Release branch | `release/v1.0.0` |
+| `refactor` | Code refactoring | `refactor/api-response-structure` |
+| `chore` | Maintenance, no code changes | `chore/dependency-updates` |
+| `task` | Scoped unit of work (often project/epic-bound) | `task/authentication-refactor` |
+| `doc` | Single documentation change | `doc/readme-typo-fix` |
+| `docs` | Documentation | `docs/branching-strategy-guide` |
+| `test` | Tests, test infrastructure | `test/integration-test-suite` |
+| `perf` | Performance improvements | `perf/query-optimization` |
+| `ci` | CI/CD, pipelines | `ci/github-actions-workflow` |
+| `build` | Build system, package changes | `build/webpack-config-update` |
+| `deps` | Dependency updates | `deps/upgrade-npm-packages` |
+| `security` | Security fixes | `security/xss-vulnerability-fix` |
+| `revert` | Revert previous commit | `revert/pr-2345-bad-merge` |
+| `research` | Research, investigation | `research/performance-benchmarks` |
+| `design` | Design system, UI | `design/button-component-update` |
+| `a11y` | Accessibility | `a11y/wcag-compliance-audit` |
+| `ux` | User experience | `ux/form-validation-feedback` |
+| `i18n` | Internationalization | `i18n/german-translation-pack` |
+| `ops` | Operations, deployment | `ops/database-migration-script` |
+| `proto` | Prototype, experimental | `proto/new-caching-strategy` |
+| `ds` | Design system | `ds/component-library-update` |
+| `api` | API changes | `api/rest-endpoint-versioning` |
+| `schema` | Data schema | `schema/user-model-changes` |
+| `telemetry` | Analytics, monitoring | `telemetry/event-tracking-setup` |
+| `content` | Content changes | `content/blog-post-updates` |
+| `seo` | SEO optimizations | `seo/meta-tag-improvements` |
+| `config` | Configuration | `config/environment-variables` |
+| `migrate` | Data/schema migrations | `migrate/user-table-migration` |
+| `qa` | QA processes | `qa/test-automation-framework` |
+| `uat` | User acceptance testing | `uat/staging-validation-suite` |
+| `audit` | Audit, compliance, review | `audit/security-code-review` |
+| `codex` | Code generation, AI-assisted | `codex/auto-documentation-tool` |
+| `aiops` | AI operations | `aiops/model-monitoring-update` |
+| `automation` | Workflow automation | `automation/issue-routing-update` |
+| `epic` | Multi-part initiative | `epic/platform-modernisation` |
+
 ### Consequences of Non-Compliance
 
 Incorrect branch names cause **cascading failures**:
@@ -154,7 +190,7 @@ If validation fails, rename your branch before pushing.
 
 ### Complete Reference & 38 Allowed Types
 
-- **Authority:** [CLAUDE.md — Branch Naming](CLAUDE.md#-branch-naming--critical-read-first) (primary source, 38 types, full consequences, examples)
+- **Authority:** the branch-type table in this section and the canonical validator (38 types, full consequences and examples)
 - **Canonical list:** [scripts/validation/validate-branch-name.cjs](scripts/validation/validate-branch-name.cjs) — the validator is the single source of truth for the 38 authorised types
 - **Detailed rules:** [instructions/branch-naming.instructions.md](instructions/branch-naming.instructions.md)
 - **Strategy guide:** [docs/BRANCHING_STRATEGY.md](docs/BRANCHING_STRATEGY.md)
@@ -320,6 +356,109 @@ Start here for all key standards:
 
 *This file is the canonical reference for all AI agent rules and coding standards in LightSpeedWP projects.
 All contributors, agents, and AI assistants must comply with these standards.*
+
+## Repository Purpose and Working Flow
+
+This repository is the **LightSpeed organisation `.github` control plane**. It owns community-health files, labels, issue types, GitHub Actions, repository instructions, reports and governance specifications. Portable AI assets live in top-level source folders so other repositories can reuse them.
+
+| Folder | Purpose |
+| --- | --- |
+| `agents/` | Canonical root agent profiles and optional implementation support |
+| `cookbook/` | Durable recipes and playbooks |
+| `instructions/` | Portable instruction files |
+| `plugins/` | Installable plugin bundles |
+| `skills/` | Self-contained skills with `SKILL.md` entry points |
+| `workflows/` | Portable agentic workflows |
+| `scripts/hooks/` | Executable repository hook entry points |
+
+Do **not** place reusable assets under `.github/`; use the matching top-level folder. Permanent human documentation belongs in `docs/`, specifications in `.github/specs/`, reports in `.github/reports/` and active project artefacts in `.github/projects/active/`.
+
+### Git workflow
+
+- `main` is for production releases. Start feature work from `develop` and follow the branch naming rules above.
+- Fetch the integration branch before creating work so the branch starts from current development:
+
+```bash
+git fetch origin develop
+git checkout -B {type}/{scope}-{title} origin/develop
+```
+
+## Specification-First Workflow (SpecKit)
+
+**All feature work follows the specification-first process:**
+
+1. **Create branch** (using correct naming convention above)
+2. **Write specification** (using SpecKit process) documenting user needs and acceptance criteria
+3. **Create draft PR** (when ready for review; not automatic, under your control)
+4. **Request review** from team/stakeholders
+5. **Merge to develop** when approved
+
+### When to Create Draft PR
+
+Create a draft PR when:
+
+- ✅ Specification is complete and clarified
+- ✅ Implementation plan is solid (you understand the approach)
+- ✅ You're ready for feedback or blocked on decisions
+- ✅ Work is substantial enough to benefit from collaborative input
+
+Do **NOT** create PR automatically after creating a branch. Work in your branch first, plan your approach, then create the PR when ready.
+
+### Specification Process (Recommended)
+
+SpecKit runs as agent skills in `.claude/skills/`, not as npm scripts. Invoke each skill by name (for example `/speckit-specify` in Claude Code). Artefacts are written to `.github/specs/{feature-slug}/`.
+
+For features, audits, and significant changes:
+
+1. Run the `speckit-specify` skill (creates `.github/specs/{feature-slug}/spec.md`)
+2. Complete spec with: User stories, Requirements, Success Criteria, Assumptions
+3. Run the `speckit-clarify` skill (resolve ambiguities with Q&A)
+4. Run the `speckit-plan` skill (generate implementation plan and research)
+5. Run the `speckit-tasks` skill (decompose into actionable tasks)
+6. Implement tasks, then create draft PR when ready
+
+### Quick Reference
+
+| Phase        | Skill             | Output                  | Your Role                  |
+| ------------ | ----------------- | ----------------------- | -------------------------- |
+| 1. Plan      | `speckit-specify` | spec.md                 | Define requirements        |
+| 2. Clarify   | `speckit-clarify` | Updated spec with Q&A   | Answer ambiguity questions |
+| 3. Design    | `speckit-plan`    | plan.md, research.md    | Approve technical approach |
+| 4. Decompose | `speckit-tasks`   | tasks.md                | Review task breakdown      |
+| 5. Implement | Your tools        | Branch with commits     | Do the work                |
+| 6. PR Review | gh / GitHub UI    | Draft PR, review, merge | Collaborate with team      |
+
+### For Small Changes
+
+Not all work needs a spec. Use your judgment:
+
+- **Needs spec**: New features, governance changes, architectural decisions, multi-day tasks
+- **Skip spec**: Small bug fixes, one-line documentation updates, routine maintenance
+- **Borderline**: Ask yourself: "Would this benefit from written clarification before starting?" If yes, write a spec.
+
+### Existing Specifications
+
+Browse active governance specifications in the central [Specification Catalog](.github/specs/CATALOG.md). Use it as the starting point for governance requirements and historical context.
+
+## Development Commands
+
+```bash
+npm ci
+npm test
+npm run lint:md
+npm run lint:js
+npm run format
+npm run validate:frontmatter
+```
+
+## Conventions and Boundaries
+
+- Use UK English and follow the repository coding, documentation and accessibility standards.
+- Validate input, escape output, use nonces where applicable and never commit secrets.
+- Meet WCAG 2.2 AA for UI work and avoid unnecessary front-end JavaScript.
+- Do not add WordPress plugin or theme project code to this repository.
+- Do not commit generated artefacts such as `node_modules/` or `build/`.
+- Do not move agents, instructions or schemas without a migration issue that records source paths, target paths and the validation plan.
 
 ## Code graphs (optional)
 

@@ -3,7 +3,7 @@ file_type: documentation
 title: Skills Standards
 description: Canonical skill layout, portable and Claude Code frontmatter layers, distribution and validation.
 version: '2.0.0'
-last_updated: '2026-11-27'
+last_updated: '2026-11-29'
 ---
 
 # Skills Standards
@@ -133,7 +133,7 @@ The repository validator uses constants dated 2026-10-01 and a checked-in baseli
 ## Known gaps
 
 - The root marketplace currently lists the agent adapter only; skill-plugin entries remain separate distribution work.
-- No active workflow runs `claude plugin validate`; current strict validation reports existing plugin and skill failures.
+- The documentation workflow runs pinned Claude Code validation for the agent adapter and root marketplace; other plugin and skill manifests remain outside that job.
 - The repository baseline hides known findings, including missing frontmatter and invalid names. A green baseline gate is not a clean bill of health.
 - The local field lists are snapshots. Re-read the official specification and Claude Code table before changing them.
 - `skills-ref` and `uv` are not installed in this environment, so the official reference validator could not be run here.

@@ -75,9 +75,9 @@ Branch '{your-branch}' matches the repository branching strategy.
 
 ### Full Reference
 
-- **Complete guidance:** [CLAUDE.md — Branch Naming](../CLAUDE.md#-branch-naming--critical-read-first) (34 types, examples, consequences)
+- **Complete guidance:** [AGENTS.md — Branch Naming](../AGENTS.md#branch-naming-governance-critical--non-negotiable) (38 types, examples, consequences)
 - **Global rules:** [AGENTS.md — Branch Naming Governance](../AGENTS.md#branch-naming-governance-critical)
-- **Detailed rules:** [.github/instructions/branch-naming.instructions.md](./instructions/branch-naming.instructions.md)
+- **Detailed rules:** [instructions/branch-naming.instructions.md](../instructions/branch-naming.instructions.md)
 - **Strategy doc:** [docs/BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md)
 
 ---

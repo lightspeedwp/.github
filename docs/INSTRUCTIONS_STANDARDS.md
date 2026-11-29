@@ -3,7 +3,7 @@ file_type: documentation
 title: Instruction Standards
 description: Canonical instruction sources, GitHub Copilot path rules, Claude Code loading and validation.
 version: '2.0.0'
-last_updated: '2026-11-27'
+last_updated: '2026-11-29'
 ---
 
 # Instruction Standards
@@ -84,12 +84,12 @@ node scripts/validation/validate-frontmatter.js --base "$(git rev-parse origin/d
 node scripts/validation/validate-links.js
 ```
 
-The general frontmatter validator is local-only and its unscoped run currently reports unrelated existing errors. The general link checker covers a small explicit file list and currently reports pre-existing broken links in `agents/README.md`; use a scoped check for changed instruction files.
+The general frontmatter validator is local-only and its unscoped run currently reports unrelated existing errors. The general link checker covers a small explicit file list; use a scoped check for changed instruction files.
 
 ## Known gaps and open decisions
 
 - No active CI check verifies instruction sections, `applyTo` semantics or Claude Code loadability.
-- Root `AGENTS.md` describes folder-based agent code/spec pairs, while the agent standard defines Markdown profiles. That conflict remains a maintainer decision and `AGENTS.md` is not amended here.
+- `CLAUDE.md` imports the shared `AGENTS.md` rules. Keep repository-wide instructions in `AGENTS.md` and client-specific loading details in the relevant platform standard.
 - Some existing `.github/instructions/` files do not carry the repository `file_type` field. This document does not migrate them.
 - GitHub Copilot instruction support and precedence vary by client; do not generalise the GitHub.com precedence order to CLI or IDE sessions.
 

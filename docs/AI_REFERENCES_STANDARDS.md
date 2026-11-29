@@ -3,7 +3,7 @@ file_type: documentation
 title: AI Reference Standards
 description: Canonical AI reference layout, sourced platform facts, maintenance and governance.
 version: '2.0.0'
-last_updated: '2026-11-27'
+last_updated: '2026-11-29'
 ---
 
 # AI Reference Standards
@@ -86,7 +86,6 @@ Use a scoped local-link check for changed AI references. Official external links
 - The current `ai/` index lists `Claude.md`, `Gemini.md`, `RUNNERS.md` and `agents.md`; older templates name files that are absent.
 - Model IDs, prices and capability rankings are intentionally omitted from this standard because they change quickly.
 - Whether GIT-1157, GIT-33, GIT-1140 and GIT-405 are superseded remains an open maintainer decision.
-- Root `AGENTS.md` still describes folder-based agent code/spec pairs; that conflict is not resolved by this reference standard.
 
 ## Related standards
 

@@ -3,7 +3,7 @@ file_type: documentation
 title: Tasks: Agent Profile Unification
 description: Executable task list for canonical agent profiles, Claude loading, validation and migration.
 version: v1.0
-last_updated: '2026-11-27'
+last_updated: '2026-11-29'
 owners: ["LightSpeed Team"]
 tags: ["agents", "tasks", "claude-code", "validation", "migration"]
 status: active
@@ -28,54 +28,67 @@ domain: governance
 
 - [x] T001 Create issue #4142 and specification 029 in `.github/specs/029-agent-profile-unification/`, update `.github/specs/ALLOCATIONS.json` and `.specify/feature.json`.
 - [x] T002 Apply the eight validated CodeRabbit documentation corrections in `docs/AGENT_STANDARDS.md`, `docs/HOOKS_STANDARDS.md`, `docs/PLUGINS_STANDARDS.md`, `docs/PROMPTS_STANDARDS.md`, `docs/WORKFLOWS_STANDARDS.md`, `docs/INSTRUCTIONS_STANDARDS.md`, `docs/COOKBOOKS_STANDARDS.md` and `docs/AI_REFERENCES_STANDARDS.md`.
-- [ ] T003 Add specification 029 to `.github/specs/CATALOG.md` and link issue #4142 from the PR body for #4141.
+- [x] T003 Add specification 029 to `.github/specs/CATALOG.md` and link issue #4142 from the PR body for #4141.
 
 ## Phase 2: Foundational
 
-- [ ] T004 Replace the folder/code-spec mandate in `AGENTS.md` with canonical root profiles, optional implementation folders, shared instructions and the generated index.
-- [ ] T005 Replace the prose-only `AGENTS.md` reference in `CLAUDE.md` with an `@AGENTS.md` import.
-- [ ] T006 Update `scripts/templates/agent.template.md` and `scripts/create-agent-spec.js` so implementation is optional, governance fields are present and no generated attribution footer is emitted.
-- [ ] T007 Add `agents/.claude-plugin/plugin.json` with an explicit canonical profile list and `.claude-plugin/marketplace.json` with source `./agents`.
-- [ ] T008 Align `.schemas/frontmatter.schema.json` and `schemas/agent-config.schema.json` for agent `file_type`, `title`, `last_updated` and list-valued `tools`.
-- [ ] T009 Consolidate `scripts/validation/validate-skills.js`, `scripts/validation/validate-agents.js`, `scripts/validation/validate-agent-frontmatter.js` and `package.json` so active profiles cannot be silently skipped.
-- [ ] T010 Retire or rewrite legacy folder requirements in `scripts/validation/lib/structure-checker.js`, `scripts/validation/validate-agent-hooks.cjs` and `hooks/agent-spec-validator/index.js`.
-- [ ] T011 Move executable shell hook entry points from `hooks/*.sh` to `scripts/hooks/` and update references, tests and documentation.
+- [x] T004 Replace the folder/code-spec mandate in `AGENTS.md` with canonical root profiles, optional implementation folders, shared instructions and the generated index.
+- [x] T005 Replace the prose-only `AGENTS.md` reference in `CLAUDE.md` with an `@AGENTS.md` import.
+- [x] T006 Update `scripts/templates/agent.template.md` and `scripts/create-agent-spec.js` so implementation is optional, governance fields are present and no generated attribution footer is emitted.
+- [x] T007 Add `agents/.claude-plugin/plugin.json` with an explicit canonical profile list and `.claude-plugin/marketplace.json` with source `./agents`.
+- [x] T008 Align `.schemas/frontmatter.schema.json` and `schemas/agent-config.schema.json` for agent `file_type`, `title`, `last_updated` and list-valued `tools`.
+- [x] T009 Consolidate `scripts/validation/validate-skills.js`, `scripts/validation/validate-agents.js`, `scripts/validation/validate-agent-frontmatter.js` and `package.json` so active profiles cannot be silently skipped.
+- [x] T010 Retire or rewrite legacy folder requirements in `scripts/validation/lib/structure-checker.js`, `scripts/validation/validate-agent-hooks.cjs` and `hooks/agent-spec-validator/index.js`.
+- [x] T011 Move executable shell hook entry points from `hooks/*.sh` to `scripts/hooks/` and update references, tests and documentation.
 
 ## Phase 3: User Story 1 - Canonical profile creation
 
-- [ ] T012 [US1] Add a profile-only fixture and a complex fixture with an implementation folder under `scripts/validation/__tests__/fixtures/`.
-- [ ] T013 [US1] Update `scripts/validation/__tests__/validate-skills.test.js` and agent validator tests for required governance fields, ISO dates, YAML-list tools and zero unexpected skips.
-- [ ] T014 [US1] Update `scripts/create-agent-spec.js` tests to prove both fixture types validate without manual repair.
-- [ ] T015 [US1] Update `docs/AGENT_STANDARDS.md` examples and validation commands to use the implemented contract.
+- [x] T012 [US1] Add profile-only and complex-agent fixtures to the scaffold tests, including an implementation folder for the complex agent.
+- [x] T013 [US1] Update `scripts/validation/__tests__/validate-skills.test.js` and agent validator tests for required governance fields, ISO dates, YAML-list tools and zero unexpected skips.
+- [x] T014 [US1] Update `scripts/create-agent-spec.js` tests to prove both fixture types validate without manual repair.
+- [x] T015 [US1] Update `docs/AGENT_STANDARDS.md` examples and validation commands to use the implemented contract.
 
 ## Phase 4: User Story 2 - Claude plugin loading
 
-- [ ] T016 [US2] Add adapter and marketplace fixture tests that assert explicit profile inclusion and exclusion of reference Markdown.
-- [ ] T017 [US2] Run pinned `claude plugin validate agents --strict --json` and `claude plugin validate .claude-plugin/marketplace.json --strict --json`.
-- [ ] T018 [US2] Extend `.github/workflows/documentation.yml` with pinned Claude validation after the existing plugin findings are repaired or baselined.
-- [ ] T019 [US2] Verify a clean Claude Code session lists plugin agents and loads shared `AGENTS.md` content through `CLAUDE.md`.
+- [x] T016 [US2] Add adapter and marketplace fixture tests that assert explicit profile inclusion and exclusion of reference Markdown.
+- [x] T017 [US2] Run pinned `claude plugin validate agents --strict --json` and `claude plugin validate .claude-plugin/marketplace.json --strict --json`.
+- [x] T018 [US2] Extend `.github/workflows/documentation.yml` with pinned Claude validation after the existing plugin findings are repaired or baselined.
+- [x] T019 [US2] Verify a clean Claude Code session lists plugin agents and loads shared `AGENTS.md` content through `CLAUDE.md`.
 
 ## Phase 5: User Story 3 - Shared instructions and index
 
-- [ ] T020 [US3] Point `AGENTS.md`, `docs/index.md` and `docs/AGENT_STANDARDS.md` at `docs/AGENT-INDEX.md`.
-- [ ] T021 [US3] Retire `agents/agent.md` or reduce it to a pointer to the generated catalogue and standards.
-- [ ] T022 [US3] Regenerate `docs/AGENT-INDEX.md` with `.github/scripts/generate-agent-index.js` and verify counts and links.
-- [ ] T023 [US3] Verify GitHub Copilot organisation discovery and filename/ID override behaviour separately from Claude plugin loading.
+- [x] T020 [US3] Point `AGENTS.md`, `docs/index.md` and `docs/AGENT_STANDARDS.md` at `docs/AGENT-INDEX.md`.
+- [x] T021 [US3] Retire `agents/agent.md` or reduce it to a pointer to the generated catalogue and standards.
+- [x] T022 [US3] Regenerate `docs/AGENT-INDEX.md` with `.github/scripts/generate-agent-index.js` and verify counts and links.
+- [x] T023 [US3] Verify GitHub Copilot organisation discovery and filename/ID override behaviour separately from Claude plugin loading.
 
 ## Phase 6: User Story 4 - Validation and migration
 
-- [ ] T024 [US4] Add repository governance fields to the 32 existing root profiles in `agents/*.agent.md`.
-- [ ] T025 [US4] Create canonical root profiles for the 35 legacy folder agents while preserving each `agents/<name>/` implementation folder.
-- [ ] T026 [US4] Remove or rename legacy `AGENT.md` entry files only after references, tests and indexes migrate.
-- [ ] T027 [US4] Repair or explicitly baseline findings in `scripts/validation/skills-baseline.json`; delete fixed entries.
-- [ ] T028 [US4] Run all agent validators and prove zero duplicate identifiers and zero unexpected skips.
+- [x] T024 [US4] Audit the 32 existing root profiles in `agents/*.agent.md` and add repository governance fields to the 31 that required normalisation.
+- [x] T025 [US4] Create canonical root profiles for the 35 legacy folder agents while preserving each `agents/<name>/` implementation folder.
+- [x] T026 [US4] Remove or rename legacy `AGENT.md` entry files only after references, tests and indexes migrate.
+- [x] T027 [US4] Repair or explicitly baseline findings in `scripts/validation/skills-baseline.json`; delete fixed entries.
+- [x] T028 [US4] Run all agent validators and prove zero duplicate identifiers and zero unexpected skips.
 
 ## Phase 7: Polish and cross-cutting concerns
 
-- [ ] T029 Update `docs/AGENT_STANDARDS.md`, `docs/INSTRUCTIONS_STANDARDS.md`, `docs/HOOKS_STANDARDS.md`, `docs/PLUGINS_STANDARDS.md`, `docs/WORKFLOWS_STANDARDS.md` and `.github/specs/014-agents-restructure-consolidate/spec.md` to remove conflicting legacy requirements.
-- [ ] T030 Update `CHANGELOG.md` with a concise entry covering the unified profile structure and Claude adapter.
+- [x] T029 Update `docs/AGENT_STANDARDS.md`, `docs/INSTRUCTIONS_STANDARDS.md`, `docs/HOOKS_STANDARDS.md`, `docs/PLUGINS_STANDARDS.md`, `docs/WORKFLOWS_STANDARDS.md` and `.github/specs/014-agents-restructure-consolidate/spec.md` to remove conflicting legacy requirements.
+- [x] T030 Update `CHANGELOG.md` with a concise entry covering the unified profile structure and Claude adapter.
 - [ ] T031 Run `npm ci`, PR preflight, lint, typecheck, actionlint, Markdown/frontmatter/link checks, focused tests, changelog validation and Semgrep at the final commit.
 - [ ] T032 Push the final commit, resolve CodeRabbit threads, wait for green CI and request `@coderabbit full review` on PR #4141.
+
+## Verification evidence
+
+Checked on 2026-11-29:
+
+- The canonical validator/schema Jest suites pass 201/201, the meta-agent suites pass 64/64, the repaired metadata suites pass 30/30, the scaffold suite passes 28/28, the migration suite passes 7/7, the generated-index suite passes 20/20 and the hook-relocation Bats suite passes 2/2.
+- The real pre-commit hook integration suite passes 11/11, including impossible dates and comma-separated tools rejection.
+- The canonical schema accepts all 67 profiles. The migration link comparison reports zero newly broken links, and the generated catalogue contains exactly 67 unique canonical entries.
+- `validate:skills` checks 67 canonical profiles and seven plugin agents, inventories 478 nested implementation skills and 16 nested `AGENTS.md` files as explicitly out of scope, and passes with exactly 111 reviewed baseline findings. `validate:agents` reports 67 passed, zero failed and zero skipped; agent-hook and structure validation pass.
+- Full `npm test` passes: 395 suites and 8,786 tests, with three skipped and 14 marked todo.
+- ShellCheck, actionlint, focused ESLint and changed-file Markdown checks pass.
+- Claude Code 2.1.332 strict validation passes for the adapter and marketplace. An isolated marketplace installation loads all 67 plugin agents; `/context all` lists repository `CLAUDE.md` and imported `AGENTS.md` as memory files.
+- GitHub Copilot organisation discovery and repository override precedence are documented separately in `docs/AGENT_STANDARDS.md`; the canonical root profiles use the organisation `.github` layout.
 
 ## Dependencies
 
