@@ -45,6 +45,6 @@ tools:
 ## Implementation Reference
 
 - **Folder:** `{{IMPLEMENTATION}}`
-- **Entry Point:** [SKILL.md](./{{IMPLEMENTATION_FOLDER}}/SKILL.md)
-- **Related:** [README.md](./{{IMPLEMENTATION_FOLDER}}/README.md)
+- **Entry Point:** [SKILL.md](./{{IMPLEMENTATION_LINK}}/SKILL.md)
+- **Related:** [README.md](./{{IMPLEMENTATION_LINK}}/README.md)
 {{/IMPLEMENTATION}}

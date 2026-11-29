@@ -201,7 +201,7 @@ test('Template has required placeholders', () => {
     '{{LAST_UPDATED}}',
     '{{AUTHOR}}',
     '{{IMPLEMENTATION}}',
-    '{{IMPLEMENTATION_FOLDER}}',
+    '{{IMPLEMENTATION_LINK}}',
     '{{TOOLS}}',
     '{{PURPOSE}}',
     '{{#IMPLEMENTATION}}',
@@ -481,7 +481,8 @@ test('Batch keeps the complex-agent default and creates implementation support',
     },
   ]);
 
-  const frontmatter = parseFrontmatter(readGeneratedProfile('complex-agent'));
+  const content = readGeneratedProfile('complex-agent');
+  const frontmatter = parseFrontmatter(content);
   assertProfileContract(frontmatter, {
     name: 'complex-agent',
     title: 'Complex Agent',
@@ -490,6 +491,14 @@ test('Batch keeps the complex-agent default and creates implementation support',
   assert(
     frontmatter.implementation === 'agents/complex-agent/',
     'Implementation metadata is missing'
+  );
+  assert(
+    content.includes('[SKILL.md](./complex-agent/SKILL.md)'),
+    'Ordinary entry-point link changed'
+  );
+  assert(
+    content.includes('[README.md](./complex-agent/README.md)'),
+    'Ordinary related link changed'
   );
   assert(
     fs.existsSync(path.join(TEST_AGENTS_DIR, 'complex-agent', 'README.md')),
@@ -560,7 +569,7 @@ test('Batch rejects implementation paths outside agents/', () => {
   assert(failed, 'Path traversal was accepted');
 });
 
-test('Batch YAML-escapes implementation paths without changing Markdown references', () => {
+test('Batch URL-encodes quoted Markdown links while keeping implementation metadata raw', () => {
   const implementation = 'agents/quoted-"implementation"/';
   runBatch([
     {
@@ -582,8 +591,44 @@ test('Batch YAML-escapes implementation paths without changing Markdown referenc
     'Markdown folder reference was YAML-escaped'
   );
   assert(
-    content.includes('[SKILL.md](./quoted-"implementation"/SKILL.md)'),
-    'Markdown entry-point reference was YAML-escaped'
+    content.includes('[SKILL.md](./quoted-%22implementation%22/SKILL.md)'),
+    'Markdown entry-point quote was not URL-encoded'
+  );
+  assert(
+    content.includes('[README.md](./quoted-%22implementation%22/README.md)'),
+    'Markdown related-link quote was not URL-encoded'
+  );
+  assertGeneratedProfileValidates();
+});
+
+test('Batch URL-encodes spaces, fragments, queries and parentheses per Markdown path segment', () => {
+  const implementation = 'agents/space folder/#section?query=1/(draft)/';
+  runBatch([
+    {
+      name: 'encoded-implementation-agent',
+      title: 'Encoded Implementation Agent',
+      description: 'An agent with reserved characters in its implementation path.',
+      implementation,
+    },
+  ]);
+
+  const content = readGeneratedProfile('encoded-implementation-agent');
+  const frontmatter = parseFrontmatter(content);
+  assert(
+    frontmatter.implementation === implementation,
+    'URL encoding changed the implementation metadata'
+  );
+  assert(
+    content.includes(`- **Folder:** \`${implementation}\``),
+    'URL encoding changed the raw folder reference'
+  );
+  assert(
+    content.includes('[SKILL.md](./space%20folder/%23section%3Fquery%3D1/%28draft%29/SKILL.md)'),
+    'Markdown entry-point path was not encoded segment by segment'
+  );
+  assert(
+    content.includes('[README.md](./space%20folder/%23section%3Fquery%3D1/%28draft%29/README.md)'),
+    'Markdown related-link path was not encoded segment by segment'
   );
   assertGeneratedProfileValidates();
 });

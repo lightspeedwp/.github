@@ -15,6 +15,9 @@ tools:
   - read/problems
   - search/codebase
   - Read
+  - Edit
+  - Write
+  - Bash
 file_type: agent
 title: TDD Green Phase - Make Tests Pass Quickly
 last_updated: '2026-11-27'

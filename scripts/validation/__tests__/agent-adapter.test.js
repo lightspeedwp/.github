@@ -103,6 +103,18 @@ describe('Claude agent adapter', () => {
     expect(invalidProfiles).toEqual([]);
   });
 
+  it('gives every TDD profile the Claude tools needed to implement and test changes', () => {
+    const requiredTools = ['Edit', 'Write', 'Bash'];
+    const tddProfiles = ['tdd-green', 'tdd-red', 'tdd-refactor'];
+
+    for (const profile of tddProfiles) {
+      const content = fs.readFileSync(path.join(agentsRoot, `${profile}.agent.md`), 'utf8');
+      const frontmatter = parseFrontmatter(content);
+
+      expect(frontmatter.tools).toEqual(expect.arrayContaining(requiredTools));
+    }
+  });
+
   it('rejects a fixture whose tools list contains only unknown identifiers', () => {
     const frontmatter = parseFrontmatter(allUnknownToolsFixture);
 

@@ -35,15 +35,24 @@ const DEFAULT_DATE = '2026-11-27';
 
 function parseFrontmatter(content) {
   const match = content.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
-  if (!match) return { data: null, body: content, match: null };
-  const source = match[1]
-    .replace(/("(?:[^"\\]|\\.)*")'/g, '$1')
-    .replace(/^(\s*tags):-\s*(.*)$/gm, '$1:\n  - $2');
+  if (!match) return { data: null, body: content, match: null, repaired: false };
+  const source = match[1];
+  let repaired = false;
+  let data;
   try {
-    return { data: yaml.load(source) || {}, body: content.slice(match[0].length), match };
-  } catch (error) {
-    return { data: null, body: content, match, error: error.message };
+    data = yaml.load(source) || {};
+  } catch {
+    const repairedSource = source
+      .replace(/("(?:[^"\\]|\\.)*")'/g, '$1')
+      .replace(/^(\s*tags):-\s*(.*)$/gm, '$1:\n  - $2');
+    repaired = repairedSource !== source;
+    try {
+      data = yaml.load(repairedSource) || {};
+    } catch (error) {
+      return { data: null, body: content, match, error: error.message, repaired };
+    }
   }
+  return { data, body: content.slice(match[0].length), match, repaired };
 }
 
 function firstHeading(body) {
@@ -212,7 +221,7 @@ function collectChanges(repoRoot = REPO_ROOT) {
     const normalised = normaliseProfile({ ...parsed, slug });
     errors.push(...normalised.errors);
     if (normalised.errors.length > 0) continue;
-    if (!isDeepStrictEqual(normalised.data, parsed.data)) {
+    if (parsed.repaired || !isDeepStrictEqual(normalised.data, parsed.data)) {
       const output = serialiseProfile(normalised.data, parsed.body);
       changes.push({ type: 'update', filePath, output });
     }

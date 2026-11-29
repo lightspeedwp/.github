@@ -2,6 +2,7 @@
 title: 'Changelog'
 description: 'All notable changes to this project, formatted per Keep a Changelog 1.1.0 and Semantic Versioning'
 file_type: 'documentation'
+version: v1.1.0
 created_date: '2025-09-20'
 last_updated: '2026-11-29'
 consolidation_phase: 'Phase 1 (merged sections)'

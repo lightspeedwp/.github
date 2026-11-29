@@ -18,7 +18,7 @@ hook_input=$(cat)
 command=$(echo "$hook_input" | jq -r '.tool_input.command // ""')
 
 # Only validate gh pr merge commands
-if ! echo "$command" | grep -q "gh pr merge"; then
+if ! grep -q "gh pr merge" <<< "$command"; then
   exit 0
 fi
 

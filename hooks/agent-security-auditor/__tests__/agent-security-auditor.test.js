@@ -103,6 +103,33 @@ describe('agent-security-auditor', () => {
     expect(result.errors[0]).toContain('example.md:6');
   });
 
+  test('many fenced assignments preserve literal and closing fence rules', () => {
+    const assignmentCount = 2000;
+    const runtimeAssignments = Array.from(
+      { length: assignmentCount },
+      () => 'token = config.runtimeToken'
+    ).join('\n');
+    const dir = tmpDir({
+      'example.md': [
+        '````js',
+        runtimeAssignments,
+        '```',
+        'token = config.stillFencedAfterShortCloser',
+        '~~~',
+        'token = config.stillFencedAfterWrongCharacter',
+        'token = "config.quotedRuntimeReference"',
+        '`````',
+        'token = config.outsideFence',
+      ].join('\n'),
+    });
+    const result = hook.validate(dir);
+    expect(result.valid).toBe(false);
+    expect(result.errors).toEqual([
+      `Hardcoded credential in example.md:${assignmentCount + 6}`,
+      `Hardcoded credential in example.md:${assignmentCount + 8}`,
+    ]);
+  });
+
   test('exact repository fixture values are exempt without exempting near misses', () => {
     const dir = tmpDir({
       'config.js':

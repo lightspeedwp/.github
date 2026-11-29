@@ -203,13 +203,13 @@ assertGreaterThan(specs.length, 5, 'Should collect multiple specs');
 // Test 12: Specs can be grouped by category
 testCase('Specs can be grouped by category');
 if (specs.length > 0) {
-  const byCategory = {};
+  const byCategory = new Map();
   for (const spec of specs) {
     const cat = spec.category || 'unknown';
-    if (!byCategory[cat]) byCategory[cat] = [];
-    byCategory[cat].push(spec);
+    if (!byCategory.has(cat)) byCategory.set(cat, []);
+    byCategory.get(cat).push(spec);
   }
-  assertTrue(Object.keys(byCategory).length > 0, 'Should group specs by category');
+  assertTrue(byCategory.size > 0, 'Should group specs by category');
 }
 
 // Test 13: Status statistics can be calculated
@@ -429,6 +429,94 @@ testCase('--check mode verifies index currency without writing');
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 }
+
+// Test 21: category names must not collide with inherited Object properties
+testCase('Category grouping supports ordinary and inherited-property names');
+{
+  const categoryCases = [
+    {
+      name: 'Configuration Agent',
+      category: 'configuration',
+      heading: 'Configuration',
+      icon: '⚙️',
+      description: 'Configuration and setup agents',
+    },
+    {
+      name: 'Custom Agent',
+      category: 'custom-category',
+      heading: 'Custom-category',
+      icon: '📦',
+      description: 'custom-category',
+    },
+    {
+      name: 'Constructor Agent',
+      category: 'constructor',
+      heading: 'Constructor',
+      icon: '📦',
+      description: 'constructor',
+    },
+    {
+      name: 'ToString Agent',
+      category: 'toString',
+      heading: 'ToString',
+      icon: '📦',
+      description: 'toString',
+    },
+    {
+      name: 'Prototype Agent',
+      category: '__proto__',
+      heading: '__proto__',
+      icon: '📦',
+      description: '__proto__',
+    },
+  ];
+  const categorySpecs = categoryCases.map(({ name, category }) => ({
+    name,
+    description: `${category} description`,
+    file: `${category}.agent.md`,
+    path: `agents/${category}.agent.md`,
+    category,
+    status: 'active',
+    version: '1.0.0',
+    implementation: null,
+    tags: [],
+    created_date: '',
+    last_updated: '',
+    author: 'Test Author',
+    language: 'en',
+  }));
+  categorySpecs.push({
+    ...categorySpecs[0],
+    name: 'Second Configuration Agent',
+    file: 'second-configuration.agent.md',
+    path: 'agents/second-configuration.agent.md',
+  });
+
+  const categoryMarkdown = generateIndex(categorySpecs);
+  for (const { name, category, heading, icon, description } of categoryCases) {
+    assertTrue(
+      categoryMarkdown.includes(`### ${icon} ${heading}\n\n${description}\n\n`),
+      `${category} should render its category section with the expected metadata`
+    );
+    assertTrue(
+      categoryMarkdown.includes(
+        `| [${name}](../agents/${category}.agent.md) | ${icon} ${category} |`
+      ),
+      `${category} should use the expected icon in the catalogue`
+    );
+  }
+
+  const configurationSection =
+    categoryMarkdown.split('### ⚙️ Configuration\n\n')[1]?.split('\n### ')[0] || '';
+  assertTrue(
+    configurationSection.includes('[Configuration Agent](../agents/configuration.agent.md)') &&
+      configurationSection.includes(
+        '[Second Configuration Agent](../agents/second-configuration.agent.md)'
+      ),
+    'Multiple profiles in an ordinary category should remain grouped together'
+  );
+}
+
 console.log('');
 console.log('════════════════════════════════════════════════════════════');
 console.log('Test Summary');

@@ -188,6 +188,33 @@ describe('collectChanges', () => {
     expect(result.changes).toEqual([]);
   });
 
+  it('preserves double quotes in a valid single-quoted description', () => {
+    const root = makeTree({
+      'agents/canonical-agent.agent.md':
+        '---\nname: canonical-agent\ndescription: \'Use "Read"\'\nfile_type: agent\ntitle: Canonical Agent\nlast_updated: "2026-11-27"\n---\n\n# Canonical Agent\n',
+    });
+
+    const result = collectChanges(root);
+
+    expect(result.errors).toEqual([]);
+    expect(result.changes).toEqual([]);
+  });
+
+  it('queues a root rewrite when YAML repairs leave canonical data unchanged', () => {
+    const root = makeTree({
+      'agents/canonical-agent.agent.md':
+        '---\nname: canonical-agent\ndescription: Canonical agent.\nfile_type: agent\ntitle: Canonical Agent\ntags:- one\nlast_updated: "2026-11-27"\'\n---\n\n# Canonical Agent\n',
+    });
+
+    const result = collectChanges(root);
+
+    expect(result.errors).toEqual([]);
+    expect(result.changes).toHaveLength(1);
+    expect(result.changes[0].type).toBe('update');
+    expect(result.changes[0].output).toContain('tags:\n  - one');
+    expect(result.changes[0].output).toContain("last_updated: '2026-11-27'");
+  });
+
   it('does not queue updates or migrations for profiles with impossible dates', () => {
     const rootContent =
       '---\nname: root-agent\ndescription: Root agent.\ncreated_date: "2026-02-30"\n---\n\n# Root Agent\n';

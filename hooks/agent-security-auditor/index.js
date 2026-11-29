@@ -111,29 +111,43 @@ function lineOf(content, index) {
   return content.slice(0, index).split('\n').length;
 }
 
-function isInFencedCodeBlock(content, index) {
+/**
+ * Precompute line offsets and Markdown fenced-code state in one pass.
+ * @param {string} content
+ * @returns {{lineStarts: number[], fencedLines: boolean[]}}
+ */
+function getMarkdownFenceContext(content) {
+  const lineStarts = [];
+  const fencedLines = [];
+  let lineStart = 0;
   let openFence = null;
-  for (const line of content.slice(0, index).split('\n')) {
+
+  for (const line of content.split('\n')) {
+    lineStarts.push(lineStart);
     const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-    if (!match) continue;
+    if (match) {
+      const marker = match[1];
+      const character = marker[0];
+      const length = marker.length;
+      const remainder = match[2];
 
-    const marker = match[1];
-    const character = marker[0];
-    const length = marker.length;
-    const remainder = match[2];
-
-    if (!openFence) {
-      if (character === '`' && remainder.includes('`')) continue;
-      openFence = { character, length };
-    } else if (
-      character === openFence.character &&
-      length >= openFence.length &&
-      remainder.trim() === ''
-    ) {
-      openFence = null;
+      if (!openFence) {
+        if (character !== '`' || !remainder.includes('`')) {
+          openFence = { character, length };
+        }
+      } else if (
+        character === openFence.character &&
+        length >= openFence.length &&
+        remainder.trim() === ''
+      ) {
+        openFence = null;
+      }
     }
+    fencedLines.push(openFence !== null);
+    lineStart += line.length + 1;
   }
-  return openFence !== null;
+
+  return { lineStarts, fencedLines };
 }
 
 /**
@@ -156,13 +170,18 @@ function validate(targetPath) {
       continue;
     }
 
+    const extension = path.extname(file);
+    const { lineStarts, fencedLines } = getMarkdownFenceContext(content);
+    let lineIndex = 0;
     for (const m of content.matchAll(ASSIGN_RE)) {
+      while (lineIndex + 1 < lineStarts.length && m.index >= lineStarts[lineIndex + 1]) {
+        lineIndex += 1;
+      }
       const value = m.groups && m.groups.val ? m.groups.val : '';
-      const extension = path.extname(file);
       const allowRuntimeReferences =
-        extension === '.js' || (extension === '.md' && isInFencedCodeBlock(content, m.index));
+        extension === '.js' || (extension === '.md' && fencedLines[lineIndex]);
       if (isLikelySecret(value, { allowRuntimeReferences })) {
-        errors.push(`Hardcoded credential in ${rel}:${lineOf(content, m.index)}`);
+        errors.push(`Hardcoded credential in ${rel}:${lineIndex + 1}`);
       }
     }
     for (const { name, regex } of SOFT_PATTERNS) {

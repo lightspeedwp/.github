@@ -488,7 +488,7 @@ function generateSpecContent(details) {
   content = renderTemplateBlock(content, 'IMPLEMENTATION', hasImplementation);
   content = renderTemplateBlock(content, 'TOOLS', toolsValidation.tools.length > 0);
 
-  // Keep Markdown paths literal while giving the frontmatter scalar its own YAML-safe value.
+  // Give the frontmatter scalar its own YAML-safe value while keeping the raw path available.
   content = content.replace(
     'implementation: "{{IMPLEMENTATION}}"',
     'implementation: "{{IMPLEMENTATION_YAML}}"'
@@ -501,6 +501,10 @@ function generateSpecContent(details) {
         .split(path.sep)
         .join('/')
     : '';
+  const implementationLink = implementationFolder
+    .split('/')
+    .map((segment) => encodeURIComponent(segment).replace(/\(/g, '%28').replace(/\)/g, '%29'))
+    .join('/');
   const toolsYaml = toolsValidation.tools.map((tool) => `- ${JSON.stringify(tool)}`).join('\n  ');
 
   const replacements = {
@@ -516,6 +520,7 @@ function generateSpecContent(details) {
     '{{IMPLEMENTATION_YAML}}': escapeYamlString(implementation),
     '{{IMPLEMENTATION}}': implementation,
     '{{IMPLEMENTATION_FOLDER}}': implementationFolder,
+    '{{IMPLEMENTATION_LINK}}': implementationLink,
     '{{TOOLS}}': toolsYaml,
     '{{PURPOSE}}': escapeYamlString(details.purpose),
   };

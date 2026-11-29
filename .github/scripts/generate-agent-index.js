@@ -136,6 +136,13 @@ function buildImplementationLink(spec) {
   return `[\`${display}\`](../${implPath}/)`;
 }
 
+// Resolve category metadata without reading inherited Object properties.
+function getCategoryInfo(category) {
+  return Object.hasOwn(CATEGORY_INFO, category)
+    ? CATEGORY_INFO[category]
+    : { icon: '📦', description: category };
+}
+
 // Generate markdown index
 function generateIndex(specs) {
   const today = new Date().toISOString().split('T')[0];
@@ -170,21 +177,18 @@ Complete searchable index of all ${specs.length} canonical agent profiles in the
 `;
 
   // Group by category
-  const byCategory = {};
+  const byCategory = new Map();
   for (const spec of specs) {
     const cat = spec.category || 'unknown';
-    if (!byCategory[cat]) {
-      byCategory[cat] = [];
+    if (!byCategory.has(cat)) {
+      byCategory.set(cat, []);
     }
-    byCategory[cat].push(spec);
+    byCategory.get(cat).push(spec);
   }
 
   // Generate category sections
-  for (const [category, agents] of Object.entries(byCategory)) {
-    const catInfo = CATEGORY_INFO[category] || {
-      icon: '📦',
-      description: category,
-    };
+  for (const [category, agents] of byCategory) {
+    const catInfo = getCategoryInfo(category);
     markdown += `\n### ${catInfo.icon} ${category.charAt(0).toUpperCase() + category.slice(1)}\n\n`;
     markdown += `${catInfo.description}\n\n`;
 
@@ -216,7 +220,7 @@ Complete searchable index of all ${specs.length} canonical agent profiles in the
   for (const spec of specs) {
     const statusBadge = spec.status === 'active' ? '✅' : spec.status === 'draft' ? '📝' : '🚫';
     const specLink = `[${spec.name}](../${spec.path})`;
-    const catInfo = CATEGORY_INFO[spec.category] || { icon: '📦' };
+    const catInfo = getCategoryInfo(spec.category);
 
     markdown += `| ${specLink} | ${catInfo.icon} ${spec.category} | ${statusBadge} ${spec.status} | ${spec.version} | ${spec.last_updated} |\n`;
   }
@@ -340,12 +344,12 @@ function main() {
   console.log(`   Draft: ${specs.filter((s) => s.status === 'draft').length}`);
   console.log(`   Deprecated: ${specs.filter((s) => s.status === 'deprecated').length}`);
 
-  const categories = {};
+  const categories = new Map();
   for (const spec of specs) {
-    categories[spec.category] = (categories[spec.category] || 0) + 1;
+    categories.set(spec.category, (categories.get(spec.category) || 0) + 1);
   }
   console.log('\n📂 By Category:');
-  for (const [cat, count] of Object.entries(categories).sort()) {
+  for (const [cat, count] of Array.from(categories).sort()) {
     console.log(`   ${cat}: ${count}`);
   }
 
