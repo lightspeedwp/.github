@@ -1,14 +1,14 @@
 ---
 title: "Issue Types Reference Guide"
-description: "Canonical guide for org-wide issue type definitions, assignment, and automation. Covers all type categories, labels, and how the labeling agent assigns types."
+description: "Canonical guide for org-wide issue type definitions, assignment, and automation. Covers all type categories, labels, and how the labelling agent assigns types."
 file_type: "documentation"
 version: "v2.0"
 created_date: "2025-10-20"
-last_updated: "2026-09-22""
+last_updated: '2026-11-30'
 author: "LightSpeed Team"
 maintainer: "Ash Shaw"
 owners: ["lightspeedwp/maintainers"]
-tags: ["github", "labeling", "issue-types", "automation", "triage"]
+tags: ["github", "labelling", "issue-types", "automation", "triage"]
 category: "governance"
 status: "active"
 stability: "stable"
@@ -16,14 +16,14 @@ stability: "stable"
 
 # Issue Types Reference Guide
 
-> **Note:** All type assignment for issues and PRs is handled by the unified [labeling agent](../agents/labeling.agent.md) and [labeling workflow](../.github/workflows/labeling.yml). The canonical type mapping is maintained in [issue-types.yml](../.github/issue-types.yml).
+> **Note:** Issue types are resolved by the unified [labelling agent](../agents/labeling-agent.agent.md) and [labelling workflow](../.github/workflows/labeling-unified.yml) using [issue-types.yml](../.github/issue-types.yml). PR types are assigned exclusively by the branch/template router; Linear classification remains independent.
 
 ---
 
 ## Purpose
 
 Defines the org-wide standard for **Issue Types** in LightSpeed projects.
-This guide is for choosing a type, understanding type automation, and aligning with org-wide labeling and reporting.
+This guide is for choosing a type, understanding type automation, and aligning with org-wide labelling and reporting.
 
 ---
 
@@ -124,9 +124,9 @@ See [../.github/issue-types.yml](../.github/issue-types.yml) for the machine-rea
 
 ### Automation
 
-- The unified labeling agent automatically assigns and enforces type labels
-- Type assignment uses config, heuristics, branch patterns, and content analysis
-- See [labeling agent spec](../agents/labeling.agent.md) for details
+- The unified labelling agent automatically assigns and enforces issue type labels
+- Issue type assignment uses native issue type, config mappings and content heuristics; branch mapping is PR-only precedence
+- See [labelling agent spec](../agents/labeling-agent.agent.md) for details
 
 ### Color Palette
 
@@ -163,6 +163,6 @@ Use specialised PR templates from `.github/PULL_REQUEST_TEMPLATE/` folder (pr_fe
 
 ---
 
-*Type assignment is fully automated and standardized by the unified agent and workflow. All changes are canonical and traceable.*
+*Issue type assignment is handled by the unified labelling agent; PR type assignment remains router-owned. All changes are canonical and traceable.*
 
 _Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_
