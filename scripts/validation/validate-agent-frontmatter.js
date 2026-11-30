@@ -66,7 +66,8 @@ agentFiles.forEach(({ filePath, displayPath }) => {
   const content = fs.readFileSync(filePath, 'utf8');
 
   // Extract frontmatter
-  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const frontmatterMatch = normalised.match(/^---\r?\n([\s\S]*?)\r?\n---/);
 
   if (!frontmatterMatch) {
     console.log(`❌ ${displayPath}: No frontmatter found`);

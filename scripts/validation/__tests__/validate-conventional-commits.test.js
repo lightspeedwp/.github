@@ -1,3 +1,6 @@
+jest.mock('child_process', () => ({ execFileSync: jest.fn() }));
+
+const { execFileSync } = require('child_process');
 const { validateCommit, getGitLog, validateGitLog } = require('../validate-conventional-commits');
 
 describe('validate-conventional-commits', () => {
@@ -14,8 +17,23 @@ describe('validate-conventional-commits', () => {
       expect(() => validateGitLog(undefined, limit)).toThrow('Invalid commit limit');
     });
 
-    it('accepts a positive integer limit', () => {
-      expect(getGitLog(undefined, 1).length).toBeLessThanOrEqual(1);
+    it('accepts a positive integer limit and parses controlled Git output', () => {
+      execFileSync.mockReturnValue(
+        'abc123\nTest Author\ntest@example.com\nfeat: test commit\n---END-COMMIT---\n'
+      );
+      expect(getGitLog(undefined, 1)).toEqual([
+        {
+          hash: 'abc123',
+          author: 'Test Author',
+          email: 'test@example.com',
+          message: 'feat: test commit',
+        },
+      ]);
+      expect(execFileSync).toHaveBeenCalledWith(
+        'git',
+        ['log', expect.stringContaining('--format='), '-n', '1'],
+        { encoding: 'utf8', stdio: 'pipe' }
+      );
     });
   });
 

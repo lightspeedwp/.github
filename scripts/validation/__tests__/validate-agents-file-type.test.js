@@ -7,7 +7,7 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const scriptSource = path.join(repoRoot, 'scripts/validation/validate-agents.js');
 const schemaSource = path.join(repoRoot, '.schemas/frontmatter.schema.json');
 
-function runCase(frontmatter) {
+function runRawCase(content) {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'validate-agents-'));
   try {
     const scriptDir = path.join(tree, 'scripts/validation');
@@ -18,10 +18,7 @@ function runCase(frontmatter) {
     fs.copyFileSync(scriptSource, path.join(scriptDir, 'validate-agents.js'));
     fs.copyFileSync(schemaSource, path.join(tree, '.schemas/frontmatter.schema.json'));
     fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tree, 'node_modules'), 'dir');
-    fs.writeFileSync(
-      path.join(tree, 'agents/example.agent.md'),
-      `---\n${frontmatter}\n---\n\n# Example\n`
-    );
+    fs.writeFileSync(path.join(tree, 'agents/example.agent.md'), content);
     return spawnSync(process.execPath, [path.join(scriptDir, 'validate-agents.js')], {
       cwd: tree,
       encoding: 'utf8',
@@ -29,6 +26,10 @@ function runCase(frontmatter) {
   } finally {
     fs.rmSync(tree, { recursive: true, force: true });
   }
+}
+
+function runCase(frontmatter) {
+  return runRawCase(`---\n${frontmatter}\n---\n\n# Example\n`);
 }
 
 describe('validate-agents file_type contract', () => {
@@ -42,5 +43,20 @@ describe('validate-agents file_type contract', () => {
     const result = runCase('name: Example\ndescription: Does a thing\nfile_type: documentation');
     expect(result.status).toBe(1);
     expect(result.stdout + result.stderr).toContain("Invalid file_type: expected 'agent'");
+  });
+
+  it.each(['null', '42', '[claude]', '2026-07-22', ''])(
+    'rejects non-mapping frontmatter: %s',
+    (frontmatter) => {
+      const result = runCase(frontmatter);
+      expect(result.status).toBe(1);
+      expect(result.stdout + result.stderr).toContain('YAML frontmatter must be a mapping');
+    }
+  );
+
+  it('keeps a missing frontmatter block distinct', () => {
+    const result = runRawCase('# No frontmatter\n');
+    expect(result.status).toBe(1);
+    expect(result.stdout + result.stderr).toContain('No frontmatter found');
   });
 });

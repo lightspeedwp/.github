@@ -71,7 +71,14 @@ function extractFrontmatter(content) {
     return null;
   }
   try {
-    return load(match[1]);
+    if (match[1].trim() === '') {
+      return { error: 'YAML frontmatter must be a mapping' };
+    }
+    const data = load(match[1]);
+    if (Object.prototype.toString.call(data) !== '[object Object]') {
+      return { error: 'YAML frontmatter must be a mapping' };
+    }
+    return data;
   } catch (err) {
     return { error: `Failed to parse YAML: ${err.message}` };
   }

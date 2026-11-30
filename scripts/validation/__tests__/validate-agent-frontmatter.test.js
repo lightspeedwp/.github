@@ -62,4 +62,16 @@ describe('Agent Frontmatter Validation', () => {
   it('rejects a missing file_type', () => {
     runCase(valid.replace(/^file_type:.*\n/m, ''), 1, 'Missing file_type');
   });
+
+  it('accepts a BOM-prefixed specification', () => {
+    runCase(`\uFEFF${valid}`, 0, 'All agent files validated successfully');
+  });
+
+  it('accepts a CRLF specification', () => {
+    runCase(valid.replace(/\n/g, '\r\n'), 0, 'All agent files validated successfully');
+  });
+
+  it('accepts BOM and CRLF together', () => {
+    runCase(`\uFEFF${valid.replace(/\n/g, '\r\n')}`, 0, 'All agent files validated successfully');
+  });
 });

@@ -31,6 +31,12 @@ const CATEGORY_INFO = {
   mode: { icon: '🎯', description: 'Operational modes and frameworks' },
 };
 
+function getCategoryInfo(category) {
+  return Object.hasOwn(CATEGORY_INFO, category)
+    ? CATEGORY_INFO[category]
+    : { icon: '📦', description: category };
+}
+
 // Parse YAML frontmatter
 function parseFrontmatter(content) {
   const match = content.match(/^---\n([\s\S]*?)\n---/);
@@ -166,6 +172,13 @@ function buildImplementationLink(spec) {
   return `[\`${display}\`](../${implPath}/)`;
 }
 
+function escapeTableCell(value) {
+  return String(value)
+    .replace(/\s*[\r\n]+\s*/g, ' ')
+    .trim()
+    .replace(/\|/g, '\\|');
+}
+
 // Generate markdown index
 function generateIndex(specs) {
   const today = new Date().toISOString().split('T')[0];
@@ -200,7 +213,7 @@ Complete searchable index of all ${specs.length} agent specifications in the Lig
 `;
 
   // Group by category
-  const byCategory = {};
+  const byCategory = Object.create(null);
   for (const spec of specs) {
     const cat = spec.category || 'unknown';
     if (!byCategory[cat]) {
@@ -211,10 +224,7 @@ Complete searchable index of all ${specs.length} agent specifications in the Lig
 
   // Generate category sections
   for (const [category, agents] of Object.entries(byCategory)) {
-    const catInfo = CATEGORY_INFO[category] || {
-      icon: '📦',
-      description: category,
-    };
+    const catInfo = getCategoryInfo(category);
     markdown += `\n### ${catInfo.icon} ${category.charAt(0).toUpperCase() + category.slice(1)}\n\n`;
     markdown += `${catInfo.description}\n\n`;
 
@@ -229,7 +239,7 @@ Complete searchable index of all ${specs.length} agent specifications in the Lig
             ? '📝 Draft'
             : '🚫 Deprecated';
       const tags = agent.tags.length > 0 ? agent.tags.map((t) => `\`${t}\``).join(', ') : '—';
-      const specLink = `[${agent.name}](../${agent.path})`;
+      const specLink = `[${escapeTableCell(agent.name)}](../${agent.path})`;
 
       markdown += `| ${specLink} | ${statusBadge} | ${agent.version} | ${tags} |\n`;
     }
@@ -245,8 +255,8 @@ Complete searchable index of all ${specs.length} agent specifications in the Lig
 
   for (const spec of specs) {
     const statusBadge = spec.status === 'active' ? '✅' : spec.status === 'draft' ? '📝' : '🚫';
-    const specLink = `[${spec.name}](../${spec.path})`;
-    const catInfo = CATEGORY_INFO[spec.category] || { icon: '📦' };
+    const specLink = `[${escapeTableCell(spec.name)}](../${spec.path})`;
+    const catInfo = getCategoryInfo(spec.category);
 
     markdown += `| ${specLink} | ${catInfo.icon} ${spec.category} | ${statusBadge} ${spec.status} | ${spec.version} | ${spec.last_updated} |\n`;
   }

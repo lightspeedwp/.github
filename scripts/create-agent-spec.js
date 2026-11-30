@@ -11,29 +11,73 @@
  * @module scripts/create-agent-spec
  */
 
-import fs from "fs";
-import path from "path";
-import url from "url";
+import fs from 'fs';
+import path from 'path';
+import url from 'url';
+import { resolveImplementationDir } from '../.github/scripts/implementation-path.js';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 
 // Configuration
-const AGENTS_DIR = path.join(__dirname, "../agents");
-const TEMPLATE_PATH = path.join(__dirname, "templates/agent.template.md");
+const REPO_ROOT = path.join(__dirname, '..');
+const AGENTS_DIR = path.join(REPO_ROOT, 'agents');
+const TEMPLATE_PATH = path.join(__dirname, 'templates/agent.template.md');
 const VALID_CATEGORIES = [
-  "governance",
-  "automation",
-  "planning",
-  "tooling",
-  "integration",
-  "mode",
-  "analysis",
-  "infrastructure",
-  "data",
-  "communication",
+  'governance',
+  'automation',
+  'planning',
+  'tooling',
+  'integration',
+  'mode',
+  'analysis',
+  'infrastructure',
+  'data',
+  'communication',
 ];
-const VALID_STATUSES = ["active", "draft", "deprecated"];
-const DEFAULT_VERSION = "v1.0.0";
+const VALID_STATUSES = ['active', 'draft', 'deprecated'];
+const DEFAULT_VERSION = 'v1.0.0';
+
+/**
+ * Resolve and validate one implementation destination for every generator path.
+ * @param {unknown} value User-supplied implementation value.
+ * @returns {{valid: boolean, error?: string, implementationDir?: string, implementationPath?: string, implementationLink?: string}}
+ */
+function validateImplementationPath(value) {
+  if (typeof value !== 'string' || value.trim() === '') {
+    return { valid: false, error: 'Implementation path cannot be empty' };
+  }
+  const normalised = value.trim().replace(/\\/g, '/');
+  if (path.posix.isAbsolute(normalised) || path.win32.isAbsolute(value.trim())) {
+    return { valid: false, error: 'Implementation path must be relative' };
+  }
+  if (normalised.split('/').includes('..')) {
+    return { valid: false, error: 'Implementation path cannot contain parent traversal' };
+  }
+
+  const implementationPath = resolveImplementationDir(normalised, REPO_ROOT);
+  const relative = path.relative(AGENTS_DIR, implementationPath);
+  if (
+    relative === '' ||
+    relative === '..' ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
+    return { valid: false, error: 'Implementation path outside agents directory' };
+  }
+
+  const relativePosix = relative.split(path.sep).join('/');
+  const skillName = path.basename(implementationPath);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skillName) || skillName.length > 64) {
+    return { valid: false, error: 'Implementation directory must be a valid skill name' };
+  }
+
+  return {
+    valid: true,
+    implementationDir: `${relativePosix}/`,
+    implementationPath,
+    implementationLink: `./${relativePosix}`,
+  };
+}
 
 /**
  * Parse command-line arguments
@@ -48,13 +92,13 @@ function parseArgs() {
   };
 
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--category" && args[i + 1]) {
+    if (args[i] === '--category' && args[i + 1]) {
       result.category = args[++i];
-    } else if (args[i] === "--batch" && args[i + 1]) {
+    } else if (args[i] === '--batch' && args[i + 1]) {
       result.batchFile = args[++i];
-    } else if (args[i] === "--help" || args[i] === "-h") {
+    } else if (args[i] === '--help' || args[i] === '-h') {
       result.help = true;
-    } else if (args[i] === "--verbose" || args[i] === "-v") {
+    } else if (args[i] === '--verbose' || args[i] === '-v') {
       result.verbose = true;
     }
   }
@@ -102,7 +146,7 @@ Batch File Format (agents.json):
  */
 function validateAgentName(name) {
   if (!name || name.trim().length === 0) {
-    return { valid: false, error: "Agent name cannot be empty" };
+    return { valid: false, error: 'Agent name cannot be empty' };
   }
 
   const trimmed = name.trim();
@@ -115,13 +159,13 @@ function validateAgentName(name) {
   }
 
   if (trimmed.length < 3) {
-    return { valid: false, error: "Agent name must be at least 3 characters" };
+    return { valid: false, error: 'Agent name must be at least 3 characters' };
   }
 
   if (trimmed.length > 50) {
     return {
       valid: false,
-      error: "Agent name must be no more than 50 characters",
+      error: 'Agent name must be no more than 50 characters',
     };
   }
 
@@ -138,20 +182,20 @@ function validateAgentName(name) {
  */
 function validateDescription(desc) {
   if (!desc || desc.trim().length === 0) {
-    return { valid: false, error: "Description cannot be empty" };
+    return { valid: false, error: 'Description cannot be empty' };
   }
 
   if (desc.trim().length < 10) {
     return {
       valid: false,
-      error: "Description must be at least 10 characters",
+      error: 'Description must be at least 10 characters',
     };
   }
 
   if (desc.trim().length > 200) {
     return {
       valid: false,
-      error: "Description must be no more than 200 characters",
+      error: 'Description must be no more than 200 characters',
     };
   }
 
@@ -165,7 +209,7 @@ function validateCategory(category) {
   if (!VALID_CATEGORIES.includes(category)) {
     return {
       valid: false,
-      error: `Invalid category. Choose from: ${VALID_CATEGORIES.join(", ")}`,
+      error: `Invalid category. Choose from: ${VALID_CATEGORIES.join(', ')}`,
     };
   }
 
@@ -179,7 +223,7 @@ function validateStatus(status) {
   if (!VALID_STATUSES.includes(status)) {
     return {
       valid: false,
-      error: `Invalid status. Choose from: ${VALID_STATUSES.join(", ")}`,
+      error: `Invalid status. Choose from: ${VALID_STATUSES.join(', ')}`,
     };
   }
 
@@ -191,11 +235,11 @@ function validateStatus(status) {
  */
 function validateAuthor(author) {
   if (!author || author.trim().length === 0) {
-    return { valid: false, error: "Author cannot be empty" };
+    return { valid: false, error: 'Author cannot be empty' };
   }
 
   if (author.trim().length < 2) {
-    return { valid: false, error: "Author name must be at least 2 characters" };
+    return { valid: false, error: 'Author name must be at least 2 characters' };
   }
 
   return { valid: true };
@@ -206,7 +250,7 @@ function validateAuthor(author) {
  */
 function validateVersion(version) {
   if (!version || version.trim().length === 0) {
-    return { valid: false, error: "Version cannot be empty" };
+    return { valid: false, error: 'Version cannot be empty' };
   }
 
   if (!/^v?\d+\.\d+\.\d+(?:-[a-z0-9]+)?$/.test(version.trim())) {
@@ -225,8 +269,8 @@ function validateVersion(version) {
 function getCurrentDate() {
   const now = new Date();
   const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
@@ -234,16 +278,14 @@ function getCurrentDate() {
  * Interactive prompt for user input
  */
 async function prompt(question, defaultValue = null, validator = null) {
-  const { createInterface } = await import("readline");
+  const { createInterface } = await import('readline');
   const rl = createInterface({
     input: process.stdin,
     output: process.stdout,
   });
 
   return new Promise((resolve) => {
-    const promptText = defaultValue
-      ? `${question} [${defaultValue}]: `
-      : `${question}: `;
+    const promptText = defaultValue ? `${question} [${defaultValue}]: ` : `${question}: `;
 
     rl.question(promptText, (answer) => {
       rl.close();
@@ -267,44 +309,34 @@ async function prompt(question, defaultValue = null, validator = null) {
  * Interactive flow to gather agent specification details
  */
 async function gatherAgentDetails(prefilledCategory = null) {
-  console.log("\n🚀 Agent Specification Generator\n");
-  console.log(
-    "Answer the following questions to create your agent specification.\n",
-  );
+  console.log('\n🚀 Agent Specification Generator\n');
+  console.log('Answer the following questions to create your agent specification.\n');
 
   // Agent name
   let agentName = null;
   while (!agentName) {
-    agentName = await prompt(
-      "Agent name (kebab-case, e.g., 'my-agent')",
-      null,
-      validateAgentName,
-    );
+    agentName = await prompt("Agent name (kebab-case, e.g., 'my-agent')", null, validateAgentName);
   }
 
   // Display name (for markdown)
   const displayName =
     agentName
-      .split("-")
+      .split('-')
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(" ") + " Agent";
+      .join(' ') + ' Agent';
 
   // Description
   let description = null;
   while (!description) {
-    description = await prompt(
-      "Short description (10-200 characters)",
-      null,
-      validateDescription,
-    );
+    description = await prompt('Short description (10-200 characters)', null, validateDescription);
   }
 
   // Category
   let category = prefilledCategory;
   if (!category || !VALID_CATEGORIES.includes(category)) {
-    console.log(`\nValid categories: ${VALID_CATEGORIES.join(", ")}`);
+    console.log(`\nValid categories: ${VALID_CATEGORIES.join(', ')}`);
     while (!category) {
-      category = await prompt("Category", "automation", validateCategory);
+      category = await prompt('Category', 'automation', validateCategory);
     }
   } else {
     console.log(`Category: ${category} (pre-filled)`);
@@ -312,38 +344,37 @@ async function gatherAgentDetails(prefilledCategory = null) {
 
   // Status
   let status = null;
-  console.log(`\nValid statuses: ${VALID_STATUSES.join(", ")}`);
+  console.log(`\nValid statuses: ${VALID_STATUSES.join(', ')}`);
   while (!status) {
-    status = await prompt("Status", "draft", validateStatus);
+    status = await prompt('Status', 'draft', validateStatus);
   }
 
   // Version
   let version = null;
   while (!version) {
-    version = await prompt("Version", DEFAULT_VERSION, validateVersion);
+    version = await prompt('Version', DEFAULT_VERSION, validateVersion);
   }
 
   // Author
   let author = null;
   while (!author) {
-    author = await prompt("Author name", "LightSpeed Team", validateAuthor);
+    author = await prompt('Author name', 'LightSpeed Team', validateAuthor);
   }
 
   // Purpose
   let purpose = null;
   while (!purpose) {
-    purpose = await prompt(
-      "Purpose description (2-3 sentences)",
-      null,
-      (val) =>
-        val.length > 0
-          ? { valid: true }
-          : { valid: false, error: "Purpose cannot be empty" },
+    purpose = await prompt('Purpose description (2-3 sentences)', null, (val) =>
+      val.length > 0 ? { valid: true } : { valid: false, error: 'Purpose cannot be empty' }
     );
   }
 
   // Implementation directory
-  const implementationDir = `agents/${agentName}/`;
+  const implementation = validateImplementationPath(`agents/${agentName}/`);
+  if (!implementation.valid) {
+    throw new Error(implementation.error);
+  }
+  const { implementationDir } = implementation;
   console.log(`Implementation directory: ${implementationDir}`);
 
   const createdDate = getCurrentDate();
@@ -359,6 +390,8 @@ async function gatherAgentDetails(prefilledCategory = null) {
     author,
     purpose,
     implementationDir,
+    implementationPath: implementation.implementationPath,
+    implementationLink: implementation.implementationLink,
     createdDate,
     lastUpdated,
   };
@@ -368,37 +401,35 @@ async function gatherAgentDetails(prefilledCategory = null) {
  * Escape YAML string values to ensure valid YAML output
  */
 function escapeYamlString(value) {
-  if (typeof value !== "string") return String(value);
-  return value
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"')
-    .replace(/\n/g, "\\n");
+  if (typeof value !== 'string') return String(value);
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
 }
 
 /**
  * Generate spec file content from template and values
  */
 function generateSpecContent(details) {
-  let content = fs.readFileSync(TEMPLATE_PATH, "utf-8");
+  let content = fs.readFileSync(TEMPLATE_PATH, 'utf-8');
 
   const replacements = {
-    "{{NAME}}": escapeYamlString(details.agentName),
-    "{{AGENT_NAME}}": details.agentName,
-    "{{DISPLAY_NAME}}": escapeYamlString(details.displayName),
-    "{{DESCRIPTION}}": escapeYamlString(details.description),
-    "{{CATEGORY}}": escapeYamlString(details.category),
-    "{{STATUS}}": escapeYamlString(details.status),
-    "{{VERSION}}": escapeYamlString(details.version),
-    "{{CREATED_DATE}}": escapeYamlString(details.createdDate),
-    "{{LAST_UPDATED}}": escapeYamlString(details.lastUpdated),
-    "{{AUTHOR}}": escapeYamlString(details.author),
-    "{{IMPLEMENTATION}}": details.implementationDir,
-    "{{IMPLEMENTATION_DIR}}": details.implementationDir.replace(/\/$/, ""),
-    "{{PURPOSE}}": escapeYamlString(details.purpose),
+    '{{NAME}}': escapeYamlString(details.agentName),
+    '{{AGENT_NAME}}': details.agentName,
+    '{{DISPLAY_NAME}}': escapeYamlString(details.displayName),
+    '{{DESCRIPTION}}': escapeYamlString(details.description),
+    '{{CATEGORY}}': escapeYamlString(details.category),
+    '{{STATUS}}': escapeYamlString(details.status),
+    '{{VERSION}}': escapeYamlString(details.version),
+    '{{CREATED_DATE}}': escapeYamlString(details.createdDate),
+    '{{LAST_UPDATED}}': escapeYamlString(details.lastUpdated),
+    '{{AUTHOR}}': escapeYamlString(details.author),
+    '{{IMPLEMENTATION}}': details.implementationDir,
+    '{{IMPLEMENTATION_DIR}}': details.implementationDir.replace(/\/$/, ''),
+    '{{IMPLEMENTATION_LINK}}': details.implementationLink,
+    '{{PURPOSE}}': escapeYamlString(details.purpose),
   };
 
   for (const [key, value] of Object.entries(replacements)) {
-    content = content.replace(new RegExp(key, "g"), value);
+    content = content.replace(new RegExp(key, 'g'), value);
   }
 
   return content;
@@ -409,34 +440,61 @@ function generateSpecContent(details) {
  */
 function writeSpecFile(details, content) {
   const specFilePath = path.join(AGENTS_DIR, `${details.agentName}.agent.md`);
-  fs.writeFileSync(specFilePath, content, "utf-8");
+  fs.writeFileSync(specFilePath, content, 'utf-8');
   return specFilePath;
+}
+
+/**
+ * Generate the implementation SKILL.md with the required open-spec metadata.
+ */
+function generateSkillContent(details) {
+  const name = path.basename(details.implementationPath);
+  return `---
+name: "${escapeYamlString(name)}"
+description: "${escapeYamlString(details.description)}"
+---
+
+# ${details.displayName}
+
+${details.description}
+`;
+}
+
+/**
+ * Generate the implementation README with repository document metadata.
+ */
+function generateReadmeContent(details) {
+  return `---
+title: "${escapeYamlString(`${details.displayName} Implementation`)}"
+description: "Implementation notes for ${escapeYamlString(details.displayName)}."
+last_updated: "${escapeYamlString(details.lastUpdated)}"
+owners: ["${escapeYamlString(details.author)}"]
+file_type: "documentation"
+language: "en"
+---
+
+# ${details.displayName} Implementation
+
+Implementation details coming soon.
+`;
 }
 
 /**
  * Create directory structure for implementation
  */
 function createImplementationDirectory(details) {
-  const implPath = path.join(__dirname, "..", details.implementationDir);
+  const implPath = details.implementationPath;
 
   if (!fs.existsSync(implPath)) {
     fs.mkdirSync(implPath, { recursive: true });
 
     // Create basic entry files
-    const skillMdPath = path.join(implPath, "SKILL.md");
-    const readmePath = path.join(implPath, "README.md");
+    const skillMdPath = path.join(implPath, 'SKILL.md');
+    const readmePath = path.join(implPath, 'README.md');
 
-    fs.writeFileSync(
-      skillMdPath,
-      `# ${details.displayName}\n\n${details.description}\n`,
-      "utf-8",
-    );
+    fs.writeFileSync(skillMdPath, generateSkillContent(details), 'utf-8');
 
-    fs.writeFileSync(
-      readmePath,
-      `# ${details.displayName} Implementation\n\nImplementation details coming soon.\n`,
-      "utf-8",
-    );
+    fs.writeFileSync(readmePath, generateReadmeContent(details), 'utf-8');
 
     return true;
   }
@@ -453,7 +511,7 @@ async function processBatchFile(batchFilePath) {
     process.exit(1);
   }
 
-  const batchContent = fs.readFileSync(batchFilePath, "utf-8");
+  const batchContent = fs.readFileSync(batchFilePath, 'utf-8');
   let agents;
 
   try {
@@ -464,9 +522,7 @@ async function processBatchFile(batchFilePath) {
   }
 
   if (!Array.isArray(agents)) {
-    console.error(
-      "❌ Batch file must contain an array of agent specifications",
-    );
+    console.error('❌ Batch file must contain an array of agent specifications');
     process.exit(1);
   }
 
@@ -477,21 +533,19 @@ async function processBatchFile(batchFilePath) {
 
   for (const agent of agents) {
     try {
-      if (!agent || typeof agent !== "object") {
-        console.error("❌ Invalid batch entry: must be an object");
+      if (!agent || typeof agent !== 'object') {
+        console.error('❌ Invalid batch entry: must be an object');
         failed++;
         continue;
       }
 
-      if (typeof agent.name !== "string" || !agent.name.trim()) {
-        console.error(
-          "❌ Invalid batch entry: name must be a non-empty string",
-        );
+      if (typeof agent.name !== 'string' || !agent.name.trim()) {
+        console.error('❌ Invalid batch entry: name must be a non-empty string');
         failed++;
         continue;
       }
 
-      const agentName = agent.name.toLowerCase().replace(/\s+/g, "-");
+      const agentName = agent.name.toLowerCase().replace(/\s+/g, '-');
       const nameValidation = validateAgentName(agentName);
       if (!nameValidation.valid) {
         console.error(`❌ ${agent.name}: ${nameValidation.error}`);
@@ -499,14 +553,14 @@ async function processBatchFile(batchFilePath) {
         continue;
       }
 
-      const description = String(agent.description || "").trim();
+      const description = String(agent.description || '').trim();
       if (!description) {
         console.error(`❌ ${agent.name}: description is required`);
         failed++;
         continue;
       }
 
-      const category = String(agent.category || "automation").trim();
+      const category = String(agent.category || 'automation').trim();
       const categoryValidation = validateCategory(category);
       if (!categoryValidation.valid) {
         console.error(`❌ ${agent.name}: ${categoryValidation.error}`);
@@ -514,7 +568,7 @@ async function processBatchFile(batchFilePath) {
         continue;
       }
 
-      const status = String(agent.status || "draft").trim();
+      const status = String(agent.status || 'draft').trim();
       if (!VALID_STATUSES.includes(status)) {
         console.error(`❌ ${agent.name}: invalid status "${status}"`);
         failed++;
@@ -529,21 +583,18 @@ async function processBatchFile(batchFilePath) {
         continue;
       }
 
-      const author = String(agent.author || "LightSpeed Team").trim();
+      const author = String(agent.author || 'LightSpeed Team').trim();
       const purpose = String(agent.purpose || description).trim();
 
-      let implementationDir = agent.implementation || `agents/${agentName}/`;
-      const normalizedImplPath = path.normalize(
-        path.resolve(AGENTS_DIR, implementationDir),
+      const implementation = validateImplementationPath(
+        agent.implementation || `agents/${agentName}/`
       );
-      if (!normalizedImplPath.startsWith(path.resolve(AGENTS_DIR))) {
-        console.error(
-          `❌ ${agent.name}: implementation path outside agents directory`,
-        );
+      if (!implementation.valid) {
+        console.error(`❌ ${agent.name}: ${implementation.error}`);
         failed++;
         continue;
       }
-      implementationDir = path.relative(AGENTS_DIR, normalizedImplPath) + "/";
+      const { implementationDir } = implementation;
 
       const details = {
         agentName,
@@ -555,6 +606,8 @@ async function processBatchFile(batchFilePath) {
         author,
         purpose,
         implementationDir,
+        implementationPath: implementation.implementationPath,
+        implementationLink: implementation.implementationLink,
         createdDate: getCurrentDate(),
         lastUpdated: getCurrentDate(),
       };
@@ -578,6 +631,15 @@ async function processBatchFile(batchFilePath) {
   }
 }
 
+function formatNextSteps(specPath, details) {
+  return [
+    `   1. Review the generated spec at: ${specPath}`,
+    `   2. Add implementation files to: ${details.implementationDir}`,
+    '   3. Run validation: npm run validate:agents',
+    '   4. Commit and push to your branch',
+  ];
+}
+
 /**
  * Main entry point
  */
@@ -598,11 +660,11 @@ async function main() {
   const details = await gatherAgentDetails(options.category);
 
   if (!details) {
-    console.error("\n❌ Specification generation cancelled");
+    console.error('\n❌ Specification generation cancelled');
     process.exit(1);
   }
 
-  console.log("\n📝 Generating specification...\n");
+  console.log('\n📝 Generating specification...\n');
 
   const content = generateSpecContent(details);
   const specPath = writeSpecFile(details, content);
@@ -612,23 +674,36 @@ async function main() {
   // Create implementation directory
   const dirCreated = createImplementationDirectory(details);
   if (dirCreated) {
-    console.log(
-      `✅ Implementation directory created: ${details.implementationDir}`,
-    );
+    console.log(`✅ Implementation directory created: ${details.implementationDir}`);
   }
 
-  console.log("\n✨ Agent specification generated successfully!\n");
-  console.log("📋 Next steps:");
-  console.log(`   1. Review the generated spec at: ${specPath}`);
-  console.log(
-    `   2. Add implementation files to: ${details.implementationDir}`,
-  );
-  console.log(`   3. Run validation: npm run validate:agent-specs`);
-  console.log(`   4. Commit and push to your branch\n`);
+  console.log('\n✨ Agent specification generated successfully!\n');
+  console.log('📋 Next steps:');
+  for (const step of formatNextSteps(specPath, details)) console.log(step);
+  console.log('');
 }
 
-// Run main
-main().catch((error) => {
-  console.error("❌ Error:", error.message);
-  process.exit(1);
-});
+const isMain =
+  process.argv[1] && url.pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isMain) {
+  main().catch((error) => {
+    console.error('❌ Error:', error.message);
+    process.exit(1);
+  });
+}
+
+export {
+  AGENTS_DIR,
+  DEFAULT_VERSION,
+  REPO_ROOT,
+  VALID_CATEGORIES,
+  VALID_STATUSES,
+  createImplementationDirectory,
+  escapeYamlString,
+  formatNextSteps,
+  generateReadmeContent,
+  generateSkillContent,
+  generateSpecContent,
+  validateImplementationPath,
+};

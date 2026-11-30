@@ -32,7 +32,8 @@ function validate(agentPath) {
   }
 
   const content = fs.readFileSync(agentMdPath, 'utf8');
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) {
     return { valid: false, errors: ['No YAML frontmatter found'], warnings };
   }

@@ -119,11 +119,7 @@ function main() {
       Object.prototype.hasOwnProperty.call(previous.data, 'version') ||
       Object.prototype.hasOwnProperty.call(current.data, 'version');
 
-    if (
-      hasDateField &&
-      !hasTemplateValue(previous.data.last_updated) &&
-      !hasTemplateValue(current.data.last_updated)
-    ) {
+    if (hasDateField && !hasTemplateValue(current.data.last_updated)) {
       const prevLastUpdated = String(previous.data.last_updated || '');
       const currLastUpdated = String(current.data.last_updated || '');
       const unchangedButToday =
@@ -140,11 +136,7 @@ function main() {
       }
     }
 
-    if (
-      hasVersionField &&
-      !hasTemplateValue(previous.data.version) &&
-      !hasTemplateValue(current.data.version)
-    ) {
+    if (hasVersionField && !hasTemplateValue(current.data.version)) {
       const prevVersion = String(previous.data.version || '');
       const currVersion = String(current.data.version || '');
       if (prevVersion === currVersion) {

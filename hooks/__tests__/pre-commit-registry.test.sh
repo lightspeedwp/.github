@@ -57,3 +57,30 @@ run_large_staged_case() (
 )
 
 run_large_staged_case
+
+
+run_path_case() (
+  staged_path=$1 expected_status=$2 diagnostic=$3
+  dir=$(mktemp -d "$tmp/path.XXXXXX")
+  mkdir -p "$dir/hooks" "$(dirname "$dir/$staged_path")"
+  cp -- "$hook_source" "$dir/hooks/pre-commit-registry.sh"
+  cd "$dir"
+  git init -q
+  printf '{}\n' > "$staged_path"
+  git add -- "$staged_path"
+  status=0
+  output=$(bash hooks/pre-commit-registry.sh 2>&1) || status=$?
+  if [ "$status" -ne "$expected_status" ] || [[ "$output" != *"$diagnostic"* ]]; then
+    printf 'FAIL path=%s: expected exit %s and %s, got exit %s\n%s\n' \
+      "$staged_path" "$expected_status" "$diagnostic" "$status" "$output"
+    return 1
+  fi
+  printf 'PASS path=%s\n' "$staged_path"
+)
+
+run_path_case skills/registry.json 1 'Registry validation script is missing'
+run_path_case agents/example/registry.json 1 'Registry validation script is missing'
+run_path_case agents/registry.json.bak 0 ''
+run_path_case skills/registry.json.bak 0 ''
+run_path_case agents/example/registry.json.bak 0 ''
+run_path_case docs/agents/registry.json 0 ''

@@ -128,6 +128,47 @@ function javascriptMemberExpressionRanges(content) {
 }
 
 /**
+ * Return absolute source ranges for JavaScript fenced blocks in Markdown.
+ * @param {string} content Markdown source.
+ * @returns {Array<[number, number]>} Content start/end offsets.
+ */
+function markdownJavaScriptFenceRanges(content) {
+  const ranges = [];
+  let offset = 0;
+  let openFence = null;
+
+  for (const line of content.split('\n')) {
+    const lineEnd = offset + line.length;
+    const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (!openFence && match) {
+      const marker = match[1];
+      const remainder = match[2];
+      const language = remainder.trim().split(/\s+/, 1)[0].toLowerCase();
+      if (
+        (language === 'js' || language === 'javascript') &&
+        (marker[0] !== '`' || !remainder.includes('`'))
+      ) {
+        openFence = { character: marker[0], length: marker.length, start: lineEnd + 1 };
+      }
+    } else if (openFence && match) {
+      const marker = match[1];
+      if (
+        marker[0] === openFence.character &&
+        marker.length >= openFence.length &&
+        match[2].trim() === ''
+      ) {
+        ranges.push([openFence.start, offset]);
+        openFence = null;
+      }
+    }
+    offset = lineEnd + 1;
+  }
+
+  if (openFence) ranges.push([openFence.start, content.length]);
+  return ranges;
+}
+
+/**
  * @param {string} targetPath Path to a file or directory to audit.
  * @returns {{valid: boolean, errors: string[], warnings: string[]}}
  */
@@ -149,9 +190,17 @@ function validate(targetPath) {
 
     const isJavaScript = path.extname(file) === '.js' && !path.basename(file).startsWith('.env.');
     const memberRanges = isJavaScript ? javascriptMemberExpressionRanges(content) : [];
+    if (path.extname(file) === '.md') {
+      for (const [start, end] of markdownJavaScriptFenceRanges(content)) {
+        const blockRanges = javascriptMemberExpressionRanges(content.slice(start, end));
+        for (const [localStart, localEnd] of blockRanges) {
+          memberRanges.push([start + localStart, start + localEnd]);
+        }
+      }
+    }
     for (const m of content.matchAll(ASSIGN_RE)) {
       const value = m.groups && m.groups.val ? m.groups.val : '';
-      const expression = value.replace(/[;,)}]+$/, '');
+      const expression = value.replace(/[;,)}\]]+$/, '');
       const valueStart = m.index + m[0].length - value.length;
       const valueEnd = valueStart + expression.length;
       // Only a parsed member expression at this exact source range is a runtime reference.
@@ -178,6 +227,7 @@ module.exports = {
   validate,
   isLikelySecret,
   javascriptMemberExpressionRanges,
+  markdownJavaScriptFenceRanges,
 };
 
 if (require.main === module) {

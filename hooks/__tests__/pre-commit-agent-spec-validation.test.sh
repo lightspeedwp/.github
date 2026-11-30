@@ -61,3 +61,25 @@ sed 's/^version:.*/version: {}/' \
 run_case "$tmp/null-description.agent.md" 1 '/description'
 run_case "$tmp/list-author.agent.md" 1 '/author'
 run_case "$tmp/object-version.agent.md" 1 '/version'
+
+
+run_relative_hook_case() (
+  dir=$(mktemp -d "$tmp/relative.XXXXXX")
+  mkdir -p "$dir/hooks" "$dir/schemas" "$dir/nested"
+  cp -- "$hook" "$dir/hooks/pre-commit-agent-spec-validation.sh"
+  cp -- "$repo_root/schemas/agent-config.schema.json" "$dir/schemas/agent-config.schema.json"
+  ln -s "$repo_root/node_modules" "$dir/node_modules"
+  cp -- "$fixtures/valid-agent.agent.md" "$dir/staged.agent.md"
+  cd "$dir"
+  git init -q
+  git add -- staged.agent.md
+  cd nested
+  output=$(bash ../hooks/pre-commit-agent-spec-validation.sh 2>&1)
+  if [[ "$output" != *"All agent specs are valid"* ]]; then
+    printf 'FAIL relative hook invocation\n%s\n' "$output"
+    return 1
+  fi
+  printf 'PASS relative hook invocation\n'
+)
+
+run_relative_hook_case

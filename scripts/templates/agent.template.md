@@ -38,8 +38,8 @@ language: "en"
 ## Implementation Reference
 
 - **Folder:** `{{IMPLEMENTATION}}`
-- **Entry Point:** [SKILL.md](./{{AGENT_NAME}}/SKILL.md)
-- **Related:** [README.md](./{{AGENT_NAME}}/README.md)
+- **Entry Point:** [SKILL.md]({{IMPLEMENTATION_LINK}}/SKILL.md)
+- **Related:** [README.md]({{IMPLEMENTATION_LINK}}/README.md)
 
 ---
 

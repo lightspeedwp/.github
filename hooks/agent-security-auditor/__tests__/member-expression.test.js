@@ -41,4 +41,42 @@ describe('agent-security-auditor member expressions', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test('Markdown JavaScript fences exempt only parsed runtime references', () => {
+    const dir = tmpDir({
+      'AGENT.md': [
+        '# Examples',
+        '',
+        '```js',
+        'const token = credentials.accessToken;',
+        '```',
+        '',
+        '~~~javascript',
+        'const key = credentials.accessToken;',
+        '~~~',
+        '',
+        '```js',
+        'const token = "credentials.accessToken";',
+        '// token: credentials.literal',
+        '```',
+        '',
+        '```python',
+        'token = credentials.accessToken',
+        '```',
+        '',
+        'token: credentials.outside',
+      ].join('\n'),
+    });
+    try {
+      const { errors } = hook.validate(dir);
+      expect(errors).toEqual([
+        'Hardcoded credential in AGENT.md:12',
+        'Hardcoded credential in AGENT.md:13',
+        'Hardcoded credential in AGENT.md:17',
+        'Hardcoded credential in AGENT.md:20',
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

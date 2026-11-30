@@ -10,21 +10,28 @@
  * - File writing
  */
 
-import fs from "fs";
-import path from "path";
-import url from "url";
-import { execFileSync } from "child_process";
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import url from 'url';
+import { execFileSync } from 'child_process';
+import * as YAML from 'js-yaml';
+import {
+  DEFAULT_VERSION,
+  VALID_CATEGORIES,
+  VALID_STATUSES,
+  createImplementationDirectory,
+  escapeYamlString,
+  formatNextSteps,
+  generateSkillContent,
+  generateSpecContent,
+  validateImplementationPath,
+} from '../../../scripts/create-agent-spec.js';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
-const PROJECT_ROOT = path.join(__dirname, "../../../");
-const TEMPLATE_PATH = path.join(
-  PROJECT_ROOT,
-  "scripts/templates/agent.template.md",
-);
-const CREATE_AGENT_SCRIPT = path.join(
-  PROJECT_ROOT,
-  "scripts/create-agent-spec.js",
-);
+const PROJECT_ROOT = path.join(__dirname, '../../../');
+const TEMPLATE_PATH = path.join(PROJECT_ROOT, 'scripts/templates/agent.template.md');
+const CREATE_AGENT_SCRIPT = path.join(PROJECT_ROOT, 'scripts/create-agent-spec.js');
 
 // Test tracking
 let passed = 0;
@@ -51,255 +58,206 @@ function test(name, fn) {
  */
 function assert(condition, message) {
   if (!condition) {
-    throw new Error(message || "Assertion failed");
+    throw new Error(message || 'Assertion failed');
   }
 }
 
 /**
  * Test 1: Template file exists
  */
-test("Template file exists", () => {
-  assert(
-    fs.existsSync(TEMPLATE_PATH),
-    `Template file not found: ${TEMPLATE_PATH}`,
-  );
+test('Template file exists', () => {
+  assert(fs.existsSync(TEMPLATE_PATH), `Template file not found: ${TEMPLATE_PATH}`);
 });
 
 /**
  * Test 2: Template file has required placeholders
  */
-test("Template has required placeholders", () => {
-  const content = fs.readFileSync(TEMPLATE_PATH, "utf-8");
+test('Template has required placeholders', () => {
+  const content = fs.readFileSync(TEMPLATE_PATH, 'utf-8');
   const requiredPlaceholders = [
-    "{{NAME}}",
-    "{{DISPLAY_NAME}}",
-    "{{DESCRIPTION}}",
-    "{{CATEGORY}}",
-    "{{STATUS}}",
-    "{{VERSION}}",
-    "{{CREATED_DATE}}",
-    "{{LAST_UPDATED}}",
-    "{{AUTHOR}}",
-    "{{IMPLEMENTATION}}",
-    "{{PURPOSE}}",
+    '{{NAME}}',
+    '{{DISPLAY_NAME}}',
+    '{{DESCRIPTION}}',
+    '{{CATEGORY}}',
+    '{{STATUS}}',
+    '{{VERSION}}',
+    '{{CREATED_DATE}}',
+    '{{LAST_UPDATED}}',
+    '{{AUTHOR}}',
+    '{{IMPLEMENTATION}}',
+    '{{PURPOSE}}',
   ];
 
   for (const placeholder of requiredPlaceholders) {
-    assert(
-      content.includes(placeholder),
-      `Missing placeholder: ${placeholder}`,
-    );
+    assert(content.includes(placeholder), `Missing placeholder: ${placeholder}`);
   }
 });
 
 /**
  * Test 3: Create agent script exists
  */
-test("Create agent script exists", () => {
-  assert(
-    fs.existsSync(CREATE_AGENT_SCRIPT),
-    `Script not found: ${CREATE_AGENT_SCRIPT}`,
-  );
+test('Create agent script exists', () => {
+  assert(fs.existsSync(CREATE_AGENT_SCRIPT), `Script not found: ${CREATE_AGENT_SCRIPT}`);
 });
 
 /**
  * Test 4: Script is executable
  */
-test("Script is executable", () => {
+test('Script is executable', () => {
   const stats = fs.statSync(CREATE_AGENT_SCRIPT);
-  assert((stats.mode & 0o111) !== 0, "Script is not executable");
+  assert((stats.mode & 0o111) !== 0, 'Script is not executable');
 });
 
 /**
  * Test 5: Script has proper Node.js header
  */
-test("Script has proper Node.js header", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(content.startsWith("#!/usr/bin/env node"), "Missing shebang");
+test('Script has proper Node.js header', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.startsWith('#!/usr/bin/env node'), 'Missing shebang');
 });
 
 /**
  * Test 6: Validate agent name function exists
  */
-test("Validate agent name function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(
-    content.includes("validateAgentName"),
-    "validateAgentName function not found",
-  );
+test('Validate agent name function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('validateAgentName'), 'validateAgentName function not found');
 });
 
 /**
  * Test 7: Validate description function exists
  */
-test("Validate description function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(
-    content.includes("validateDescription"),
-    "validateDescription function not found",
-  );
+test('Validate description function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('validateDescription'), 'validateDescription function not found');
 });
 
 /**
  * Test 8: Validate category function exists
  */
-test("Validate category function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(
-    content.includes("validateCategory"),
-    "validateCategory function not found",
-  );
+test('Validate category function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('validateCategory'), 'validateCategory function not found');
 });
 
 /**
  * Test 9: Valid categories defined
  */
-test("Valid categories are defined", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  const categories = [
-    "governance",
-    "automation",
-    "planning",
-    "tooling",
-    "integration",
-    "mode",
-    "analysis",
-    "infrastructure",
-  ];
-
-  for (const category of categories) {
-    assert(
-      content.includes(`"${category}"`),
-      `Category "${category}" not found in valid categories`,
-    );
+test('Valid categories are defined', () => {
+  for (const category of [
+    'governance',
+    'automation',
+    'planning',
+    'tooling',
+    'integration',
+    'mode',
+    'analysis',
+    'infrastructure',
+  ]) {
+    assert(VALID_CATEGORIES.includes(category), `Category "${category}" not found`);
   }
 });
 
 /**
  * Test 10: Valid statuses defined
  */
-test("Valid statuses are defined", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(content.includes('"active"'), "active status not found");
-  assert(content.includes('"draft"'), "draft status not found");
-  assert(content.includes('"deprecated"'), "deprecated status not found");
+test('Valid statuses are defined', () => {
+  assert(VALID_STATUSES.includes('active'), 'active status not found');
+  assert(VALID_STATUSES.includes('draft'), 'draft status not found');
+  assert(VALID_STATUSES.includes('deprecated'), 'deprecated status not found');
 });
 
 /**
  * Test 11: Template generation function exists
  */
-test("Template generation function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(
-    content.includes("generateSpecContent"),
-    "generateSpecContent function not found",
-  );
+test('Template generation function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('generateSpecContent'), 'generateSpecContent function not found');
 });
 
 /**
  * Test 12: Spec file writing function exists
  */
-test("Spec file writing function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(content.includes("writeSpecFile"), "writeSpecFile function not found");
+test('Spec file writing function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('writeSpecFile'), 'writeSpecFile function not found');
 });
 
 /**
  * Test 13: Batch file processing function exists
  */
-test("Batch file processing function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(
-    content.includes("processBatchFile"),
-    "processBatchFile function not found",
-  );
+test('Batch file processing function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('processBatchFile'), 'processBatchFile function not found');
 });
 
 /**
  * Test 14: Help message function exists
  */
-test("Help message function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(content.includes("printHelp"), "printHelp function not found");
+test('Help message function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('printHelp'), 'printHelp function not found');
 });
 
 /**
  * Test 15: Date formatting function exists
  */
-test("Date formatting function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(
-    content.includes("getCurrentDate"),
-    "getCurrentDate function not found",
-  );
+test('Date formatting function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('getCurrentDate'), 'getCurrentDate function not found');
 });
 
 /**
  * Test 16: Interactive prompt function exists
  */
-test("Interactive prompt function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(
-    content.includes("async function prompt"),
-    "prompt function not found",
-  );
+test('Interactive prompt function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('async function prompt'), 'prompt function not found');
 });
 
 /**
  * Test 17: Argument parsing function exists
  */
-test("Argument parsing function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(
-    content.includes("function parseArgs"),
-    "parseArgs function not found",
-  );
-  assert(content.includes("--category"), "--category argument not supported");
-  assert(content.includes("--batch"), "--batch argument not supported");
+test('Argument parsing function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('function parseArgs'), 'parseArgs function not found');
+  assert(content.includes('--category'), '--category argument not supported');
+  assert(content.includes('--batch'), '--batch argument not supported');
 });
 
 /**
  * Test 18: Main entry point exists
  */
-test("Main entry point function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(content.includes("async function main"), "main function not found");
+test('Main entry point function exists', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+  assert(content.includes('async function main'), 'main function not found');
 });
 
 /**
  * Test 19: npm script is registered
  */
-test("npm script is registered", () => {
-  const packageJsonPath = path.join(PROJECT_ROOT, "package.json");
-  const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
+test('npm script is registered', () => {
+  const packageJsonPath = path.join(PROJECT_ROOT, 'package.json');
+  const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8'));
+  assert(packageJson.scripts['create:agent'], 'npm script "create:agent" not found');
   assert(
-    packageJson.scripts["create:agent"],
-    'npm script "create:agent" not found',
-  );
-  assert(
-    packageJson.scripts["create:agent"].includes("create-agent-spec.js"),
-    "npm script does not reference create-agent-spec.js",
+    packageJson.scripts['create:agent'].includes('create-agent-spec.js'),
+    'npm script does not reference create-agent-spec.js'
   );
 });
 
 /**
  * Test 20: CLI --help displays usage information
  */
-test("CLI --help displays usage information", () => {
+test('CLI --help displays usage information', () => {
   try {
-    const output = execFileSync("node", [CREATE_AGENT_SCRIPT, "--help"], {
+    const output = execFileSync('node', [CREATE_AGENT_SCRIPT, '--help'], {
       cwd: PROJECT_ROOT,
-      encoding: "utf-8",
+      encoding: 'utf-8',
     });
-    assert(
-      output.includes("Agent Specification Generator"),
-      "Help text missing title",
-    );
-    assert(
-      output.includes("--category"),
-      "Help text missing --category option",
-    );
-    assert(output.includes("--batch"), "Help text missing --batch option");
+    assert(output.includes('Agent Specification Generator'), 'Help text missing title');
+    assert(output.includes('--category'), 'Help text missing --category option');
+    assert(output.includes('--batch'), 'Help text missing --batch option');
   } catch (error) {
     assert(false, `CLI --help failed: ${error.message}`);
   }
@@ -308,82 +266,165 @@ test("CLI --help displays usage information", () => {
 /**
  * Test 21: DEFAULT_VERSION is valid (v1.0.0 format)
  */
-test("DEFAULT_VERSION is valid semantic version", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  const versionMatch = content.match(/DEFAULT_VERSION\s*=\s*"([^"]+)"/);
+test('DEFAULT_VERSION is valid semantic version', () => {
+  assert(DEFAULT_VERSION === 'v1.0.0', 'DEFAULT_VERSION should be v1.0.0');
+});
+
+/**
+ * Test 22: YAML escaping produces valid quoted values
+ */
+test('YAML escaping function exists', () => {
   assert(
-    versionMatch && versionMatch[1] === "v1.0.0",
-    "DEFAULT_VERSION should be v1.0.0",
+    escapeYamlString('quoted "value"\\path\nnext') === 'quoted \\"value\\"\\\\path\\nnext',
+    'YAML escaping not implemented'
   );
 });
 
 /**
- * Test 22: YAML escaping function exists
+ * Test 23: Implementation paths resolve once and reject traversal.
  */
-test("YAML escaping function exists", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
+test('Implementation paths resolve safely', () => {
+  const valid = validateImplementationPath('agents/custom-destination/');
+  assert(valid.valid, 'Custom implementation path should be valid');
   assert(
-    content.includes("escapeYamlString"),
-    "escapeYamlString function not found",
+    valid.implementationPath === path.join(PROJECT_ROOT, 'agents/custom-destination'),
+    'Resolved destination must stay under agents/'
   );
-  assert(
-    content.includes(
-      "replace(/\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\",
-    ) || content.includes('"\\\\\\\\"'),
-    "YAML escaping not implemented",
-  );
-});
+  assert(valid.implementationDir === 'custom-destination/', 'Canonical frontmatter path is wrong');
+  assert(valid.implementationLink === './custom-destination', 'Implementation link is wrong');
 
-/**
- * Test 23: Path validation for batch processing
- */
-test("Batch processing validates paths", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
-  assert(
-    content.includes("path.normalize") && content.includes("path.resolve"),
-    "Path normalization missing for security",
-  );
-  assert(
-    content.includes("startsWith") &&
-      content.includes(content.includes("AGENTS_DIR")),
-    "Path traversal protection missing",
-  );
+  for (const invalid of [
+    '../agents-old/escape',
+    'agents/../../escape',
+    '..\\agents-old\\escape',
+    '/absolute/path',
+    'C:\\absolute\\path',
+    '\\\\server\\share\\path',
+    '',
+    ' ',
+    '.',
+  ]) {
+    assert(!validateImplementationPath(invalid).valid, `Should reject ${invalid}`);
+  }
 });
 
 /**
  * Test 24: Batch entry validation implemented
  */
-test("Batch entry validation checks data types", () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, "utf-8");
+test('Batch entry validation checks data types', () => {
+  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
   assert(
-    content.includes("typeof agent") && content.includes("typeof agent.name"),
-    "Type checking for batch entries missing",
+    content.includes('typeof agent') && content.includes('typeof agent.name'),
+    'Type checking for batch entries missing'
   );
   assert(
-    content.includes("String(") && content.includes(".trim()"),
-    "String validation for batch fields missing",
+    content.includes('String(') && content.includes('.trim()'),
+    'String validation for batch fields missing'
+  );
+});
+
+/**
+ * Test 25: Generated content uses the resolved implementation destination.
+ */
+test('Generated spec and skill use one implementation destination', () => {
+  const implementation = validateImplementationPath('agents/shared-worker/');
+  const details = {
+    agentName: 'worker',
+    displayName: 'Worker Agent',
+    description: 'Worker "quoted" description',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    purpose: 'Test purpose',
+    implementationDir: implementation.implementationDir,
+    implementationPath: implementation.implementationPath,
+    implementationLink: implementation.implementationLink,
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+  };
+  const spec = generateSpecContent(details);
+  assert(
+    spec.includes('[SKILL.md](./shared-worker/SKILL.md)'),
+    'Spec link must use custom destination'
+  );
+  assert(
+    spec.includes('[README.md](./shared-worker/README.md)'),
+    'README link must use custom destination'
+  );
+
+  const skill = generateSkillContent(details);
+  const match = skill.match(/^---\n([\s\S]*?)\n---/);
+  assert(match, 'Generated SKILL.md must contain frontmatter');
+  const frontmatter = YAML.load(match[1]);
+  assert(frontmatter.name === 'shared-worker', 'Skill name must match destination basename');
+  assert(frontmatter.description === details.description, 'Skill description must be preserved');
+});
+
+/**
+ * Test 26: Implementation creation writes to the resolved path.
+ */
+test('Implementation creation writes valid skill metadata', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'create-agent-spec-'));
+  try {
+    const details = {
+      displayName: 'Worker Agent',
+      description: 'Worker description',
+      author: 'Test Suite',
+      lastUpdated: '2026-11-30',
+      implementationPath: path.join(dir, 'custom-destination'),
+    };
+    assert(createImplementationDirectory(details), 'Implementation directory should be created');
+    const skill = fs.readFileSync(path.join(details.implementationPath, 'SKILL.md'), 'utf8');
+    const match = skill.match(/^---\n([\s\S]*?)\n---/);
+    assert(match, 'Written SKILL.md must contain frontmatter');
+    assert(YAML.load(match[1]).name === 'custom-destination', 'Written skill name is wrong');
+    const readme = fs.readFileSync(path.join(details.implementationPath, 'README.md'), 'utf8');
+    const readmeMatch = readme.match(/^---\n([\s\S]*?)\n---/);
+    assert(readmeMatch, 'Written README.md must contain frontmatter');
+    assert(
+      YAML.load(readmeMatch[1]).file_type === 'documentation',
+      'Written README metadata is wrong'
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Test 27: Next steps print an existing validation command.
+ */
+test('Next steps use the registered validation command', () => {
+  const steps = formatNextSteps('/tmp/spec.agent.md', { implementationDir: 'agents/worker/' });
+  assert(
+    steps.some((step) => step.includes('npm run validate:agents')),
+    'Missing validate:agents command'
+  );
+  assert(
+    !steps.some((step) => step.includes('validate:agent-specs')),
+    'Must not print removed command'
   );
 });
 
 /**
  * Print test summary
  */
-console.log("\n" + "=".repeat(60) + "\n");
-console.log("TEST SUMMARY");
-console.log("=".repeat(60) + "\n");
+console.log('\n' + '='.repeat(60) + '\n');
+console.log('TEST SUMMARY');
+console.log('='.repeat(60) + '\n');
 console.log(`Total: ${passed + failed}`);
 console.log(`Passed: ${passed}`);
 console.log(`Failed: ${failed}\n`);
 
 if (failures.length > 0) {
-  console.log("FAILURES:\n");
+  console.log('FAILURES:\n');
   for (const failure of failures) {
     console.error(`  • ${failure.name}`);
     console.error(`    ${failure.error}\n`);
   }
 }
 
-console.log("=".repeat(60) + "\n");
+console.log('='.repeat(60) + '\n');
 
 // Exit with appropriate code
 process.exit(failed > 0 ? 1 : 0);

@@ -3,6 +3,7 @@
 # Prevent commits with invalid staged agent specifications.
 set -e
 
+hook_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
@@ -15,7 +16,6 @@ if [ ! -s "$staged_files" ]; then
 fi
 
 # Resolve dependencies and the schema relative to the installed hook.
-hook_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 node --input-type=commonjs - "$hook_dir" "$staged_files" <<'NODE'
 const { execFileSync } = require('child_process');
 const fs = require('fs');
