@@ -1,6 +1,13 @@
-const { validateCommit } = require('../validate-conventional-commits');
+const { validateCommit, getGitLog, validateGitLog } = require('../validate-conventional-commits');
 
 describe('validate-conventional-commits', () => {
+  describe('git reference validation', () => {
+    it('rejects option-like references before invoking git', () => {
+      expect(() => getGitLog('--help')).toThrow('Invalid git reference format');
+      expect(() => validateGitLog('-C')).toThrow('Invalid git reference format');
+    });
+  });
+
   describe('validateCommit', () => {
     it('validates proper feat commit', () => {
       const result = validateCommit('feat: add new feature');

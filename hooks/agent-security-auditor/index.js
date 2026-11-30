@@ -11,24 +11,25 @@
  * @module hooks/agent-security-auditor
  */
 
-const fs = require("fs");
-const path = require("path");
+const fs = require('fs');
+const path = require('path');
+const { parse } = require('@babel/parser');
 
-const SCANNABLE_EXT = new Set([".json", ".md", ".js", ".yaml", ".yml"]);
-const SKIP_DIRECTIVE = "SKIP:agent-security-auditor";
+const SCANNABLE_EXT = new Set(['.json', '.md', '.js', '.yaml', '.yml']);
+const SKIP_DIRECTIVE = 'SKIP:agent-security-auditor';
 
 // Keys whose assigned values are treated as credentials.
 const SECRET_KEY =
-  "(?:password|passwd|pwd|api[_-]?key|secret[_-]?key|access[_-]?key|aws_secret_access_key|auth[_-]?token|client[_-]?secret|private[_-]?key|secret|token)";
+  '(?:password|passwd|pwd|api[_-]?key|secret[_-]?key|access[_-]?key|aws_secret_access_key|auth[_-]?token|client[_-]?secret|private[_-]?key|secret|token)';
 // key <:|=> value, where value is single/double quoted or an unquoted scalar.
 const ASSIGN_RE = new RegExp(
   `${SECRET_KEY}["']?\\s*[:=]\\s*(?<val>'[^']+'|"[^"]+"|[^\\s#'"]+)`,
-  "gi",
+  'gi'
 );
 
 const SOFT_PATTERNS = [
-  { name: "Bearer token", regex: /bearer\s+[A-Za-z0-9._-]{16,}/gi },
-  { name: "Private key block", regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
+  { name: 'Bearer token', regex: /bearer\s+[A-Za-z0-9._-]{16,}/gi },
+  { name: 'Private key block', regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
 ];
 
 // Values that are references or placeholders, not real secrets.
@@ -36,10 +37,10 @@ const SAFE_VALUE_RE =
   /^(?:\$\{|\$\{\{|<|secrets\.|env\.|process\.env|os\.environ|vault:|process\.|import\.meta)/i;
 // Prefixes that mark a value as an obvious placeholder (matched at start).
 const PLACEHOLDER_PREFIX_RE =
-  /^(?:your[-_]|example|placeholder|changeme|change-me)/i;
+  /^(?:your[-_]|example|placeholder|changeme|change-me|test[-_]|fake[-_]|gh_test)/i;
 // Whole-value placeholder tokens.
 const PLACEHOLDER_RE =
-  /^(?:xxx+|redacted|none|null|true|false|test|dummy|sample|todo|tbd|\.\.\.|\*+)$/i;
+  /^(?:xxx+|redacted|none|null|true|false|test|dummy|sample|todo|tbd|\.\.\.|\*+|my-secret|valid_key_pem_format)$/i;
 
 /**
  * Decide whether an assigned value looks like a real hardcoded secret.
@@ -47,12 +48,14 @@ const PLACEHOLDER_RE =
  * @returns {boolean}
  */
 function isLikelySecret(rawValue) {
-  const value = rawValue.replace(/^['"]|['"]$/g, "").trim();
+  const value = rawValue.replace(/^['"]|['"]$/g, '').trim();
   if (value.length < 8) return false;
   if (SAFE_VALUE_RE.test(value)) return false;
-  if (PLACEHOLDER_PREFIX_RE.test(value)) return false;
-  if (PLACEHOLDER_RE.test(value)) return false;
-  if (value.includes("example") || value.includes("YOUR_")) return false;
+  // Escaped line breaks often continue a documentation example inside a JS string.
+  const placeholderValue = value.split(/\\[nr]/, 1)[0];
+  if (PLACEHOLDER_PREFIX_RE.test(placeholderValue)) return false;
+  if (PLACEHOLDER_RE.test(placeholderValue)) return false;
+  if (value.includes('example') || value.includes('YOUR_')) return false;
   // Pure UPPER_SNAKE_CASE tokens are env-var-name references, not secrets.
   if (/^[A-Z][A-Z0-9_]+$/.test(value)) return false;
   return true;
@@ -60,14 +63,14 @@ function isLikelySecret(rawValue) {
 
 function isScannable(file) {
   const base = path.basename(file);
-  if (base === ".env" || base.startsWith(".env.")) return true;
+  if (base === '.env' || base.startsWith('.env.')) return true;
   return SCANNABLE_EXT.has(path.extname(file));
 }
 
 function getAllFiles(dir) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === ".git") continue;
+    if (entry.name === '.git') continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       out.push(...getAllFiles(full));
@@ -79,7 +82,49 @@ function getAllFiles(dir) {
 }
 
 function lineOf(content, index) {
-  return content.slice(0, index).split("\n").length;
+  return content.slice(0, index).split('\n').length;
+}
+
+/**
+ * Return source ranges for real, non-computed JavaScript member expressions.
+ * Parsing failures produce no exemptions so credential scanning fails closed.
+ * @param {string} content JavaScript source.
+ * @returns {Array<[number, number]>} Start/end offsets.
+ */
+function javascriptMemberExpressionRanges(content) {
+  const ranges = [];
+  let ast;
+  try {
+    ast = parse(content, { sourceType: 'unambiguous', plugins: ['jsx'] });
+  } catch {
+    return ranges;
+  }
+
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item);
+      return;
+    }
+    if (
+      (node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression') &&
+      !node.computed &&
+      typeof node.start === 'number' &&
+      typeof node.end === 'number'
+    ) {
+      const source = content.slice(node.start, node.end);
+      if (/^[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+$/i.test(source)) {
+        ranges.push([node.start, node.end]);
+      }
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'loc' || key === 'start' || key === 'end') continue;
+      visit(value);
+    }
+  };
+
+  visit(ast);
+  return ranges;
 }
 
 /**
@@ -94,7 +139,7 @@ function validate(targetPath) {
   const files = (isFile ? [targetPath] : getAllFiles(targetPath)).filter(isScannable);
 
   for (const file of files) {
-    const content = fs.readFileSync(file, "utf8");
+    const content = fs.readFileSync(file, 'utf8');
     const rel = isFile ? path.basename(file) : path.relative(targetPath, file);
 
     if (content.includes(SKIP_DIRECTIVE)) {
@@ -102,18 +147,19 @@ function validate(targetPath) {
       continue;
     }
 
-    const isJavaScript = path.extname(file) === ".js" &&
-      !path.basename(file).startsWith(".env.");
+    const isJavaScript = path.extname(file) === '.js' && !path.basename(file).startsWith('.env.');
+    const memberRanges = isJavaScript ? javascriptMemberExpressionRanges(content) : [];
     for (const m of content.matchAll(ASSIGN_RE)) {
-      const value = m.groups && m.groups.val ? m.groups.val : "";
-      // Only bare JavaScript member expressions are runtime references.
-      if (isJavaScript && /^[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+[;,)}]*$/i.test(value)) {
+      const value = m.groups && m.groups.val ? m.groups.val : '';
+      const expression = value.replace(/[;,)}]+$/, '');
+      const valueStart = m.index + m[0].length - value.length;
+      const valueEnd = valueStart + expression.length;
+      // Only a parsed member expression at this exact source range is a runtime reference.
+      if (memberRanges.some(([start, end]) => start === valueStart && end === valueEnd)) {
         continue;
       }
       if (isLikelySecret(value)) {
-        errors.push(
-          `Hardcoded credential in ${rel}:${lineOf(content, m.index)}`,
-        );
+        errors.push(`Hardcoded credential in ${rel}:${lineOf(content, m.index)}`);
       }
     }
     for (const { name, regex } of SOFT_PATTERNS) {
@@ -127,10 +173,11 @@ function validate(targetPath) {
 }
 
 module.exports = {
-  name: "agent-security-auditor",
-  description: "Scans agent files for hardcoded secrets and unsafe patterns",
+  name: 'agent-security-auditor',
+  description: 'Scans agent files for hardcoded secrets and unsafe patterns',
   validate,
   isLikelySecret,
+  javascriptMemberExpressionRanges,
 };
 
 if (require.main === module) {

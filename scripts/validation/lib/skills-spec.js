@@ -319,6 +319,36 @@ function validateOptionalFieldShapes(frontmatter, fileClass) {
     }
   }
 
+  const agentTools = frontmatter.tools;
+  if (fileClass === 'subagent-definition' && agentTools !== undefined) {
+    if (!Array.isArray(agentTools)) {
+      findings.push(
+        '`tools` must be a list but is ' +
+          `${typeof agentTools}. Fix: give it a YAML list such as [Read, Grep].`
+      );
+    } else {
+      for (const entry of agentTools) {
+        if (typeof entry !== 'string') {
+          findings.push(
+            '`tools` must be a list of strings, but entry ' +
+              `${JSON.stringify(entry)} is not a string. Fix: use tool names as strings.`
+          );
+        }
+      }
+    }
+  }
+
+  if (
+    fileClass === 'subagent-definition' &&
+    typeof frontmatter.file_type === 'string' &&
+    frontmatter.file_type !== 'agent'
+  ) {
+    findings.push(
+      '`file_type` must be agent but is ' +
+        `${JSON.stringify(frontmatter.file_type)}. Fix: use file_type: agent.`
+    );
+  }
+
   // `status` is a string from a fixed set in `.schemas/frontmatter.schema.json`. The
   // string-type check above reports a non-string; a string outside the set is
   // reported here, with `status` as the subject so the baseline keys it per field.
@@ -438,7 +468,7 @@ const VENDORED_PLUGIN_ROOTS = Object.freeze([
  * `_template-skill` has a leading underscore, which the specification's name
  * rule rejects, and an empty body by design.
  */
-const SCAFFOLD_DIRECTORIES = Object.freeze(['_template-skill']);
+const SCAFFOLD_DIRECTORIES = Object.freeze(['_template-skill', '_template-agent']);
 
 /**
  * Directories under `skills/` that hold no skill at either level the walk

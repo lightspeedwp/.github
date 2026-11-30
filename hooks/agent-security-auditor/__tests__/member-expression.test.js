@@ -1,0 +1,44 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const hook = require('../index.js');
+
+function tmpDir(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asa-member-'));
+  for (const [name, content] of Object.entries(files)) {
+    const full = path.join(dir, name);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  }
+  return dir;
+}
+
+describe('agent-security-auditor member expressions', () => {
+  test('only parsed JavaScript member expressions receive the exemption', () => {
+    const dir = tmpDir({
+      'real.js': 'const token = credentials.accessToken;',
+      'string.js': 'const docs = "token: credentials.accessToken";',
+      'template.js': 'const docs = `api_key: credentials.accessToken\nliteral`;',
+      'line-comment.js': '// token: credentials.accessToken\nconst ok = true;',
+      'block-comment.js': '/* api_key: credentials.accessToken */\nconst ok = true;',
+      'mixed.js': 'const token = credentials.accessToken; // token: credentials.literal\n',
+      'broken.js': 'const token = credentials.accessToken;\nconst = ;',
+    });
+    try {
+      const { errors } = hook.validate(dir);
+      expect(errors).toHaveLength(6);
+      for (const file of [
+        'string.js',
+        'template.js',
+        'line-comment.js',
+        'block-comment.js',
+        'mixed.js',
+        'broken.js',
+      ]) {
+        expect(errors).toContain(`Hardcoded credential in ${file}:1`);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

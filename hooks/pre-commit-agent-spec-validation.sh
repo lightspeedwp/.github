@@ -45,7 +45,7 @@ const validate = ajv.compile({
     last_updated: {
       anyOf: [
         definitions.requiredFrontmatterFields.properties.last_updated,
-        { type: 'string', format: 'date' }, // Preserve the agent spec's YYYY-MM-DD form.
+        { type: 'string', format: 'date-time' }, // Preserve legacy timestamp compatibility.
       ],
     },
   },

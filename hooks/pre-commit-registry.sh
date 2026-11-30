@@ -7,7 +7,6 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REGISTRY_DIR="${SCRIPT_DIR}/agents"
 VALIDATION_SCRIPT="${SCRIPT_DIR}/scripts/validation/validate-registries.js"
 
 # Color output
@@ -42,7 +41,9 @@ if git diff --cached --name-only | grep -qE '(agents/registry\.json|skills/regis
       exit 1
     fi
   else
-    log_warn "Registry validation script not yet implemented (Phase 2 work)"
+    log_error "Registry validation script is missing: $VALIDATION_SCRIPT"
+    log_warn "Registry files cannot be committed until freshness validation is available."
+    exit 1
   fi
 fi
 

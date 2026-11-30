@@ -16,8 +16,6 @@ NC='\033[0m'
 TOTAL_SUITES=0
 PASSED_SUITES=0
 FAILED_SUITES=0
-OVERALL_TESTS_PASSED=0
-OVERALL_TESTS_FAILED=0
 
 # Script directory
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -93,12 +91,20 @@ run_test_suite \
   "$SCRIPT_DIR/../../../hooks/__tests__/pre-commit-agent-spec-validation.test.sh"
 
 run_test_suite \
+  "Registry Pre-commit Hook Tests" \
+  "$SCRIPT_DIR/../../../hooks/__tests__/pre-commit-registry.test.sh"
+
+run_test_suite \
   "Validation Script Unit Tests" \
   "$SCRIPT_DIR/validate-agent-specs.test.js"
 
 run_test_suite \
   "Index Generator Unit Tests" \
   "$SCRIPT_DIR/generate-agent-index.test.js"
+
+run_test_suite \
+  "Index Generator Path Tests" \
+  "$SCRIPT_DIR/generate-agent-index-path.check.js"
 
 run_test_suite \
   "Agent Spec Generator CLI Tests" \

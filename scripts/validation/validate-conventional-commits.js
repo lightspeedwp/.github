@@ -58,7 +58,7 @@ function validateCommit(message) {
  * @returns {Object[]} Array of commit objects
  */
 function getGitLog(since, limit = 50) {
-  if (since && !/^[a-zA-Z0-9_./~^@:-]+$/.test(since)) {
+  if (since && (since.startsWith('-') || !/^[a-zA-Z0-9_./~^@:-]+$/.test(since))) {
     throw new Error('Invalid git reference format');
   }
   try {

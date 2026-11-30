@@ -10,7 +10,7 @@ description: >
   warehousing systems, BI platforms, and statistical analysis tools.
 # This agent focuses on data processing and insight generation rather than policy enforcement
 
-file_type: .agent.md
+file_type: agent
 
 category: analysis
 # Analysis agents focus on data processing, pattern recognition, and insight generation
@@ -18,7 +18,7 @@ category: analysis
 
 status: active
 
-version: 1.2.1
+version: 1.2.2
 # This example shows a mature agent with multiple patch versions (1.2.1)
 # The PATCH increment indicates bug fixes from versions 1.2.0, 1.1.x, etc.
 

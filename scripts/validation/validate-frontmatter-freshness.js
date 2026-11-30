@@ -19,6 +19,11 @@ const yaml = require('js-yaml');
 const ROOT = path.join(__dirname, '../..');
 const TODAY_UTC = new Date().toISOString().slice(0, 10);
 
+/** Template metadata is intentionally unresolved until generation. */
+function hasTemplateValue(value) {
+  return /\{\{[A-Z0-9_]+\}\}/.test(String(value ?? ''));
+}
+
 function parseArgs(argv) {
   const args = { base: null, head: null, staged: false };
   for (let i = 2; i < argv.length; i++) {
@@ -114,7 +119,11 @@ function main() {
       Object.prototype.hasOwnProperty.call(previous.data, 'version') ||
       Object.prototype.hasOwnProperty.call(current.data, 'version');
 
-    if (hasDateField) {
+    if (
+      hasDateField &&
+      !hasTemplateValue(previous.data.last_updated) &&
+      !hasTemplateValue(current.data.last_updated)
+    ) {
       const prevLastUpdated = String(previous.data.last_updated || '');
       const currLastUpdated = String(current.data.last_updated || '');
       const unchangedButToday =
@@ -131,7 +140,11 @@ function main() {
       }
     }
 
-    if (hasVersionField) {
+    if (
+      hasVersionField &&
+      !hasTemplateValue(previous.data.version) &&
+      !hasTemplateValue(current.data.version)
+    ) {
       const prevVersion = String(previous.data.version || '');
       const currVersion = String(current.data.version || '');
       if (prevVersion === currVersion) {
@@ -150,3 +163,5 @@ function main() {
 }
 
 if (require.main === module) main();
+
+module.exports = { hasTemplateValue };

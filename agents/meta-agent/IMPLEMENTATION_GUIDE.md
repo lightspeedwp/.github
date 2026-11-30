@@ -154,8 +154,8 @@ Pre-commit hooks automatically validate files before you commit them, preventing
 
 ```bash
 # From repo root
-chmod +x scripts/hooks/meta-agent-validate.sh
-cp scripts/hooks/meta-agent-validate.sh .git/hooks/pre-commit
+chmod +x hooks/meta-agent-validate.sh
+cp hooks/meta-agent-validate.sh .git/hooks/pre-commit
 ```
 
 #### Option B: Manual Setup

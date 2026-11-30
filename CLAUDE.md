@@ -1,15 +1,35 @@
 ---
 title: "LightSpeed .github — Claude Instructions"
 description: "Claude-specific project instructions for the LightSpeed .github repository."
-version: "v1.0"
-last_updated: "2026-05-20"
+version: "v1.1"
+last_updated: "2026-11-30"
 file_type: "agents-index"
 maintainer: "LightSpeed Team"
+owners: ["LightSpeed Team"]
+tags: ["agents", "claude", "governance", "instructions"]
+status: "active"
+stability: "stable"
+domain: "governance"
+language: "en"
 ---
 
 # CLAUDE.md — LightSpeed .github
 
 > Full organisation-wide AI rules, coding standards, and contribution guidelines live in [AGENTS.md](./AGENTS.md). Read that file first.
+
+## Table of Contents
+
+- [Branch Naming — CRITICAL](#-branch-naming--critical-read-first)
+- [What This Repository Is](#what-this-repository-is)
+- [Git Workflow](#git-workflow)
+- [Specification-First Workflow](#specification-first-workflow-speckit)
+- [Development Commands](#development-commands)
+- [Key Conventions](#key-conventions)
+- [Configuration Files — LOCKED](#-configuration-files--locked-critical)
+- [Label Creation Rules](#label-creation-rules-critical)
+- [Repository Boundaries](#repository-boundaries)
+- [What Not to Do](#what-not-to-do)
+- [Related Files](#related-files)
 
 ## ⚠️ Branch Naming — CRITICAL (Read First)
 

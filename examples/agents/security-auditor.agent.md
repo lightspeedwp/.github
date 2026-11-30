@@ -10,7 +10,7 @@ description: >
   PCI-DSS, HIPAA) and integrates with SIEM platforms and incident management.
 # Security auditing is a governance function ensuring compliance with security policies
 
-file_type: .agent.md
+file_type: agent
 
 category: governance
 # Security auditing enforces security policies (governance)
@@ -18,7 +18,7 @@ category: governance
 
 status: active
 
-version: 2.0.0
+version: 2.0.1
 # Major version 2.0 indicates significant architectural changes
 # The .0.0 shows this is the initial release of v2
 

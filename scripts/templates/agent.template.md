@@ -9,6 +9,7 @@ created_date: "{{CREATED_DATE}}"
 last_updated: "{{LAST_UPDATED}}"
 author: "{{AUTHOR}}"
 implementation: "{{IMPLEMENTATION}}"
+language: "en"
 ---
 
 # {{DISPLAY_NAME}} Agent

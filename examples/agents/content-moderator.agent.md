@@ -18,7 +18,7 @@ description: >
 # Format: Multi-line string (use > for folding) or single line
 # Length: Typically 2-5 sentences covering the core function
 
-file_type: .agent.md
+file_type: agent
 # File type must always be '.agent.md' for agent specifications
 # This field is required and must match the actual file extension
 
@@ -41,7 +41,7 @@ status: active
 # - archived: Historical reference only
 # Use 'draft' during development, 'active' when production-ready
 
-version: 1.0.0
+version: 1.0.1
 # Semantic versioning (MAJOR.MINOR.PATCH) indicates compatibility
 # Increment: MAJOR for breaking changes, MINOR for new features, PATCH for bugfixes
 # Used for: Version tracking, migration planning, compatibility checks

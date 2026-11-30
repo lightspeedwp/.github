@@ -109,10 +109,32 @@ describe('per-class field sets', () => {
   it('accepts the subagent fields on a subagent definition', () => {
     const result = check(
       'agents/example.agent.md',
-      '---\nname: example\ndescription: Reviews things\ntools: Read, Grep\nmodel: sonnet\n' +
+      '---\nname: example\ndescription: Reviews things\ntools:\n  - Read\n  - Grep\nmodel: sonnet\n' +
         'file_type: agent\ntitle: Example Agent\nlast_updated: 2026-10-01\n---\n\nDo the thing.\n'
     );
     expect(result.status).toBe(0);
+  });
+
+  it('rejects scalar tools on a subagent definition', () => {
+    const result = check(
+      'agents/example.agent.md',
+      '---\nname: example\ndescription: Reviews things\ntools: Read, Grep\n' +
+        'file_type: agent\ntitle: Example Agent\nlast_updated: 2026-10-01\n---\n\nDo the thing.\n'
+    );
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('[optional-field-shape]');
+    expect(result.output).toContain('`tools` must be a list');
+  });
+
+  it('rejects non-string tools entries on a subagent definition', () => {
+    const result = check(
+      'agents/example.agent.md',
+      '---\nname: example\ndescription: Reviews things\ntools: [Read, 3]\n' +
+        'file_type: agent\ntitle: Example Agent\nlast_updated: 2026-10-01\n---\n\nDo the thing.\n'
+    );
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('[optional-field-shape]');
+    expect(result.output).toContain('`tools` must be a list of strings');
   });
 
   it('rejects a skill-only field on a subagent definition', () => {
@@ -314,6 +336,14 @@ describe('skills tree structure', () => {
     const result = check(
       'skills/_template-skill/SKILL.md',
       '---\nname: template-skill\ndescription: Replace me.\n---\n\n# Insert instructions below\n'
+    );
+    expect(result.status).toBe(0);
+  });
+
+  it('skips the _template-agent scaffold', () => {
+    const result = check(
+      'agents/_template-agent/template.agent.md',
+      '---\nname: template-agent\ndescription: Replace me.\nfile_type: template\n---\n\n# Insert instructions below\n'
     );
     expect(result.status).toBe(0);
   });
@@ -880,6 +910,17 @@ describe('review findings on this branch', () => {
     }
   });
 
+  it('requires file_type to be agent on a subagent definition', () => {
+    const result = check(
+      'agents/example.agent.md',
+      '---\nname: example\ndescription: Does a thing.\nfile_type: documentation\n' +
+        'title: T\nlast_updated: "2026-10-02"\n---\n\nDo it.\n'
+    );
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('[optional-field-shape]');
+    expect(result.output).toContain('`file_type` must be agent');
+  });
+
   it('applies the description length cap to skills only', () => {
     const long = 'x'.repeat(1100);
     const skill = check(
@@ -942,6 +983,16 @@ describe('review findings on this branch', () => {
     expect(Object.keys(schema.definitions.optionalFrontmatterFields.properties)).toContain(
       'metadata'
     );
+    expect(schema.definitions.requiredFrontmatterFields.properties.last_updated.format).toBe(
+      'date'
+    );
+    const canonicalSchema = JSON.parse(
+      fs.readFileSync(
+        path.join(__dirname, '..', '..', '..', '.schemas', 'frontmatter.schema.json'),
+        'utf8'
+      )
+    );
+    expect(canonicalSchema.definitions.commonFields.properties.last_updated.format).toBe('date');
   });
 
   it('rejects references on an AGENTS.md and says where the field belongs', () => {
