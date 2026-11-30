@@ -55,6 +55,7 @@
     "scripts/validation/__tests__/validate-branch-names.test.js",
     "scripts/validation/__tests__/validate-conventional-commits.test.js",
     "scripts/validation/__tests__/validate-frontmatter-changed-security.test.js",
+    "scripts/validation/__tests__/validate-frontmatter-freshness-cli.test.js",
     "scripts/validation/__tests__/validate-frontmatter.test.js",
     "scripts/validation/__tests__/validate-linear-guidance.test.js",
     "scripts/validation/__tests__/validate-mermaid-accessibility.test.js",
