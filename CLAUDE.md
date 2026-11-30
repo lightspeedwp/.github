@@ -1,7 +1,7 @@
 ---
 title: "LightSpeed .github — Claude Instructions"
 description: "Claude-specific project instructions for the LightSpeed .github repository."
-version: "v1.1"
+version: "v1.2"
 last_updated: "2026-11-30"
 file_type: "agents-index"
 maintainer: "LightSpeed Team"
@@ -301,11 +301,11 @@ When creating issues or PRs programmatically (via CLI, API, or workflow), **ALL 
 
 ### Valid Label Examples (Prefixed)
 
-- `type:bug`, `type:feature`, `type:task`, `type:documentation`, `type:security`, `type:design`
+- `type:bug`, `type:feature`, `type:task`, `type:docs`, `type:security`, `type:design`
 - `status:needs-triage`, `status:in-progress`, `status:done`, `status:blocked`
 - `priority:critical`, `priority:high`, `priority:normal`, `priority:low`
-- `area:ci`, `area:docs`, `area:labels`, `area:security`, `area:testing`, `area:automation`
-- `meta:needs-changelog`, `meta:has-pr`, `meta:duplicate`, `meta:needs-audit`
+- `area:ci`, `area:documentation`, `area:governance`, `area:security`, `area:testing`, `area:automation`
+- `meta:needs-changelog`, `meta:has-pr`, `meta:stale`, `meta:no-issue-activity`
 
 ### INVALID Label Examples (Bare — DO NOT USE)
 

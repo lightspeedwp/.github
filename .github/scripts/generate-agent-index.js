@@ -103,6 +103,8 @@ function parseAgentSpec(filePath, repoRoot) {
 function collectAgentSpecs() {
   const specs = [];
 
+  const visitedDirectories = new Set();
+
   // Find all .agent.md files
   function walkDir(dir) {
     if (!fs.existsSync(dir)) {
@@ -110,22 +112,26 @@ function collectAgentSpecs() {
     }
 
     try {
-      const files = fs.readdirSync(dir);
+      const canonicalDir = fs.realpathSync.native(dir);
+      if (visitedDirectories.has(canonicalDir)) return;
+      visitedDirectories.add(canonicalDir);
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
 
-      for (const file of files) {
-        const filePath = path.join(dir, file);
-        let stat;
-        try {
-          stat = fs.statSync(filePath);
-        } catch (error) {
-          console.warn(`Error inspecting ${filePath}: ${error.message}`);
+      for (const entry of entries) {
+        const entryPath = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) {
+          try {
+            fs.statSync(entryPath);
+          } catch (error) {
+            console.warn(`Error inspecting ${entryPath}: ${error.message}`);
+          }
           continue;
         }
 
-        if (stat.isDirectory()) {
-          walkDir(filePath);
-        } else if (file.endsWith('.agent.md')) {
-          const spec = parseAgentSpec(filePath, REPO_ROOT);
+        if (entry.isDirectory()) {
+          walkDir(entryPath);
+        } else if (entry.isFile() && entry.name.endsWith('.agent.md')) {
+          const spec = parseAgentSpec(entryPath, REPO_ROOT);
           if (spec) {
             specs.push(spec);
           }
@@ -144,9 +150,10 @@ function collectAgentSpecs() {
   // Also search plugins directories (handle glob-like pattern)
   const pluginsDir = path.join(REPO_ROOT, 'plugins');
   if (fs.existsSync(pluginsDir)) {
-    const pluginDirs = fs.readdirSync(pluginsDir);
-    for (const pluginDir of pluginDirs) {
-      const agentsPath = path.join(pluginsDir, pluginDir, 'agents');
+    const pluginEntries = fs.readdirSync(pluginsDir, { withFileTypes: true });
+    for (const entry of pluginEntries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const agentsPath = path.join(pluginsDir, entry.name, 'agents');
       walkDir(agentsPath);
     }
   }

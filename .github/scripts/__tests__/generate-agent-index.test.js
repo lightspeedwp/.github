@@ -330,6 +330,48 @@ testCase('A failed entry lookup does not stop agent discovery');
   }
 }
 
+testCase('Directory symlink loops do not duplicate agent specs');
+{
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'index-symlink-loop-'));
+  try {
+    const scriptDir = path.join(tree, '.github', 'scripts');
+    const script = path.join(scriptDir, 'generate-agent-index.js');
+    fs.mkdirSync(scriptDir, { recursive: true });
+    fs.mkdirSync(path.join(tree, 'agents', 'nested'), { recursive: true });
+    fs.mkdirSync(path.join(tree, 'plugins', 'sample-plugin', 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(tree, 'package.json'), '{"type":"module"}');
+    fs.copyFileSync('.github/scripts/generate-agent-index.js', script);
+    fs.copyFileSync(
+      '.github/scripts/implementation-path.js',
+      path.join(scriptDir, 'implementation-path.js')
+    );
+    fs.symlinkSync(path.resolve('node_modules'), path.join(tree, 'node_modules'), 'dir');
+    fs.symlinkSync('.', path.join(tree, 'agents', 'loop'), 'dir');
+    fs.writeFileSync(
+      path.join(tree, 'agents', 'nested', 'nested.agent.md'),
+      '---\nname: Nested Agent\ndescription: Nested spec\nfile_type: agent\nlast_updated: "2026-07-22"\n---\n\n# Nested\n'
+    );
+    fs.writeFileSync(
+      path.join(tree, 'plugins', 'sample-plugin', 'agents', 'plugin.agent.md'),
+      '---\nname: Plugin Agent\ndescription: Plugin spec\nfile_type: agent\nlast_updated: "2026-07-22"\n---\n\n# Plugin\n'
+    );
+
+    const result = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+    assertEqual(result.status, 0, 'Index generation succeeds');
+    const index = path.join(tree, 'docs', 'AGENT-INDEX.md');
+    const markdown = fs.readFileSync(index, 'utf8');
+    assertTrue(markdown.includes('nested.agent.md'), 'Nested directory remains discoverable');
+    assertTrue(markdown.includes('plugin.agent.md'), 'Plugin directory remains discoverable');
+    assertEqual(
+      (markdown.match(/\| \[Nested Agent\]/g) || []).length,
+      2,
+      'Nested agent appears once in each table'
+    );
+  } finally {
+    fs.rmSync(tree, { recursive: true, force: true });
+  }
+}
+
 testCase('Parser accepts BOM and CRLF frontmatter');
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-encoding-'));

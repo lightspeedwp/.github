@@ -43,22 +43,32 @@ const PLACEHOLDER_RE =
   /^(?:xxx+|redacted|none|null|true|false|test|dummy|sample|todo|tbd|\.\.\.|\*+|my-secret|valid_key_pem_format)$/i;
 
 /**
+ * Whether one logical line is a reference/placeholder/example (not secret material).
+ * @param {string} line
+ * @returns {boolean}
+ */
+function isExemptLine(line) {
+  if (line.length < 8) return true;
+  if (SAFE_VALUE_RE.test(line)) return true;
+  if (PLACEHOLDER_PREFIX_RE.test(line)) return true;
+  if (PLACEHOLDER_RE.test(line)) return true;
+  if (line.includes('example') || line.includes('YOUR_')) return true;
+  // Pure UPPER_SNAKE_CASE tokens are env-var-name references, not secrets.
+  if (/^[A-Z][A-Z0-9_]+$/.test(line)) return true;
+  return false;
+}
+
+/**
  * Decide whether an assigned value looks like a real hardcoded secret.
  * @param {string} rawValue captured value (may be quoted)
  * @returns {boolean}
  */
 function isLikelySecret(rawValue) {
   const value = rawValue.replace(/^['"]|['"]$/g, '').trim();
-  if (value.length < 8) return false;
-  if (SAFE_VALUE_RE.test(value)) return false;
-  // Escaped line breaks often continue a documentation example inside a JS string.
-  const placeholderValue = value.split(/\\[nr]/, 1)[0];
-  if (PLACEHOLDER_PREFIX_RE.test(placeholderValue)) return false;
-  if (PLACEHOLDER_RE.test(placeholderValue)) return false;
-  if (value.includes('example') || value.includes('YOUR_')) return false;
-  // Pure UPPER_SNAKE_CASE tokens are env-var-name references, not secrets.
-  if (/^[A-Z][A-Z0-9_]+$/.test(value)) return false;
-  return true;
+  // Escaped line breaks continue documentation examples inside JS strings.
+  // Decide over the WHOLE value: it is a placeholder only when every line is,
+  // so a real secret appended after an escape cannot hide behind a placeholder line.
+  return value.split(/\\[nr]/).some((line) => !isExemptLine(line));
 }
 
 function isScannable(file) {

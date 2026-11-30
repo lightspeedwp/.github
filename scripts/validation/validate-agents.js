@@ -66,7 +66,8 @@ function loadSchema(schemaPath) {
  * Extract frontmatter from agent file
  */
 function extractFrontmatter(content) {
-  const match = content.match(/^---\n([\s\S]*?)\n---[ \t]*(?:\r?\n|$)/);
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) {
     return null;
   }

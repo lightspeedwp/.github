@@ -253,11 +253,21 @@ describe('documentation governance regressions', () => {
   test('CLAUDE.md has valid metadata and a table of contents', () => {
     const frontmatter = readFrontmatter('CLAUDE.md');
     expect(frontmatter.last_updated).toBe('2026-11-30');
+    expect(frontmatter.version).toBe('v1.2');
     expect(frontmatter.owners).toContain('LightSpeed Team');
     expect(frontmatter.language).toBe('en');
     expect(claude).toContain('## Table of Contents');
     expect(claude).toContain('[Development Commands](#development-commands)');
     expect(claude).toContain('[Repository Boundaries](#repository-boundaries)');
+  });
+
+  test('CLAUDE.md label examples all use canonical labels', () => {
+    const section = extractSection(claude, /^### Valid Label Examples \(Prefixed\)$/m, /^### /m);
+    const labels = [...section.matchAll(/`([a-z]+:[^`]+)`/g)].map(([, label]) => label);
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) {
+      expect(canonicalLabels.has(label)).toBe(true);
+    }
   });
 
   test('the agent index has valid metadata and repository-relative links', () => {

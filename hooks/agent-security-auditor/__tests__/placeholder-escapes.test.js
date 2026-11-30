@@ -1,0 +1,42 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const hook = require('../index.js');
+
+// Literal two-character "\n" as it appears in JS source/docs, not a real newline.
+const ESCAPED_LINE_BREAK = '\\n';
+const REAL_SECRET = 'sk_live_a1b2c3d4e5f6g7h8';
+
+describe('agent-security-auditor escaped documentation placeholders', () => {
+  test.each(['changeme', 'redacted', 'my-secret', 'valid_key_pem_format', 'your-key-here'])(
+    'keeps the complete placeholder %s exempt',
+    (value) => {
+      expect(hook.isLikelySecret(value)).toBe(false);
+    }
+  );
+
+  test('keeps an escaped documentation example exempt', () => {
+    // Mirrors agents/prompt-engineer-agent/rules/.github-rules.js:258
+    expect(hook.isLikelySecret(`my-secret${ESCAPED_LINE_BREAK}✅`)).toBe(false);
+  });
+
+  test.each(['redacted', 'test', 'none', 'my-secret', 'your-key-here', 'valid_key_pem_format'])(
+    'flags a real credential appended after an escaped break past %s',
+    (placeholder) => {
+      expect(hook.isLikelySecret(`${placeholder}${ESCAPED_LINE_BREAK}${REAL_SECRET}`)).toBe(true);
+    }
+  );
+
+  test('reports a credential hidden behind an escaped break in a file', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asa-escape-'));
+    fs.writeFileSync(
+      path.join(dir, 'example.js'),
+      `const docs = "password: redacted${ESCAPED_LINE_BREAK}${REAL_SECRET}";`
+    );
+    try {
+      expect(hook.validate(dir).errors).toEqual(['Hardcoded credential in example.js:1']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

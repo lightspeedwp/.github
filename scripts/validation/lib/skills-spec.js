@@ -272,6 +272,40 @@ function isCalendarDate(value) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+/**
+ * Report shape failures from the canonical schema for recognised optional fields.
+ * The validator is supplied by the caller so this module stays free of schema
+ * loads at import time. Duplicated allOf/branch errors are collapsed by key.
+ * @param {object} frontmatter Parsed frontmatter mapping.
+ * @param {Function} validateFn Compiled Ajv validator.
+ * @param {Set<string>} skipFields Fields already checked by hand-written rules.
+ * @returns {string[]} Diagnostics.
+ */
+function schemaOptionalFieldFindings(frontmatter, validateFn, skipFields = new Set()) {
+  if (validateFn(frontmatter)) return [];
+  const findings = [];
+  const seen = new Set();
+  for (const error of validateFn.errors || []) {
+    const key = `${error.instancePath}:${error.keyword}:${JSON.stringify(error.params)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const parts = error.instancePath
+      ? error.instancePath
+          .slice(1)
+          .split('/')
+          .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'))
+      : [];
+    const field = parts[0] || 'frontmatter';
+    if (skipFields.has(field)) continue;
+    findings.push(
+      `\`${field}\` must be valid against the current frontmatter schema ` +
+        `(.schemas/frontmatter.schema.json) at \`${parts.join('.') || field}\`: ${error.message}. ` +
+        'Fix: correct the recognised field to match the schema.'
+    );
+  }
+  return findings;
+}
+
 function validateOptionalFieldShapes(frontmatter, fileClass) {
   const findings = [];
   // `title`, `last_updated` and `description` sit in this list although they are
@@ -1048,6 +1082,7 @@ module.exports = {
   CLASS_URLS,
   MAX_COMPATIBILITY_LENGTH,
   validateOptionalFieldShapes,
+  schemaOptionalFieldFindings,
   PERMISSION_VALUES,
   STATUS_VALUES,
   requiredFieldsFor,

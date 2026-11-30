@@ -104,4 +104,54 @@ describe('agent-spec-validator', () => {
     expect(result.errors.join(' ')).toMatch(/Invalid providers/);
     expect(result.errors.join(' ')).toMatch(/Invalid version/);
   });
+
+  describe('non-string diagnostics', () => {
+    test.each([
+      [
+        'version',
+        /Invalid version/,
+        'version: {toString: null}\nname: Test Agent\ndescription: A test agent\nproviders:\n  - claude\ncapabilities:\n  - testing',
+      ],
+      [
+        'status',
+        /Invalid status/,
+        'version: 1.0.0\nstatus: {toString: null}\nname: Test Agent\ndescription: A test agent\nproviders:\n  - claude\ncapabilities:\n  - testing',
+      ],
+      [
+        'providers',
+        /Invalid providers/,
+        'version: 1.0.0\nstatus: active\nname: Test Agent\ndescription: A test agent\nproviders:\n  - {toString: null}\ncapabilities:\n  - testing',
+      ],
+    ])('reports a non-string %s without coercion (no throw)', (_label, diagnostic, frontmatter) => {
+      const dir = tmpAgent(frontmatter);
+      try {
+        let result;
+        expect(() => {
+          result = hook.validate(dir);
+        }).not.toThrow();
+        expect(result.valid).toBe(false);
+        expect(result.errors.join(' ')).toMatch(diagnostic);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test('keeps the offending value in invalid-string diagnostics', () => {
+      const dir = tmpAgent(
+        [
+          'name: Test Agent',
+          'description: A test agent',
+          'version: "2.0"',
+          'status: active',
+          'providers:\n  - claude',
+          'capabilities:\n  - testing',
+        ].join('\n')
+      );
+      try {
+        expect(hook.validate(dir).errors.join(' ')).toContain("Invalid version '2.0'");
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
 });

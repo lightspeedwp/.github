@@ -1618,3 +1618,66 @@ describe('review findings on the per-field commit', () => {
     });
   });
 });
+
+describe('schema-defined optional field shapes on subagent definitions', () => {
+  const requiredSubagentFields = [
+    'name: example',
+    'description: Does a thing.',
+    'file_type: agent',
+    'title: T',
+    'last_updated: "2026-10-02"',
+  ];
+
+  const subagent = (extra) =>
+    `---\n${[...requiredSubagentFields, ...extra].join('\n')}\n---\n\nDo it.\n`;
+
+  it('rejects a non-array owners value on a root subagent profile', () => {
+    const result = check('agents/example.agent.md', subagent(['owners: 42']));
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('[optional-field-shape]');
+    expect(result.output).toContain('`owners`');
+  });
+
+  it('accepts a one-element owners array on a root subagent profile', () => {
+    const result = check('agents/example.agent.md', subagent(['owners: ["Team"]']));
+    expect(result.status).toBe(0);
+  });
+
+  it('does not reintroduce canonical-profile required fields or a separate class', () => {
+    // Only the required subagent fields plus one recognised optional field:
+    // version, tags, created_date, domain and stability are not required.
+    const result = check('agents/example.agent.md', subagent(['owners: ["Team"]']));
+    expect(result.status).toBe(0);
+    expect(spec.classify('agents/example.agent.md').class).toBe('subagent-definition');
+    expect(Object.hasOwn(spec.CLASS_FIELD_SETS, 'canonical-profile')).toBe(false);
+  });
+
+  it('rejects a scalar tags value using the canonical frontmatter schema', () => {
+    const result = check('agents/example.agent.md', subagent(['tags: "a"']));
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('[optional-field-shape]');
+    expect(result.output).toContain('`tags`');
+  });
+
+  it('maps Ajv errors into stable per-field findings', () => {
+    const fakeValidator = (frontmatter) => {
+      if (!Array.isArray(frontmatter.owners)) {
+        fakeValidator.errors = [
+          {
+            instancePath: '/owners',
+            keyword: 'type',
+            params: { type: 'array' },
+            message: 'must be array',
+          },
+        ];
+        return false;
+      }
+      fakeValidator.errors = null;
+      return true;
+    };
+    const bad = spec.schemaOptionalFieldFindings({ owners: 42 }, fakeValidator);
+    expect(bad).toHaveLength(1);
+    expect(bad[0]).toMatch(/^`owners` must be/);
+    expect(spec.schemaOptionalFieldFindings({ owners: ['Team'] }, fakeValidator)).toEqual([]);
+  });
+});

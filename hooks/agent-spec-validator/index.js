@@ -18,6 +18,17 @@ const VALID_STATUSES = ['active', 'deprecated', 'draft', 'experimental'];
 const SEMVER = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 
 /**
+ * Render a frontmatter value for a diagnostic without implicit coercion.
+ * Non-string values (e.g. {toString: null}) throw on String()/template
+ * conversion, so they are reported with a fixed label instead.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function diagnosticValue(value) {
+  return typeof value === 'string' ? value : '<non-string>';
+}
+
+/**
  * Validate the AGENT.md file inside an agent directory.
  * @param {string} agentPath Absolute or relative path to the agent directory.
  * @returns {{valid: boolean, errors: string[], warnings: string[]}}
@@ -71,7 +82,7 @@ function validate(agentPath) {
     const invalid = frontmatter.providers.filter((p) => !VALID_PROVIDERS.includes(p));
     if (invalid.length > 0) {
       errors.push(
-        `Invalid providers: ${invalid.join(', ')} (allowed: ${VALID_PROVIDERS.join(', ')})`
+        `Invalid providers: ${invalid.map(diagnosticValue).join(', ')} (allowed: ${VALID_PROVIDERS.join(', ')})`
       );
     }
     if (frontmatter.providers.length < 1) {
@@ -85,14 +96,18 @@ function validate(agentPath) {
     frontmatter.version !== undefined &&
     (typeof frontmatter.version !== 'string' || !SEMVER.test(frontmatter.version))
   ) {
-    errors.push(`Invalid version '${frontmatter.version}' (expected semantic version X.Y.Z)`);
+    errors.push(
+      `Invalid version '${diagnosticValue(frontmatter.version)}' (expected semantic version X.Y.Z)`
+    );
   }
 
   if (
     frontmatter.status !== undefined &&
     (typeof frontmatter.status !== 'string' || !VALID_STATUSES.includes(frontmatter.status))
   ) {
-    errors.push(`Invalid status '${frontmatter.status}' (allowed: ${VALID_STATUSES.join(', ')})`);
+    errors.push(
+      `Invalid status '${diagnosticValue(frontmatter.status)}' (allowed: ${VALID_STATUSES.join(', ')})`
+    );
   }
 
   if (frontmatter.capabilities !== undefined) {

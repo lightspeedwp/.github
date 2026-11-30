@@ -66,6 +66,7 @@ function validateImplementationPath(value) {
   }
 
   const relativePosix = relative.split(path.sep).join('/');
+  const rootRelativePosix = path.relative(REPO_ROOT, implementationPath).split(path.sep).join('/');
   const skillName = path.basename(implementationPath);
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skillName) || skillName.length > 64) {
     return { valid: false, error: 'Implementation directory must be a valid skill name' };
@@ -73,7 +74,7 @@ function validateImplementationPath(value) {
 
   return {
     valid: true,
-    implementationDir: `${relativePosix}/`,
+    implementationDir: `${rootRelativePosix}/`,
     implementationPath,
     implementationLink: `./${relativePosix}`,
   };
@@ -464,6 +465,45 @@ ${details.description}
  * Generate the implementation README with repository document metadata.
  */
 function generateReadmeContent(details) {
+  const body = [
+    `# ${details.displayName} Implementation`,
+    '',
+    details.description,
+    '',
+    '## Overview',
+    '',
+    `Implementation folder for the ${details.displayName} specification. It holds the open-spec skill entry point and the supporting files the agent needs. The parent spec records the agent purpose, responsibilities and operating modes.`,
+    '',
+    '## Quick Start',
+    '',
+    'Open SKILL.md for the agent instructions, then run npm run validate:agents to check the generated frontmatter.',
+    '',
+    '## Installation',
+    '',
+    'No build step is required. Keep this folder at the repository-relative path recorded in the parent spec and commit it with the spec.',
+    '',
+    '## Usage',
+    '',
+    'Load the parent spec and follow its Implementation Reference to SKILL.md. Add assets, scripts and tests here as the implementation grows.',
+    '',
+    '## Structure',
+    '',
+    '- SKILL.md: open-spec skill entry point with name and description.',
+    '- README.md: this folder guide.',
+    '',
+    '## Template References',
+    '',
+    '- Agent spec template: scripts/templates/agent.template.md',
+    '- README standards: .github/instructions/readme.instructions.md',
+    '- Folder README guidance: instructions/community-standards.instructions.md',
+    '',
+    '## Related Files',
+    '',
+    `- Parent spec: agents/${details.agentName}.agent.md`,
+    '- Skill entry point: SKILL.md',
+    '- Portable README standards: instructions/readme.instructions.md',
+  ].join('\n');
+
   return `---
 title: "${escapeYamlString(`${details.displayName} Implementation`)}"
 description: "Implementation notes for ${escapeYamlString(details.displayName)}."
@@ -478,9 +518,7 @@ stability: "stable"
 domain: "${escapeYamlString(details.category)}"
 ---
 
-# ${details.displayName} Implementation
-
-Implementation details coming soon.
+${body}
 `;
 }
 

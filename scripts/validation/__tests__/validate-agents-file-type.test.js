@@ -61,6 +61,20 @@ describe('validate-agents file_type contract', () => {
     expect(result.stdout + result.stderr).not.toContain('Cannot read properties');
   });
 
+  it.each([
+    ['BOM', (text) => `\uFEFF${text}`],
+    ['CRLF', (text) => text.replace(/\n/g, '\r\n')],
+    [
+      'BOM + CRLF + opening whitespace',
+      (text) => `\uFEFF${text.replace(/^---/, '--- \t').replace(/\n/g, '\r\n')}`,
+    ],
+  ])('accepts %s frontmatter', (_label, transform) => {
+    const valid =
+      '---\nname: Example\ndescription: Does a thing\nfile_type: agent\nlast_updated: "2026-07-22"\n---\n\n# Example\n';
+    const result = runRawCase(transform(valid));
+    expect(result.status).toBe(0);
+  });
+
   it('keeps a missing frontmatter block distinct', () => {
     const result = runRawCase('# No frontmatter\n');
     expect(result.status).toBe(1);

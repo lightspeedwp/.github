@@ -71,6 +71,14 @@ describe('Agent Frontmatter Validation', () => {
     );
   });
 
+  it.each(['name', 'description'])('rejects an empty %s', (field) => {
+    runCase(
+      valid.replace(new RegExp(`^${field}:.*$`, 'm'), `${field}: ""`),
+      1,
+      'must NOT have fewer than 1 characters'
+    );
+  });
+
   it('accepts a BOM-prefixed specification', () => {
     runCase(`\uFEFF${valid}`, 0, 'All agent files validated successfully');
   });

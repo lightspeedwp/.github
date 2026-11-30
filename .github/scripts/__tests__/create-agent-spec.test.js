@@ -23,10 +23,12 @@ import {
   createImplementationDirectory,
   escapeYamlString,
   formatNextSteps,
+  generateReadmeContent,
   generateSkillContent,
   generateSpecContent,
   validateImplementationPath,
 } from '../../../scripts/create-agent-spec.js';
+import { resolveImplementationDir } from '../../../.github/scripts/implementation-path.js';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.join(__dirname, '../../../');
@@ -290,8 +292,27 @@ test('Implementation paths resolve safely', () => {
     valid.implementationPath === path.join(PROJECT_ROOT, 'agents/custom-destination'),
     'Resolved destination must stay under agents/'
   );
-  assert(valid.implementationDir === 'custom-destination/', 'Canonical frontmatter path is wrong');
+  assert(
+    valid.implementationDir === 'agents/custom-destination/',
+    'Canonical frontmatter path is wrong'
+  );
   assert(valid.implementationLink === './custom-destination', 'Implementation link is wrong');
+  assert(
+    resolveImplementationDir(valid.implementationDir, PROJECT_ROOT) === valid.implementationPath,
+    'Frontmatter path must resolve back to the created folder'
+  );
+
+  const defaultPath = validateImplementationPath('agents/worker/');
+  assert(defaultPath.valid, 'Default implementation path should be valid');
+  assert(
+    defaultPath.implementationDir === 'agents/worker/',
+    'Default frontmatter path must be repository-root relative'
+  );
+  assert(
+    resolveImplementationDir(defaultPath.implementationDir, PROJECT_ROOT) ===
+      defaultPath.implementationPath,
+    'Default frontmatter path must resolve back to the created folder'
+  );
 
   for (const invalid of [
     '../agents-old/escape',
@@ -352,6 +373,16 @@ test('Generated spec and skill use one implementation destination', () => {
     spec.includes('[README.md](./shared-worker/README.md)'),
     'README link must use custom destination'
   );
+  const specFrontmatter = YAML.load(spec.match(/^---\n([\s\S]*?)\n---/)[1]);
+  assert(
+    specFrontmatter.implementation === 'agents/shared-worker/',
+    'Generated implementation must be repository-root relative'
+  );
+  assert(
+    resolveImplementationDir(specFrontmatter.implementation, PROJECT_ROOT) ===
+      implementation.implementationPath,
+    'Generated implementation must resolve back to the created folder'
+  );
 
   const skill = generateSkillContent(details);
   const match = skill.match(/^---\n([\s\S]*?)\n---/);
@@ -396,11 +427,45 @@ test('Implementation creation writes valid skill metadata', () => {
 });
 
 /**
- * Test 27: Next steps print an existing validation command.
+ * Test 27: Generated README includes every required section.
+ */
+test('Generated README includes all required folder README sections', () => {
+  const readme = generateReadmeContent({
+    agentName: 'worker',
+    displayName: 'Worker Agent',
+    description: 'Worker description',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    lastUpdated: '2026-11-30',
+  });
+  assert((readme.match(/^# /gm) || []).length === 1, 'README must have exactly one H1');
+  for (const heading of [
+    'Overview',
+    'Quick Start',
+    'Installation',
+    'Usage',
+    'Structure',
+    'Template References',
+    'Related Files',
+  ]) {
+    assert(readme.includes(`## ${heading}`), `README must include the ${heading} section`);
+  }
+  const frontmatter = YAML.load(readme.match(/^---\n([\s\S]*?)\n---/)[1]);
+  assert(frontmatter.file_type === 'documentation', 'README file_type must be documentation');
+  assert(
+    Array.isArray(frontmatter.owners) && frontmatter.owners.length === 1,
+    'README owners must be a one-element array'
+  );
+});
+
+/**
+ * Test 28: Next steps print an existing validation command.
  */
 test('Next steps use the registered validation command', () => {
   const steps = formatNextSteps('/tmp/spec.agent.md', {
-    implementationDir: 'worker/',
+    implementationDir: 'agents/worker/',
     implementationPath: path.join(PROJECT_ROOT, 'agents/worker'),
   });
   assert(
