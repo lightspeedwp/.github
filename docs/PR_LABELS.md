@@ -25,13 +25,13 @@
 [![workflow-lint](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml)
 <!-- BADGES-END -->
 
-> **Note:** PR `type:*` labels are owned by the branch/template router, branch-derived priority and file-derived `area:*`/`lang:*` labels by the syncing labeler, and status/fallback priority defaults by the unified labeling agent. Canonical definitions remain in ../.github/labels.yml.
+> **Note:** PR `type:*` labels are router-owned for every base branch. For PRs targeting `develop`, branch-derived priority and file-derived `area:*`/`lang:*` labels are labeler-owned, and status/fallback priority defaults are agent-owned. Canonical definitions remain in ../.github/labels.yml.
 
 ---
 
 ## Purpose
 
-Defines the org-wide standard for high-signal, automated **PR labeling** for review routing, release hygiene, and search in LightSpeed projects.
+Defines the org-wide standard for high-signal, automated **PR labelling** for review routing, release hygiene, and search in LightSpeed projects.
 Use this reference for consistent, correct PR labels and full alignment with automation.
 
 ---
@@ -66,7 +66,7 @@ Every PR should use a standard branch prefix for correct label and template auto
 ## PR Templates & Usage
 
 - Select the correct template for your PR type.
-- **Labels** are set automatically by the branch/template router, unified labeling agent and file labeler.
+- The router assigns `type:*` for every base branch; for `develop`-targeted PRs, the labelling agent and file labeler set the remaining defaults.
 - Each PR must have:
   - Exactly one `status:*` (e.g., `status:needs-review`)
   - Exactly one `priority:*`
@@ -79,14 +79,14 @@ Every PR should use a standard branch prefix for correct label and template auto
 ## Label Automation
 
 - PR `type:*` assignment is handled by the **branch/template router** ([pr-template-router.js](../scripts/pr-template-router.js)).
-- **Branch-priority and file-owned `area:*`/`lang:*` rules** are defined in [labeler.yml](../.github/labeler.yml). The syncing labeler must not declare router-owned PR type labels.
-- **Non-canonical or legacy labels** are automatically removed or migrated.
+- **Branch-priority and file-owned `area:*`/`lang:*` rules** for `develop`-targeted PRs are defined in [labeler.yml](../.github/labeler.yml). The syncing labeler must not declare router-owned PR type labels.
+- On `develop`-targeted PRs, the labelling agent automatically removes or migrates non-canonical and legacy labels.
 
 ---
 
 ## Release & Changelog Process
 
-- All PRs affecting user-facing features/fixes must include a valid changelog label; if missing, the agent will add `meta:needs-changelog`.
+- All PRs affecting user-facing features/fixes must include a valid changelog label; on `develop`-targeted PRs, the labelling agent adds `meta:needs-changelog` when missing.
 - Only one `status:*` and one `release:*` label per PR.
 - See [labels.yml](../.github/labels.yml) for the current canonical options.
 
@@ -94,8 +94,8 @@ Every PR should use a standard branch prefix for correct label and template auto
 
 ## Usage Notes
 
-- PR type, status, priority and file-owned labels are automated and validated; maintainers may adjust them within the repository taxonomy. Linear classification remains independent.
-- For a full list of canonical PR labels and colors, see [labels.yml](../.github/labels.yml).
+- PR type is router-assigned for every base branch. On `develop`-targeted PRs, status, priority and file-owned labels are automated and validated; maintainers may adjust labels within the repository taxonomy. Linear classification remains independent.
+- For a full list of canonical PR labels and colours, see [labels.yml](../.github/labels.yml).
 
 ---
 
@@ -105,14 +105,14 @@ Every PR should use a standard branch prefix for correct label and template auto
 - [branch-labels.yml](../.github/branch-labels.yml) and [pr-template-router.js](../scripts/pr-template-router.js)
 - [labeler.yml](../.github/labeler.yml)
 - [issue-types.yml](../.github/issue-types.yml)
-- [labeling.agent.md](../agents/labeling.agent.md)
+- [labeling-agent.agent.md](../agents/labeling-agent.agent.md)
 - [labeling-unified.yml](../.github/workflows/labeling-unified.yml)
 - [Labeling Strategy](./LABEL_STRATEGY.md)
 - [Automation Governance](./AUTOMATION_GOVERNANCE.md)
 
 ---
 
-*PR type labels are router-owned; branch-derived priority and file-derived area/language labels are labeler-owned; status and fallback priority defaults are agent-owned.*
+*PR type labels are router-owned for every base branch; labeler and agent defaults apply to PRs targeting `develop`.*
 
 _Built by 🧱 LightSpeedWP with ☕, 🚀, and open-source spirit!_
 [Contributors](https://github.com/lightspeedwp/.github/graphs/contributors)

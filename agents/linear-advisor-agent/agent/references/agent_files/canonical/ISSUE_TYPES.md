@@ -1,17 +1,17 @@
 ---
 title: Issue Types Reference Guide
-description: Canonical guide for org-wide issue type definitions, assignment, and automation. Covers all type categories, labels, and how the labeling agent assigns types.
+description: Canonical guide for org-wide issue type definitions, assignment, and automation. Covers all type categories, labels, and how the labelling agent assigns types.
 file_type: documentation
 version: v2.0
 created_date: '2025-10-20'
-last_updated: '2026-08-21'
+last_updated: '2026-11-30'
 author: LightSpeed Team
 maintainer: Ash Shaw
 owners:
   - lightspeedwp/maintainers
 tags:
   - github
-  - labeling
+  - labelling
   - issue-types
   - automation
   - triage
@@ -22,14 +22,14 @@ stability: stable
 
 # Issue Types Reference Guide
 
-> **Note:** Issue types are resolved by the unified [labeling agent](../../../../../labeling-agent.agent.md) and [labeling workflow](../../../../../../.github/workflows/labeling-unified.yml) using [issue-types.yml](../../../../../../.github/issue-types.yml). PR types are assigned exclusively by the branch/template router; Linear classification remains independent.
+> **Note:** Issue types are resolved by the unified [labelling agent](../../../../../labeling-agent.agent.md) and [labelling workflow](../../../../../../.github/workflows/labeling-unified.yml) using [issue-types.yml](../../../../../../.github/issue-types.yml). PR types are assigned exclusively by the branch/template router; Linear classification remains independent.
 
 ---
 
 ## Purpose
 
 Defines the org-wide standard for **Issue Types** in LightSpeed projects.
-This guide is for choosing a type, understanding type automation, and aligning with org-wide labeling and reporting.
+This guide is for choosing a type, understanding type automation, and aligning with org-wide labelling and reporting.
 
 ---
 
@@ -130,9 +130,9 @@ See [../../../../../../.github/issue-types.yml](../../../../../../.github/issue-
 
 ### Automation
 
-- The unified labeling agent automatically assigns and enforces type labels
-- Type assignment uses config, heuristics, branch patterns, and content analysis
-- See [labeling agent spec](../../../../../labeling-agent.agent.md) for details
+- The unified labelling agent automatically assigns and enforces issue type labels
+- Issue type assignment uses native issue type, config mappings and content heuristics; branch mapping is PR-only precedence
+- See [labelling agent spec](../../../../../labeling-agent.agent.md) for details
 
 ### Color Palette
 

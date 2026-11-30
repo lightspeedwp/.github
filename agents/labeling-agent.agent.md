@@ -1,13 +1,12 @@
 ---
 name: Labeling
 description: >-
-  Unified agent for canonical labelling of issues and PRs. Handles status, priority, issue-type resolution, one-hot
-  enforcement, standardisation and migration. The PR router owns PR type labels; Linear classification remains independent.
+  Unified issue/PR labelling, one-hot enforcement and migration; PR types are router-owned and Linear stays independent.
 target: github-copilot
 handoffs:
   - label: Start Implementation
     agent: implementation
-    prompt: Now implement the labeling changes outlined above.
+    prompt: Now implement the labelling changes outlined above.
     send: false
 version: v2.0
 last_updated: '2026-11-29'
@@ -57,7 +56,7 @@ permissions:
   - github:issues
 tags:
   - lightspeed
-  - labeling
+  - labelling
   - automation
   - canonical-labels
   - agents
@@ -66,30 +65,30 @@ owners:
   - lightspeedwp/maintainers
 metadata:
   guardrails: >-
-    Only apply types/labels from canonical configs, never overwrite without warning, validate content before labeling,
+    Only apply types/labels from canonical configs, never overwrite without warning, validate content before labelling,
     and log every action.
 language: en
 created_date: '2026-08-29'
-title: LightSpeed Unified Labeling Agent
+title: LightSpeed Unified Labelling Agent
 implementation: agents/labeling-agent/
 ---
 
-# LightSpeed Unified Labeling Agent
+# LightSpeed Unified Labelling Agent
 
 ## Purpose
 
-- Single, canonical agent automating label application, enforcement, and standardization.
+- Single, canonical agent automating label application, enforcement, and standardisation.
 - Applies labeler-owned branch-priority/file rules and issue-type heuristics; the PR router owns PR `type:*` labels.
 - Ensures all labels conform to `.github/labels.yml`.
 - Removes/migrates legacy or non-canonical labels.
-- Replaces all prior status/type/label-standardization agents and workflows.
+- Replaces all prior status/type/label-standardisation agents and workflows.
 
 ---
 
 ## Key Features
 
 - **Config-Driven Architecture:**
-  - `.github/labels.yml`: Canonical label set (names, colors, descriptions, aliases)
+  - `.github/labels.yml`: Canonical label set (names, colours, descriptions, aliases)
   - `.github/branch-labels.yml`: Canonical PR branch-to-type mapping used by the router and for one-hot precedence
   - `.github/labeler.yml`: Branch-priority and file-derived area/lang rules
   - `.github/issue-types.yml`: Native issue type-to-label mappings
@@ -98,7 +97,7 @@ implementation: agents/labeling-agent/
 - **Intelligent Label Detection:**
   - **Branch Prefix Matching**: Reads the router's canonical PR type mapping for precedence; it never adds a competing PR type
   - **File Path Analysis**: Applies labeler-owned area/lang labels based on changed files
-  - **Content Heuristics**: Analyzes issue title and body for keywords with priority ordering
+  - **Content Heuristics**: Analyses issue title and body for keywords with priority ordering
   - **Native Issue Types**: Uses the native issue type before content fallbacks and the `type:task` default
 
 - **Robust Enforcement:**
@@ -123,7 +122,7 @@ implementation: agents/labeling-agent/
 
 - **Unified Workflow:**
   - Single workflow file ([labeling-unified.yml](../.github/workflows/labeling-unified.yml))
-  - No separate status/type/standardization workflows
+  - No separate status/type/standardisation workflows
   - Event-driven triggers (issues, PRs, labels)
 
 - **Dry-Run & Reporting:**
@@ -136,7 +135,7 @@ implementation: agents/labeling-agent/
 
 ## Execution Flow
 
-The labeling agent executes in 7 sequential stages:
+The labelling agent executes in 7 sequential stages:
 
 1. **Load Configurations and Live State**
    - Parse `.github/labels.yml` for canonical labels and aliases
@@ -169,10 +168,10 @@ The labeling agent executes in 7 sequential stages:
 
 ## Best Practices
 
-- **Config-Driven Development**: All labeling rules belong in YAML files, never in code
+- **Config-Driven Development**: Canonical label sets and file/branch mappings live in YAML; content fallback markers live in agent code
 - **Modular Design**: Shared logic resides in `scripts/agents/includes/` utilities
 - **Comprehensive Testing**: All utilities have Jest tests in `scripts/agents/includes/__tests__/`
-- **Audit Trail**: Every labeling action is logged for compliance and debugging
+- **Audit Trail**: Every labelling action is logged for compliance and debugging
 - **Error Resilience**: Failed steps don't block subsequent operations
 - **Performance**: Parallel API calls where possible, batched operations
 - **Documentation**: Inline JSDoc for all functions, markdown guides for users
@@ -258,7 +257,7 @@ Maps issue template types to labels:
 - [issue-types.yml](../.github/issue-types.yml) - Template type mappings
 - [labeling-unified.yml](../.github/workflows/labeling-unified.yml) - GitHub Actions workflow
 - [labeling.agent.js](../scripts/agents/labeling.agent.js) - Main implementation
-- [Labeling Documentation](../docs/LABELING.md) - Complete labeling system docs
+- [Labelling Documentation](../docs/LABELING.md) - Complete labelling system docs
 - [Label Strategy](../docs/LABEL_STRATEGY.md) - Label philosophy and best practices
 - [Coding Standards](../instructions/coding-standards.instructions.md) - Development guidelines
 

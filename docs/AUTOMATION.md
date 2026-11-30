@@ -38,7 +38,7 @@ This document outlines LightSpeed's automation strategy, workflow governance, la
 
 - **Automate everything:** Releases, changelogs, labelling, project sync, and more—no manual steps or local scripts unless explicitly allowed.
 - **Agent-driven:** Each automation workflow is paired with a corresponding agent that encapsulates all logic.
-- **Configuration-first:** No hardcoded values; all label logic, rules, and type definitions live in canonical YAML configs.
+- **Configuration-first:** Canonical label sets and file/branch mappings live in YAML; content fallback markers live in labelling agent code.
 - **Instruction-paired:** Every workflow and agent has a corresponding instruction file documenting purpose, usage, and best practices.
 - **Keep a Changelog:** All changes must be traceable, user-facing, and formatted per Keep a Changelog 1.1.0 standard.
 - **Semantic Versioning:** Release versioning is driven by PR labels and semantic version indicators.
@@ -286,15 +286,15 @@ All workflows must:
 
 **File locations:**
 
-- Agent specifications: `.github/agents/`
-- Agent scripts: `.github/scripts/agents/`
+- Agent specifications: `agents/`
+- Agent scripts: `scripts/agents/`
 - Agent utilities: `scripts/agents/includes/`
-- Tests: `.github/scripts/agents/__tests__/` and `scripts/agents/includes/__tests__/`
+- Tests: `scripts/agents/__tests__/` and `scripts/agents/includes/__tests__/`
 
 **Requirements:**
 
 1. **Modular Design:** Agents orchestrate; utilities implement logic
-2. **Configuration-Driven:** No hardcoded values; use YAML configs
+2. **Configuration-Driven:** Keep mappings in YAML; content fallback markers may live in code
 3. **Test Coverage:** Minimum 80% coverage for new utilities
 4. **Error Handling:** Comprehensive error handling with retry logic
 5. **Logging:** Use `@actions/core` or console for consistent logging
@@ -351,9 +351,9 @@ All configuration files are validated:
 - [Canonical Labels](../.github/labels.yml)
 - [Labeler Rules](../.github/labeler.yml)
 - [Issue Types Config](../.github/issue-types.yml)
-- [Control-Plane Automation Instructions](../.github/instructions/automation.instructions.md)
+- [Control-Plane Automation Instructions](../instructions/automation.instructions.md)
 - [Workflow Specifications](../.github/workflows/)
-- [Agent Specifications](../.github/agents/)
+- [Agent Specifications](../agents/)
 
 ---
 

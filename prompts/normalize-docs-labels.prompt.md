@@ -1,8 +1,13 @@
 ---
-mode: "agent"
+file_type: prompt
+title: Normalise GitHub Label Documentation
 description: "Normalise all .github docs and configs to the canonical label + issue-type strategy, fix frontmatter references, and align human-readable references across the repo."
+mode: "agent"
 model: "gpt-4.1"
 tools: ["codebase", "search", "editFiles"]
+last_updated: '2026-11-30'
+owners: ["lightspeedwp/maintainers"]
+tags: ["labelling", "labels", "documentation", "automation"]
 ---
 
 # Normalise .github Documentation for Labels, Issue Types, and Frontmatter
@@ -12,7 +17,7 @@ tools: ["codebase", "search", "editFiles"]
 You are working in the `lightspeedwp/.github` repository. Start from current `develop` on a valid `{type}/{scope}-{title}` branch; do not reuse historical branch names.
 Your job is to:
 
-1. **Align configuration** (`labels.yml`, `branch-labels.yml`, `labeler.yml`, `issue-types.yml`) with the agreed label & issue-type strategy.
+1. **Align configuration** (`labels.yml`, `branch-labels.yml`, `labeler.yml`, `issue-types.yml`) with the agreed label & issue-type strategy; treat `.github/labels.yml` as read-only unless explicit approval exists.
 2. **Normalise documentation** in `docs/` and `.github/` so that:
    - All references to labels and issue types match the canonical configuration.
    - All frontmatter `references` arrays are accurate and machine-useful.
@@ -50,6 +55,8 @@ You have access to:
 ## 2. Hard Constraints
 
 When editing files, always respect these rules:
+
+**Locked registry:** Never edit `.github/labels.yml` without explicit approval. If alignment requires a registry change, stop and use a `[LABEL-UPDATE-REQUEST]`.
 
 1. **Exactly one primary `type:*` label**
    - Keep canonical `type:*` definitions in `.github/labels.yml`.
@@ -176,7 +183,7 @@ For each Markdown file in `docs/` and `.github/`:
    - Ensure all `references:` frontmatter entries resolve to existing paths.
 
 2. **CI alignment:**
-   - Ensure that any doc references to workflows and agents (`labeling-unified.yml`, `labeling.agent.js`, release workflows, frontmatter validation workflow) match actual filenames in `.github/workflows/` and `.github/agents/`.
+   - Ensure that any doc references to workflows and agents (`labeling-unified.yml`, `labeling.agent.js`, release workflows, frontmatter validation workflow) match actual filenames in `.github/workflows/` and `scripts/agents/`.
 
 3. **Output a summary (for humans):**
    - List:

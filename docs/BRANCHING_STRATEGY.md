@@ -256,7 +256,7 @@ jobs:
 
 ### 4.3 Authoritative Branch and PR Template Matrix
 
-`.github/branch-types.yml` is the canonical PR template map, and `.github/branch-labels.yml` supplies PR type defaults to `scripts/pr-template-router.js`. `.github/labeler.yml` owns branch-priority and file-derived area/lang labels, not PR types. GitHub does not consume label or issue-type metadata from PR template frontmatter.
+`.github/branch-types.yml` is the canonical PR template map, and `.github/branch-labels.yml` supplies PR type defaults to `scripts/pr-template-router.js`. `.github/labeler.yml` owns branch-priority and file-derived area/lang labels for PRs targeting `develop`, not PR types. GitHub does not consume label or issue-type metadata from PR template frontmatter.
 
 | Branch Type | PR Template | Default Type Label |
 |---|---|---|
@@ -304,8 +304,8 @@ jobs:
 **Key Improvements**:
 
 - The router reads `branch-types.yml` for the PR template and `branch-labels.yml` for exactly one branch-derived `type:*` label
-- The labeler owns branch-derived priority defaults and file-derived area/lang labels
-- The labeling agent owns status and fallback priority defaults, issue-type resolution and one-hot reconciliation
+- For PRs targeting `develop`, the labeler owns branch-derived priority defaults and file-derived area/lang labels
+- For PRs targeting `develop`, the labelling agent owns status and fallback priority defaults; it also owns issue-type resolution and one-hot reconciliation
 - Maintainers may override labels per PR; reconciliation preserves exactly one type, status and priority
 - **Fallback Logic**: Unknown branch types use the configured `pr_feature` fallback; forbidden `claude/`, `copilot/` and `openai/` prefixes are rejected by branch validation
 - Template frontmatter documents metadata but does not apply labels or override the router's canonical type
@@ -316,7 +316,7 @@ jobs:
 
 ### 5.1 Router, Labeler and Agent Automation
 
-The PR router maps branch prefixes to PR type labels. The file labeler maps branch prefixes to priority defaults and changed files to area/lang labels. The labeling agent applies status and fallback priority defaults and reconciles one-hot families.
+The PR router maps branch prefixes to PR type labels for every base branch. For PRs targeting `develop`, the file labeler maps branch prefixes to priority defaults and changed files to area/lang labels, and the labelling agent applies status and fallback priority defaults and reconciles one-hot families.
 
 **Branch Type → Type Label Examples:**
 
@@ -339,15 +339,15 @@ priority:critical:
 
 **Status Automation:**
 
-- All standard branch types (`feat/`, `fix/`, `docs/`, `chore/`, etc.) automatically receive `status:needs-review` label
-- Labeler also maps **priority** based on branch type:
+- For PRs targeting `develop`, all standard branch types (`feat/`, `fix/`, `docs/`, `chore/`, etc.) automatically receive `status:needs-review`
+- For PRs targeting `develop`, the labeler maps **priority** based on branch type:
   - `hotfix/` and `security/` → `priority:critical`
   - `a11y/` → `priority:important`
-  - All others → `priority:normal` (default)
+- For other prefixes on `develop`-targeted PRs, the labelling agent supplies the `priority:normal` fallback
 
 **Area/Component Mapping (by file path):**
 
-- File changes trigger area labels automatically (e.g., changes to `tests/**/*.js` → `area:testing`)
+- For PRs targeting `develop`, file changes trigger area labels automatically (e.g., changes to `tests/**/*.js` → `area:testing`)
 - New area labels for testing frameworks:
   - `area:playwright` — Playwright E2E tests
   - `area:jest` — Jest unit tests
@@ -830,7 +830,7 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 
 - **Do we need `develop`?** Optional; skip if deployment model supports feature/release branches.
 - **Where do we record “type of work”?** Project **Type** field (from branch) and **Issue Type** on linked issue.
-- **How do `type:*` labels work?** The PR router assigns exactly one branch-derived PR type. The labeling agent resolves issue types from native issue type, content and fallback signals, then reconciles one-hot labels. Linear classification remains independent.
+- **How do `type:*` labels work?** The PR router assigns exactly one branch-derived PR type. The labelling agent resolves issue types from native issue type, content and fallback signals, then reconciles one-hot labels. Linear classification remains independent.
 - **Can we add prefixes?** Yes—extend CI regex and project mapping together.
 
 **[NEW]**
@@ -901,7 +901,7 @@ START
 
 ## 9.5 Complete Type Reference Guide
 
-This section provides comprehensive details for all 38 allowed branch types, including purpose, when to use, template assignment, default type/priority labels, and examples. Area and language labels remain file-owned.
+This section provides comprehensive details for all 38 allowed branch types, including purpose, when to use, template assignment, default type/priority labels, and examples. Router type/template defaults apply to every base branch. Labeler and agent PR defaults below apply only to PRs targeting `develop`; other base branches require manual labels. Area and language labels remain file-owned.
 
 ### **feat** — New Feature
 
@@ -1180,12 +1180,12 @@ This section provides comprehensive details for all 38 allowed branch types, inc
 - [ISSUE_TYPES.md](./ISSUE_TYPES.md): Issue type mapping and usage.
 - [ISSUE_LABELS.md](./ISSUE_LABELS.md): Label families, triage, and workflow.
 - [PR_LABELS.md](./PR_LABELS.md): PR labeling, templates, and automation.
-- [custom-instructions.md](./custom-instructions.md): Copilot and agent instructions.
-- [instructions/linting.instructions.md](./instructions/linting.instructions.md): Linting index and tool guidance.
-- [instructions/coding-standards.instructions.md](./instructions/coding-standards.instructions.md): Coding standards index.
-- [instructions/documentation-formats.instructions.md](./instructions/documentation-formats.instructions.md): Frontmatter schema and conventions.
+- [custom-instructions.md](../.github/custom-instructions.md): Copilot and agent instructions.
+- [instructions/linting.instructions.md](../instructions/linting.instructions.md): Linting index and tool guidance.
+- [instructions/coding-standards.instructions.md](../instructions/coding-standards.instructions.md): Coding standards index.
+- [instructions/documentation-formats.instructions.md](../instructions/documentation-formats.instructions.md): Frontmatter schema and conventions.
 - [GitHub Custom Instructions](https://github.com/lightspeedwp/.github/blob/HEAD/.github/custom-instructions.md): Org-wide guidance and AI agent usage.
-- [Pull Request Template](https://github.com/lightspeedwp/.github/blob/HEAD/.github/PULL_REQUEST_TEMPLATE.md): PR summary and best practices.
+- [Pull Request Template Directory](https://github.com/lightspeedwp/.github/blob/HEAD/.github/PULL_REQUEST_TEMPLATE/README.md): PR summary and best practices.
 
 ---
 

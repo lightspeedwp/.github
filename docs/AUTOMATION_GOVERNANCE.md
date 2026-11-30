@@ -9,11 +9,11 @@
 
 All automation in this repository is implemented and governed according to the following standards:
 
-- **Instruction-First:** Each automation workflow is paired with a canonical instruction file in [../instructions/workflows.instructions.md](./instructions/workflows.instructions.md).
-- **Agent-Driven:** Each workflow is powered by a corresponding agent, documented in [../instructions/automation.instructions.md](./instructions/automation.instructions.md).
+- **Instruction-First:** Each automation workflow is paired with a canonical instruction file in [workflows.instructions.md](../instructions/workflows.instructions.md).
+- **Agent-Driven:** Each workflow is powered by a corresponding agent, documented in [automation.instructions.md](../instructions/automation.instructions.md).
 - **Dynamic Indexing:** Agents and workflows are discoverable and versioned via dynamic index files. These files are the single source of truth for automation and should be referenced for all changes or onboarding.
 - **Reciprocal Specification:** Every workflow must reference its agent; every agent must have a reciprocal specification file and reference its workflow(s).
-- **Evolving Standards:** All automation governance, standards, and best practices are maintained in the `.github/instructions/` folder and updated as the organization evolves.
+- **Evolving Standards:** All automation governance, standards, and best practices are maintained in the `instructions/` folder and updated as the organization evolves.
 
 ---
 
@@ -104,10 +104,10 @@ Repositories may have specific labels not in the canonical set.
 ### 3.2 Label & Labeling Policy
 
 - **Labels as Routing Signals:** For status, priority, area/component, environment, compatibility.
-- **Single-select Enforcement:** Exactly one `status:*`, one `priority:*`, and one `area:*` or `comp:*` per item; enforced by the labeling agent.
+- **Single-select Enforcement:** Exactly one `status:*`, one `priority:*` and one `type:*` per item; multiple `area:*`, `comp:*` and `lang:*` labels remain valid.
 - **Issue Types:** Classification is set via the Issue Type field and mirrored by `type:*` labels (for example, `type:bug`, `type:feature`). These labels are applied and normalised by the labeling agent using the canonical mapping in `.github/issue-types.yml` and the [Issue Types Guide](./ISSUE_TYPES.md).
 - **Org Standards:** All labels must match org-wide colours and naming defined in `.github/labels.yml` and documented in the [Issue Labels Guide](./ISSUE_LABELS.md) and [Issue Types Guide](./ISSUE_TYPES.md).
-- **Automated Assignment:** Label assignment and enforcement is handled by the unified labeling agent and described in its specification.
+- **Automated Assignment:** Label assignment and enforcement is handled by the unified labelling agent and described in its specification.
 
 ---
 
@@ -270,7 +270,7 @@ When `develop` merges to `main` (or on a release PR to main):
 6. **Docs Update:** Update stable tag, README badges, and other documentation as needed.
 7. **Notifications:** Notify maintainers/channels of release outcome.
 
-**Reciprocal Spec:** All release steps are defined in [workflows.instructions.md](./instructions/workflows.instructions.md) and [agent-release.instructions.md](./instructions/agent-release.instructions.md).
+**Reciprocal Spec:** All release steps are defined in [workflows.instructions.md](../instructions/workflows.instructions.md) and [agent-release.instructions.md](../instructions/release.instructions.md).
 
 ### 6.3 Labelling, Project Sync, and Issue/PR Management
 
@@ -286,7 +286,7 @@ When `develop` merges to `main` (or on a release PR to main):
 - On merge, auto-move item to Done and close linked issues.
 - Project meta sync logic is agent-driven and customizable.
 
-**Reciprocal Spec:** See [workflows.instructions.md](./instructions/workflows.instructions.md), [agent-labeling.instructions.md](./instructions/agents/agent-labeling.instructions.md), and [agent-project-meta-sync.instructions.md](./instructions/agent-project-meta-sync.instructions.md).
+**Reciprocal Spec:** See [workflows.instructions.md](../instructions/workflows.instructions.md), [agent-labeling.instructions.md](../instructions/labeling.instructions.md), and [agent-project-meta-sync.instructions.md](../instructions/project-meta-sync.instructions.md).
 
 ### 6.4 Branching Discipline
 
@@ -362,9 +362,9 @@ flowchart LR
 
 **Example configs:**
 
-- [labels-issues-prs.yml](./workflows/labels-issues-prs.yml)
-- [project-meta-sync.yml](./workflows/project-meta-sync.yml)
-- [labeler.yml](./labeler.yml)
+- [Labelling workflow](../.github/workflows/labeling-unified.yml)
+- [Archived project-meta-sync workflow](../.github/workflows/archived/2026-09-11/utilities/project/project-meta-sync.yml)
+- [labeler.yml](../.github/labeler.yml)
 
 ---
 
@@ -379,7 +379,7 @@ flowchart LR
 
 ## 12. Maintaining and Auditing Automation
 
-- **Yearly Audit:** Annually, inventory all workflows and ensure every referenced agent has a reciprocal specification file in `.github/instructions/`.
+- **Yearly Audit:** Annually, inventory all workflows and ensure every referenced agent has a reciprocal specification file in `instructions/`.
 - **Change Process:** Any automation or agent update must update both its workflow and agent instruction/specification files.
 - **CI Enforcement:** (Recommended) Use a CI job or script to validate instruction/agent reciprocity and spec compliance.
 
@@ -396,8 +396,8 @@ flowchart LR
 
 ## Reference
 
-- [Workflows Instructions Index](./instructions/workflows.instructions.md)
-- [Automation Instructions](./instructions/automation.instructions.md)
+- [Workflows Instructions Index](../instructions/workflows.instructions.md)
+- [Automation Instructions](../instructions/automation.instructions.md)
 - [BRANCHING_STRATEGY.md](./BRANCHING_STRATEGY.md)
 - [CHANGELOG.md](../CHANGELOG.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
@@ -495,7 +495,7 @@ flowchart LR
 ### 8.2 Resources
 
 - **Documentation:** [docs/LABELING.md](./LABELING.md)
-- **Agent Spec:** [../agents/labeling.agent.md](../agents/labeling.agent.md)
+- **Agent Spec:** [../agents/labeling-agent.agent.md](../agents/labeling-agent.agent.md)
 - **Label Strategy:** [docs/LABEL_STRATEGY.md](./LABEL_STRATEGY.md)
 - **Coding Standards:** [../instructions/coding-standards.instructions.md](../instructions/coding-standards.instructions.md)
 

@@ -2,31 +2,31 @@
 file_type: documentation
 title: Labelling Governance
 description: Unified labelling and metadata governance system for issues, PRs, and discussions
-version: 1.0.1
-created_date: 2026-08-04T00:00:00.000Z
-last_updated: '2026-08-21'
+version: "1.0.1"
+created_date: 2026-08-04
+last_updated: '2026-11-30'
 author: LightSpeed Team
 maintainer: LightSpeed Team
 domain: governance
 stability: stable
 tags:
-  - labeling
+  - labelling
   - workflows
   - governance
 ---
 
-# Labeling Governance
+# Labelling Governance
 
 ## Overview
 
-**Labeling Governance** is a unified GitHub Actions workflow that consolidates labeling, metadata enforcement, and label hygiene across all issue and pull request types. It replaces 3 legacy workflows with a single, maintainable governance system.
+**Labelling Governance** is a unified GitHub Actions workflow that consolidates labelling, metadata enforcement, and label hygiene across all issue and pull request types. It replaces 3 legacy workflows with a single, maintainable governance system.
 
 ### What Changed
 
 | Component | Before | After |
 |-----------|--------|-------|
 | Workflows | 3 separate files | 1 unified workflow |
-| Files consolidated | `labeling.yml`, `dependabot-security-label.yml`, `issue-close-label-hygiene.yml` | `.github/workflows/labeling-governance.yml` |
+| Files consolidated | `labeling.yml`, `dependabot-security-label.yml`, `issue-close-label-hygiene.yml` | `.github/workflows/labeling-unified.yml` |
 | Lines of code | ~430 | ~233 (46% reduction) |
 | GHA minutes/week | ~30 | ~10 (67% reduction) |
 | Maintenance surface | High | Low |
@@ -37,7 +37,7 @@ tags:
 
 ### File Location
 
-`.github/workflows/labeling-governance.yml`
+`.github/workflows/labeling-unified.yml`
 
 ### Triggers
 
@@ -61,7 +61,7 @@ permissions:
 
 ## Jobs
 
-### Job 1: Standard Labeling, Status, and Type Assignment
+### Job 1: Standard Labelling, Status, and Type Assignment
 
 **Name:** `standard-labeling`
 
@@ -79,7 +79,7 @@ permissions:
 2. **Field Validation** — Validate canonical issue fields and docs
 3. **Label Sync** — Synchronise GitHub labels with canonical set
 4. **Template Guards** — Check for unknown labels in templates
-5. **Labeling Agent** — Apply labels based on rules engine
+5. **Labelling Agent** — Apply labels based on rules engine
 6. **Report Generation** — Create execution report
 7. **Optional Commit** — Commit report to repo (if enabled)
 
@@ -191,7 +191,7 @@ branch_labels:
 **File labeler example:**
 
 ```yaml
-'area:docs':
+'area:documentation':
   - changed-files:
       - any-glob-to-any-file:
           - 'docs/**'
@@ -214,7 +214,7 @@ branch_labels:
 Trigger the workflow manually with optional parameters:
 
 ```bash
-gh workflow run labeling-governance.yml \
+gh workflow run labeling-unified.yml \
   -f dry_run=false \
   -f report_commit=true
 ```
@@ -243,7 +243,7 @@ Reports are automatically uploaded as GitHub Actions artifacts for retention fol
 
 ### Logs
 
-Full execution logs available in **Actions** tab under **Labeling • Unified Governance**.
+Full execution logs available in **Actions** tab under **Labelling • Unified Governance**.
 
 ---
 
@@ -278,7 +278,7 @@ Full execution logs available in **Actions** tab under **Labeling • Unified Go
 |-----------|------------|
 | Schema validation | ~0.2 |
 | Label sync | ~0.5 |
-| Labeling agent | ~1.5 |
+| Labelling agent | ~1.5 |
 | Dependabot detection | ~0.1 |
 | Cleanup | ~0.1 |
 | **Total average** | **~2.4 minutes/run** |
@@ -293,12 +293,12 @@ Full execution logs available in **Actions** tab under **Labeling • Unified Go
 
 ## Related Files
 
-- **Workflow:** `.github/workflows/labeling-governance.yml`
+- **Workflow:** `.github/workflows/labeling-unified.yml`
 - **Labels Config:** `.github/labels.yml`
 - **Issue Types:** `.github/issue-types.yml`
 - **Labeler Rules:** `.github/labeler.yml`
-- **Scripts:** `.github/scripts/agents/` (labeling agent implementation)
-- **Validation:** `.github/scripts/validation/validate-labeling-configs.cjs`
+- **Scripts:** `scripts/agents/` (labelling agent implementation)
+- **Validation:** `scripts/validation/validate-labeling-configs.cjs`
 
 ---
 
@@ -306,7 +306,7 @@ Full execution logs available in **Actions** tab under **Labeling • Unified Go
 
 - **Epic #1227** — GitHub Workflows Consolidation Initiative
 - **Issue #1324** — Phase 3.3: Cleanup & Deprecate Legacy Workflows
-- **Phase 3.1** — Create labeling-governance.yml ✅
+- **Phase 3.1** — Create labeling-unified.yml ✅
 - **Phase 3.2** — Integration testing ✅
 - **Phase 3.3** — Deprecation & cleanup ✅
 
@@ -316,18 +316,18 @@ Full execution logs available in **Actions** tab under **Labeling • Unified Go
 
 ### Why consolidate 3 workflows into 1?
 
-**Answer:** Reduces complexity, improves maintainability, eliminates logic duplication, and saves ~67% of GitHub Actions minutes. A single source of truth for labeling rules is easier to update and monitor.
+**Answer:** Reduces complexity, improves maintainability, eliminates logic duplication, and saves ~67% of GitHub Actions minutes. A single source of truth for labelling rules is easier to update and monitor.
 
 ### Can we still use the old workflows?
 
-**Answer:** No. The old workflows (`dependabot-security-label.yml`, `issue-close-label-hygiene.yml`) have been deleted. All labeling is now handled by `labeling-governance.yml`.
+**Answer:** No. The old workflows (`dependabot-security-label.yml`, `issue-close-label-hygiene.yml`) have been deleted. All labelling is now handled by `labeling-unified.yml`.
 
 ### How do we add a new label?
 
 **Answer:**
 
 1. Add label definition to `.github/labels.yml`
-2. Create labeling rules in `.github/labeler.yml` (if pattern-based)
+2. Create labelling rules in `.github/labeler.yml` (if pattern-based)
 3. Test with manual workflow dispatch using `dry_run=true`
 4. Commit changes to develop
 

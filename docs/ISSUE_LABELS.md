@@ -1,6 +1,7 @@
 # .github/ISSUE_LABELS.md
 
 <!-- BADGES-START -->
+
 ![Checks](https://img.shields.io/badge/Checks-OK-success.svg)
 ![Docs Validation](https://img.shields.io/badge/Docs%20Validation-OK-success.svg)
 ![GitLeaks](https://img.shields.io/badge/GitLeaks-OK-success.svg)
@@ -25,13 +26,13 @@
 [![workflow-lint](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml)
 <!-- BADGES-END -->
 
-> **Note:** Issue-template defaults and the unified labeling agent handle issue labels, status and issue types. PR types are router-owned; branch-priority and file-derived labels are labeler-owned. Canonical definitions remain in ../.github/labels.yml, ../.github/branch-labels.yml and ../.github/labeler.yml. Linear classification is independent.
+> **Note:** Issue-template defaults and the unified labelling agent handle issue labels, status and issue types. PR types are router-owned; branch-priority and file-derived labels are labeler-owned. Canonical definitions remain in ../.github/labels.yml, ../.github/branch-labels.yml and ../.github/labeler.yml. Linear classification is independent.
 
 ---
 
 ## Purpose
 
-Defines the org-wide standard for providing high‑signal, automated **Issue labeling** for review routing, release hygiene, and search in LightSpeed projects.
+Defines the org-wide standard for providing high‑signal, automated **Issue labelling** for review routing, release hygiene, and search in LightSpeed projects.
 Use this reference to classify Issues consistently, apply correct labels, and align with org-wide automation and reporting.
 
 ---
@@ -59,20 +60,20 @@ See ../.github/labels.yml for the up-to-date, authoritative list.
 - **At least one** `area:*` or `comp:*` (e.g., `area:ci`)
 - **Meta/context labels** as needed (e.g., `meta:needs-changelog`, `phase:6`)
 
-These are **enforced automatically** by the unified labeling agent.
+These are **enforced automatically** by the unified labelling agent.
 
 ---
 
-## Color System
+## Colour System
 
-Labels use a consistent color palette for rapid scanning and workflow automation.
-Colors are assigned by family and purpose; see `../.github/labels.yml` for mapping.
+Labels use a consistent colour palette for rapid scanning and workflow automation.
+Colours are assigned by family and purpose; see `../.github/labels.yml` for mapping.
 
 ---
 
 ## Automation
 
-- **Issue labelling, status, type, and standardization** are handled by issue-template defaults and the **unified agent and workflow** ([labeling.agent.js](../scripts/agents/labeling.agent.js), [labeling-unified.yml](../.github/workflows/labeling-unified.yml)).
+- **Issue labelling, status, type, and standardisation** are handled by issue-template defaults and the **unified agent and workflow** ([labeling.agent.js](../scripts/agents/labeling.agent.js), [labeling-unified.yml](../.github/workflows/labeling-unified.yml)).
 - **Default labels** are applied and enforced on all issues.
 - **Label conflicts and non-canonical labels** are removed or migrated automatically.
 
@@ -106,7 +107,7 @@ labels:
 
 ---
 
-*The labeling agent is the single source of truth for all issue labeling, status, type, and standardization. All guidance here is directly reflected in labels.yml and enforced via automation.*
+_The labelling agent is the single source of truth for all issue labelling, status, type, and standardisation. All guidance here is directly reflected in labels.yml and enforced via automation._
 
 _Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_
 [Org Profile](https://github.com/lightspeedwp/.github/tree/main/profile)
