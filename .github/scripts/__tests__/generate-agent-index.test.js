@@ -299,6 +299,37 @@ testCase('--check mode verifies index currency without writing');
   const clean = runCheck();
   assertEqual(clean.status, 0, '--check exits 0 when the index is current');
 }
+testCase('A failed entry lookup does not stop agent discovery');
+{
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'index-discovery-'));
+  try {
+    const scriptDir = path.join(tree, '.github', 'scripts');
+    const script = path.join(scriptDir, 'generate-agent-index.js');
+    fs.mkdirSync(scriptDir, { recursive: true });
+    fs.mkdirSync(path.join(tree, 'agents'));
+    fs.writeFileSync(path.join(tree, 'package.json'), '{"type":"module"}');
+    fs.copyFileSync('.github/scripts/generate-agent-index.js', script);
+    fs.copyFileSync(
+      '.github/scripts/implementation-path.js',
+      path.join(scriptDir, 'implementation-path.js')
+    );
+    fs.symlinkSync(path.resolve('node_modules'), path.join(tree, 'node_modules'), 'dir');
+    fs.symlinkSync('missing', path.join(tree, 'agents', 'a-broken.agent.md'));
+    fs.copyFileSync(validSpecPath, path.join(tree, 'agents', 'z-valid.agent.md'));
+
+    const result = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+    assertEqual(result.status, 0, 'Index generation succeeds');
+    assertTrue(result.stderr.includes('a-broken.agent.md'), 'Failed lookup is reported');
+    const index = path.join(tree, 'docs', 'AGENT-INDEX.md');
+    assertTrue(
+      fs.existsSync(index) && fs.readFileSync(index, 'utf8').includes('z-valid.agent.md'),
+      'Readable agent is indexed'
+    );
+  } finally {
+    fs.rmSync(tree, { recursive: true, force: true });
+  }
+}
+
 testCase('Parser accepts BOM and CRLF frontmatter');
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-encoding-'));

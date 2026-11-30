@@ -182,9 +182,7 @@
       ],
       "properties": {
         "file_type": {
-          "type": "string",
-          "enum": ["agent", "chatmode"],
-          "description": "File type identifier. 'chatmode' is deprecated and will be migrated to 'agent'."
+          "const": "agent"
         },
         "name": {
           "type": "string",
@@ -327,7 +325,7 @@
           "description": "Response length limitations (legacy chatmode field)"
         }
       },
-      "required": ["description"],
+      "required": ["file_type", "name", "description", "last_updated"],
       "additionalProperties": true
     },
     {

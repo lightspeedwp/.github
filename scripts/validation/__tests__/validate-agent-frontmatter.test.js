@@ -63,6 +63,14 @@ describe('Agent Frontmatter Validation', () => {
     runCase(valid.replace(/^file_type:.*\n/m, ''), 1, 'Missing file_type');
   });
 
+  it.each(['name', 'last_updated'])('rejects a missing %s', (field) => {
+    runCase(
+      valid.replace(new RegExp(`^${field}:.*\n`, 'm'), ''),
+      1,
+      `must have required property '${field}'`
+    );
+  });
+
   it('accepts a BOM-prefixed specification', () => {
     runCase(`\uFEFF${valid}`, 0, 'All agent files validated successfully');
   });
@@ -73,5 +81,13 @@ describe('Agent Frontmatter Validation', () => {
 
   it('accepts BOM and CRLF together', () => {
     runCase(`\uFEFF${valid.replace(/\n/g, '\r\n')}`, 0, 'All agent files validated successfully');
+  });
+
+  it('accepts spaces and tabs after the opening delimiter with BOM and CRLF', () => {
+    runCase(
+      `\uFEFF${valid.replace(/^---/, '--- \t').replace(/\n/g, '\r\n')}`,
+      0,
+      'All agent files validated successfully'
+    );
   });
 });

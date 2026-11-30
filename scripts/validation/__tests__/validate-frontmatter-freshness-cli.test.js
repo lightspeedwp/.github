@@ -6,7 +6,7 @@ const { execFileSync, spawnSync } = require('child_process');
 const repoRoot = path.resolve(__dirname, '../../..');
 const scriptSource = path.join(repoRoot, 'scripts/validation/validate-frontmatter-freshness.js');
 
-function runCase(previousDate, currentDate) {
+function runCase(previousDate, currentDate, file = 'doc.md', currentVersion = '1.1.0') {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'freshness-cli-'));
   try {
     const scriptDir = path.join(tree, 'scripts/validation');
@@ -14,12 +14,14 @@ function runCase(previousDate, currentDate) {
     fs.writeFileSync(path.join(tree, 'package.json'), JSON.stringify({ type: 'commonjs' }));
     fs.copyFileSync(scriptSource, path.join(scriptDir, 'validate-frontmatter-freshness.js'));
     fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tree, 'node_modules'), 'dir');
+    const document = path.join(tree, file);
+    fs.mkdirSync(path.dirname(document), { recursive: true });
     fs.writeFileSync(
-      path.join(tree, 'doc.md'),
+      document,
       `---\nlast_updated: "${previousDate}"\nversion: "1.0.0"\n---\n\nOld body\n`
     );
     execFileSync('git', ['init', '-q'], { cwd: tree });
-    execFileSync('git', ['add', 'doc.md'], { cwd: tree });
+    execFileSync('git', ['add', file], { cwd: tree });
     execFileSync(
       'git',
       [
@@ -35,10 +37,10 @@ function runCase(previousDate, currentDate) {
       { cwd: tree }
     );
     fs.writeFileSync(
-      path.join(tree, 'doc.md'),
-      `---\nlast_updated: "${currentDate}"\nversion: "1.1.0"\n---\n\nNew body\n`
+      document,
+      `---\nlast_updated: "${currentDate}"\nversion: "${currentVersion}"\n---\n\nNew body\n`
     );
-    execFileSync('git', ['add', 'doc.md'], { cwd: tree });
+    execFileSync('git', ['add', file], { cwd: tree });
     return spawnSync(
       process.execPath,
       [path.join(scriptDir, 'validate-frontmatter-freshness.js'), '--staged'],
@@ -54,18 +56,32 @@ function runCase(previousDate, currentDate) {
 
 describe('validate-frontmatter-freshness template metadata', () => {
   const today = new Date().toISOString().slice(0, 10);
+  const templatePath = 'scripts/templates/agent.template.md';
 
   it('rejects a stale resolved current date after a placeholder', () => {
-    const result = runCase('{{LAST_UPDATED}}', '2000-01-01');
+    const result = runCase('{{LAST_UPDATED}}', '2000-01-01', templatePath);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`must be today's UTC date (${today})`);
   });
 
   it('accepts today after a placeholder', () => {
-    expect(runCase('{{LAST_UPDATED}}', today).status).toBe(0);
+    expect(runCase('{{LAST_UPDATED}}', today, templatePath).status).toBe(0);
   });
 
-  it('exempts an unresolved current template date', () => {
-    expect(runCase('2026-01-01', '{{LAST_UPDATED}}').status).toBe(0);
+  it('exempts unresolved metadata in a template source', () => {
+    expect(runCase(today, '{{LAST_UPDATED}}', templatePath, '{{VERSION}}').status).toBe(0);
+  });
+
+  it('rejects unresolved metadata in an ordinary document', () => {
+    const result = runCase(today, '{{LAST_UPDATED}}', 'docs/templates/example.md', 'v{{VERSION}}');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('last_updated must not contain an unresolved placeholder');
+    expect(result.stderr).toContain('version must not contain an unresolved placeholder');
+  });
+
+  it('checks resolved version freshness even for a template source', () => {
+    const result = runCase(today, '{{LAST_UPDATED}}', templatePath, '1.0.0');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('version was not updated');
   });
 });

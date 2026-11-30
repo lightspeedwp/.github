@@ -304,6 +304,14 @@ function validateOptionalFieldShapes(frontmatter, fileClass) {
     }
   }
 
+  if (
+    fileClass === 'subagent-definition' &&
+    typeof frontmatter.title === 'string' &&
+    frontmatter.title.trim() === ''
+  ) {
+    findings.push('`title` must be a non-empty string. Fix: give it a descriptive title.');
+  }
+
   const tools = frontmatter['allowed-tools'];
   if (tools !== undefined) {
     if (fileClass === 'open-spec-skill') {

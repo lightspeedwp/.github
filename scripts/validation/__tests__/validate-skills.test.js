@@ -1258,6 +1258,10 @@ describe('skills-spec: permissions shape', () => {
 describe('skills-spec: status and author shape', () => {
   const shapes = (fields) => spec.validateOptionalFieldShapes(fields, 'subagent-definition');
 
+  it.each(['', ' \t '])('rejects a blank subagent title (%j)', (title) => {
+    expect(shapes({ title })[0]).toContain('`title` must be a non-empty string');
+  });
+
   it('accepts a string author and a schema status', () => {
     expect(shapes({ author: 'LightSpeed Team', status: 'active' })).toEqual([]);
     for (const status of ['active', 'deprecated', 'draft', 'experimental']) {

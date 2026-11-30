@@ -66,4 +66,19 @@ describe('validate-agents file_type contract', () => {
     expect(result.status).toBe(1);
     expect(result.stdout + result.stderr).toContain('No frontmatter found');
   });
+
+  it.each(['---suffix', '--- # comment'])('rejects closing delimiter %s', (delimiter) => {
+    const result = runRawCase(
+      `---\nname: Example\ndescription: Does a thing\nfile_type: agent\nlast_updated: "2026-07-22"\n${delimiter}\n`
+    );
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('No frontmatter found');
+  });
+
+  it.each(['', '\n', '\r\n'])('accepts closing delimiter whitespace before %j', (ending) => {
+    const result = runRawCase(
+      `---\nname: Example\ndescription: Does a thing\nfile_type: agent\nlast_updated: "2026-07-22"\n--- \t${ending}`
+    );
+    expect(result.status).toBe(0);
+  });
 });

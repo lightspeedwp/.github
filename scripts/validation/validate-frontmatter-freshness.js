@@ -24,6 +24,10 @@ function hasTemplateValue(value) {
   return /\{\{[A-Z0-9_]+\}\}/.test(String(value ?? ''));
 }
 
+function isTemplateSource(relPath) {
+  return relPath.startsWith('scripts/templates/') || relPath.startsWith('.github/templates/');
+}
+
 function parseArgs(argv) {
   const args = { base: null, head: null, staged: false };
   for (let i = 2; i < argv.length; i++) {
@@ -119,7 +123,13 @@ function main() {
       Object.prototype.hasOwnProperty.call(previous.data, 'version') ||
       Object.prototype.hasOwnProperty.call(current.data, 'version');
 
-    if (hasDateField && !hasTemplateValue(current.data.last_updated)) {
+    const templateSource = isTemplateSource(relPath);
+    const unresolvedDate = hasTemplateValue(current.data.last_updated);
+    const unresolvedVersion = hasTemplateValue(current.data.version);
+
+    if (hasDateField && unresolvedDate && !templateSource) {
+      errors.push(`${relPath}: last_updated must not contain an unresolved placeholder.`);
+    } else if (hasDateField && !unresolvedDate) {
       const prevLastUpdated = String(previous.data.last_updated || '');
       const currLastUpdated = String(current.data.last_updated || '');
       const unchangedButToday =
@@ -136,7 +146,9 @@ function main() {
       }
     }
 
-    if (hasVersionField && !hasTemplateValue(current.data.version)) {
+    if (hasVersionField && unresolvedVersion && !templateSource) {
+      errors.push(`${relPath}: version must not contain an unresolved placeholder.`);
+    } else if (hasVersionField && !unresolvedVersion) {
       const prevVersion = String(previous.data.version || '');
       const currVersion = String(current.data.version || '');
       if (prevVersion === currVersion) {

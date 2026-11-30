@@ -114,7 +114,13 @@ function collectAgentSpecs() {
 
       for (const file of files) {
         const filePath = path.join(dir, file);
-        const stat = fs.statSync(filePath);
+        let stat;
+        try {
+          stat = fs.statSync(filePath);
+        } catch (error) {
+          console.warn(`Error inspecting ${filePath}: ${error.message}`);
+          continue;
+        }
 
         if (stat.isDirectory()) {
           walkDir(filePath);
