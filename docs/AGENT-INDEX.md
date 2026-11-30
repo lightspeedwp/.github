@@ -2,8 +2,8 @@
 file_type: documentation
 title: Agent Index
 description: Searchable index of canonical agent profiles
-created_date: 2026-11-28
-last_updated: 2026-11-28
+created_date: 2026-11-30
+last_updated: 2026-11-30
 author: Agent Index Generator
 language: en
 status: active
@@ -13,7 +13,7 @@ status: active
 
 Complete searchable index of all 67 canonical agent profiles in the LightSpeed `.github` control plane.
 
-**Generated**: 2026-11-28
+**Generated**: 2026-11-30
 
 ## Quick Stats
 
@@ -108,7 +108,7 @@ Automation and workflow agents
 | Agent | Status | Version | Tags |
 | --- | --- | --- | --- |
 | [Issues](../agents/issue-agent.agent.md) | ✅ Active | v2.1 | `issue-management`, `triage`, `automation`, `type-assignment`, `refinement` |
-| [Labeling](../agents/labeling-agent.agent.md) | ✅ Active | v2.0 | `lightspeed`, `labeling`, `automation`, `canonical-labels`, `agents`, `github` |
+| [Labeling](../agents/labeling-agent.agent.md) | ✅ Active | v2.0 | `lightspeed`, `labelling`, `automation`, `canonical-labels`, `agents`, `github` |
 | [Meta](../agents/meta-agent.agent.md) | ✅ Active | v1.1 | `meta`, `frontmatter`, `badges`, `footers`, `automation`, `documentation` |
 | [PR Agent](../agents/pr-agent.agent.md) | ✅ Active | v1.0.0 | `automation`, `pull-requests`, `github`, `workflow-automation`, `portable` |
 | [Project Meta Sync](../agents/project-meta-sync-agent.agent.md) | ✅ Active | v1.0 | `lightspeed`, `project-management`, `automation`, `github`, `labels` |
@@ -220,7 +220,7 @@ wordpress-operations
 | [GitHub Actions Expert](../agents/github-actions-expert.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-11-27 |
 | [GitHub Actions Node Runtime Upgrade](../agents/github-actions-node-upgrade.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-11-27 |
 | [Issues](../agents/issue-agent.agent.md) | ⚡ automation | ✅ active | v2.1 | 2026-08-27 |
-| [Labeling](../agents/labeling-agent.agent.md) | ⚡ automation | ✅ active | v2.0 | 2026-09-22 |
+| [Labeling](../agents/labeling-agent.agent.md) | ⚡ automation | ✅ active | v2.0 | 2026-11-29 |
 | [Linear Advisor Agent](../agents/linear-advisor-agent.agent.md) | 📦 unknown | ✅ active | 1.0.1 | 2026-11-27 |
 | [LinkedIn Post Writer](../agents/linkedin-post-writer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-11-27 |
 | [Linting](../agents/linting-agent.agent.md) | 📦 code-quality | ✅ active | v0.1.0 | 2026-08-29 |
@@ -627,7 +627,7 @@ wordpress-operations
 
 - [Metadata Agent](../agents/metadata-agent.agent.md)
 
-### `labeling`
+### `labelling`
 
 - [Labeling](../agents/labeling-agent.agent.md)
 
@@ -1012,7 +1012,7 @@ wordpress-operations
 
 ### LightSpeedWP (3)
 
-- [Labeling](../agents/labeling-agent.agent.md) — Unified agent for dynamic, canonical, and automated labeling of issues and PRs. Handles status, type, priority, and project-field enforcement, label standardization, and migration based on .github/labels.yml.
+- [Labeling](../agents/labeling-agent.agent.md) — Unified issue/PR labelling, one-hot enforcement and migration; PR types are router-owned and Linear stays independent.
 - [WP DB Migration Agent](../agents/wp-db-migration-agent.agent.md) — Moves WordPress databases between MySQL live or staging sites and WordPress Studio local sites: cleans MySQL exports for Studio, checks Studio exports before staging or live, and replaces site URLs safely.
 - [WP Schema Audit Agent](../agents/wp-schema-audit-agent.agent.md) — Audits the JSON-LD structured data a WordPress site publishes: picks one test URL per post type, taxonomy and key page, validates each against the schema.org vocabulary and Google rich-result rules, and reports prioritised fixes.
 
@@ -1074,5 +1074,5 @@ wordpress-operations
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-11-28T09:08:18.713Z
+**Generated**: 2026-11-30T05:04:43.409Z
 **Total Agents**: 67
