@@ -68,20 +68,20 @@ Use concise labels:
 - type:feature
 - type:bug
 - type:test
-- type:documentation
+- type:docs
 - area:theme
-- area:plugin
-- area:figma
-- area:accessibility
+- area:plugins
+- area:design-system
+- area:a11y
 - area:performance
 - area:analytics
 - area:content
 - priority:high
-- priority:medium
+- priority:normal
 - priority:low
-- blocked
+- status:blocked
 
-Branch mapping note: QA and test branches both map to type:test in .github/labeler.yml via head-branch ["^test/.*", "^qa/.*"].
+Branch mapping note: QA and test branches both receive `type:test` from the PR router's `.github/branch-labels.yml` mapping. Do not duplicate PR type rules in `.github/labeler.yml`.
 
 ## Issue quality checks
 

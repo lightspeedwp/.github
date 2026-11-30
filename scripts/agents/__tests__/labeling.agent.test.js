@@ -309,8 +309,8 @@ describe('labeling.agent', () => {
         .map((label) => (typeof label === 'string' ? label : label.name))
     );
     const { labels } = runNodeEsm(`
-      const { KEYWORD_TYPE_MAP, BRANCH_PREFIX_TYPE_MAP } = await import('./scripts/agents/labeling.agent.js');
-      const labels = [...new Set([...Object.values(KEYWORD_TYPE_MAP), ...Object.values(BRANCH_PREFIX_TYPE_MAP)])];
+      const { KEYWORD_TYPE_MAP, loadBranchTypeMap } = await import('./scripts/agents/labeling.agent.js');
+      const labels = [...new Set([...Object.values(KEYWORD_TYPE_MAP), ...loadBranchTypeMap().values()])];
       console.log(JSON.stringify({ labels }));
     `);
     expect(labels.length).toBeGreaterThan(0);
