@@ -222,7 +222,7 @@ Refer to the organisation-wide [CHANGELOG.md](../CHANGELOG.md) for historical ch
 This repository is the **canonical, organisation-wide source** for:
 
 - **Labels** ([labels.yml](./labels.yml)): Official label names, colours, and descriptions.
-- **PR Type Routing** ([branch-labels.yml](./branch-labels.yml) and [pr-template-router.js](../scripts/pr-template-router.js)): Canonical PR template selection and exactly one branch-derived `type:*` label.
+- **PR Type Routing** ([branch-labels.yml](./branch-labels.yml) and [pr-template-router.js](../scripts/pr-template-router.js)): Canonical PR template selection and one branch-derived `type:*` for configured branch types; unknown types require manual classification.
 - **Labeler Rules** ([labeler.yml](./labeler.yml)): Branch-derived priority defaults and file-derived `area:*`/`lang:*` labels. PR types remain router-owned.
 - **Issue Types** ([issue-types.yml](./issue-types.yml)): Machine-readable definitions mapping native issue types to canonical labels.
 

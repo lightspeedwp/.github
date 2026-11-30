@@ -303,8 +303,8 @@ jobs:
 
 **Key Improvements**:
 
-- The router reads `branch-types.yml` for the PR template and `branch-labels.yml` for exactly one branch-derived `type:*` label
-- For PRs targeting `develop`, the labeler owns branch-derived priority defaults and file-derived area/lang labels
+- For configured branch types, the router reads `branch-types.yml` for the PR template and `branch-labels.yml` for exactly one branch-derived `type:*` label; unknown types use the fallback template without an automatic type
+- For PRs targeting `develop`, the labeler owns branch-derived priority defaults and file-derived area/lang labels; `hotfix/` and `security/` PRs targeting other bases must set `priority:critical` manually
 - For PRs targeting `develop`, the labelling agent owns status and fallback priority defaults; it also owns issue-type resolution and one-hot reconciliation
 - Maintainers may override labels per PR; reconciliation preserves exactly one type, status and priority
 - **Fallback Logic**: Unknown branch types use the configured `pr_feature` fallback; forbidden `claude/`, `copilot/` and `openai/` prefixes are rejected by branch validation
@@ -316,7 +316,7 @@ jobs:
 
 ### 5.1 Router, Labeler and Agent Automation
 
-The PR router maps branch prefixes to PR type labels for every base branch. For PRs targeting `develop`, the file labeler maps branch prefixes to priority defaults and changed files to area/lang labels, and the labelling agent applies status and fallback priority defaults and reconciles one-hot families.
+For configured branch types, the PR router maps branch prefixes to PR type labels for every base branch; unknown types use the fallback template without an automatic type. For PRs targeting `develop`, the file labeler maps branch prefixes to priority defaults and changed files to area/lang labels, and the labelling agent applies status and fallback priority defaults and reconciles one-hot families.
 
 **Branch Type → Type Label Examples:**
 
@@ -343,7 +343,7 @@ priority:critical:
 - For PRs targeting `develop`, the labeler maps **priority** based on branch type:
   - `hotfix/` and `security/` → `priority:critical`
   - `a11y/` → `priority:important`
-- For other prefixes on `develop`-targeted PRs, the labelling agent supplies the `priority:normal` fallback
+- For other prefixes on `develop`-targeted PRs, the labelling agent supplies the `priority:normal` fallback; `hotfix/` and `security/` PRs targeting other bases require manual `priority:critical`
 
 **Area/Component Mapping (by file path):**
 
@@ -830,7 +830,7 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 
 - **Do we need `develop`?** Optional; skip if deployment model supports feature/release branches.
 - **Where do we record “type of work”?** Project **Type** field (from branch) and **Issue Type** on linked issue.
-- **How do `type:*` labels work?** The PR router assigns exactly one branch-derived PR type. The labelling agent resolves issue types from native issue type, content and fallback signals, then reconciles one-hot labels. Linear classification remains independent.
+- **How do `type:*` labels work?** For configured branch types, the PR router assigns one branch-derived PR type; unknown types receive the fallback template without an automatic type. The labelling agent resolves issue types and reconciles one-hot labels on `develop` PRs; other base branches require manual duplicate-type cleanup. Linear classification remains independent.
 - **Can we add prefixes?** Yes—extend CI regex and project mapping together.
 
 **[NEW]**
@@ -901,7 +901,7 @@ START
 
 ## 9.5 Complete Type Reference Guide
 
-This section provides comprehensive details for all 38 allowed branch types, including purpose, when to use, template assignment, default type/priority labels, and examples. Router type/template defaults apply to every base branch. Labeler and agent PR defaults below apply only to PRs targeting `develop`; other base branches require manual labels. Area and language labels remain file-owned.
+This section provides comprehensive details for all 38 allowed branch types, including purpose, when to use, template assignment, default type/priority labels, and examples. Router type/template defaults apply to every base branch for configured branch types; unknown types receive the fallback template without an automatic type. Labeler and agent PR defaults below apply only to PRs targeting `develop`; other base branches require manual labels, including `priority:critical` for `hotfix/` and `security/`. Area and language labels remain file-owned.
 
 ### **feat** — New Feature
 

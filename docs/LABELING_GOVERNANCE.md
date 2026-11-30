@@ -19,16 +19,14 @@ tags:
 
 ## Overview
 
-**Labelling Governance** is a unified GitHub Actions workflow that consolidates labelling, metadata enforcement, and label hygiene across all issue and pull request types. It replaces 3 legacy workflows with a single, maintainable governance system.
+**Labelling Governance** is a unified GitHub Actions workflow that consolidates labelling, metadata enforcement, and label hygiene across issues, discussions and `develop`-targeted pull requests. It replaces 3 legacy workflows with a single, maintainable governance system.
 
 ### What Changed
 
 | Component | Before | After |
 |-----------|--------|-------|
-| Workflows | 3 separate files | 1 unified workflow |
+| Workflows | 3 separate files | 1 workflow with scoped jobs |
 | Files consolidated | `labeling.yml`, `dependabot-security-label.yml`, `issue-close-label-hygiene.yml` | `.github/workflows/labeling-unified.yml` |
-| Lines of code | ~430 | ~233 (46% reduction) |
-| GHA minutes/week | ~30 | ~10 (67% reduction) |
 | Maintenance surface | High | Low |
 
 ---
@@ -41,113 +39,38 @@ tags:
 
 ### Triggers
 
-- **Pull Requests:** `opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`
-- **Issues:** `opened`, `edited`, `reopened`, `closed`
-- **Discussions:** `created`, `edited`, `answered`, `reopened`
-- **Push:** On `develop` branch (validation only)
-- **Manual Dispatch:** Workflow can be triggered manually with options
+- **Pull requests:** `develop` only; `opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`, `labeled`, `unlabeled`.
+- **Issues:** `opened`, `edited`, `reopened`, `typed`, `untyped`.
+- **Discussions:** `created`, `edited`, `answered`.
+- **Schedule:** daily at `17 5 * * *` for read-only cleanup/audit.
+- **Manual dispatch:** accepts only `dry_run`; it has no issue or PR payload to label.
 
 ### Permissions
 
-```yaml
-permissions:
-  contents: read
-  issues: write
-  pull-requests: write
-  discussions: write
-```
+The workflow declares `contents: read` at the top level. Jobs request additional `issues: write` or `pull-requests: write` only where they mutate labels.
 
----
+### Jobs
 
-## Jobs
+1. **`validate` — Validate configs (read-only)**
+   - Runs for pull requests, schedules and manual dispatches.
+   - Validates labelling configs, runs the label ownership contract suite and scans templates for unknown labels.
 
-### Job 1: Standard Labelling, Status, and Type Assignment
+2. **`file-labels` — File/branch labels (PRs)**
+   - Runs for pull requests unless `meta:skip-labeling` is present.
+   - Applies `.github/labeler.yml` with `sync-labels: true` for branch-priority and file-derived area/lang labels.
 
-**Name:** `standard-labeling`
+3. **`issue-labels` — Issue labels by type (T018)**
+   - Runs only when an actor other than `github-actions[bot]` opens an issue.
+   - Applies `status:needs-triage` and collects metrics.
 
-**Purpose:** Apply labels to PRs, issues, and discussions based on branch name, content patterns, and issue type templates.
+4. **`scheduled-cleanup` — Scheduled label cleanup (T019)**
+   - Runs on schedule, or on manual dispatch when `dry_run` is not `false`.
+   - Produces a read-only audit and metrics; it does not target a specific issue or PR.
 
-**Runs on:**
-
-- Draft PR filters
-- Non-bot authors
-- Non-closed events
-
-**Key Steps:**
-
-1. **Schema Validation** — Verify label configuration schema
-2. **Field Validation** — Validate canonical issue fields and docs
-3. **Label Sync** — Synchronise GitHub labels with canonical set
-4. **Template Guards** — Check for unknown labels in templates
-5. **Labelling Agent** — Apply labels based on rules engine
-6. **Report Generation** — Create execution report
-7. **Optional Commit** — Commit report to repo (if enabled)
-
-**Artifacts:**
-
-- `labeling-report-{run_id}.md` — Execution report
-- `label-sync-{run_id}.md` — Label sync report
-
-**Labels Applied:**
-
-All labels defined in `.github/labels.yml` can be applied, including:
-
-- `type:*` — Issue type classification
-- `status:*` — Issue status
-- `priority:*` — Issue priority
-- `area:*` — Code area or domain
-- `effort:*` — Effort estimate
-- `meta:*` — Metadata and automation markers
-
----
-
-### Job 2: Dependabot Security Label Detection
-
-**Name:** `label-dependabot-security`
-
-**Purpose:** Detect and label security-related Dependabot updates for guarded automation.
-
-**Runs on:**
-
-- Pull request events from `dependabot[bot]` or `app/dependabot`
-
-**Detection Logic:**
-
-Scans PR title and body for security-related keywords:
-
-- `to fix` (vulnerability fix pattern)
-- `vulnerabilit(y|ies)` (explicit mention)
-- `CVE-XXXX-XXXXX` (CVE identifier)
-- `GHSA-[a-z0-9-]+` (GitHub Security Advisory)
-- `security fix` (explicit pattern)
-
-**Label Applied:**
-
-- `meta:dependabot-security` — Marks Dependabot update as security-related
-
-**Use Case:**
-Security-related Dependabot PRs can be auto-merged or fast-tracked via mergify rules when this label is present.
-
----
-
-### Job 3: Remove Status Labels When Closing Issues
-
-**Name:** `cleanup-labels-on-close`
-
-**Purpose:** Automatically remove status labels from issues when they are closed, maintaining label hygiene.
-
-**Runs on:**
-
-- Issue `closed` events only
-
-**Labels Removed:**
-
-- `status:needs-triage`
-- `status:in-progress`
-- `status:needs-review`
-
-**Rationale:**
-Closed issues no longer need status labels. This cleanup prevents stale labels from accumulating and keeps label datasets clean.
+5. **`agent-labels` — Labelling agent (issues/PRs)**
+   - Is eligible after validation for issue, PR, discussion, schedule and manual events, excluding `github-actions[bot]` and `[skip labeling]` commits.
+   - Executes `scripts/agents/run-labeling-agent.js` only when the event supplies an issue or PR, then uploads `.github/reports/labeling/` as an artifact.
+   - A context-free scheduled or manual run returns without labelling an item.
 
 ---
 
@@ -155,7 +78,7 @@ Closed issues no longer need status labels. This cleanup prevents stale labels f
 
 ### Labels Configuration (`.github/labels.yml`)
 
-Canonical source of truth for all labels. Synced automatically by Job 1.
+Canonical source of truth for all labels. Validated by the `validate` job; the registry is locked and changes require explicit approval.
 
 **Structure:**
 
@@ -211,18 +134,16 @@ branch_labels:
 
 ## Manual Triggering
 
-Trigger the workflow manually with optional parameters:
+Manual dispatch supports configuration validation and read-only audit only:
 
 ```bash
-gh workflow run labeling-unified.yml \
-  -f dry_run=false \
-  -f report_commit=true
+gh workflow run labeling-unified.yml -f dry_run=true
 ```
 
-### Inputs
-
-- **`dry_run`** (default: `true`) — Run without writing labels (validation only)
-- **`report_commit`** (default: `false`) — Commit the execution report to the repo
+- **`dry_run`** defaults to `true`. Manual dispatch cannot label an item regardless of its value because no issue or PR payload is supplied.
+- There is no `report_commit` input.
+- A manual dispatch has no issue or PR number, so the labelling agent does not modify an item.
+- To test a specific item, use its normal event path: open, edit, synchronise or reopen a `develop`-targeted PR, or open/edit/reopen/type an issue.
 
 ---
 
@@ -230,7 +151,7 @@ gh workflow run labeling-unified.yml \
 
 ### Execution Reports
 
-Each run generates a report in `.github/reports/labeling/YYYY-MM-DD-labeling-{run_id}.md` containing:
+The `agent-labels` job uploads `.github/reports/labeling/` as `labeling-report-{run_id}` when a report is present. Reports can contain:
 
 - Labels applied
 - Skipped items (and reasons)
@@ -251,43 +172,32 @@ Full execution logs available in **Actions** tab under **Labelling • Unified G
 
 ### Labels Not Applied
 
-1. **Check schema validation** — Run Job 1 manually with `dry_run=true` to see validation errors
+1. **Check schema validation** — Run the `validate` job manually with `dry_run=true` to see validation errors
 2. **Review labeler rules** — Ensure `.github/labeler.yml` contains applicable rules
 3. **Check label existence** — Verify labels exist in `.github/labels.yml`
 4. **Review permissions** — Ensure workflow has `issues: write` and `pull-requests: write`
 
 ### Dependabot Label Missing
 
-1. **Verify PR author** — Check if PR is from `dependabot[bot]` or `app/dependabot`
-2. **Check security patterns** — Verify PR title/body contains security keywords
-3. **Review label** — Ensure `meta:dependabot-security` label exists in config
+There is no dedicated Dependabot job in `labeling-unified.yml`. Inspect `.github/labeler.yml` and the labelling agent rules, and configure any Dependabot-specific label explicitly.
 
 ### Status Labels Not Removed on Close
 
-1. **Check issue closure** — Verify the issue emitted the expected `closed` event
-2. **Review label names** — Ensure labels match exactly: `status:needs-triage`, etc.
-3. **Check permissions** — Workflow needs `issues: write` permission
+`labeling-unified.yml` has no issue `closed` trigger or close-cleanup job. Status changes are handled by the labelling agent on supported issue events or by maintainers.
 
 ---
 
-## Performance Characteristics
+## Operational Characteristics
 
-### GitHub Actions Minutes
+| Job | Current operation |
+| --- | --- |
+| `validate` | Config, contract and template validation |
+| `file-labels` | Branch-priority and file-derived PR labels |
+| `issue-labels` | New-issue triage label and metrics |
+| `scheduled-cleanup` | Read-only audit and metrics |
+| `agent-labels` | Issue/PR labelling and report artifact |
 
-| Operation | Minutes/Run |
-|-----------|------------|
-| Schema validation | ~0.2 |
-| Label sync | ~0.5 |
-| Labelling agent | ~1.5 |
-| Dependabot detection | ~0.1 |
-| Cleanup | ~0.1 |
-| **Total average** | **~2.4 minutes/run** |
-
-### Savings
-
-- **Previous:** ~10 min/run per workflow (3 workflows × ~3 runs/week) = ~90 min/week total
-- **Current:** ~2.4 min/run per workflow (1 workflow × ~3 runs/week) = ~7.2 min/week total
-- **Reduction:** 92% fewer minutes per week (~470 min/month savings)
+There is no current label-sync, Dependabot-detection or issue-close cleanup job. Measure actual workflow duration from Actions rather than relying on a fixed savings percentage.
 
 ---
 
@@ -316,11 +226,11 @@ Full execution logs available in **Actions** tab under **Labelling • Unified G
 
 ### Why consolidate 3 workflows into 1?
 
-**Answer:** Reduces complexity, improves maintainability, eliminates logic duplication, and saves ~67% of GitHub Actions minutes. A single source of truth for labelling rules is easier to update and monitor.
+**Answer:** Reduces complexity, improves maintainability, eliminates logic duplication, and reduces the maintenance surface. A single source of truth for labelling rules is easier to update and monitor.
 
 ### Can we still use the old workflows?
 
-**Answer:** No. The old workflows (`dependabot-security-label.yml`, `issue-close-label-hygiene.yml`) have been deleted. All labelling is now handled by `labeling-unified.yml`.
+**Answer:** No. The old workflows (`dependabot-security-label.yml`, `issue-close-label-hygiene.yml`) have been retired or archived. All labelling is now handled by `labeling-unified.yml`.
 
 ### How do we add a new label?
 

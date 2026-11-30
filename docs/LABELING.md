@@ -63,7 +63,7 @@ The labelling agent automates issue labelling, status/priority enforcement, issu
 
 ```javascript
 // Simplified orchestration from scripts/agents/labeling.agent.js.
-// The production agent refreshes live labels between stages.
+// routerType is the router-owned type already present on the PR, if any.
 import { fetchCanonicalLabels } from "./includes/label-lookup.js";
 import { fetchLabelerRules, applyLabelerRules } from "./includes/labeler-utils.js";
 import {
@@ -72,14 +72,24 @@ import {
   applyDefaultPriority,
 } from "./includes/status-enforcer.js";
 
-async function applyManagedLabels({ github, context, currentLabels, dryRun = false }) {
+async function applyManagedLabels({
+  github,
+  context,
+  currentLabels,
+  routerType,
+  dryRun = false,
+}) {
   const isPR = Boolean(context.payload.pull_request);
   const number = isPR
     ? context.payload.pull_request.number
     : context.payload.issue?.number;
   const owner = context.repo.owner;
   const repo = context.repo.repo;
-  const target = { github, owner, repo, number, currentLabels, dryRun };
+  const hasRouterType = Boolean(routerType && currentLabels.includes(routerType));
+  const orderedLabels = hasRouterType
+    ? [routerType, ...currentLabels.filter((label) => label !== routerType)]
+    : [...currentLabels];
+  const target = { github, owner, repo, number, currentLabels: orderedLabels, dryRun };
 
   const canonicalLabels = fetchCanonicalLabels();
   const labelerRules = fetchLabelerRules();
@@ -90,9 +100,17 @@ async function applyManagedLabels({ github, context, currentLabels, dryRun = fal
     skipFamilies: isPR ? ["type:"] : [],
   });
 
-  await enforceOneHotLabels(target);
-  await applyDefaultStatus({ ...target, isPR });
-  await applyDefaultPriority(target);
+  // Defaults must see labels written earlier in this run. Keep the router-owned
+  // type first so generic one-hot enforcement cannot remove it.
+  const mergedLabels = [...new Set([...orderedLabels, ...applied])];
+  const reconciliationLabels = hasRouterType
+    ? [routerType, ...mergedLabels.filter((label) => label !== routerType)]
+    : mergedLabels;
+  const reconciledTarget = { ...target, currentLabels: reconciliationLabels };
+
+  await enforceOneHotLabels(reconciledTarget);
+  await applyDefaultStatus({ ...reconciledTarget, isPR });
+  await applyDefaultPriority(reconciledTarget);
 
   return { canonicalLabels, applied };
 }

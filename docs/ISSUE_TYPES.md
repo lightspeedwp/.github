@@ -163,6 +163,6 @@ Use specialised PR templates from `.github/PULL_REQUEST_TEMPLATE/` folder (pr_fe
 
 ---
 
-*Type assignment is fully automated and standardised by the unified agent and workflow. All changes are canonical and traceable.*
+*Issue type assignment is handled by the unified labelling agent; PR type assignment remains router-owned. All changes are canonical and traceable.*
 
 _Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_

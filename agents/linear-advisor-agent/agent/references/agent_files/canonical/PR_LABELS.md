@@ -1,3 +1,16 @@
+---
+file_type: documentation
+title: PR Labelling Guide
+description: Canonical pull request label ownership, branch mapping and automation guidance.
+version: '1.0'
+author: LightSpeed Team
+maintainer: LightSpeed Team
+status: active
+last_updated: '2026-11-30'
+owners: ["lightspeedwp/maintainers"]
+tags: ["labelling", "labels", "pull-requests", "automation"]
+---
+
 # .github/PR_LABELS.md
 
 <!-- BADGES-START -->
@@ -25,7 +38,7 @@
 [![workflow-lint](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml)
 <!-- BADGES-END -->
 
-> **Note:** PR `type:*` labels are router-owned for every base branch. For PRs targeting `develop`, branch-derived priority and file-derived `area:*`/`lang:*` labels are labeler-owned, and status/fallback priority defaults are agent-owned. Canonical definitions remain in ../../../../../../.github/labels.yml.
+> **Note:** PR `type:*` labels are router-owned for configured branch types on every base branch; unknown types require manual classification. For PRs targeting `develop`, branch-derived priority and file-derived `area:*`/`lang:*` labels are labeler-owned, and status/fallback priority defaults are agent-owned. Canonical definitions remain in ../../../../../../.github/labels.yml.
 
 ---
 
@@ -38,14 +51,14 @@ Use this reference for consistent, correct PR labels and full alignment with aut
 
 ## Branch Prefixes
 
-Use `.github/branch-types.yml` for PR templates and `.github/branch-labels.yml` for exactly one branch-derived `type:*` label. The router consumes those files; do not duplicate PR type rules in `.github/labeler.yml` or PR-template frontmatter.
+Use `.github/branch-types.yml` for PR templates and `.github/branch-labels.yml` for one branch-derived `type:*` on configured branch types. Unknown types use the fallback template without an automatic type. Do not duplicate PR type rules in `.github/labeler.yml` or PR-template frontmatter.
 
 ---
 
 ## PR Templates & Usage
 
 - Select the correct template for your PR type.
-- The router assigns `type:*` for every base branch; for `develop`-targeted PRs, the labelling agent and file labeler set the remaining defaults.
+- For configured branch types, the router assigns `type:*` for every base branch; unknown types require manual classification; for `develop`-targeted PRs, the labelling agent and file labeler set the remaining defaults.
 - Each PR must have:
   - Exactly one `status:*` (e.g., `status:needs-review`)
   - Exactly one `priority:*`
@@ -57,7 +70,7 @@ Use `.github/branch-types.yml` for PR templates and `.github/branch-labels.yml` 
 
 ## Label Automation
 
-- PR `type:*` assignment is handled by the **branch/template router** ([pr-template-router.js](../../../../../../scripts/pr-template-router.js)).
+- For configured branch types, PR `type:*` assignment is handled by the **branch/template router** ([pr-template-router.js](../../../../../../scripts/pr-template-router.js)).
 - **Branch-priority and file-owned `area:*`/`lang:*` rules** for `develop`-targeted PRs are defined in [labeler.yml](../../../../../../.github/labeler.yml). The syncing labeler must not declare router-owned PR type labels.
 - On `develop`-targeted PRs, the labelling agent automatically removes or migrates non-canonical and legacy labels.
 
@@ -73,7 +86,7 @@ Use `.github/branch-types.yml` for PR templates and `.github/branch-labels.yml` 
 
 ## Usage Notes
 
-- PR type is router-assigned for every base branch. On `develop`-targeted PRs, status, priority and file-owned labels are automated and validated; maintainers may adjust labels within the repository taxonomy. Linear classification remains independent.
+- PR type is router-assigned for configured branch types on every base branch; unknown types require manual classification. On `develop`-targeted PRs, status, priority and file-owned labels are automated and validated; maintainers may adjust labels within the repository taxonomy. Linear classification remains independent.
 - For a full list of canonical PR labels and colours, see [labels.yml](../../../../../../.github/labels.yml).
 
 ---

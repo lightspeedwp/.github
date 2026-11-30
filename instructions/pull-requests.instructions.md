@@ -115,7 +115,7 @@ See [BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md) for full details and 
    Example: `[Feature] Block Patterns: Add new testimonial pattern (Closes #201)`
 
 5. **Review and confirm labels**
-   - The PR router assigns the branch-derived `type:*` for every base branch. For PRs targeting `develop`, the labeler assigns branch-priority and file-derived `area:*`/`lang:*`, and the labelling agent assigns status and fallback priority. PRs targeting other branches do not receive those labeler/agent defaults from the PR-triggered automation. Template frontmatter does not apply labels.
+   - For configured branch types, the PR router assigns the branch-derived `type:*` for every base branch; unknown types require manual classification. For PRs targeting `develop`, the labeler assigns branch-priority and file-derived `area:*`/`lang:*`, and the labelling agent assigns status and fallback priority. PRs targeting other branches do not receive those labeler/agent defaults from the PR-triggered automation. Template frontmatter does not apply labels.
    - **Minimum required labels:**
      - One `status:*` (e.g. `status:needs-review`)
      - One `type:*` (e.g. `type:feature`, `type:bug`, etc.)

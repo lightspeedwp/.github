@@ -108,7 +108,7 @@ implementation: agents/labeling-agent/
 
 - **Comprehensive Error Handling:**
   - Exponential backoff retry logic for API calls (max 3 attempts)
-  - Graceful degradation on configuration errors
+  - Fail-fast loading for labels, issue types and PR branch mappings; missing or malformed labeler rules degrade to an empty rule set with a warning
   - Structured error reporting with detailed context
   - Per-step error isolation prevents cascade failures
 

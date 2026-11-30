@@ -132,7 +132,7 @@ Labels tracking automation markers, process state, and housekeeping.
 | `meta:no-issue-activity` | 4E575F | No recent issue activity | Applied by automation for stale issues |
 | `meta:no-pr-activity` | 4E575F | No recent PR activity | Applied by automation for stale PRs |
 | `meta:stale` | 4E575F | Marked as stale for review | Manual; indicates item needs fresh review |
-| `meta:dependabot-security` | 810E18 | Dependabot update appears security-related and eligible for guarded automation | Applied by Dependabot for security updates |
+| `meta:dependabot-security` | 810E18 | Dependabot update appears security-related and eligible for guarded automation | Legacy/manual marker; the current workflow has no dedicated Dependabot labelling job |
 
 ---
 

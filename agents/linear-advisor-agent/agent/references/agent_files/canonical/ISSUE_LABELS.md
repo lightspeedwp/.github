@@ -1,3 +1,16 @@
+---
+file_type: documentation
+title: Issue Labelling Guide
+description: Canonical issue label families, defaults and labelling automation guidance.
+version: '1.0'
+author: LightSpeed Team
+maintainer: LightSpeed Team
+status: active
+last_updated: '2026-11-30'
+owners: ["lightspeedwp/maintainers"]
+tags: ["labelling", "labels", "issues", "automation"]
+---
+
 # .github/ISSUE_LABELS.md
 
 <!-- BADGES-START -->

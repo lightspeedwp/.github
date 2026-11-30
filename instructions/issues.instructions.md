@@ -85,7 +85,7 @@ See [FRONTMATTER_SCHEMA.md](../docs/FRONTMATTER_SCHEMA.md) and [frontmatter.sche
 
 ## 3. Choosing the Right Issue Template
 
-- Use the [GitHub Issues page](https://github.com/lightspeedwp/.github/issues/new/choose) and select the template matching your intent:
+- Use the **New issue** button in the repository where the issue belongs, then select the template matching your intent:
   - Bug report, Feature request, Documentation, Task, Design, Epic, Story, Improvement, Maintenance, Security, Integration, Compatibility, Performance, Test Coverage, Automation, AI Ops, and more.
 - Each template is tailored for its use case and includes relevant fields, checklists, and references.
 - See all templates in [.github/ISSUE_TEMPLATE/](../.github/ISSUE_TEMPLATE/)

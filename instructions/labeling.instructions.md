@@ -3,6 +3,9 @@ file_type: instructions
 title: Unified Labelling Agent Instructions
 description: "Canonical instructions for the unified labelling automation system. Describes mission, strategy, configuration, and best practices for label management across issues, PRs, and discussions."
 applyTo: "**"
+scope: organization-wide
+version: "2.0"
+status: active
 last_updated: '2026-11-30'
 owners: ["lightspeedwp/maintainers"]
 tags: ["labelling", "labels", "automation", "github"]
@@ -55,7 +58,7 @@ The labelling system operates on two complementary principles:
 
 2. **Agent-Driven Automation**: A unified agent (`labeling.agent.md`, `labeling.agent.js`) orchestrates all labelling tasks:
    - Fetches rules from canonical configuration files
-   - Applies labeler-owned branch-priority/file labels on `develop`-targeted PRs and issue content heuristics; the PR router owns PR type defaults for every base branch
+   - Applies labeler-owned branch-priority/file labels on `develop`-targeted PRs and issue content heuristics; the PR router owns PR type defaults for configured branch types on every base branch; unknown types require manual classification
    - Enforces one-hot constraints (exactly one `status:*`, `priority:*`, and `type:*` per issue/PR)
    - Standardises non-canonical labels to match the canonical set
    - Generates audit reports and optional GitHub artifacts
@@ -74,7 +77,7 @@ The labelling system follows this 7-step execution flow:
 4. **Apply**: The router adds PR types; the labeler adds branch-priority/file labels; the agent adds status, fallback priority and issue types
 5. **Enforce**: Remove conflicting labels (e.g., ensure only one `status:*`)
 6. **Standardise**: Migrate non-canonical labels to canonical equivalents (using aliases if defined)
-7. **Report**: Generate audit summary and optionally commit to repository
+7. **Report**: Generate an audit summary and upload the workflow report artifact
 
 ## Configuration Files (Single Source of Truth)
 
@@ -178,6 +181,27 @@ The labelling system follows this 7-step execution flow:
 
 ## Execution Flow Diagram
 
+```mermaid
+flowchart TD
+  accTitle: Labelling automation execution flow
+  accDescr: PR events route branch types through the PR router, while issue, develop-targeted PR and discussion events run the unified labelling agent.
+  PR["GitHub PR event"] --> RouterWorkflow["pr-template-routing.yml"]
+  RouterWorkflow --> Router["scripts/pr-template-router.js"]
+  BranchTypes["branch-types.yml"] --> Router
+  BranchLabels["branch-labels.yml"] --> Router
+  Router --> PRType["Apply router-owned PR type"]
+
+  Event["GitHub issue, develop PR or discussion event"] --> AgentWorkflow["labeling-unified.yml"]
+  AgentWorkflow --> Rules["Load canonical rules"]
+  Rules --> Analyse["Analyse item"]
+  Analyse --> Apply["Apply matching labels"]
+  Apply --> Enforce["Enforce one-hot status, priority and type"]
+  Enforce --> Standardise["Standardise aliases"]
+  Standardise --> Report["Generate report"]
+```
+
+**Plain-text alternative:**
+
 ```
 GitHub PR event
     ↓
@@ -189,7 +213,7 @@ scripts/pr-template-router.js
     ↓
 Apply router-owned PR type
 
-GitHub issue/PR/discussion event
+GitHub issue/develop PR/discussion event
     ↓
 labeling-unified.yml Workflow
     ↓
@@ -199,30 +223,9 @@ Fetch Canonical Rules
 ├── labeler.yml (branch-priority + file-owned area/lang patterns)
 └── issue-types.yml (native issue type mappings)
     ↓
-Analyse Item
-├── Check changed files (PRs)
-├── Check branch name (PRs)
-├── Check issue template type
-└── Apply content heuristics
+Analyse Item → Apply Matching Labels → Enforce One-Hot Constraints
     ↓
-Apply Matching Labels
-├── Add canonical labels found
-└── Respect existing labels
-    ↓
-Enforce Constraints
-├── One-hot: Ensure exactly one status:*
-├── One-hot: Ensure exactly one priority:*
-└── One-hot: Ensure exactly one type:*
-    ↓
-Standardise Non-Canonical
-├── Find aliases in labels.yml
-└── Migrate legacy → canonical
-    ↓
-Generate Report
-├── Audit log (what was applied/removed)
-└── Optional: Commit to .github/reports/
-    ↓
-Complete
+Standardise Non-Canonical Labels → Generate Report → Complete
 ```
 
 ## Best Practices
@@ -268,7 +271,7 @@ The labelling system produces:
 
 1. **Updated Labels on Issue/PR**: Labels are applied based on rules and constraints
 2. **Workflow Summary**: Logged to workflow run output showing which labels were applied/removed and why
-3. **Optional Artifact**: If `report_commit=true`, an audit report is generated and committed to `.github/reports/labeling/`
+3. **Report Artifact**: The workflow uploads `.github/reports/labeling/` as an artifact; there is no `report_commit` input
 4. **Audit Log**: Available in workflow logs for debugging and compliance
 
 ## Integration Points

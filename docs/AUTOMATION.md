@@ -151,7 +151,7 @@ For complete label definitions, categories, naming conventions, and per-issue/PR
 2. Document use case and justify against existing labels
 3. Require approval from 2 governance team members
 4. Update [LABELING.md](./LABELING.md) with label definition
-5. Label takes effect on next label-sync workflow run
+5. Label takes effect after the approved registry update is applied to GitHub; `labeling-unified.yml` does not synchronise label definitions
 
 ### Deprecating Labels
 
@@ -272,7 +272,7 @@ All workflows must:
 
 **Standard Workflows (require 2 Platform Team approvals):**
 
-- Labelling and label sync workflows
+- Labelling workflows and external/manual label-definition synchronisation
 - Security scanning and dependency management
 - Release automation and versioning
 

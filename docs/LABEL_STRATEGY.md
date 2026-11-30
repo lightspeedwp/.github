@@ -30,7 +30,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 ## 2. Unified Labeling Agent & Workflow
 
 - **Single Agent, Single Workflow:** Issue labelling, status/priority enforcement and standardisation are handled by the unified `labeling.agent.js` and `labeling-unified.yml`.
-- **Router-Owned PR Types:** PR `type:*` labels are assigned exclusively by `.github/branch-labels.yml` and `scripts/pr-template-router.js`, preserving the repository's one-type convention. Linear classification remains independent: do not infer it from GitHub labels or copy a linked issue's type.
+- **Router-Owned PR Types:** For configured branch types, `.github/branch-labels.yml` and `scripts/pr-template-router.js` assign one PR `type:*` for every base branch. Unknown branch types use the fallback template but receive no automatic type. On `develop` PRs the agent reconciles duplicate types; other base branches require manual reconciliation. Linear classification remains independent.
 - **Labeler-Owned Defaults:** For PRs targeting `develop`, `.github/labeler.yml` manages branch-derived `priority:*` defaults and file-derived `area:*`/`lang:*` labels. It must not declare router-owned type labels because `sync-labels: true` would remove them when duplicate branch rules do not match.
 - **Org-wide Config:** Label logic is controlled by `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml`.
 
@@ -77,14 +77,14 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ### A. Automated & Manual Application
 
-- **Branch Prefix Mapping:** Branch names auto-assign `type:*` through the PR template router for every base branch. For PRs targeting `develop`, the file labeler assigns branch-derived priority only for `hotfix/`, `security/` and `a11y/`; the labelling agent assigns `status:needs-review` and fallback priority for other prefixes.
+- **Branch Prefix Mapping:** For configured branch types, branch names auto-assign `type:*` through the PR template router for every base branch; unknown types use the fallback template without an automatic type. For PRs targeting `develop`, the file labeler assigns branch-derived priority only for `hotfix/`, `security/` and `a11y/`; the labelling agent assigns `status:needs-review` and fallback priority for other prefixes.
 - **File Path Matching:** PRs targeting `develop` and touching specific files/folders auto-get `area:*` or `lang:*` labels through the file labeler.
 - **PR Templates:** Prompt for changelog entries, release labels, and linked issues.
 
 ### B. Minimum Required Labels per PR
 
 - **One** `status:*` (agent default on `develop`-targeted PRs; set manually for other base branches)
-- **One** `type:*` (router-assigned from the branch prefix for every base branch)
+- **One** `type:*` (router-assigned from configured branch prefixes for every base branch; unknown types require manual classification)
 - **One** `priority:*` (branch default or agent fallback on `develop`-targeted PRs; set manually otherwise)
 - **At least one** `area:*` or `comp:*` for `develop`-targeted PRs when files match a rule
 - **Release:** `release:patch`, `release:minor`, or `release:major` as required
@@ -92,7 +92,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 
 ### C. PR Automation
 
-- **Labeler:** For PRs targeting `develop`, `.github/labeler.yml` applies branch-derived `priority:*` defaults and file-owned `area:*`/`lang:*` labels. PR `type:*` labels remain router-owned for every base branch and are never declared in the syncing labeler.
+- **Labeler:** For PRs targeting `develop`, `.github/labeler.yml` applies branch-derived `priority:*` defaults and file-owned `area:*`/`lang:*` labels. PR `type:*` labels remain router-owned for configured branch types on every base branch and are never declared in the syncing labeler.
 - **Changelog Enforcement:** PRs missing changelog/release labels block merges; workflows auto-add `meta:needs-changelog` if absent.
 - **Status Transition:** Only one `status:*` at a time (e.g., `needs-review` → `needs-qa` → `ready-for-deployment`)
 - **Release Workflow:** Labels guide automated changelog compilation and semantic versioning after merge.
@@ -140,7 +140,7 @@ This document describes how LightSpeed uses GitHub labels to power automation, s
 ## 5. How Labels Are Applied
 
 - **Automation:**
-  - The router assigns PR type for every base branch. For `develop`-targeted PRs, file changes trigger area/lang labels and branch changes trigger priority defaults via the file labeler.
+  - For configured branch types, the router assigns PR type for every base branch; unknown types require manual classification. For `develop`-targeted PRs, file changes trigger area/lang labels and branch changes trigger priority defaults via the file labeler.
   - For `develop`-targeted PRs, the labelling agent enforces one-hot status and fallback priority; the router supplies the canonical PR type.
   - For `develop`-targeted PRs, missing or non-canonical labels are auto-corrected to match `.github/labels.yml`.
   - Changelog and release hygiene labels are nudged as needed (`meta:needs-changelog`, etc).
@@ -228,7 +228,7 @@ The labelling agent automates issue labelling, status/priority enforcement, issu
 
 ```javascript
 // Simplified orchestration from scripts/agents/labeling.agent.js.
-// The production agent refreshes live labels between stages.
+// routerType is the router-owned type already present on the PR, if any.
 import { fetchCanonicalLabels } from "./includes/label-lookup.js";
 import { fetchLabelerRules, applyLabelerRules } from "./includes/labeler-utils.js";
 import {
@@ -237,14 +237,24 @@ import {
   applyDefaultPriority,
 } from "./includes/status-enforcer.js";
 
-async function applyManagedLabels({ github, context, currentLabels, dryRun = false }) {
+async function applyManagedLabels({
+  github,
+  context,
+  currentLabels,
+  routerType,
+  dryRun = false,
+}) {
   const isPR = Boolean(context.payload.pull_request);
   const number = isPR
     ? context.payload.pull_request.number
     : context.payload.issue?.number;
   const owner = context.repo.owner;
   const repo = context.repo.repo;
-  const target = { github, owner, repo, number, currentLabels, dryRun };
+  const hasRouterType = Boolean(routerType && currentLabels.includes(routerType));
+  const orderedLabels = hasRouterType
+    ? [routerType, ...currentLabels.filter((label) => label !== routerType)]
+    : [...currentLabels];
+  const target = { github, owner, repo, number, currentLabels: orderedLabels, dryRun };
 
   const canonicalLabels = fetchCanonicalLabels();
   const labelerRules = fetchLabelerRules();
@@ -255,9 +265,17 @@ async function applyManagedLabels({ github, context, currentLabels, dryRun = fal
     skipFamilies: isPR ? ["type:"] : [],
   });
 
-  await enforceOneHotLabels(target);
-  await applyDefaultStatus({ ...target, isPR });
-  await applyDefaultPriority(target);
+  // Defaults must see labels written earlier in this run. Keep the router-owned
+  // type first so generic one-hot enforcement cannot remove it.
+  const mergedLabels = [...new Set([...orderedLabels, ...applied])];
+  const reconciliationLabels = hasRouterType
+    ? [routerType, ...mergedLabels.filter((label) => label !== routerType)]
+    : mergedLabels;
+  const reconciledTarget = { ...target, currentLabels: reconciliationLabels };
+
+  await enforceOneHotLabels(reconciledTarget);
+  await applyDefaultStatus({ ...reconciledTarget, isPR });
+  await applyDefaultPriority(reconciledTarget);
 
   return { canonicalLabels, applied };
 }

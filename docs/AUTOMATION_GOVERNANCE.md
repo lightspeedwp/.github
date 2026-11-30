@@ -66,7 +66,7 @@ This document defines governance policies and standards for:
 1. Create PR with label addition to `labels.yml`
 2. Document use case in PR description
 3. Require approval from 2 Platform Team members
-4. Label takes effect on next label-sync workflow run
+4. Label takes effect after the approved registry update is applied to GitHub; `labeling-unified.yml` does not synchronise label definitions
 
 #### Deprecating Labels
 
@@ -107,7 +107,7 @@ Repositories may have specific labels not in the canonical set.
 - **Single-select Enforcement:** Exactly one `status:*`, one `priority:*` and one `type:*` per item; multiple `area:*`, `comp:*` and `lang:*` labels remain valid.
 - **Issue Types:** Classification is set via the Issue Type field and mirrored by `type:*` labels (for example, `type:bug`, `type:feature`). These labels are applied and normalised by the labeling agent using the canonical mapping in `.github/issue-types.yml` and the [Issue Types Guide](./ISSUE_TYPES.md).
 - **Org Standards:** All labels must match org-wide colours and naming defined in `.github/labels.yml` and documented in the [Issue Labels Guide](./ISSUE_LABELS.md) and [Issue Types Guide](./ISSUE_TYPES.md).
-- **Automated Assignment:** Label assignment and enforcement is handled by the unified labelling agent and described in its specification.
+- **Automated Assignment:** For configured branch types, the PR router assigns branch-derived PR types for every base branch; unknown types require manual classification; the file labeler assigns branch-priority and file-derived labels on `develop` PRs; the labelling agent assigns issue types, status and fallback priority and reconciles one-hot families.
 
 ---
 
@@ -118,7 +118,7 @@ Repositories may have specific labels not in the canonical set.
 **Standard Workflows (require Platform Team approval):**
 
 - Labeling workflows
-- Label sync workflows
+- External/manual label-definition synchronisation (not provided by `labeling-unified.yml`)
 - Security scanning
 - Dependency management
 - Release automation
@@ -210,8 +210,7 @@ Opt-outs: use `<!-- meta: off -->` (legacy `<!-- branding: off -->`) for body-le
 
 **Post-deployment:**
 
-- `label-sync` workflow validates and syncs across repositories
-- Orphan label detection creates issues for review
+- Repository label definitions are managed through approved registry changes; the five-job labelling workflow has no cross-repository label-sync or orphan-detection job
 
 ---
 

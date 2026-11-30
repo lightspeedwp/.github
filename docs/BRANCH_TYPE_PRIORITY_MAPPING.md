@@ -34,7 +34,7 @@
 
 ## Executive Summary
 
-Review priority tiers are guidance for reviewers, not GitHub `priority:*` labels. For PRs targeting `develop`, the labeler assigns `priority:critical` to `hotfix/` and `security/`, and `priority:important` to `a11y/`; the agent supplies `priority:normal` otherwise when it runs. The `labeling-unified.yml` pull-request trigger does not target other base branches, and scheduled or manual runs without an issue/PR payload do not reconcile those PRs. The router assigns PR types from `.github/branch-labels.yml` for every base branch; templates come from `.github/branch-types.yml`.
+Review priority tiers are guidance for reviewers, not GitHub `priority:*` labels. For PRs targeting `develop`, the labeler assigns `priority:critical` to `hotfix/` and `security/`, and `priority:important` to `a11y/`; the agent supplies `priority:normal` otherwise when it runs. The `labeling-unified.yml` pull-request trigger does not target other base branches, and scheduled or manual runs without an issue/PR payload do not reconcile those PRs. For configured branch types, the router assigns PR types from `.github/branch-labels.yml` for every base branch; unknown types require manual classification; templates come from `.github/branch-types.yml`. PRs targeting other bases require manual labels, including `priority:critical` for `hotfix/` and `security/`.
 
 This document maps each of the top 15-20 branch types to:
 
@@ -357,7 +357,7 @@ Branch type automatically selects corresponding PR template:
 
 Label ownership is split by signal:
 
-- The PR router maps branch prefixes to exactly one `type:*` label through `.github/branch-labels.yml`.
+- For configured branch types, the PR router assigns one `type:*` through `.github/branch-labels.yml`; unknown types use the fallback template without an automatic type.
 - The labeler maps `hotfix/` and `security/` to `priority:critical`, and `a11y/` to `priority:important`.
 - The labelling agent supplies `priority:normal` when no branch priority matches, plus status and one-hot reconciliation.
 - File-derived `area:*` and `lang:*` labels come from `.github/labeler.yml`; template frontmatter does not apply labels.
