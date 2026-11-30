@@ -1,23 +1,28 @@
 ---
-mode: "agent"
+file_type: prompt
+title: Normalise GitHub Label Documentation
 description: "Normalise all .github docs and configs to the canonical label + issue-type strategy, fix frontmatter references, and align human-readable references across the repo."
+mode: "agent"
 model: "gpt-4.1"
 tools: ["codebase", "search", "editFiles"]
+last_updated: '2026-11-30'
+owners: ["lightspeedwp/maintainers"]
+tags: ["labelling", "labels", "documentation", "automation"]
 ---
 
 # Normalise .github Documentation for Labels, Issue Types, and Frontmatter
 
 ## 0. Goal
 
-You are working on the `lightspeedwp/.github` repository, branch **`recover/readmes`**.  
+You are working in the `lightspeedwp/.github` repository. Start from current `develop` on a valid `{type}/{scope}-{title}` branch; do not reuse historical branch names.
 Your job is to:
 
-1. **Align configuration** (`labels.yml`, `labeler.yml`, `issue-types.yml`) with the agreed label & issue-type strategy.
+1. **Align configuration** (`labels.yml`, `branch-labels.yml`, `labeler.yml`, `issue-types.yml`) with the agreed label & issue-type strategy; treat `.github/labels.yml` as read-only unless explicit approval exists.
 2. **Normalise documentation** in `docs/` and `.github/` so that:
    - All references to labels and issue types match the canonical configuration.
    - All frontmatter `references` arrays are accurate and machine-useful.
    - All human-readable “References” sections at the bottom of files are correct and in sync with frontmatter.
-3. **Remove `type:*` labels from configuration and documentation** while keeping **Issue Types** themselves intact. Classification should be via Issue Type fields, not label prefixes.
+3. **Preserve exactly one primary `type:*` label** while keeping GitHub and Linear classification independent. The PR router owns PR types; the labeling agent owns issue-type resolution; Linear must not inherit GitHub taxonomy.
 
 Work in **UK English**, preserve the existing structure and tone of each document, and prefer minimal edits that strictly improve consistency.
 
@@ -30,6 +35,7 @@ You have access to:
 - The repository contents (including the uploaded zip snapshot for this branch).
 - Canonical configuration files in repo root or `.github/`:
   - `.github/labels.yml`
+  - `.github/branch-labels.yml`
   - `.github/labeler.yml`
   - `.github/issue-types.yml`
 - Documentation under:
@@ -50,11 +56,14 @@ You have access to:
 
 When editing files, always respect these rules:
 
-1. **No `type:*` labels in configuration or docs**
-   - Remove `type:*` label definitions from `.github/labels.yml`.
-   - Remove `type:*` label usage from `.github/labeler.yml`.
-   - Update all docs that currently talk about `type:*` labels (e.g. `LABEL_STRATEGY.md`, `ISSUE_CREATION_GUIDE.md`, `PR_CREATION_PROCESS.md`, `AUTOMATION_GOVERNANCE.md`) so they describe **Issue Types** and Project fields, not `type:*` labels.
-   - Keep **Issue Types** as-is in `issue-types.yml` and docs; just stop mirroring them with label prefixes.
+**Locked registry:** Never edit `.github/labels.yml` without explicit approval. If alignment requires a registry change, stop and use a `[LABEL-UPDATE-REQUEST]`.
+
+1. **Exactly one primary `type:*` label**
+   - Keep canonical `type:*` definitions in `.github/labels.yml`.
+   - Keep PR type defaults in `.github/branch-labels.yml`; never declare them in `.github/labeler.yml`.
+   - Keep native issue type mappings in `.github/issue-types.yml`; the labeling agent resolves issue types.
+   - Update docs so the router owns PR types, the labeler owns branch-priority/file labels, and the agent owns status/fallback priority and issue-type resolution.
+   - Keep GitHub and Linear classification independent; never copy or export GitHub type labels into Linear.
 
 2. **Canonical label strategy**
    - Treat `.github/labels.yml` as the single source of truth for:
@@ -102,16 +111,17 @@ When editing files, always respect these rules:
 ### Phase 1 – Build a Canonical Model
 
 1. **Inspect configuration:**
-   - Read `.github/labels.yml`, `.github/labeler.yml`, `.github/issue-types.yml`.
+   - Read `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, `.github/issue-types.yml`.
    - Construct an internal model of:
      - Label families and members (from `labels.yml`).
-     - File/branch → label rules (from `labeler.yml`), excluding type labels.
-     - Issue Types (from `issue-types.yml`) → canonical names and colours.
+     - PR branch → type rules (from `branch-labels.yml`).
+     - Branch-priority and file → label rules (from `labeler.yml`), excluding type labels.
+     - Native Issue Types (from `issue-types.yml`) → canonical names and colours.
 
 2. **Apply minimal-path label changes (config side):**
-   - Remove all `type:*` labels from `.github/labels.yml`.
+   - Keep canonical `type:*` labels in `.github/labels.yml` and exactly one PR type default per configured branch in `.github/branch-labels.yml`.
    - Ensure env/compat/lang/area/comp/meta/ai-ops/release/discussion label families exist and are correctly coloured and described.
-   - In `.github/labeler.yml`, remove any rules that assign `type:*` labels; keep status/priority/area/lang rules.
+   - In `.github/labeler.yml`, remove any rules that assign `type:*` labels; keep labeler-owned branch-priority and file-derived area/lang rules. Status and fallback priority remain agent-owned.
    - Do **not** change `issue-types.yml` beyond what’s necessary to keep it consistent with docs.
 
 3. **Identify canonical label docs:**
@@ -128,8 +138,10 @@ When editing files, always respect these rules:
 For each Markdown file in `docs/` and `.github/`:
 
 1. **Normalise label semantics:**
-   - Search for any mention of `type:*` labels.
-     - Replace with wording that refers to **Issue Types** and Project fields, not labels. E.g., “Select an Issue Type (Bug, Feature, Task…)” rather than “Apply `type:bug`”.
+   - Preserve accurate `type:*` label documentation:
+     - PRs have exactly one router-assigned type from `branch-labels.yml`.
+     - Issues use native issue type, content and `type:task` fallback resolution.
+     - Never replace all type-label mentions with Issue Types or copy them into Linear.
    - Ensure label family descriptions match the canonical model built from `labels.yml`:
      - Status, priority, area/comp, env, compat, lang, release, meta, contrib, ai-ops, discussion.
    - Where docs currently list label examples that no longer exist, update them to valid labels or remove the examples.
@@ -137,7 +149,7 @@ For each Markdown file in `docs/` and `.github/`:
 2. **Align branching / workflow docs with label strategy:**
    - In `BRANCHING_STRATEGY.md` and `WORKFLOWS.md`, ensure:
      - They say Issue Types + project fields carry the semantics.
-     - Labels are described as **routing and automation signals** (status, priority, area, etc.), not as a parallel type system.
+     - Labels are **routing and automation signals**, including exactly one `type:*`; Issue Types and project fields remain separate semantic metadata.
 
 3. **Normalise discussion/community labels:**
    - Ensure `LABEL_STRATEGY.md` and any community docs use the canonical `discussion:*` family (e.g., `discussion:community`, `discussion:showcase`) instead of bare `community`, `showcase`, etc. :contentReference[oaicite:19]{index=19}
@@ -161,16 +173,17 @@ For each Markdown file in `docs/` and `.github/`:
 ### Phase 3 – Validation & Reporting
 
 1. **Self-checks:**
-   - Search the entire workspace for `type:` labels in YAML and Markdown:
-     - `type:` in `labels.yml` → should only exist as values in `issue-types.yml`, not label names.
-     - `type:` in docs → should not suggest adding `type:*` labels to issues/PRs.
+   - Check `type:` usage in YAML and Markdown:
+     - Canonical `type:*` names remain in `labels.yml`.
+     - PR docs describe router ownership; issue docs describe agent resolution.
+     - Docs never suggest duplicate types or exporting GitHub classification into Linear.
    - Check for references to:
      - `FRONTMATTER-SCHEMA.md` (should be `FRONTMATTER_SCHEMA.md` or whatever the canonical filename is). :contentReference[oaicite:23]{index=23}
      - `labels-guide.md` (should be the current label doc: `ISSUE_LABELS.md` or `LABEL_STRATEGY.md`).
    - Ensure all `references:` frontmatter entries resolve to existing paths.
 
 2. **CI alignment:**
-   - Ensure that any doc references to workflows and agents (`labeling.yml`, `labeling.agent.js`, release workflows, frontmatter validation workflow) match actual filenames in `.github/workflows/` and `.github/agents/`.
+   - Ensure that any doc references to workflows and agents (`labeling-unified.yml`, `labeling.agent.js`, release workflows, frontmatter validation workflow) match actual filenames in `.github/workflows/` and `scripts/agents/`.
 
 3. **Output a summary (for humans):**
    - List:
@@ -223,13 +236,13 @@ Handle each file in isolation but keep the **global model** of labels and issue 
 At the end of your run you should have:
 
 1. **Updated configuration files** with:
-   - No `type:*` labels in `labels.yml`.
+   - Canonical `type:*` labels retained in `labels.yml` and router-owned PR defaults in `branch-labels.yml`.
    - No `type:*` assignments in `labeler.yml`.
    - Unchanged but verified `issue-types.yml`.
 
 2. **Updated documentation** where:
    - All label references match `.github/labels.yml`.
-   - All Issue Type references match `.github/issue-types.yml` and do **not** tell users to apply `type:*` labels manually.
+   - PR types are router-owned, issue types are agent-resolved, and GitHub/Linear classification remains independent.
    - Frontmatter `references` and footer “References” sections are consistent and valid.
    - Links reflect the current `docs/` and `.github/` structure.
 

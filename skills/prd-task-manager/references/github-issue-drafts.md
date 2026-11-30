@@ -62,16 +62,15 @@ Generate Markdown issue drafts for manual review before creating issues.
 - type:feature
 - type:bug
 - type:test
-- type:content
-- type:design-system
-- type:block-theme
-- type:block-plugin
-- area:theme-json
-- area:patterns
-- area:accessibility
+- type:docs
+- type:design
+- area:block-editor
+- area:theme
+- area:design-system
+- area:a11y
 - area:performance
 - priority:high
-- priority:medium
+- priority:normal
 - priority:low
 
-Branch mapping note: QA and test branches both map to type:test in .github/labeler.yml via head-branch ["^test/.*", "^qa/.*"].
+Branch mapping note: QA and test branches both receive `type:test` from the PR router's `.github/branch-labels.yml` mapping. Do not duplicate PR type rules in `.github/labeler.yml`.
