@@ -36,6 +36,22 @@ describe("agent-spec-validator", () => {
     expect(result.errors[0]).toMatch(/AGENT.md not found/);
   });
 
+  test.each(["null", "42", "[claude]", "2026-07-22"])(
+    "rejects non-mapping frontmatter: %s",
+    (frontmatter) => {
+      const dir = tmpAgent(frontmatter);
+      try {
+        expect(hook.validate(dir)).toEqual({
+          valid: false,
+          errors: ["YAML frontmatter must be a mapping"],
+          warnings: [],
+        });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   test("missing required fields fail", () => {
     const dir = tmpAgent("name: Only Name");
     const result = hook.validate(dir);

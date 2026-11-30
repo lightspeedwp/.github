@@ -83,18 +83,19 @@ function lineOf(content, index) {
 }
 
 /**
- * @param {string} targetPath Path to an agent (or any) directory.
+ * @param {string} targetPath Path to a file or directory to audit.
  * @returns {{valid: boolean, errors: string[], warnings: string[]}}
  */
 function validate(targetPath) {
   const errors = [];
   const warnings = [];
 
-  const files = getAllFiles(targetPath).filter(isScannable);
+  const isFile = fs.statSync(targetPath).isFile();
+  const files = (isFile ? [targetPath] : getAllFiles(targetPath)).filter(isScannable);
 
   for (const file of files) {
     const content = fs.readFileSync(file, "utf8");
-    const rel = path.relative(targetPath, file);
+    const rel = isFile ? path.basename(file) : path.relative(targetPath, file);
 
     if (content.includes(SKIP_DIRECTIVE)) {
       warnings.push(`Security audit skipped via directive in ${rel}`);

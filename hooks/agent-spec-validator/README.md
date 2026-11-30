@@ -21,11 +21,25 @@ Validates agent AGENT.md YAML frontmatter for required multi-provider fields and
 
 pre-commit, pre-push
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:563eb611a64e397dd9a268bf5492f4338505d20686679043f19b56c92bd6174e -->
+
 ## Usage
+
+Pass the agent directory that contains `AGENT.md` as `<path>`.
 
 ```bash
 node hooks/agent-spec-validator/index.js <path>
 ```
+
+For example, from the repository root:
+
+```bash
+node hooks/agent-spec-validator/index.js agents/chat-closure-agent
+```
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Programmatic:
 

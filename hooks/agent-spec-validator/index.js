@@ -48,8 +48,12 @@ function validate(agentPath) {
     };
   }
 
+  if (Object.prototype.toString.call(frontmatter) !== "[object Object]") {
+    return { valid: false, errors: ["YAML frontmatter must be a mapping"], warnings };
+  }
+
   for (const field of REQUIRED_FIELDS) {
-    const value = frontmatter ? frontmatter[field] : undefined;
+    const value = frontmatter[field];
     if (value === undefined || value === null || value === "") {
       errors.push(`Missing required field: ${field}`);
     }

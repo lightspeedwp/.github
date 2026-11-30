@@ -79,7 +79,7 @@ agentFiles.forEach(({ filePath, displayPath }) => {
   try {
     const frontmatter = yaml.load(frontmatterMatch[1]);
 
-    if (!frontmatter?.file_type) {
+    if (!Object.hasOwn(frontmatter ?? {}, 'file_type')) {
       const error = 'Missing file_type';
       console.log(`❌ ${displayPath}: ${error}`);
       results.total++;
@@ -89,8 +89,11 @@ agentFiles.forEach(({ filePath, displayPath }) => {
     }
 
     if (frontmatter.file_type !== 'agent') {
-      console.log(`ℹ️  ${displayPath}: Skipped (file_type=${frontmatter.file_type})`);
-      results.skipped++;
+      const error = "Invalid file_type: expected 'agent'";
+      console.log(`❌ ${displayPath}: ${error}`);
+      results.total++;
+      results.failed++;
+      results.errors.push({ file: displayPath, error });
       return;
     }
 

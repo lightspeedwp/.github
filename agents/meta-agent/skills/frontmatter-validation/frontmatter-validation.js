@@ -26,7 +26,7 @@ function validateFrontmatter(filePath, schema) {
  * @returns {object} Validation result with errors and warnings
  */
 function validateFrontmatterContent(content, schema) {
-  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
+  const frontmatterMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
 
   if (!frontmatterMatch) {
     return {

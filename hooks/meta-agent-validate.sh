@@ -43,26 +43,30 @@ const file = process.argv[2];
 const content = execFileSync('git', ['show', '--end-of-options', `:${file}`], { encoding: 'utf8' });
 const repoType = detectRepoType('.');
 const schemaPath = `./schemas/${repoType}.frontmatter.schema.json`;
+// Schema files are optional (generic repos have no bundled schema).
+// Warn on a missing, unreadable or invalid schema, but still validate YAML.
 let schema = {};
-if (fs.existsSync(schemaPath)) {
-  try {
-    schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
-  } catch {
-    // Preserve the fallback when the optional schema cannot be parsed.
+let schemaWarning;
+try {
+  const parsed = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
+  if (!Array.isArray(parsed?.required) ||
+      parsed.required.some((field) => typeof field !== 'string' || !field)) {
+    throw new Error('expected a required array of field names');
   }
+  schema = parsed;
+} catch (error) {
+  schemaWarning = `Warning: Required-field validation skipped for ${repoType} (${schemaPath}): ${error.message}`;
 }
 
 const result = validateFrontmatterContent(content, schema);
-if (result.valid) {
-  console.log('VALID');
-} else {
-  console.log('INVALID');
-  for (const error of result.errors) console.error(error);
-}
+console.log(result.valid ? 'VALID' : 'INVALID');
+if (schemaWarning) console.error(schemaWarning);
+for (const error of result.errors) console.error(error);
 NODE
   ); then
-    if [ "$VALIDATION_OUTPUT" = "VALID" ]; then
+    if [ "${VALIDATION_OUTPUT%%$'\n'*}" = "VALID" ]; then
       echo -e "${GREEN}✓${NC}"
+      printf '%s\n' "$VALIDATION_OUTPUT" | sed '1d; s/^/    /' >&2
     else
       ERRORS=$((ERRORS + 1))
       echo -e "${RED}✗${NC}"

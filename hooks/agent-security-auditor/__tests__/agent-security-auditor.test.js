@@ -22,6 +22,24 @@ describe("agent-security-auditor", () => {
     expect(hook.validate(dir).valid).toBe(true);
   });
 
+  test("audits a single file and reports its basename", () => {
+    const dir = tmpDir({
+      "nested/config.yaml": "token: localFixtureValue123",
+      "nested/clean.yaml": "provider: claude",
+    });
+    try {
+      const result = hook.validate(path.join(dir, "nested/config.yaml"));
+      expect(result.valid).toBe(false);
+      expect(result.errors).toEqual(["Hardcoded credential in config.yaml:1"]);
+      expect(hook.validate(path.join(dir, "nested/clean.yaml")).valid).toBe(true);
+      expect(hook.validate(dir).errors).toEqual([
+        `Hardcoded credential in ${path.join("nested", "config.yaml")}:1`,
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("quoted hardcoded password is an error", () => {
     const dir = tmpDir({ "config.json": '{ "password": "hunter2secret" }' });
     const result = hook.validate(dir);

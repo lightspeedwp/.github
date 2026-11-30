@@ -116,14 +116,15 @@ function validateAgent(filePath) {
     return;
   }
 
-  if (frontmatter.file_type && frontmatter.file_type !== 'agent') {
-    results.skipped++;
+  if (Object.hasOwn(frontmatter, 'file_type') && frontmatter.file_type !== 'agent') {
+    const error = "Invalid file_type: expected 'agent'";
+    results.invalid++;
+    results.errors.push(`[${agentName}] ${error}`);
     results.agents[agentName] = {
-      valid: true,
-      skipped: true,
+      valid: false,
       frontmatter,
-      errors: [],
-      warnings: [`Skipped file_type=${frontmatter.file_type}`],
+      errors: [error],
+      warnings: [],
     };
     return;
   }
