@@ -174,7 +174,7 @@ describe('label governance contracts (#3545)', () => {
 
     test('agent branch map emits only canonical labels', () => {
       const canonical = canonicalLabelSet();
-      const bad = Object.entries(agent.BRANCH_PREFIX_TYPE_MAP).filter(
+      const bad = [...agent.loadBranchTypeMap().entries()].filter(
         ([, label]) => !canonical.has(label)
       );
       expect(bad).toEqual([]);
@@ -201,68 +201,60 @@ describe('label governance contracts (#3545)', () => {
   });
 
   describe('mapping parity contract', () => {
-    const PREFIX_ALIAS = { doc: 'docs', tests: 'test', feature: 'feat', bugfix: 'fix' };
-
-    test('agent branch prefixes agree with branch-labels.yml', () => {
+    test('agent branch mapping exactly covers the router configuration', () => {
       const mapping = repoYaml('.github/branch-labels.yml').branch_labels;
-      const mismatches = [];
-      for (const [prefix, agentType] of Object.entries(agent.BRANCH_PREFIX_TYPE_MAP)) {
-        const branchType = PREFIX_ALIAS[prefix.slice(0, -1)] || prefix.slice(0, -1);
-        const expected = (mapping[branchType] || {}).default_labels || [];
-        const routerType = expected.find((l) => l.startsWith('type:'));
-        if (routerType && routerType !== agentType) {
-          mismatches.push(`${prefix}: agent=${agentType} router=${routerType}`);
-        }
+      const expected = Object.entries(mapping)
+        .map(([branchType, config]) => [
+          `${branchType}/`,
+          (config.default_labels || []).find((label) => label.startsWith('type:')),
+        ])
+        .filter(([, typeLabel]) => typeLabel)
+        .sort(([left], [right]) => left.localeCompare(right));
+      const actual = [...agent.loadBranchTypeMap().entries()].sort(([left], [right]) =>
+        left.localeCompare(right)
+      );
+
+      expect(actual).toEqual(expected);
+      for (const [prefix, typeLabel] of actual) {
+        expect(agent.detectTypeFromBranch(`${prefix}example`)).toBe(typeLabel);
       }
-      expect(mismatches).toEqual([]);
     });
 
-    test('labeler type branch-rules agree with branch-labels.yml', () => {
-      const mapping = repoYaml('.github/branch-labels.yml').branch_labels;
+    test('labeler leaves every PR type label to the router', () => {
       const labeler = repoYaml('.github/labeler.yml');
-      const mismatches = [];
-      for (const [label, rules] of Object.entries(labeler)) {
-        if (!label.startsWith('type:')) continue;
-        const ruleList = Array.isArray(rules) ? rules : [rules];
-        for (const rule of ruleList) {
-          for (const pattern of rule['head-branch'] || []) {
-            const prefix = String(pattern)
-              .replace(/^\^/, '')
-              .replace(/\/\.\*$/, '')
-              .replace(/\?.*$/, '');
-            if (!prefix || /[.*+?^${}()|[\]\\]/.test(prefix)) continue;
-            const routerType = ((mapping[prefix] || {}).default_labels || []).find((l) =>
-              l.startsWith('type:')
-            );
-            if (routerType && routerType !== label) {
-              mismatches.push(`${label} matches ${prefix}/ but router says ${routerType}`);
-            }
-          }
-        }
-      }
-      expect(mismatches).toEqual([]);
+      const declaredTypes = Object.keys(labeler).filter((label) => label.startsWith('type:'));
+
+      expect(declaredTypes).toEqual([]);
     });
 
-    test('hotfix type remains synchronized with the router', () => {
-      const mapping = repoYaml('.github/branch-labels.yml').branch_labels;
+    test('hotfix and accessibility priorities remain owned by the labeler', () => {
       const labeler = repoYaml('.github/labeler.yml');
-      const routerType = mapping.hotfix.default_labels.find((label) => label.startsWith('type:'));
-      const rules = Array.isArray(labeler[routerType])
-        ? labeler[routerType]
-        : [labeler[routerType]];
-      const patterns = rules.filter(Boolean).flatMap((rule) => rule['head-branch'] || []);
-      const bugRules = Array.isArray(labeler['type:bug'])
-        ? labeler['type:bug']
-        : [labeler['type:bug']];
-      const bugPatterns = bugRules.filter(Boolean).flatMap((rule) => rule['head-branch'] || []);
+      const patternsFor = (label) =>
+        (labeler[label] || []).flatMap((rule) => rule['head-branch'] || []);
 
-      expect(routerType).toBe('type:release');
-      expect(patterns.some((pattern) => new RegExp(pattern).test('hotfix/example'))).toBe(true);
-      expect(bugPatterns.some((pattern) => new RegExp(pattern).test('hotfix/example'))).toBe(false);
+      expect(
+        patternsFor('priority:critical').some((p) => new RegExp(p).test('hotfix/example'))
+      ).toBe(true);
+      expect(
+        patternsFor('priority:critical').some((p) => new RegExp(p).test('security/example'))
+      ).toBe(true);
+      expect(
+        patternsFor('priority:important').some((p) => new RegExp(p).test('a11y/example'))
+      ).toBe(true);
     });
   });
 
   describe('workflow trigger contract', () => {
+    test('PR router checks out both branch configuration files', () => {
+      const workflow = fs.readFileSync(
+        path.join(REPO_ROOT, '.github/workflows/pr-template-routing.yml'),
+        'utf8'
+      );
+
+      expect(workflow).toMatch(/sparse-checkout:[\s\S]*\.github\/branch-types\.yml/);
+      expect(workflow).toMatch(/sparse-checkout:[\s\S]*\.github\/branch-labels\.yml/);
+    });
+
     test('labeling workflow observes native issue type transitions', () => {
       const workflow = fs.readFileSync(
         path.join(REPO_ROOT, '.github/workflows/labeling-unified.yml'),
@@ -395,6 +387,15 @@ describe('label governance contracts (#3545)', () => {
         { branch_labels: { fix: { default_labels: ['type:bug'] } } }
       );
       expect(result.status).toBe(0);
+    });
+
+    test('labeler rejects router-owned type labels', () => {
+      const result = runValidatorWithLabeler({
+        'type:bug': [{ 'head-branch': ['^fix/.*'] }],
+      });
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toMatch(/must not declare type:\* labels/);
     });
   });
 
@@ -1035,22 +1036,23 @@ describe('label governance contracts (#3545)', () => {
       ).toContain('area:ci');
     });
 
-    test('router filters area labels before applying defaults', () => {
+    test('router applies only type defaults', () => {
       const workflow = fs.readFileSync(
         path.join(REPO_ROOT, '.github/workflows/pr-template-routing.yml'),
         'utf8'
       );
-      expect(workflow).toMatch(/map\(select\(startswith\("type:"\) or startswith\("priority:"\)\)/);
+      expect(workflow).toMatch(/map\(select\(startswith\("type:"\)\)/);
     });
 
-    test('labeler does not declare the defaults the router and agent add (no remove and re-add churn)', () => {
+    test('labeler does not declare router-owned types or agent-owned status defaults', () => {
       // The workflow runs the labeler with sync-labels: true, which removes a declared
-      // label whenever its rule stops matching. The agent and router only add these two
-      // defaults, so declaring them made every non-matching branch (aiops/, task/,
-      // audit/, dependabot/) lose and regain them on each pull request event.
+      // label whenever its rule stops matching. Type labels belong to the router and
+      // status/fallback priority defaults belong to the agent; branch priorities and
+      // file-derived area/lang labels remain labeler-owned.
       const declared = Object.keys(repoYaml('.github/labeler.yml'));
-      expect(declared).not.toContain('priority:normal');
+      expect(declared.filter((label) => label.startsWith('type:'))).toEqual([]);
       expect(declared).not.toContain('status:needs-review');
+      expect(declared).not.toContain('priority:normal');
       const workflow = fs.readFileSync(
         path.join(REPO_ROOT, '.github/workflows/labeling-unified.yml'),
         'utf8'
