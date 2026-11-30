@@ -993,6 +993,10 @@ describe('review findings on this branch', () => {
       )
     );
     expect(canonicalSchema.definitions.commonFields.properties.last_updated.format).toBe('date');
+    const agentBranch = canonicalSchema.oneOf.find((branch) =>
+      branch.title?.startsWith('Agent Specification')
+    );
+    expect(agentBranch.properties.metadata.additionalProperties).toEqual({ type: 'string' });
   });
 
   it('rejects references on an AGENTS.md and says where the field belongs', () => {

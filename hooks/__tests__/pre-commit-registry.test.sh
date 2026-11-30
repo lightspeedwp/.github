@@ -32,3 +32,28 @@ run_case() (
 
 run_case yes 1 'Registry validation script is missing'
 run_case no 0 ''
+
+
+run_large_staged_case() (
+  dir=$(mktemp -d "$tmp/large.XXXXXX")
+  mkdir -p "$dir/hooks" "$dir/agents" "$dir/bulk"
+  cp -- "$hook_source" "$dir/hooks/pre-commit-registry.sh"
+  cd "$dir"
+  git init -q
+  printf '{}\n' > agents/registry.json
+  for ((i = 1; i <= 5000; i++)); do
+    : > "bulk/file-$i"
+  done
+  git add .
+
+  status=0
+  output=$(bash hooks/pre-commit-registry.sh 2>&1) || status=$?
+  if [ "$status" -ne 1 ] || [[ "$output" != *"Registry validation script is missing"* ]]; then
+    printf 'FAIL large staged set: expected registry validation failure, got exit %s\n%s\n' \
+      "$status" "$output"
+    return 1
+  fi
+  printf 'PASS large staged set\n'
+)
+
+run_large_staged_case

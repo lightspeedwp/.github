@@ -9,7 +9,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
 # Do not inherit Git's repository/index selection when run from a hook.
-unset $(git rev-parse --local-env-vars)
+while IFS= read -r variable; do
+  [ -n "$variable" ] && unset "$variable"
+done < <(git rev-parse --local-env-vars)
 
 run_case() (
   local fixture=$1 expected_status=$2 diagnostic=${3:-} worktree=${4:-}
@@ -48,3 +50,14 @@ sed 's/^last_updated:.*/last_updated: "2026-09-02T12:30:00Z"/' \
   "$fixtures/valid-agent.agent.md" > "$tmp/quoted-date-time.agent.md"
 run_case "$tmp/unquoted-date-time.agent.md" 0 'All agent specs are valid'
 run_case "$tmp/quoted-date-time.agent.md" 0 'All agent specs are valid'
+
+
+sed 's/^description:.*/description: null/' \
+  "$fixtures/valid-agent.agent.md" > "$tmp/null-description.agent.md"
+sed 's/^author:.*/author: []/' \
+  "$fixtures/valid-agent.agent.md" > "$tmp/list-author.agent.md"
+sed 's/^version:.*/version: {}/' \
+  "$fixtures/valid-agent.agent.md" > "$tmp/object-version.agent.md"
+run_case "$tmp/null-description.agent.md" 1 '/description'
+run_case "$tmp/list-author.agent.md" 1 '/author'
+run_case "$tmp/object-version.agent.md" 1 '/version'

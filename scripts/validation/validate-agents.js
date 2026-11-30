@@ -25,7 +25,7 @@ const AGENT_DIRS = [
   path.join(REPO_ROOT, 'agents'),
   path.join(REPO_ROOT, '.github', 'agents'),
 ].filter((dir) => fs.existsSync(dir));
-const SCHEMAS_DIR = path.join(REPO_ROOT, ".schemas");
+const SCHEMAS_DIR = path.join(REPO_ROOT, '.schemas');
 
 // Configuration
 const args = process.argv.slice(2);
@@ -116,7 +116,20 @@ function validateAgent(filePath) {
     return;
   }
 
-  if (Object.hasOwn(frontmatter, 'file_type') && frontmatter.file_type !== 'agent') {
+  if (!Object.hasOwn(frontmatter, 'file_type')) {
+    const error = 'Missing file_type';
+    results.invalid++;
+    results.errors.push(`[${agentName}] ${error}`);
+    results.agents[agentName] = {
+      valid: false,
+      frontmatter,
+      errors: [error],
+      warnings: [],
+    };
+    return;
+  }
+
+  if (frontmatter.file_type !== 'agent') {
     const error = "Invalid file_type: expected 'agent'";
     results.invalid++;
     results.errors.push(`[${agentName}] ${error}`);

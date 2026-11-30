@@ -41,6 +41,9 @@ const validate = ajv.compile({
     file_type: { const: 'agent' },
     category: nonEmpty,
     status: { enum: ['active', 'draft', 'deprecated'] },
+    description: { type: 'string' },
+    author: { type: 'string' },
+    version: { type: 'string' },
     created_date: definitions.optionalFrontmatterFields.properties.created_date,
     last_updated: {
       anyOf: [

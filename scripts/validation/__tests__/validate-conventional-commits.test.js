@@ -8,6 +8,17 @@ describe('validate-conventional-commits', () => {
     });
   });
 
+  describe('commit limit validation', () => {
+    it.each([0, -1, 1.5, '1; exit 0'])('rejects invalid limit %p', (limit) => {
+      expect(() => getGitLog(undefined, limit)).toThrow('Invalid commit limit');
+      expect(() => validateGitLog(undefined, limit)).toThrow('Invalid commit limit');
+    });
+
+    it('accepts a positive integer limit', () => {
+      expect(getGitLog(undefined, 1).length).toBeLessThanOrEqual(1);
+    });
+  });
+
   describe('validateCommit', () => {
     it('validates proper feat commit', () => {
       const result = validateCommit('feat: add new feature');

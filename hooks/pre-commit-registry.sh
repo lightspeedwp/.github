@@ -28,7 +28,8 @@ log_error() {
 }
 
 # Check if registry files exist in staging area
-if git diff --cached --name-only | grep -qE '(agents/registry\.json|skills/registry\.json|agents/.*/registry\.json)'; then
+staged_files=$(git diff --cached --name-only)
+if grep -E '(agents/registry\.json|skills/registry\.json|agents/.*/registry\.json)' <<< "$staged_files" >/dev/null; then
   log_info "Registry files detected in staged changes. Validating freshness..."
 
   # Run validation (will be implemented in Phase 2)
