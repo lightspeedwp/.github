@@ -2,8 +2,8 @@
 file_type: documentation
 title: Agent Index
 description: Searchable index of all agent specifications
-created_date: 2026-10-06
-last_updated: 2026-10-06
+created_date: 2026-11-30
+last_updated: 2026-11-30
 author: Agent Index Generator
 language: en
 status: active
@@ -11,17 +11,17 @@ status: active
 
 # Agent Index
 
-Complete searchable index of all 84 agent specifications in the LightSpeed `.github` control plane.
+Complete searchable index of all 86 agent specifications in the LightSpeed `.github` control plane.
 
-**Generated**: 2026-10-06
+**Generated**: 2026-11-30
 
 ## Quick Stats
 
 | Metric | Count |
 | --- | --- |
-| Total Agents | 84 |
+| Total Agents | 86 |
 | Active Agents | 83 |
-| Draft Agents | 1 |
+| Draft Agents | 3 |
 | Deprecated Agents | 0 |
 
 ## Agents by Category
@@ -124,7 +124,7 @@ Automation and workflow agents
 | --- | --- | --- | --- |
 | [Chat Closure Agent](../agents/chat-closure-agent/chat-closure.agent.md) | ✅ Active | v1.0.1 | `automation`, `session-closure`, `handoff`, `memory`, `git`, `workspace-management`, `portable` |
 | [Issues](../agents/issue-agent/issues.agent.md) | ✅ Active | v2.1 | `issue-management`, `triage`, `automation`, `type-assignment`, `refinement` |
-| [Labeling](../agents/labeling-agent/labeling.agent.md) | ✅ Active | v2.0 | `lightspeed`, `labeling`, `automation`, `canonical-labels`, `agents`, `github` |
+| [Labeling](../agents/labeling-agent/labeling.agent.md) | ✅ Active | v2.0 | `lightspeed`, `labelling`, `automation`, `canonical-labels`, `agents`, `github` |
 | [Meta](../agents/meta-agent/meta.agent.md) | ✅ Active | v1.1 | `meta`, `frontmatter`, `badges`, `footers`, `automation`, `documentation` |
 | [Project Meta Sync](../agents/project-meta-sync-agent/project-meta-sync.agent.md) | ✅ Active | v1.0 | `lightspeed`, `project-management`, `automation`, `github`, `labels` |
 | [Reviewer](../agents/reviewer-agent/reviewer.agent.md) | ✅ Active | v1.0 | `pr-review`, `automation`, `ci`, `quality-gate`, `pull-requests` |
@@ -294,6 +294,16 @@ Configuration and setup agents
 | [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md) | ✅ Active | v2.0.1 | `wordpress`, `configuration`, `optimization`, `security`, `plugin-management`, `performance` |
 
 
+### 📦 Wordpress-operations
+
+wordpress-operations
+
+| Agent | Status | Version | Tags |
+| --- | --- | --- | --- |
+| [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md) | 📝 Draft | v1.1.0 | `wordpress`, `wordpress-studio`, `database`, `migration`, `sqlite`, `mysql` |
+| [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md) | 📝 Draft | v1.0.0 | `wordpress`, `seo`, `structured-data`, `schema-org`, `json-ld` |
+
+
 ### 📦 Support
 
 support
@@ -332,7 +342,7 @@ support
 | [Harvest Analytical Agent](../agents/archived/harvest-analytical-agent/harvest-analytical.agent.md) | 📦 analytics | ✅ active | v1.0.1 | 2026-08-25 |
 | [Harvest Analytical Agent](../agents/harvest-analytical-agent/harvest-analytical.agent.md) | 📦 analytics | ✅ active | v1.0.1 | 2026-08-25 |
 | [Issues](../agents/issue-agent/issues.agent.md) | ⚡ automation | ✅ active | v2.1 | 2026-08-27 |
-| [Labeling](../agents/labeling-agent/labeling.agent.md) | ⚡ automation | ✅ active | v2.0 | 2026-10-06 |
+| [Labeling](../agents/labeling-agent/labeling.agent.md) | ⚡ automation | ✅ active | v2.0 | 2026-11-29 |
 | [Linear Advisor Agent](../agents/linear-advisor-agent/linear-advisor.agent.md) | 📦 project-management | ✅ active | v1.0.1 | 2026-08-25 |
 | [LinkedIn Post Writer](../agents/linkedin-post-writer.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Linting](../agents/linting-agent/linting.agent.md) | 📦 code-quality | ✅ active | v0.1.0 | 2026-08-29 |
@@ -390,13 +400,15 @@ support
 | [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md) | ⚙️ configuration | ✅ active | v2.0.1 | 2026-08-21 |
 | [WordPress Release Utilities](../agents/wordpress-release-utilities-agent/wordpress.agent.md) | 📦 release-management | ✅ active | v1.0 | 2026-08-19 |
 | [wordpress-governance-reviewer](../plugins/lightspeed-wordpress-governance/agents/wordpress-governance-reviewer.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md) | 📦 wordpress-operations | 📝 draft | v1.1.0 | 2026-10-14 |
+| [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md) | 📦 wordpress-operations | 📝 draft | v1.0.0 | 2026-10-14 |
 | [Zendesk Support Agent](../agents/zendesk-support-agent/zendesk-support.agent.md) | 📦 support | ✅ active | v1.0.1 | 2026-08-25 |
 
 ## Discovery
 
 ### By Implementation Status
 
-**With Implementation Directory** (34)
+**With Implementation Directory** (36)
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md) → [`agents/adr-generator/`](../agents/adr-generator/)
 - [AGENT](../agents/client-website-discovery-assistant-agent/client-website-discovery-assistant.agent.md) → [`agents/discovery-agent/`](../agents/discovery-agent/)
@@ -431,6 +443,8 @@ support
 - [WooCommerce Config Agent](../agents/woo-config-agent/woo-config.agent.md) → [`agents/woo-config-agent/`](../agents/woo-config-agent/)
 - [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md) → [`agents/wp-config-agent/`](../agents/wp-config-agent/)
 - [WordPress Release Utilities](../agents/wordpress-release-utilities-agent/wordpress.agent.md) → [`agents/wordpress-release-utilities-agent/`](../agents/wordpress-release-utilities-agent/)
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md) → [`agents/wp-db-migration-agent/`](../agents/wp-db-migration-agent/)
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md) → [`agents/wp-schema-audit-agent/`](../agents/wp-schema-audit-agent/)
 - [Zendesk Support Agent](../agents/zendesk-support-agent/zendesk-support.agent.md) → [`agents/zendesk-support-agent/`](../agents/zendesk-support-agent/)
 
 **Specification-Only** (50)
@@ -448,7 +462,7 @@ support
 - [GitHub Actions Expert](../agents/github-actions-expert.agent.md) — GitHub Actions specialist focused on secure CI/CD workflows, action pinning, OIDC authentication, permissions least privilege, and supply-chain security
 - [GitHub Actions Node Runtime Upgrade](../agents/github-actions-node-upgrade.agent.md) — Upgrade a GitHub Actions JavaScript/TypeScript action to a newer Node runtime version (e.g., node20 to node24) with major version bump, CI updates, and full validation
 - [Issues](../agents/issue-agent/issues.agent.md) — Comprehensive agent for issue management: type assignment, triage, refinement, and enrichment with acceptance criteria and technical details. Integrated with agentic workflow orchestration and openspec status tracking.
-- [Labeling](../agents/labeling-agent/labeling.agent.md) — Unified agent for dynamic, canonical, and automated labeling of issues and PRs. Handles status, type, priority, and project-field enforcement, label standardization, and migration based on .github/labels.yml.
+- [Labeling](../agents/labeling-agent/labeling.agent.md) — Unified issue/PR labelling, one-hot enforcement and migration; PR types are router-owned and Linear stays independent.
 - [LinkedIn Post Writer](../agents/linkedin-post-writer.agent.md) — Draft and format compelling LinkedIn posts with Unicode bold/italic styling, visual separators, and engagement-optimized structure. Transforms raw content, technical material, images, or ideas into copy-paste-ready LinkedIn posts.
 - [Markdown Accessibility Assistant](../agents/markdown-accessibility-assistant.agent.md) — Improves the accessibility of markdown files using five GitHub best practices
 - [Meta Agentic Project Scaffold](../agents/meta-agent/meta-agentic-project-scaffold.agent.md) — Meta agentic project creation assistant to help users create and manage project workflows effectively.
@@ -647,6 +661,10 @@ support
 - [AI Readiness Estimator](../agents/ai-readiness-agent/ai-readiness-estimator.agent.md)
 - [AI Readiness Estimator](../agents/ai-readiness-estimator-agent/ai-readiness-estimator.agent.md)
 
+### `database`
+
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
+
 ### `decisions`
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md)
@@ -780,6 +798,10 @@ support
 
 - [Testing](../agents/testing-agent/testing.agent.md)
 
+### `json-ld`
+
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md)
+
 ### `keep-a-changelog`
 
 - [Changelog Agent](../agents/changelog-agent/changelog.agent.md)
@@ -797,7 +819,7 @@ support
 
 - [Metadata Agent](../agents/metadata-agent/metadata.agent.md)
 
-### `labeling`
+### `labelling`
 
 - [Labeling](../agents/labeling-agent/labeling.agent.md)
 
@@ -840,9 +862,17 @@ support
 
 - [Metrics](../agents/metrics-agent/metrics.agent.md)
 
+### `migration`
+
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
+
 ### `multi-provider`
 
 - [playwright-testing](../plugins/lightspeed-playwright-testing/agents/playwright-testing.agent.md)
+
+### `mysql`
+
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
 
 ### `optimisation`
 
@@ -1025,6 +1055,10 @@ support
 
 - [PRD Factory & Planner Agent](../agents/prd-agent/prd-factory-planner.agent.md)
 
+### `schema-org`
+
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md)
+
 ### `security`
 
 - [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md)
@@ -1045,6 +1079,7 @@ support
 - [Client Website Discovery Assistant](../agents/discovery-agent/client-website-discovery.agent.md)
 - [Website Content Strategist](../agents/content-strategy-agent/website-content-strategist.agent.md)
 - [Website Content Strategist](../agents/website-content-strategist-agent/website-content-strategist.agent.md)
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md)
 
 ### `session-closure`
 
@@ -1066,6 +1101,10 @@ support
 
 - [Linear Advisor Agent](../agents/linear-advisor-agent/linear-advisor.agent.md)
 
+### `sqlite`
+
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
+
 ### `stakeholder-coordination`
 
 - [PRD Factory & Planner Agent](../agents/prd-agent/prd-factory-planner.agent.md)
@@ -1073,6 +1112,10 @@ support
 ### `strategy`
 
 - [Planner](../agents/task-planner-agent/task-planner.agent.md)
+
+### `structured-data`
+
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md)
 
 ### `support`
 
@@ -1180,6 +1223,12 @@ support
 - [Tour Operator Config Agent](../agents/tour-operator-config-agent/tour-operator-config.agent.md)
 - [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md)
 - [WordPress Release Utilities](../agents/wordpress-release-utilities-agent/wordpress.agent.md)
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md)
+
+### `wordpress-studio`
+
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
 
 ### `workflow-automation`
 
@@ -1250,9 +1299,11 @@ support
 - [Task Researcher Agent](../agents/task-researcher-agent/task-researcher.agent.md) — Agent for conducting in-depth research on specified tasks, gathering relevant information, and providing comprehensive insights to inform decision-making and planning.
 - [Testing](../agents/testing-agent/testing.agent.md) — Comprehensive test execution agent for running unit tests, integration tests, and generating coverage reports across all supported testing frameworks.
 
-### LightSpeedWP (1)
+### LightSpeedWP (3)
 
-- [Labeling](../agents/labeling-agent/labeling.agent.md) — Unified agent for dynamic, canonical, and automated labeling of issues and PRs. Handles status, type, priority, and project-field enforcement, label standardization, and migration based on .github/labels.yml.
+- [Labeling](../agents/labeling-agent/labeling.agent.md) — Unified issue/PR labelling, one-hot enforcement and migration; PR types are router-owned and Linear stays independent.
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md) — Moves WordPress databases between MySQL live or staging sites and WordPress Studio local sites: cleans MySQL exports for Studio, checks Studio exports before staging or live, and replaces site URLs safely.
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md) — Audits the JSON-LD structured data a WordPress site publishes: picks one test URL per post type, taxonomy and key page, validates each against the schema.org vocabulary and Google rich-result rules, and reports prioritised fixes.
 
 ### Unknown (42)
 
@@ -1308,5 +1359,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-10-06T09:55:27.372Z
-**Total Agents**: 84
+**Generated**: 2026-11-30T07:17:18.097Z
+**Total Agents**: 86
