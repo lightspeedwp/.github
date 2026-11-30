@@ -234,6 +234,11 @@ function readFrontmatter(relativePath) {
 }
 
 describe('documentation governance regressions', () => {
+  test('agent guidance allows profile-only agents with optional implementation folders', () => {
+    expect(agents).toContain('implementation folders are optional');
+    expect(agents).not.toContain('Each agent must have both a code file');
+  });
+
   test('the agent template emits the required language field', () => {
     expect(readRepoFile('scripts/templates/agent.template.md')).toMatch(/^language: "en"$/m);
   });

@@ -144,11 +144,13 @@ function markdownJavaScriptFenceRanges(content) {
       const marker = match[1];
       const remainder = match[2];
       const language = remainder.trim().split(/\s+/, 1)[0].toLowerCase();
-      if (
-        (language === 'js' || language === 'javascript') &&
-        (marker[0] !== '`' || !remainder.includes('`'))
-      ) {
-        openFence = { character: marker[0], length: marker.length, start: lineEnd + 1 };
+      if (marker[0] !== '`' || !remainder.includes('`')) {
+        openFence = {
+          character: marker[0],
+          length: marker.length,
+          start: lineEnd + 1,
+          collect: language === 'js' || language === 'javascript',
+        };
       }
     } else if (openFence && match) {
       const marker = match[1];
@@ -157,14 +159,14 @@ function markdownJavaScriptFenceRanges(content) {
         marker.length >= openFence.length &&
         match[2].trim() === ''
       ) {
-        ranges.push([openFence.start, offset]);
+        if (openFence.collect) ranges.push([openFence.start, offset]);
         openFence = null;
       }
     }
     offset = lineEnd + 1;
   }
 
-  if (openFence) ranges.push([openFence.start, content.length]);
+  if (openFence && openFence.collect) ranges.push([openFence.start, content.length]);
   return ranges;
 }
 

@@ -266,6 +266,12 @@ const PERMISSION_VALUES = Object.freeze([
  */
 const STATUS_VALUES = Object.freeze(['active', 'deprecated', 'draft', 'experimental']);
 
+function isCalendarDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function validateOptionalFieldShapes(frontmatter, fileClass) {
   const findings = [];
   // `title`, `last_updated` and `description` sit in this list although they are
@@ -346,6 +352,17 @@ function validateOptionalFieldShapes(frontmatter, fileClass) {
     findings.push(
       '`file_type` must be agent but is ' +
         `${JSON.stringify(frontmatter.file_type)}. Fix: use file_type: agent.`
+    );
+  }
+
+  if (
+    fileClass === 'subagent-definition' &&
+    typeof frontmatter.last_updated === 'string' &&
+    !isCalendarDate(frontmatter.last_updated)
+  ) {
+    findings.push(
+      `\`last_updated\` must be a real calendar date, YYYY-MM-DD, but is ${JSON.stringify(frontmatter.last_updated)}. ` +
+        'Fix: use a date that exists.'
     );
   }
 

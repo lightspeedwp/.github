@@ -9,6 +9,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import { spawnSync } from 'node:child_process';
 
 // Color codes
@@ -62,7 +63,12 @@ function assertTrue(condition, message) {
   }
 }
 
-import { buildImplementationLink, generateIndex, parseAgentSpec } from '../generate-agent-index.js';
+import {
+  buildImplementationLink,
+  countCategories,
+  generateIndex,
+  parseAgentSpec,
+} from '../generate-agent-index.js';
 
 console.log('');
 console.log('════════════════════════════════════════════════════════════');
@@ -293,6 +299,35 @@ testCase('--check mode verifies index currency without writing');
   const clean = runCheck();
   assertEqual(clean.status, 0, '--check exits 0 when the index is current');
 }
+testCase('Parser accepts BOM and CRLF frontmatter');
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-encoding-'));
+  try {
+    const file = path.join(dir, 'encoded.agent.md');
+    fs.writeFileSync(
+      file,
+      '\uFEFF---\r\nname: Encoded Agent\r\ndescription: Encoded spec\r\n---\r\n'
+    );
+    const spec = parseAgentSpec(file, dir);
+    assertEqual(spec?.name, 'Encoded Agent', 'BOM and CRLF frontmatter should parse');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+testCase('Category summary counts inherited property names safely');
+{
+  const counts = countCategories([
+    { category: 'constructor' },
+    { category: 'constructor' },
+    { category: 'toString' },
+    { category: '__proto__' },
+  ]);
+  assertEqual(counts.constructor, 2, 'constructor count is numeric');
+  assertEqual(counts.toString, 1, 'toString count is numeric');
+  assertEqual(counts.__proto__, 1, '__proto__ count is retained');
+}
+
 testCase('Category grouping is prototype-safe and uses own metadata');
 {
   const makeSpec = (name, category) => ({

@@ -29,7 +29,7 @@ stability: "stable"
 ## Agent Directory
 
 - See [Main Agent Index](agents/agent.md) for all agent implementations and specs.
-- Each agent must have both a code file (`.js`, `.py`, etc.) and a spec (`.md`) following the template.
+- Agent specifications may be root `*.agent.md` profiles; implementation folders are optional. Keep executable code, tests and supporting assets in the implementation folder when present.
 - All contributors must follow the org [Coding Standards](instructions/coding-standards.instructions.md).
 
 ## Agent Test Status

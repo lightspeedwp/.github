@@ -39,7 +39,8 @@ function getCategoryInfo(category) {
 
 // Parse YAML frontmatter
 function parseFrontmatter(content) {
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const match = normalised.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!match) return null;
 
   try {
@@ -177,6 +178,14 @@ function escapeTableCell(value) {
     .replace(/\s*[\r\n]+\s*/g, ' ')
     .trim()
     .replace(/\|/g, '\\|');
+}
+
+function countCategories(specs) {
+  const categories = Object.create(null);
+  for (const spec of specs) {
+    categories[spec.category] = (categories[spec.category] || 0) + 1;
+  }
+  return categories;
 }
 
 // Generate markdown index
@@ -383,10 +392,7 @@ function main() {
   console.log(`   Draft: ${specs.filter((s) => s.status === 'draft').length}`);
   console.log(`   Deprecated: ${specs.filter((s) => s.status === 'deprecated').length}`);
 
-  const categories = {};
-  for (const spec of specs) {
-    categories[spec.category] = (categories[spec.category] || 0) + 1;
-  }
+  const categories = countCategories(specs);
   console.log('\n📂 By Category:');
   for (const [cat, count] of Object.entries(categories).sort()) {
     console.log(`   ${cat}: ${count}`);
@@ -399,4 +405,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.exit(main());
 }
 
-export { buildImplementationLink, parseAgentSpec, generateIndex, toPosixPath };
+export { buildImplementationLink, parseAgentSpec, generateIndex, toPosixPath, countCategories };

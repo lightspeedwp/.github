@@ -1490,6 +1490,21 @@ describe('footer recognition tracks the shared policy and the configured phrases
 describe('review findings on the per-field commit', () => {
   const REQUIRED_SHAPES = { file_type: 'agent', title: 'Reviewer', last_updated: '2026-10-02' };
 
+  it('enforces real calendar dates for subagent last_updated', () => {
+    expect(
+      spec.validateOptionalFieldShapes(
+        { ...REQUIRED_SHAPES, last_updated: '2026-02-30' },
+        'subagent-definition'
+      )
+    ).toEqual([expect.stringContaining('`last_updated` must be a real calendar date')]);
+    expect(
+      spec.validateOptionalFieldShapes(
+        { ...REQUIRED_SHAPES, last_updated: '2026-02-28' },
+        'subagent-definition'
+      )
+    ).toEqual([]);
+  });
+
   it('rejects a required field that is present but the wrong shape', () => {
     expect(spec.validateOptionalFieldShapes({ ...REQUIRED_SHAPES, title: [] })[0]).toContain(
       '`title` must be a string but is a list'

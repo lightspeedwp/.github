@@ -79,4 +79,26 @@ describe('agent-security-auditor member expressions', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test('non-JavaScript outer fences cannot grant JavaScript exemptions', () => {
+    const dir = tmpDir({
+      'AGENT.md': [
+        '~~~yaml',
+        'config: |',
+        '  ```js',
+        '  token: tenant.production.credential',
+        '  ```',
+        '~~~',
+        '',
+        '```js',
+        'const token = credentials.accessToken;',
+        '```',
+      ].join('\n'),
+    });
+    try {
+      expect(hook.validate(dir).errors).toEqual(['Hardcoded credential in AGENT.md:4']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

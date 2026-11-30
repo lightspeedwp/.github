@@ -471,6 +471,11 @@ last_updated: "${escapeYamlString(details.lastUpdated)}"
 owners: ["${escapeYamlString(details.author)}"]
 file_type: "documentation"
 language: "en"
+version: "${escapeYamlString(details.version)}"
+tags: ["agent", "implementation"]
+status: "${escapeYamlString(details.status)}"
+stability: "stable"
+domain: "${escapeYamlString(details.category)}"
 ---
 
 # ${details.displayName} Implementation
@@ -632,9 +637,12 @@ async function processBatchFile(batchFilePath) {
 }
 
 function formatNextSteps(specPath, details) {
+  const implementationDisplay = details.implementationPath
+    ? `${path.relative(REPO_ROOT, details.implementationPath).split(path.sep).join('/')}/`
+    : details.implementationDir;
   return [
     `   1. Review the generated spec at: ${specPath}`,
-    `   2. Add implementation files to: ${details.implementationDir}`,
+    `   2. Add implementation files to: ${implementationDisplay}`,
     '   3. Run validation: npm run validate:agents',
     '   4. Commit and push to your branch',
   ];

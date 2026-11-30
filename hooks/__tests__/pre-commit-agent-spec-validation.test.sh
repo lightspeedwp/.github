@@ -83,3 +83,8 @@ run_relative_hook_case() (
 )
 
 run_relative_hook_case
+
+
+printf '\357\273\277' > "$tmp/bom-agent.agent.md"
+cat "$fixtures/valid-agent.agent.md" >> "$tmp/bom-agent.agent.md"
+run_case "$tmp/bom-agent.agent.md" 0 'All agent specs are valid'

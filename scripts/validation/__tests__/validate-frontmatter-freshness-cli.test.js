@@ -22,7 +22,16 @@ function runCase(previousDate, currentDate) {
     execFileSync('git', ['add', 'doc.md'], { cwd: tree });
     execFileSync(
       'git',
-      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'base'],
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '--no-gpg-sign',
+        '-qm',
+        'base',
+      ],
       { cwd: tree }
     );
     fs.writeFileSync(

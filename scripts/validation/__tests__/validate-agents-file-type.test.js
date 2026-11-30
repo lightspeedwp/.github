@@ -7,7 +7,7 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const scriptSource = path.join(repoRoot, 'scripts/validation/validate-agents.js');
 const schemaSource = path.join(repoRoot, '.schemas/frontmatter.schema.json');
 
-function runRawCase(content) {
+function runRawCase(content, args = []) {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'validate-agents-'));
   try {
     const scriptDir = path.join(tree, 'scripts/validation');
@@ -19,7 +19,7 @@ function runRawCase(content) {
     fs.copyFileSync(schemaSource, path.join(tree, '.schemas/frontmatter.schema.json'));
     fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tree, 'node_modules'), 'dir');
     fs.writeFileSync(path.join(tree, 'agents/example.agent.md'), content);
-    return spawnSync(process.execPath, [path.join(scriptDir, 'validate-agents.js')], {
+    return spawnSync(process.execPath, [path.join(scriptDir, 'validate-agents.js'), ...args], {
       cwd: tree,
       encoding: 'utf8',
     });
@@ -53,6 +53,13 @@ describe('validate-agents file_type contract', () => {
       expect(result.stdout + result.stderr).toContain('YAML frontmatter must be a mapping');
     }
   );
+
+  it('reports non-mapping frontmatter safely in verbose mode', () => {
+    const result = runRawCase('---\n[claude]\n---\n', ['--verbose']);
+    expect(result.status).toBe(1);
+    expect(result.stdout + result.stderr).toContain('YAML frontmatter must be a mapping');
+    expect(result.stdout + result.stderr).not.toContain('Cannot read properties');
+  });
 
   it('keeps a missing frontmatter block distinct', () => {
     const result = runRawCase('# No frontmatter\n');

@@ -371,6 +371,9 @@ test('Implementation creation writes valid skill metadata', () => {
       displayName: 'Worker Agent',
       description: 'Worker description',
       author: 'Test Suite',
+      version: 'v1.0.0',
+      status: 'draft',
+      category: 'automation',
       lastUpdated: '2026-11-30',
       implementationPath: path.join(dir, 'custom-destination'),
     };
@@ -382,10 +385,11 @@ test('Implementation creation writes valid skill metadata', () => {
     const readme = fs.readFileSync(path.join(details.implementationPath, 'README.md'), 'utf8');
     const readmeMatch = readme.match(/^---\n([\s\S]*?)\n---/);
     assert(readmeMatch, 'Written README.md must contain frontmatter');
-    assert(
-      YAML.load(readmeMatch[1]).file_type === 'documentation',
-      'Written README metadata is wrong'
-    );
+    const readmeFrontmatter = YAML.load(readmeMatch[1]);
+    assert(readmeFrontmatter.file_type === 'documentation', 'Written README metadata is wrong');
+    assert(readmeFrontmatter.version === 'v1.0.0', 'README version is missing');
+    assert(readmeFrontmatter.status === 'draft', 'README status is missing');
+    assert(readmeFrontmatter.domain === 'automation', 'README domain is missing');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -395,7 +399,10 @@ test('Implementation creation writes valid skill metadata', () => {
  * Test 27: Next steps print an existing validation command.
  */
 test('Next steps use the registered validation command', () => {
-  const steps = formatNextSteps('/tmp/spec.agent.md', { implementationDir: 'agents/worker/' });
+  const steps = formatNextSteps('/tmp/spec.agent.md', {
+    implementationDir: 'worker/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/worker'),
+  });
   assert(
     steps.some((step) => step.includes('npm run validate:agents')),
     'Missing validate:agents command'
@@ -403,6 +410,10 @@ test('Next steps use the registered validation command', () => {
   assert(
     !steps.some((step) => step.includes('validate:agent-specs')),
     'Must not print removed command'
+  );
+  assert(
+    steps.some((step) => step.includes('agents/worker/')),
+    'Must print the repository-relative destination'
   );
 });
 

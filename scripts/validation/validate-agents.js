@@ -100,7 +100,7 @@ function validateAgent(filePath) {
   } catch (err) {
     results.invalid++;
     results.errors.push(`[${agentName}] Cannot read file: ${err.message}`);
-    results.agents[agentName] = { valid: false, errors: [err.message] };
+    results.agents[agentName] = { valid: false, errors: [err.message], warnings: [] };
     return;
   }
 
@@ -112,6 +112,7 @@ function validateAgent(filePath) {
     results.agents[agentName] = {
       valid: false,
       errors: ['No frontmatter found'],
+      warnings: [],
     };
     return;
   }
@@ -119,7 +120,7 @@ function validateAgent(filePath) {
   if (frontmatter.error) {
     results.invalid++;
     results.errors.push(`[${agentName}] ${frontmatter.error}`);
-    results.agents[agentName] = { valid: false, errors: [frontmatter.error] };
+    results.agents[agentName] = { valid: false, errors: [frontmatter.error], warnings: [] };
     return;
   }
 

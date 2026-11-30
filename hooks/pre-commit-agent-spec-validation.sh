@@ -59,7 +59,8 @@ for (const file of files) {
   console.log(`Checking: ${file}`);
   try {
     const content = execFileSync('git', ['show', '--end-of-options', `:${file}`], { encoding: 'utf8' });
-    const match = content.match(/^---\r?\n([\s\S]*?)^---[ \t]*\r?$/m);
+    const normalised = content.replace(/^\uFEFF/, '');
+    const match = normalised.match(/^---\r?\n([\s\S]*?)^---[ \t]*\r?$/m);
     if (!match || match.index !== 0) throw new Error('Missing frontmatter delimiter');
 
     // Core YAML keeps both quoted and unquoted dates as strings for Ajv.
