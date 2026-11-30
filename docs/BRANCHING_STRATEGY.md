@@ -119,7 +119,7 @@ The branch naming pattern is: `{type}/{scope}-{title}`
 **Component 1: Type** (lowercase, no spaces or underscores)
 
 - Indicates the **kind of work** being done
-- Choose from the 24 allowed types (see Section 9.5)
+- Choose from the 38 allowed types (see Section 9.5)
 - Separate from scope with a single forward slash `/`
 - Example: `feat`, `fix`, `docs`, `refactor`
 
@@ -256,84 +256,98 @@ jobs:
 
 ### 4.3 Authoritative Branch and PR Template Matrix
 
-`.github/PULL_REQUEST_TEMPLATE/config.yml` is the canonical route map. The branch validators enforce the prefixes below, while `.github/labeler.yml` applies the listed type labels where a rule exists. GitHub does not consume label or issue-type metadata from PR template frontmatter.
+`.github/branch-types.yml` is the canonical PR template map, and `.github/branch-labels.yml` supplies PR type defaults to `scripts/pr-template-router.js`. `.github/labeler.yml` owns branch-priority and file-derived area/lang labels for PRs targeting `develop`, not PR types. GitHub does not consume label or issue-type metadata from PR template frontmatter.
 
 | Branch Type | PR Template | Default Type Label |
 |---|---|---|
 | `feat/` | `pr_feature.md` | type:feature |
+| `task/` | `pr_task.md` | type:task |
+| `proto/` | `pr_feature.md` | type:feature |
 | `fix/` | `pr_bug.md` | type:bug |
 | `hotfix/` | `pr_hotfix.md` | type:release |
+| `revert/` | `pr_bug.md` | type:bug |
 | `release/` | `pr_release.md` | type:release |
 | `refactor/` | `pr_refactor.md` | type:refactor |
 | `chore/` | `pr_chore.md` | type:chore |
-| `task/` | `pr_task.md` | type:task |
-| `docs/` or `doc/` | `pr_docs.md` | type:documentation |
-| `test/` | `pr_chore.md` | type:test |
-| `perf/` | `pr_feature.md` | type:performance |
+| `docs/` | `pr_docs.md` | type:docs |
+| `i18n/` | `pr_docs.md` | type:docs |
+| `test/` | `pr_test.md` | type:test |
+| `perf/` | `pr_feature.md` | type:feature |
 | `ci/` | `pr_ci.md` | type:ci |
-| `build/` | `pr_ci.md` | type:build |
-| `automation/` | `pr_ci.md` | type:automation |
-| `deps/` | `pr_dep_update.md` | — |
-| `security/` | `pr_bug.md` | type:security |
-| `design/` | `pr_feature.md` | type:design |
-| `a11y/` | `pr_feature.md` | type:a11y |
-| `audit/` | `pr_feature.md` | type:audit |
-| `aiops/` | `pr_aiops.md` | type:ai-ops |
+| `build/` | `pr_ci.md` | type:ci |
+| `deps/` | `pr_dep_update.md` | type:dependency |
+| `security/` | `pr_security.md` | type:security |
+| `design/` | `pr_design.md` | type:design |
+| `ds/` | `pr_design.md` | type:design |
+| `a11y/` | `pr_a11y.md` | type:a11y |
+| `ux/` | `pr_design.md` | type:design |
+| `ops/` | `pr_ci.md` | type:ci |
+| `audit/` | `pr_audit.md` | type:audit |
+| `codex/` | `pr_aiops.md` | type:aiops |
+| `research/` | `pr_feature.md` | type:feature |
+| `api/` | `pr_feature.md` | type:feature |
+| `schema/` | `pr_refactor.md` | type:refactor |
+| `doc/` | `pr_docs.md` | type:docs |
+| `content/` | `pr_docs.md` | type:docs |
+| `seo/` | `pr_feature.md` | type:feature |
+| `config/` | `pr_chore.md` | type:chore |
+| `migrate/` | `pr_refactor.md` | type:refactor |
+| `qa/` | `pr_test.md` | type:test |
+| `uat/` | `pr_test.md` | type:test |
+| `aiops/` | `pr_aiops.md` | type:aiops |
+| `automation/` | `pr_aiops.md` | type:aiops |
+| `telemetry/` | `pr_ci.md` | type:ci |
 | `epic/` | `pr_epic.md` | type:epic |
-| `research/`, `ux/`, `i18n/`, `proto/`, `ds/`, `api/`, `schema/`, `telemetry/` | `pr_feature.md` | — |
-| `revert/`, `ops/`, `config/`, `migrate/`, `qa/`, `uat/` | `pr_chore.md` | — |
-| `content/`, `seo/`, `codex/` | `pr_docs.md` | — |
 
-The fallback resolver runs only for `claude/` and `copilot/` branches. It recommends a template from the linked issue or PR type and falls back to `pr_feature.md`; it posts an informational comment and does not replace the PR body. `openai/` branches are invalid but are excluded from this resolver workflow.
+`scripts/pr-template-router.js` uses the configured `fallback_template` (`pr_feature`) for unknown branch types. Branch validation rejects forbidden `claude/`, `copilot/` and `openai/` prefixes; a resolver comment does not replace the PR body or assign a PR type.
 
 **Key Improvements**:
 
-- All PR templates now seed **default labels** across type, status, priority, area, and meta families
-- Each template pairs with a **recommended issue type** for clear two-way mapping
-- Maintainers can override seed labels per-PR; seed labels ensure no PR is left with incomplete labeling
-- **Fallback Logic**: If a branch uses a forbidden prefix (e.g., `claude/governance-audit-implementation`), the PR template resolver detects the violation and routes to the default `pr_chore.md` template
-- **Type detection hierarchy**: branch type → linked issue type → default (type:task)
-- This ensures: no PR is left without template guidance, forbidden prefixes trigger visible fallback routing (auditable), authors are prompted to re-open PR with proper branch naming
+- For configured branch types, the router reads `branch-types.yml` for the PR template and `branch-labels.yml` for exactly one branch-derived `type:*` label; unknown types use the fallback template without an automatic type
+- For PRs targeting `develop`, the labeler owns branch-derived priority defaults and file-derived area/lang labels; `hotfix/` and `security/` PRs targeting other bases must set `priority:critical` manually
+- For PRs targeting `develop`, the labelling agent owns status and fallback priority defaults; it also owns issue-type resolution and one-hot reconciliation
+- Maintainers may override labels per PR; reconciliation preserves exactly one type, status and priority
+- **Fallback Logic**: Unknown branch types use the configured `pr_feature` fallback; forbidden `claude/`, `copilot/` and `openai/` prefixes are rejected by branch validation
+- Template frontmatter documents metadata but does not apply labels or override the router's canonical type
 
 ---
 
 ## 5. Prefixes Drive Automation
 
-### 5.1 Labeler (Type & Status Automation)
+### 5.1 Router, Labeler and Agent Automation
 
-The `.github/labeler.yml` file maps branch prefixes to labels, ensuring PRs are automatically labeled by type, priority, and area. This drives all downstream automation:
+For configured branch types, the PR router maps branch prefixes to PR type labels for every base branch; unknown types use the fallback template without an automatic type. For PRs targeting `develop`, the file labeler maps branch prefixes to priority defaults and changed files to area/lang labels, and the labelling agent applies status and fallback priority defaults and reconciles one-hot families.
 
-**Branch Type → Type Label Mappings:**
+**Branch Type → Type Label Examples:**
 
 ```yaml
-type:feature → feat/
-type:bug → fix/
-type:documentation → docs/ or doc/
-type:chore → chore/
-type:build → build/
-type:ci → ci/
-type:refactor → refactor/
-type:test → test/
-type:performance → perf/
-type:design → design/
-type:a11y → a11y/
-type:audit → audit/
-type:security → security/
-type:automation → automation/
-type:release → release/ or hotfix/
+# .github/branch-labels.yml
+branch_labels:
+  fix:
+    default_labels:
+      - type:bug
+  revert:
+    default_labels:
+      - type:bug
+
+# .github/labeler.yml
+priority:critical:
+  - head-branch:
+      - ^hotfix/.*
+      - ^security/.*
 ```
 
 **Status Automation:**
 
-- All standard branch types (`feat/`, `fix/`, `docs/`, `chore/`, etc.) automatically receive `status:needs-review` label
-- Labeler also maps **priority** based on branch type:
+- For PRs targeting `develop`, all standard branch types (`feat/`, `fix/`, `docs/`, `chore/`, etc.) automatically receive `status:needs-review`
+- For PRs targeting `develop`, the labeler maps **priority** based on branch type:
   - `hotfix/` and `security/` → `priority:critical`
   - `a11y/` → `priority:important`
-  - All others → `priority:normal` (default)
+- For other prefixes on `develop`-targeted PRs, the labelling agent supplies the `priority:normal` fallback; `hotfix/` and `security/` PRs targeting other bases require manual `priority:critical`
 
 **Area/Component Mapping (by file path):**
 
-- File changes trigger area labels automatically (e.g., changes to `tests/**/*.js` → `area:testing`)
+- For PRs targeting `develop`, file changes trigger area labels automatically (e.g., changes to `tests/**/*.js` → `area:testing`)
 - New area labels for testing frameworks:
   - `area:playwright` — Playwright E2E tests
   - `area:jest` — Jest unit tests
@@ -346,41 +360,42 @@ type:release → release/ or hotfix/
 - Sync project automation rules across all repos using `.github` repo templates and labeler rules.
 - Monitor label application via the `labeling` workflow badge and audit logs.
 
-### 5.2 Issue Type & Project Type Mapping
+### 5.2 PR Type and Project Type Mapping
 
-Branch prefixes drive both **Issue Type** labels and **Project Type** field assignments. This creates a clear two-way mapping: issue type → branch prefix → PR template → default labels → project type.
+PR branch prefixes select the template and exactly one canonical `type:*` label through the router. Native issue types and project fields remain separate semantic metadata; Linear classification is independent and must not be inferred from GitHub labels.
 
-**Branch Type → Issue Type Mappings (Issues & PRs):**
+**Branch Type → PR Type Mappings:**
 
-| Branch | Issue Type | Project Type | Purpose |
-|--------|-----------|--------------|---------|
-| `feat/` | type:feature | Feature | Net-new capability or user-facing enhancement |
-| `fix/` | type:bug | Bug | Defect or regression fix |
-| `hotfix/` | type:release | Critical Bug | Urgent production fix |
-| `refactor/` | type:refactor | Refactor | Internal restructure, no behaviour change |
-| `chore/` | type:chore | Chore | Maintenance, hygiene, no user impact |
-| `task/` | type:task | Task | Scoped unit of work (default for ambiguous cases) |
-| `ci/` | type:ci | Infrastructure | CI/CD workflows, GitHub Actions |
-| `build/` | type:build | Chore | Build system, bundling, package changes |
-| `test/` | type:test | Test | Testing infrastructure, test harnesses |
-| `design/` | type:design | Design | Design system, UI components, visual work |
-| `a11y/` | type:a11y | Accessibility | WCAG compliance, accessible patterns |
-| `security/` | type:security | Security | Security vulnerabilities, exploit fixes |
-| `docs/` | type:documentation | Documentation | User-facing docs, guides, reference |
-| `audit/` | type:audit | Audit | Compliance audits, code reviews, governance |
-| `aiops/` | type:ai-ops | Infrastructure | AI-assisted operations, automation |
-| `perf/` | type:performance | Performance | Performance optimization, metrics |
-| `research/` | type:research | Research | Investigation, prototyping, spikes |
-| `automation/` | type:automation | Infrastructure | Automation scripting, tooling |
-| `release/` | type:release | Release | Release branches, versioning |
-| Other prefixes | type:task (default) | Task | Fallback for non-standard branches |
+| Branch | PR Type | Purpose |
+|--------|---------|---------|
+| `feat/` | type:feature | Net-new capability or user-facing enhancement |
+| `fix/` | type:bug | Defect or regression fix |
+| `hotfix/` | type:release | Urgent production fix |
+| `revert/` | type:bug | Revert a previous change |
+| `refactor/` | type:refactor | Internal restructure, no behaviour change |
+| `chore/` | type:chore | Maintenance, hygiene, no user impact |
+| `task/` | type:task | Scoped unit of work |
+| `ci/` | type:ci | CI/CD workflows and GitHub Actions |
+| `build/` | type:ci | Build system, bundling and package changes |
+| `test/` | type:test | Testing infrastructure and test harnesses |
+| `design/` | type:design | Design system, UI components and visual work |
+| `a11y/` | type:a11y | WCAG compliance and accessible patterns |
+| `security/` | type:security | Security vulnerabilities and exploit fixes |
+| `docs/` | type:docs | User-facing docs, guides and reference |
+| `audit/` | type:audit | Compliance audits, code reviews and governance |
+| `aiops/` | type:aiops | AI-assisted operations and automation |
+| `automation/` | type:aiops | Automation scripting and tooling |
+| `perf/` | type:feature | Performance enhancements under the canonical branch mapping |
+| `research/` | type:feature | Investigation and prototyping under the canonical branch mapping |
+| `release/` | type:release | Release branches and versioning |
 
 **Principle:**
 
-- **Labels** remain **routing signals** (status, priority, area/component, type) — they drive automation
-- **Issue Types** and **Project Types** carry **semantic meaning** — they describe what the work is
-- **Two-way mapping** ensures consistency: issue type decides branch prefix, branch prefix decides PR template and default labels
-- **Default type is `type:task`** — when in doubt about issue type or branch prefix, use task
+- **Labels** remain **routing signals** (status, priority, area/component and type) that drive GitHub automation
+- **Native Issue Types** and **Project Types** carry semantic meaning and are not label aliases
+- **Branch prefixes** decide PR template and PR type through the canonical router configuration
+- **Issue fallback** is `type:task` only when no native issue type or content signal exists; PRs never receive an agent-added fallback type
+- **Linear** keeps its own classification policy and exactly one primary type; do not copy GitHub labels or linked issue classifications
 
 ### 5.3 Branch-Type Review Context
 
@@ -802,8 +817,8 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 
 - Enable branch protections on `main` (+ `develop` if used).
 - Adopt branch naming discipline; enforce via CI workflow.
-- Sync `.github/labeler.yml` and project mapping with chosen prefixes.
-- Prefer Issue Types and Project fields over proliferation of `type:*` labels.
+- Keep `.github/labeler.yml` branch-priority/file rules aligned with the chosen prefixes; PR types remain router-owned.
+- Keep exactly one canonical `type:*` label; use native Issue Types and Project fields for semantic metadata.
 - Squash merge only; delete branches post-merge.
 - Share this strategy in repo READMEs and onboarding docs.
   **[NEW]**
@@ -815,7 +830,7 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 
 - **Do we need `develop`?** Optional; skip if deployment model supports feature/release branches.
 - **Where do we record “type of work”?** Project **Type** field (from branch) and **Issue Type** on linked issue.
-- **How do `type:*` labels work?** Issue Types are the primary classification; `type:*` labels are automation-managed companions applied by the labeling agent for routing, reporting, and project mapping.
+- **How do `type:*` labels work?** For configured branch types, the PR router assigns one branch-derived PR type; unknown types receive the fallback template without an automatic type. The labelling agent resolves issue types and reconciles one-hot labels on `develop` PRs; other base branches require manual duplicate-type cleanup. Linear classification remains independent.
 - **Can we add prefixes?** Yes—extend CI regex and project mapping together.
 
 **[NEW]**
@@ -886,7 +901,7 @@ START
 
 ## 9.5 Complete Type Reference Guide
 
-This section provides comprehensive details for each of the 24 allowed branch types, including purpose, when to use, template assignment, default labels, and examples.
+This section provides comprehensive details for all 38 allowed branch types, including purpose, when to use, template assignment, default type/priority labels, and examples. Router type/template defaults apply to every base branch for configured branch types; unknown types receive the fallback template without an automatic type. Labeler and agent PR defaults below apply only to PRs targeting `develop`; other base branches require manual labels, including `priority:critical` for `hotfix/` and `security/`. Area and language labels remain file-owned.
 
 ### **feat** — New Feature
 
@@ -906,7 +921,7 @@ This section provides comprehensive details for each of the 24 allowed branch ty
 
 - **Purpose**: Address critical production issues requiring immediate deployment
 - **When to Use**: Security vulnerabilities, data loss bugs, complete breakage, widespread impact
-- **Template**: `pr_hotfix.md` | **Labels**: `type:bug`, `priority:critical`
+- **Template**: `pr_hotfix.md` | **Labels**: `type:release`, `priority:critical`
 - **Examples**: `hotfix/critical-security-patch`, `hotfix/database-failure`, `hotfix/auth-bypass`
 
 ### **refactor** — Code Refactoring
@@ -948,28 +963,28 @@ This section provides comprehensive details for each of the 24 allowed branch ty
 
 - **Purpose**: Optimize system performance (speed, efficiency, resources)
 - **When to Use**: Query optimization, reduce bundle size, improve load times, optimize caching
-- **Template**: `pr_feature.md` | **Labels**: `type:performance`
+- **Template**: `pr_feature.md` | **Labels**: `type:feature`
 - **Examples**: `perf/query-optimization`, `perf/bundle-reduction`, `perf/lazy-loading`
 
 ### **ci** — CI/CD Pipelines & Automation
 
 - **Purpose**: Continuous Integration and deployment workflows
 - **When to Use**: Update GitHub Actions, add CI steps, automate testing/deployment
-- **Template**: `pr_ci.md` | **Labels**: `type:ci`, `area:ci`
+- **Template**: `pr_ci.md` | **Labels**: `type:ci`
 - **Examples**: `ci/github-actions-update`, `ci/automated-deployment`, `ci/test-matrix`
 
 ### **build** — Build System & Package Changes
 
 - **Purpose**: Update build configuration, packaging, or bundling
 - **When to Use**: Update webpack, change build tools, modify build scripts
-- **Template**: `pr_ci.md` | **Labels**: `type:build`, `area:ci`
+- **Template**: `pr_ci.md` | **Labels**: `type:ci`
 - **Examples**: `build/webpack-update`, `build/vite-migration`, `build/npm-scripts`
 
 ### **deps** — Dependency Updates
 
 - **Purpose**: Update or upgrade project dependencies
 - **When to Use**: Update npm packages, upgrade versions, security patches
-- **Template**: `pr_dep_update.md` | **Labels**: `type:dependency`, `area:dependencies`
+- **Template**: `pr_dep_update.md` | **Labels**: `type:dependency`
 - **Examples**: `deps/upgrade-packages`, `deps/security-patch`, `deps/react-upgrade`
 
 ### **security** — Security Fixes & Hardening
@@ -983,21 +998,21 @@ This section provides comprehensive details for each of the 24 allowed branch ty
 
 - **Purpose**: Update design system, components, styling, or visual elements
 - **When to Use**: Design system updates, component changes, styling improvements
-- **Template**: `pr_design.md` | **Labels**: `type:design`, `area:design-system`
+- **Template**: `pr_design.md` | **Labels**: `type:design`
 - **Examples**: `design/button-update`, `design/color-palette`, `design/form-component`
 
 ### **a11y** — Accessibility Improvements
 
 - **Purpose**: Improve accessibility and WCAG compliance
 - **When to Use**: WCAG compliance, screen reader support, keyboard navigation, colour contrast
-- **Template**: `pr_a11y.md` | **Labels**: `type:a11y`, `area:a11y`
+- **Template**: `pr_a11y.md` | **Labels**: `type:a11y`
 - **Examples**: `a11y/wcag-audit`, `a11y/screen-reader`, `a11y/keyboard-navigation`
 
 ### **ux** — User Experience Improvements
 
 - **Purpose**: Improve user experience, usability, and workflows
 - **When to Use**: UX improvements from feedback, usability enhancements, flow optimization
-- **Template**: `pr_design.md` | **Labels**: `type:design`, `area:design-system`
+- **Template**: `pr_design.md` | **Labels**: `type:design`
 - **Examples**: `ux/form-feedback`, `ux/checkout-optimization`, `ux/error-messaging`
 
 ### **i18n** — Internationalization & Localization
@@ -1011,7 +1026,7 @@ This section provides comprehensive details for each of the 24 allowed branch ty
 
 - **Purpose**: Operational changes, infrastructure, database migrations
 - **When to Use**: Database migrations, server configuration, infrastructure setup
-- **Template**: `pr_ci.md` | **Labels**: `type:automation`, `area:infrastructure`
+- **Template**: `pr_ci.md` | **Labels**: `type:ci`
 - **Examples**: `ops/database-migration`, `ops/kubernetes-config`, `ops/monitoring-setup`
 
 ### **release** — Release Branches
@@ -1032,35 +1047,35 @@ This section provides comprehensive details for each of the 24 allowed branch ty
 
 - **Purpose**: Design system creation and maintenance
 - **When to Use**: Design system creation, design tokens, component documentation
-- **Template**: `pr_design.md` | **Labels**: `type:design`, `area:design-system`
+- **Template**: `pr_design.md` | **Labels**: `type:design`
 - **Examples**: `ds/component-library`, `ds/design-tokens`, `ds/design-system-docs`
 
 ### **api** — API Changes & Endpoints
 
 - **Purpose**: Create or update API endpoints and contracts
 - **When to Use**: New REST endpoints, GraphQL changes, API versioning
-- **Template**: `pr_feature.md` | **Labels**: `area:api`
+- **Template**: `pr_feature.md` | **Labels**: `type:feature`
 - **Examples**: `api/rest-endpoint-versioning`, `api/graphql-schema`, `api/rate-limiting`
 
 ### **schema** — Data Schema Changes
 
 - **Purpose**: Update data structures, database schema, or data models
 - **When to Use**: Database schema migrations, data model changes, field updates
-- **Template**: `pr_feature.md` | **Labels**: `area:integration`
+- **Template**: `pr_refactor.md` | **Labels**: `type:refactor`
 - **Examples**: `schema/user-model`, `schema/add-timestamps`, `schema/denormalization`
 
 ### **telemetry** — Analytics & Monitoring
 
 - **Purpose**: Add or update analytics, monitoring, metrics, observability
 - **When to Use**: Event tracking, metrics, monitoring, analytics implementation
-- **Template**: `pr_feature.md` | **Labels**: `type:feature`
+- **Template**: `pr_ci.md` | **Labels**: `type:ci`
 - **Examples**: `telemetry/event-tracking`, `telemetry/metrics`, `telemetry/monitoring`
 
 ### **content** — Content Changes
 
 - **Purpose**: Update website content, blog posts, marketing copy
 - **When to Use**: Blog updates, website copy, marketing materials, help centre articles
-- **Template**: `pr_feature.md` | **Labels**: `type:docs`
+- **Template**: `pr_docs.md` | **Labels**: `type:docs`
 - **Examples**: `content/blog-post`, `content/landing-page`, `content/faq-update`
 
 ### **seo** — Search Engine Optimization
@@ -1074,57 +1089,85 @@ This section provides comprehensive details for each of the 24 allowed branch ty
 
 - **Purpose**: Update system or application configuration
 - **When to Use**: Configuration updates, environment variables, feature flags
-- **Template**: `pr_feature.md` | **Labels**: `type:feature`
+- **Template**: `pr_chore.md` | **Labels**: `type:chore`
 - **Examples**: `config/environment-variables`, `config/feature-flags`, `config/cache-config`
 
 ### **migrate** — Data & Code Migrations
 
 - **Purpose**: Execute data migrations or code migrations
 - **When to Use**: Data migration scripts, code modernization, feature flag removal
-- **Template**: `pr_feature.md` | **Labels**: `area:integration`
+- **Template**: `pr_refactor.md` | **Labels**: `type:refactor`
 - **Examples**: `migrate/user-table`, `migrate/legacy-removal`, `migrate/database-restructure`
 
 ### **qa** — Quality Assurance Processes
 
 - **Purpose**: QA process improvements and testing frameworks
 - **When to Use**: QA automation, test strategy, testing tools, quality metrics
-- **Template**: `pr_feature.md` | **Labels**: `type:test`
+- **Template**: `pr_test.md` | **Labels**: `type:test`
 - **Examples**: `qa/test-automation`, `qa/regression-tests`, `qa/quality-metrics`
 
 ### **uat** — User Acceptance Testing
 
 - **Purpose**: User acceptance testing processes and validations
 - **When to Use**: UAT setup, validation scripts, acceptance criteria
-- **Template**: `pr_feature.md` | **Labels**: `type:test`
+- **Template**: `pr_test.md` | **Labels**: `type:test`
 - **Examples**: `uat/staging-validation`, `uat/acceptance-criteria`, `uat/smoke-tests`
 
 ### **audit** — Code Review & Audit
 
 - **Purpose**: Conduct code audits, reviews, and compliance checks
 - **When to Use**: Security audits, compliance checks, code quality reviews
-- **Template**: `pr_audit.md` | **Labels**: `type:review`, `area:ci`
+- **Template**: `pr_audit.md` | **Labels**: `type:audit`
 - **Examples**: `audit/security-review`, `audit/gdpr-compliance`, `audit/code-quality`
 
 ### **codex** — Code Generation & AI-Assisted Development
 
 - **Purpose**: Code generation, AI-assisted development, and automated coding
 - **When to Use**: Auto-generated code, AI-assisted work, code generation tooling
-- **Template**: `pr_aiops.md` | **Labels**: `type:aiops`, `area:ai`
+- **Template**: `pr_aiops.md` | **Labels**: `type:aiops`
 - **Examples**: `codex/auto-documentation`, `codex/ai-code-generation`, `codex/llm-refactoring`
 
 ### **research** — Research & Investigation
 
 - **Purpose**: Research branches for investigation and learning
 - **When to Use**: Performance benchmarks, technology evaluation, proof of concept
-- **Template**: `pr_feature.md` | **Labels**: `type:research`
+- **Template**: `pr_feature.md` | **Labels**: `type:feature`
 - **Examples**: `research/performance-benchmarks`, `research/framework-evaluation`, `research/db-performance`
 
 ### **revert** — Revert Previous Commit
 
 - **Purpose**: Revert a previous commit or merge
 - **When to Use**: Revert bad merge, undo problematic changes, emergency rollback
-- **Template**: `pr_hotfix.md` | **Labels**: `type:bug`, `priority:critical`
+- **Template**: `pr_bug.md` | **Labels**: `type:bug`
 - **Examples**: `revert/pr-2345`, `revert/broken-deployment`
+
+### **doc** — Documentation Alias
+
+- **Purpose**: Documentation work using the singular branch alias
+- **When to Use**: Guides, references, README updates and other documentation
+- **Template**: `pr_docs.md` | **Labels**: `type:docs`
+- **Examples**: `doc/update-contributing`, `doc/api-reference`
+
+### **aiops** — AI Operations
+
+- **Purpose**: AI-assisted operations and automation
+- **When to Use**: Agent workflows, model operations and AI tooling
+- **Template**: `pr_aiops.md` | **Labels**: `type:aiops`
+- **Examples**: `aiops/agent-evaluation`, `aiops/model-routing`
+
+### **automation** — Workflow Automation
+
+- **Purpose**: Automation scripting and tooling
+- **When to Use**: Repository automation, bots and reusable workflow helpers
+- **Template**: `pr_aiops.md` | **Labels**: `type:aiops`
+- **Examples**: `automation/issue-routing`, `automation/release-checks`
+
+### **epic** — Epic Completion
+
+- **Purpose**: Complete or merge a multi-part epic
+- **When to Use**: Final integration and epic-level delivery
+- **Template**: `pr_epic.md` | **Labels**: `type:epic`
+- **Examples**: `epic/platform-modernisation`, `epic/label-taxonomy`
 
 ---
 
@@ -1137,12 +1180,12 @@ This section provides comprehensive details for each of the 24 allowed branch ty
 - [ISSUE_TYPES.md](./ISSUE_TYPES.md): Issue type mapping and usage.
 - [ISSUE_LABELS.md](./ISSUE_LABELS.md): Label families, triage, and workflow.
 - [PR_LABELS.md](./PR_LABELS.md): PR labeling, templates, and automation.
-- [custom-instructions.md](./custom-instructions.md): Copilot and agent instructions.
-- [instructions/linting.instructions.md](./instructions/linting.instructions.md): Linting index and tool guidance.
-- [instructions/coding-standards.instructions.md](./instructions/coding-standards.instructions.md): Coding standards index.
-- [instructions/documentation-formats.instructions.md](./instructions/documentation-formats.instructions.md): Frontmatter schema and conventions.
+- [custom-instructions.md](../.github/custom-instructions.md): Copilot and agent instructions.
+- [instructions/linting.instructions.md](../instructions/linting.instructions.md): Linting index and tool guidance.
+- [instructions/coding-standards.instructions.md](../instructions/coding-standards.instructions.md): Coding standards index.
+- [instructions/documentation-formats.instructions.md](../instructions/documentation-formats.instructions.md): Frontmatter schema and conventions.
 - [GitHub Custom Instructions](https://github.com/lightspeedwp/.github/blob/HEAD/.github/custom-instructions.md): Org-wide guidance and AI agent usage.
-- [Pull Request Template](https://github.com/lightspeedwp/.github/blob/HEAD/.github/PULL_REQUEST_TEMPLATE.md): PR summary and best practices.
+- [Pull Request Template Directory](https://github.com/lightspeedwp/.github/blob/HEAD/.github/PULL_REQUEST_TEMPLATE/README.md): PR summary and best practices.
 
 ---
 
