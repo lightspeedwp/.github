@@ -50,7 +50,7 @@ Meta Agent v2.0 is now production-ready with all Phase 2 work complete. This rel
   - Frontmatter validation for changed markdown files
   - Codecov integration
   - Automatic PR comments with validation results
-- Pre-commit hook (`scripts/hooks/meta-agent-validate.sh`)
+- Pre-commit hook (`hooks/meta-agent-validate.sh`)
   - Local validation before commits
   - <1s performance per file
   - Color-coded error/success messages

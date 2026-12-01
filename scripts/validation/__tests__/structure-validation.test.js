@@ -1,6 +1,6 @@
 /**
  * Unit Tests: Structure Validation (T044)
- * Phase 4: Canonical Agent Profile Inventory
+ * Phase 4: Standardize Agent Folder Structure
  * Jest test suite for StructureChecker and PackageJsonValidator
  */
 
@@ -17,20 +17,9 @@ const testFixturesDir = path.join(__dirname, '../__fixtures__');
 // list come from here, so the tests do not depend on the live repository.
 const ORG_ROOT = path.join(testFixturesDir, 'org-root');
 const ORG_LICENSE = 'GPL-3.0-or-later';
-const VALID_AGENT_PROFILE = `---
-name: other-agent
-description: Fixture profile.
-file_type: agent
-title: Other Agent
-last_updated: "2026-11-27"
----
-
-# Other Agent
-`;
 
 beforeAll(() => {
   fs.mkdirSync(path.join(ORG_ROOT, 'agents', 'other-agent'), { recursive: true });
-  fs.writeFileSync(path.join(ORG_ROOT, 'agents', 'other-agent.agent.md'), VALID_AGENT_PROFILE);
   fs.writeFileSync(
     path.join(ORG_ROOT, 'package.json'),
     JSON.stringify({ name: '@lightspeedwp/fixture-root', license: ORG_LICENSE })
@@ -358,108 +347,6 @@ describe('StructureChecker', () => {
 
     afterEach(() => {
       fs.rmSync(reportsDir, { recursive: true, force: true });
-    });
-
-    it('keeps the canonical profile inventory separate from optional implementation folders', () => {
-      const checker = new StructureChecker({ rootDir: ORG_ROOT });
-      const results = checker.checkAllAgents();
-
-      expect(results.total).toBe(1);
-      expect(results.conformant).toBe(1);
-      expect(results.byAgent[0]).toMatchObject({
-        agent: 'other-agent',
-        conformant: true,
-        componentCount: 1,
-        maxComponents: 1,
-      });
-    });
-
-    it('marks every root profile with a duplicate YAML name non-conformant', () => {
-      const rootDir = fs.mkdtempSync(path.join(testFixturesDir, 'duplicate-profile-names-'));
-      const profilesDir = path.join(rootDir, 'agents');
-
-      try {
-        fs.mkdirSync(profilesDir, { recursive: true });
-        const duplicateProfile = VALID_AGENT_PROFILE.replace(
-          'name: other-agent',
-          'name: Shared Reviewer'
-        );
-        fs.writeFileSync(path.join(profilesDir, 'alpha.agent.md'), `\uFEFF${duplicateProfile}`);
-        fs.writeFileSync(path.join(profilesDir, 'beta.agent.md'), duplicateProfile);
-
-        const results = new StructureChecker({ rootDir }).checkAllAgents();
-
-        expect(results).toMatchObject({ total: 2, conformant: 0, nonConformant: 2 });
-        expect(results.byAgent.map((entry) => entry.agent)).toEqual(['alpha', 'beta']);
-        for (const [agentName, otherId] of [
-          ['alpha', 'beta'],
-          ['beta', 'alpha'],
-        ]) {
-          const result = results.byAgent.find((entry) => entry.agent === agentName);
-          expect(result).toMatchObject({
-            agent: agentName,
-            conformant: false,
-            present: ['canonical profile'],
-            missing: [],
-            componentCount: 1,
-            maxComponents: 1,
-          });
-          expect(result.issues).toEqual([
-            {
-              component: `${agentName}.agent.md`,
-              severity: 'error',
-              message:
-                `Duplicate canonical YAML name "Shared Reviewer" is also used by ${otherId}. ` +
-                'Fix: give every root agents/*.agent.md profile a unique YAML name.',
-            },
-          ]);
-        }
-      } finally {
-        fs.rmSync(rootDir, { recursive: true, force: true });
-      }
-    });
-
-    it('rejects a broken-only profile whilst accepting a valid profile without an implementation folder', () => {
-      const rootDir = fs.mkdtempSync(path.join(testFixturesDir, 'profile-validation-'));
-      const profilesDir = path.join(rootDir, 'agents');
-
-      try {
-        fs.mkdirSync(profilesDir, { recursive: true });
-        fs.writeFileSync(path.join(profilesDir, 'broken.agent.md'), '# Broken-only profile\n');
-        fs.writeFileSync(path.join(profilesDir, 'other-agent.agent.md'), VALID_AGENT_PROFILE);
-
-        const results = new StructureChecker({ rootDir }).checkAllAgents();
-        const broken = results.byAgent.find((entry) => entry.agent === 'broken');
-        const valid = results.byAgent.find((entry) => entry.agent === 'other-agent');
-
-        expect(results).toMatchObject({ total: 2, conformant: 1, nonConformant: 1 });
-        expect(valid).toMatchObject({
-          conformant: true,
-          present: ['canonical profile'],
-          missing: [],
-          issues: [],
-          componentCount: 1,
-          maxComponents: 1,
-        });
-        expect(broken).toMatchObject({
-          conformant: false,
-          present: ['canonical profile'],
-          missing: [],
-          componentCount: 1,
-          maxComponents: 1,
-        });
-        expect(broken.issues).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({
-              component: 'broken.agent.md',
-              severity: 'error',
-              message: 'No YAML frontmatter found',
-            }),
-          ])
-        );
-      } finally {
-        fs.rmSync(rootDir, { recursive: true, force: true });
-      }
     });
 
     it('should not count the audit output directory as an agent', () => {

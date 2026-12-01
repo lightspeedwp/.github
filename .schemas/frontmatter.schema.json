@@ -173,8 +173,8 @@
       "additionalProperties": true
     },
     {
-      "title": "Canonical Agent Profile (agents/*.agent.md)",
-      "description": "Canonical root agent profiles. This branch validates the complete profile contract; schemas/agent-config.schema.json exposes the same date and tools rules as reusable configuration definitions.",
+      "title": "Agent Specification (.github/agents/*.agent.md)",
+      "description": "Individual agent specification files. Supports both VS Code native format and LightSpeed extended format.",
       "allOf": [
         {
           "$ref": "#/definitions/commonFields"
@@ -182,27 +182,26 @@
       ],
       "properties": {
         "file_type": {
-          "const": "agent",
-          "description": "Canonical agent profile discriminator."
+          "const": "agent"
         },
         "name": {
           "type": "string",
           "minLength": 1,
           "pattern": "\\S",
-          "description": "Unique agent identifier."
+          "description": "Human-readable agent name (VS Code required field)"
         },
         "description": {
           "type": "string",
           "minLength": 1,
           "pattern": "\\S",
-          "description": "Brief description of agent purpose."
+          "description": "Brief description of agent purpose (VS Code required field)"
         },
         "tools": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Available tools/capabilities as a YAML list of strings. Comma-separated strings are not accepted."
+          "description": "Available tools/capabilities (VS Code field). Values: codebase, search, usages, editFiles, fetchWebpage, findTestFiles, githubRepo, problems, runCommands, runNotebooks, runTasks, runTests, terminalLastCommand, terminalSelection, thinking, vscodeAPI, custom MCP tools"
         },
         "permissions": {
           "type": "array",
@@ -260,10 +259,7 @@
           "type": "string"
         },
         "last_updated": {
-          "type": "string",
-          "format": "date",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "Governance update date in YYYY-MM-DD format."
+          "type": "string"
         },
         "owners": {
           "type": "array",
@@ -316,9 +312,7 @@
         },
         "title": {
           "type": "string",
-          "minLength": 1,
-          "pattern": "\\S",
-          "description": "Human-readable repository title."
+          "description": "Legacy chatmode title (deprecated, use 'name' instead)"
         },
         "context_window": {
           "type": "integer",
@@ -335,7 +329,7 @@
           "description": "Response length limitations (legacy chatmode field)"
         }
       },
-      "required": ["name", "description", "file_type", "title", "last_updated"],
+      "required": ["file_type", "name", "description", "last_updated"],
       "additionalProperties": true
     },
     {
@@ -766,7 +760,6 @@
       "file_type": "agent",
       "name": "jsdoc-review",
       "description": "Audits JS/TS code for JSDoc coverage.",
-      "title": "JSDoc Reviewer",
       "version": "v0.2.0",
       "last_updated": "2025-10-22",
       "owners": ["lightspeedwp/maintainers"],

@@ -288,7 +288,7 @@ def analyze_with_retry(url):
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [tools.json](./tools.json) – Function specifications
-- [discovery-agent.agent.md](../../discovery-agent.agent.md) – Agent specification
+- [AGENT.md](../AGENT.md) – Agent specification
 - [README.md](../README.md) – Quick reference
 
 ---

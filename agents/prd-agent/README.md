@@ -170,7 +170,7 @@ agents/prd-agent/
 
 ## Related Documentation
 
-- **Full Agent Details:** See [prd-agent.agent.md](../prd-agent.agent.md) for capabilities, tags, and metadata
+- **Full Agent Details:** See [AGENT.md](./AGENT.md) for capabilities, tags, and metadata
 - **Skill Integration:** See [instructions/AGENTS.md](./instructions/AGENTS.md) for detailed skill routing
 - **Version History:** See [CHANGELOG.md](./CHANGELOG.md) for updates and changes
 

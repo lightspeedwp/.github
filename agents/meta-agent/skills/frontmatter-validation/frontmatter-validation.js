@@ -16,8 +16,17 @@ function validateFrontmatter(filePath, schema) {
     };
   }
 
-  const content = fs.readFileSync(filePath, "utf8");
-  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
+  return validateFrontmatterContent(fs.readFileSync(filePath, "utf8"), schema);
+}
+
+/**
+ * Validates frontmatter from Markdown content, including staged Git blobs.
+ * @param {string} content - Markdown source
+ * @param {object} schema - JSON schema to validate against
+ * @returns {object} Validation result with errors and warnings
+ */
+function validateFrontmatterContent(content, schema) {
+  const frontmatterMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
 
   if (!frontmatterMatch) {
     return {
@@ -95,4 +104,4 @@ async function run(options = {}) {
   return result;
 }
 
-module.exports = { validateFrontmatter, run };
+module.exports = { validateFrontmatter, validateFrontmatterContent, run };

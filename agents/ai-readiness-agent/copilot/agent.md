@@ -335,7 +335,7 @@ jobs:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [skills.yaml](./skills.yaml) – Detailed skill definitions
-- [ai-readiness-agent.agent.md](../../ai-readiness-agent.agent.md) – Agent specification
+- [AGENT.md](../AGENT.md) – Agent specification
 - [README.md](../README.md) – Quick reference guide
 
 _Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_

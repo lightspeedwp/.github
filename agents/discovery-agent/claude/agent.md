@@ -283,7 +283,7 @@ Claude provides comprehensive reports including:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology and 6-phase process
 - [tools.json](./tools.json) – Tool specifications with input schemas
-- [discovery-agent.agent.md](../../discovery-agent.agent.md) – Agent specification and capabilities
+- [AGENT.md](../AGENT.md) – Agent specification and capabilities
 - [README.md](../README.md) – Quick reference guide
 
 ---

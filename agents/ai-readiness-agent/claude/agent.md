@@ -321,7 +321,7 @@ Your approach:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology and best practices
 - [tools.json](./tools.json) – Complete tool specifications and schemas
-- [ai-readiness-agent.agent.md](../../ai-readiness-agent.agent.md) – Agent specification and capabilities
+- [AGENT.md](../AGENT.md) – Agent specification and capabilities
 - [README.md](../README.md) – Quick reference guide
 
 _Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_
