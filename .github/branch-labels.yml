@@ -57,7 +57,6 @@ branch_labels:
   hotfix:
     default_labels:
       - type:release
-      - priority:critical
     area_keywords:
       - api
       - ui
@@ -152,7 +151,6 @@ branch_labels:
   security:
     default_labels:
       - type:security
-      - priority:critical
     area_keywords:
       - security
       - auth
