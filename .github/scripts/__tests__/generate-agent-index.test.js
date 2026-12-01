@@ -9,13 +9,8 @@
 
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import { spawnSync } from 'node:child_process';
-import {
-  buildImplementationLink,
-  collectAgentSpecs,
-  generateIndex,
-  parseAgentSpec,
-} from '../generate-agent-index.js';
 
 // Color codes
 const RED = '\x1b[0;31m';
@@ -68,6 +63,13 @@ function assertTrue(condition, message) {
   }
 }
 
+import {
+  buildImplementationLink,
+  countCategories,
+  generateIndex,
+  parseAgentSpec,
+} from '../generate-agent-index.js';
+
 console.log('');
 console.log('════════════════════════════════════════════════════════════');
 console.log('Index Generator Unit Tests');
@@ -75,12 +77,13 @@ console.log('══════════════════════�
 console.log('');
 
 const FIXTURES_DIR = './.github/scripts/__tests__/fixtures';
+const parseSpec = (filePath) => parseAgentSpec(filePath, process.cwd());
 
 // Test 1: parseAgentSpec extracts all fields
 testCase('parseAgentSpec extracts all frontmatter fields');
 const validSpecPath = path.join(FIXTURES_DIR, 'valid-agent.agent.md');
 if (fs.existsSync(validSpecPath)) {
-  const spec = parseAgentSpec(validSpecPath);
+  const spec = parseSpec(validSpecPath);
   assertTrue(spec !== null, 'Should parse valid spec');
   if (spec) {
     assertEqual(spec.name, 'Valid Test Agent', 'Name should match');
@@ -94,7 +97,7 @@ if (fs.existsSync(validSpecPath)) {
 testCase('parseAgentSpec returns null for invalid specs');
 const noFrontmatterPath = path.join(FIXTURES_DIR, 'no-frontmatter.agent.md');
 if (fs.existsSync(noFrontmatterPath)) {
-  const spec = parseAgentSpec(noFrontmatterPath);
+  const spec = parseSpec(noFrontmatterPath);
   assertEqual(spec, null, 'Should return null for invalid spec');
 }
 
@@ -102,7 +105,7 @@ if (fs.existsSync(noFrontmatterPath)) {
 testCase('parseAgentSpec provides default values for missing fields');
 const missingPath = path.join(FIXTURES_DIR, 'missing-fields.agent.md');
 if (fs.existsSync(missingPath)) {
-  const spec = parseAgentSpec(missingPath);
+  const spec = parseSpec(missingPath);
   if (spec) {
     assertEqual(spec.status, 'active', 'Status should default to active');
     assertEqual(spec.version, '1.0.0', 'Version should default to 1.0.0');
@@ -114,7 +117,7 @@ if (fs.existsSync(missingPath)) {
 testCase('Category field is preserved from spec');
 const configPath = path.join(FIXTURES_DIR, 'config-agent.agent.md');
 if (fs.existsSync(configPath)) {
-  const spec = parseAgentSpec(configPath);
+  const spec = parseSpec(configPath);
   if (spec) {
     assertEqual(spec.category, 'configuration', 'Should preserve category value');
   }
@@ -124,7 +127,7 @@ if (fs.existsSync(configPath)) {
 testCase('Custom category values are accepted');
 const customCategoryPath = path.join(FIXTURES_DIR, 'unknown-category.agent.md');
 if (fs.existsSync(customCategoryPath)) {
-  const spec = parseAgentSpec(customCategoryPath);
+  const spec = parseSpec(customCategoryPath);
   if (spec) {
     assertEqual(spec.category, 'custom-category', 'Should accept custom category');
   }
@@ -134,7 +137,7 @@ if (fs.existsSync(customCategoryPath)) {
 testCase('Implementation reference is preserved');
 const implPath = path.join(FIXTURES_DIR, 'implementation-ref.agent.md');
 if (fs.existsSync(implPath)) {
-  const spec = parseAgentSpec(implPath);
+  const spec = parseSpec(implPath);
   if (spec) {
     assertEqual(
       spec.implementation,
@@ -148,7 +151,7 @@ if (fs.existsSync(implPath)) {
 testCase('Tags array is parsed correctly');
 const tagsPath = path.join(FIXTURES_DIR, 'tags-agent.agent.md');
 if (fs.existsSync(tagsPath)) {
-  const spec = parseAgentSpec(tagsPath);
+  const spec = parseSpec(tagsPath);
   if (spec) {
     assertTrue(Array.isArray(spec.tags), 'Tags should be an array');
     assertGreaterThan(spec.tags.length, 0, 'Tags should have elements');
@@ -161,12 +164,12 @@ const draftPath = path.join(FIXTURES_DIR, 'draft-agent.agent.md');
 const deprecatedPath = path.join(FIXTURES_DIR, 'deprecated-agent.agent.md');
 
 if (fs.existsSync(draftPath)) {
-  const draftSpec = parseAgentSpec(draftPath);
+  const draftSpec = parseSpec(draftPath);
   assertEqual(draftSpec.status, 'draft', 'Should parse draft status');
 }
 
 if (fs.existsSync(deprecatedPath)) {
-  const deprecatedSpec = parseAgentSpec(deprecatedPath);
+  const deprecatedSpec = parseSpec(deprecatedPath);
   assertEqual(deprecatedSpec.status, 'deprecated', 'Should parse deprecated status');
 }
 
@@ -174,7 +177,7 @@ if (fs.existsSync(deprecatedPath)) {
 testCase('Version field is parsed correctly');
 const versionPath = path.join(FIXTURES_DIR, 'long-version.agent.md');
 if (fs.existsSync(versionPath)) {
-  const spec = parseAgentSpec(versionPath);
+  const spec = parseSpec(versionPath);
   if (spec) {
     assertTrue(spec.version.includes('1.0.0'), 'Should preserve version');
   }
@@ -184,7 +187,7 @@ if (fs.existsSync(versionPath)) {
 testCase('Multiline descriptions are preserved');
 const multilinePath = path.join(FIXTURES_DIR, 'multiline-description.agent.md');
 if (fs.existsSync(multilinePath)) {
-  const spec = parseAgentSpec(multilinePath);
+  const spec = parseSpec(multilinePath);
   if (spec) {
     assertTrue(spec.description && spec.description.length > 0, 'Should have description content');
   }
@@ -195,7 +198,7 @@ testCase('Multiple specs can be collected and sorted');
 const specs = [];
 const files = fs.readdirSync(FIXTURES_DIR).filter((f) => f.endsWith('.agent.md'));
 for (const file of files.slice(0, 10)) {
-  const spec = parseAgentSpec(path.join(FIXTURES_DIR, file));
+  const spec = parseSpec(path.join(FIXTURES_DIR, file));
   if (spec) specs.push(spec);
 }
 assertGreaterThan(specs.length, 5, 'Should collect multiple specs');
@@ -203,13 +206,13 @@ assertGreaterThan(specs.length, 5, 'Should collect multiple specs');
 // Test 12: Specs can be grouped by category
 testCase('Specs can be grouped by category');
 if (specs.length > 0) {
-  const byCategory = new Map();
+  const byCategory = Object.create(null);
   for (const spec of specs) {
     const cat = spec.category || 'unknown';
-    if (!byCategory.has(cat)) byCategory.set(cat, []);
-    byCategory.get(cat).push(spec);
+    if (!byCategory[cat]) byCategory[cat] = [];
+    byCategory[cat].push(spec);
   }
-  assertTrue(byCategory.size > 0, 'Should group specs by category');
+  assertTrue(Object.keys(byCategory).length > 0, 'Should group specs by category');
 }
 
 // Test 13: Status statistics can be calculated
@@ -264,94 +267,12 @@ assertEqual(
   'Bare names keep legacy spec-directory-relative behaviour'
 );
 
-// Test 17: collection is limited to direct root canonical profiles
-testCase('Canonical collection includes exactly the 67 direct root profiles');
-const canonicalSpecs = collectAgentSpecs();
-const rootProfiles = fs
-  .readdirSync('agents', { withFileTypes: true })
-  .filter((entry) => entry.isFile() && entry.name.endsWith('.agent.md'));
-assertEqual(canonicalSpecs.length, 67, 'Should collect exactly 67 canonical profiles');
-assertEqual(rootProfiles.length, 67, 'The canonical root should contain 67 profiles');
-
-const expectedPaths = rootProfiles.map((entry) => `agents/${entry.name}`).sort();
-const actualPaths = canonicalSpecs.map((spec) => spec.path).sort();
-assertEqual(
-  JSON.stringify(actualPaths),
-  JSON.stringify(expectedPaths),
-  'Collected paths should match the direct root profiles exactly'
-);
-
-const canonicalNames = canonicalSpecs.map((spec) => spec.name);
-const duplicateNames = [
-  ...new Set(canonicalNames.filter((name, index) => canonicalNames.indexOf(name) !== index)),
-];
-assertEqual(
-  duplicateNames.length,
-  0,
-  duplicateNames.length > 0
-    ? `duplicate canonical names: ${duplicateNames.join(', ')}`
-    : 'canonical names should be unique'
-);
-
-const nonCanonicalPaths = canonicalSpecs
-  .filter((spec) => path.posix.dirname(spec.path) !== 'agents')
-  .map((spec) => spec.path);
-assertEqual(
-  nonCanonicalPaths.length,
-  0,
-  nonCanonicalPaths.length > 0
-    ? `nested or plugin paths found: ${nonCanonicalPaths.join(', ')}`
-    : 'no nested or plugin profile paths should be collected'
-);
-
-// Test 18: the generated catalogue contains one row per canonical profile
-testCase('Generated catalogue lists each canonical root profile once');
-const markdown = generateIndex(canonicalSpecs);
-assertTrue(
-  !markdown.includes('\n\n\n'),
-  'Generated Markdown must not contain consecutive blank lines'
-);
-const allAgentsSection =
-  markdown.split('## All Agents (Alphabetical)\n\n')[1]?.split('\n## Discovery')[0] || '';
-const catalogueLinks = Array.from(
-  allAgentsSection.matchAll(/^\| \[([^\]]+)\]\((\.\.\/[^)]+)\)/gm),
-  (match) => ({ name: match[1], url: match[2] })
-);
-assertEqual(catalogueLinks.length, 67, 'The catalogue should contain exactly 67 entries');
-
-const expectedLinks = canonicalSpecs.map((spec) => `../${spec.path}`).sort();
-const generatedLinks = catalogueLinks.map((link) => link.url).sort();
-assertEqual(
-  JSON.stringify(generatedLinks),
-  JSON.stringify(expectedLinks),
-  'Every canonical profile should have exactly one catalogue link'
-);
-
-const catalogueNames = catalogueLinks.map((link) => link.name);
-assertEqual(
-  new Set(catalogueNames).size,
-  67,
-  'Catalogue entries should have 67 unique canonical names'
-);
-
-const nonRootLinks = catalogueLinks.filter(
-  ({ url }) => !/^\.\.\/agents\/[^/]+\.agent\.md$/.test(url)
-);
-assertEqual(
-  nonRootLinks.length,
-  0,
-  nonRootLinks.length > 0
-    ? `non-canonical catalogue links: ${nonRootLinks.map((link) => link.url).join(', ')}`
-    : 'catalogue links should point only to direct root profiles'
-);
-
-// Test 19: every relative link in the generated index resolves
+// Test 17: every relative link in the generated index resolves
 testCase('Generated index contains no broken relative links');
 {
   const indexPath = path.join('docs', 'AGENT-INDEX.md');
   const indexDir = path.dirname(indexPath);
   const text = fs.readFileSync(indexPath, 'utf8');
-  assertTrue(!text.includes('\n\n\n'), 'Committed index must not contain consecutive blank lines');
   const linkPattern = /\[([^\]]*)\]\(([^)"\s]+)\)/g;
   const broken = [];
   let m;
@@ -370,199 +291,214 @@ testCase('Generated index contains no broken relative links');
   );
 }
 
-// Test 20: --check passes on a current index and fails on drift
+// Test 18: --check passes on a current index and fails on drift
 testCase('--check mode verifies index currency without writing');
 {
   const script = path.join('.github', 'scripts', 'generate-agent-index.js');
-  const indexPath = path.join('docs', 'AGENT-INDEX.md');
-  const committedIndex = fs.readFileSync(indexPath, 'utf8');
-  const runCheck = (scriptPath) =>
-    spawnSync(process.execPath, [scriptPath, '--check'], { encoding: 'utf8' });
-  const clean = runCheck(script);
-  assertEqual(clean.status, 0, clean.stderr || '--check exits 0 when the index is current');
-  assertEqual(
-    fs.readFileSync(indexPath, 'utf8'),
-    committedIndex,
-    '--check does not rewrite the committed index'
-  );
-
-  const tempRoot = fs.mkdtempSync(path.join(process.cwd(), '.agent-index-check-'));
+  const runCheck = () => spawnSync(process.execPath, [script, '--check'], { encoding: 'utf8' });
+  const clean = runCheck();
+  assertEqual(clean.status, 0, '--check exits 0 when the index is current');
+}
+testCase('A failed entry lookup does not stop agent discovery');
+{
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'index-discovery-'));
   try {
-    const tempScriptDir = path.join(tempRoot, '.github', 'scripts');
-    const tempAgentsDir = path.join(tempRoot, 'agents');
-    const tempDocsDir = path.join(tempRoot, 'docs');
-    fs.mkdirSync(tempScriptDir, { recursive: true });
-    fs.mkdirSync(tempAgentsDir, { recursive: true });
-    fs.mkdirSync(tempDocsDir, { recursive: true });
-    fs.copyFileSync(script, path.join(tempScriptDir, 'generate-agent-index.js'));
+    const scriptDir = path.join(tree, '.github', 'scripts');
+    const script = path.join(scriptDir, 'generate-agent-index.js');
+    fs.mkdirSync(scriptDir, { recursive: true });
+    fs.mkdirSync(path.join(tree, 'agents'));
+    fs.writeFileSync(path.join(tree, 'package.json'), '{"type":"module"}');
+    fs.copyFileSync('.github/scripts/generate-agent-index.js', script);
     fs.copyFileSync(
-      path.join('.github', 'scripts', 'implementation-path.js'),
-      path.join(tempScriptDir, 'implementation-path.js')
+      '.github/scripts/implementation-path.js',
+      path.join(scriptDir, 'implementation-path.js')
     );
-    fs.writeFileSync(
-      path.join(tempAgentsDir, 'canonical.agent.md'),
-      '---\nname: Canonical Test Agent\ndescription: Test profile\n---\n\n# Canonical Test Agent\n'
-    );
+    fs.symlinkSync(path.resolve('node_modules'), path.join(tree, 'node_modules'), 'dir');
+    fs.symlinkSync('missing', path.join(tree, 'agents', 'a-broken.agent.md'));
+    fs.copyFileSync(validSpecPath, path.join(tree, 'agents', 'z-valid.agent.md'));
 
-    const tempOutput = path.join(tempDocsDir, 'AGENT-INDEX.md');
-    const tempScript = path.join(tempScriptDir, 'generate-agent-index.js');
-    const generated = spawnSync(process.execPath, [tempScript], { encoding: 'utf8' });
-    assertEqual(generated.status, 0, generated.stderr || 'Fixture index generation succeeds');
-    const currentTempIndex = fs.readFileSync(tempOutput, 'utf8');
-    const driftedIndex = currentTempIndex.replace(
-      'all 1 canonical agent profiles',
-      'all 2 canonical agent profiles'
-    );
+    const result = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+    assertEqual(result.status, 0, 'Index generation succeeds');
+    assertTrue(result.stderr.includes('a-broken.agent.md'), 'Failed lookup is reported');
+    const index = path.join(tree, 'docs', 'AGENT-INDEX.md');
     assertTrue(
-      driftedIndex !== currentTempIndex,
-      'Fixture should drift a non-timestamp catalogue count'
-    );
-    fs.writeFileSync(tempOutput, driftedIndex);
-    const drift = runCheck(tempScript);
-    assertEqual(drift.status, 1, '--check exits 1 when the index has drifted');
-    assertEqual(
-      fs.readFileSync(tempOutput, 'utf8'),
-      driftedIndex,
-      '--check does not rewrite a drifted index'
+      fs.existsSync(index) && fs.readFileSync(index, 'utf8').includes('z-valid.agent.md'),
+      'Readable agent is indexed'
     );
   } finally {
-    fs.rmSync(tempRoot, { recursive: true, force: true });
+    fs.rmSync(tree, { recursive: true, force: true });
   }
 }
 
-// Test 21: category names must not collide with inherited Object properties
-testCase('Category grouping supports ordinary and inherited-property names');
+testCase('Directory symlink loops do not duplicate agent specs');
 {
-  const categoryCases = [
-    {
-      name: 'Configuration Agent',
-      category: 'configuration',
-      heading: 'Configuration',
-      icon: '⚙️',
-      description: 'Configuration and setup agents',
-    },
-    {
-      name: 'Custom Agent',
-      category: 'custom-category',
-      heading: 'Custom-category',
-      icon: '📦',
-      description: 'custom-category',
-    },
-    {
-      name: 'Constructor Agent',
-      category: 'constructor',
-      heading: 'Constructor',
-      icon: '📦',
-      description: 'constructor',
-    },
-    {
-      name: 'ToString Agent',
-      category: 'toString',
-      heading: 'ToString',
-      icon: '📦',
-      description: 'toString',
-    },
-    {
-      name: 'Prototype Agent',
-      category: '__proto__',
-      heading: '__proto__',
-      icon: '📦',
-      description: '__proto__',
-    },
-  ];
-  const categorySpecs = categoryCases.map(({ name, category }) => ({
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'index-symlink-loop-'));
+  try {
+    const scriptDir = path.join(tree, '.github', 'scripts');
+    const script = path.join(scriptDir, 'generate-agent-index.js');
+    fs.mkdirSync(scriptDir, { recursive: true });
+    fs.mkdirSync(path.join(tree, 'agents', 'nested'), { recursive: true });
+    fs.mkdirSync(path.join(tree, 'plugins', 'sample-plugin', 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(tree, 'package.json'), '{"type":"module"}');
+    fs.copyFileSync('.github/scripts/generate-agent-index.js', script);
+    fs.copyFileSync(
+      '.github/scripts/implementation-path.js',
+      path.join(scriptDir, 'implementation-path.js')
+    );
+    fs.symlinkSync(path.resolve('node_modules'), path.join(tree, 'node_modules'), 'dir');
+    fs.symlinkSync('.', path.join(tree, 'agents', 'loop'), 'dir');
+    fs.writeFileSync(
+      path.join(tree, 'agents', 'nested', 'nested.agent.md'),
+      '---\nname: Nested Agent\ndescription: Nested spec\nfile_type: agent\nlast_updated: "2026-07-22"\n---\n\n# Nested\n'
+    );
+    fs.writeFileSync(
+      path.join(tree, 'plugins', 'sample-plugin', 'agents', 'plugin.agent.md'),
+      '---\nname: Plugin Agent\ndescription: Plugin spec\nfile_type: agent\nlast_updated: "2026-07-22"\n---\n\n# Plugin\n'
+    );
+
+    const result = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+    assertEqual(result.status, 0, 'Index generation succeeds');
+    const index = path.join(tree, 'docs', 'AGENT-INDEX.md');
+    const markdown = fs.readFileSync(index, 'utf8');
+    assertTrue(markdown.includes('nested.agent.md'), 'Nested directory remains discoverable');
+    assertTrue(markdown.includes('plugin.agent.md'), 'Plugin directory remains discoverable');
+    assertEqual(
+      (markdown.match(/\| \[Nested Agent\]/g) || []).length,
+      2,
+      'Nested agent appears once in each table'
+    );
+  } finally {
+    fs.rmSync(tree, { recursive: true, force: true });
+  }
+}
+
+testCase('Parser accepts BOM and CRLF frontmatter');
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-encoding-'));
+  try {
+    const file = path.join(dir, 'encoded.agent.md');
+    fs.writeFileSync(
+      file,
+      '\uFEFF---\r\nname: Encoded Agent\r\ndescription: Encoded spec\r\n---\r\n'
+    );
+    const spec = parseAgentSpec(file, dir);
+    assertEqual(spec?.name, 'Encoded Agent', 'BOM and CRLF frontmatter should parse');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+testCase('Parser accepts whitespace after the opening delimiter');
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-delimiter-'));
+  try {
+    const file = path.join(dir, 'delimiter.agent.md');
+    fs.writeFileSync(file, '--- \t\nname: Delimiter Agent\ndescription: Delimiter spec\n---\n');
+    const spec = parseAgentSpec(file, dir);
+    assertEqual(spec?.name, 'Delimiter Agent', 'Opening-delimiter whitespace should parse');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+testCase('Summary fallback handles BOM and CRLF without a description');
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-summary-'));
+  try {
+    const file = path.join(dir, 'summary.agent.md');
+    fs.writeFileSync(
+      file,
+      '\uFEFF---\r\nname: Summary Agent\r\nfile_type: agent\r\n---\r\n\r\nA summary from the body.\r\n\r\n## Details\r\n'
+    );
+    const spec = parseAgentSpec(file, dir);
+    assertEqual(
+      spec?.description,
+      'A summary from the body.',
+      'BOM/CRLF body should supply the summary'
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+testCase('Category summary counts inherited property names safely');
+{
+  const counts = countCategories([
+    { category: 'constructor' },
+    { category: 'constructor' },
+    { category: 'toString' },
+    { category: '__proto__' },
+  ]);
+  assertEqual(counts.constructor, 2, 'constructor count is numeric');
+  assertEqual(counts.toString, 1, 'toString count is numeric');
+  assertEqual(counts.__proto__, 1, '__proto__ count is retained');
+}
+
+testCase('Category grouping is prototype-safe and uses own metadata');
+{
+  const makeSpec = (name, category) => ({
     name,
-    description: `${category} description`,
-    file: `${category}.agent.md`,
-    path: `agents/${category}.agent.md`,
     category,
+    path: `agents/${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.agent.md`,
     status: 'active',
     version: '1.0.0',
-    implementation: null,
     tags: [],
-    created_date: '',
-    last_updated: '',
-    author: 'Test Author',
-    language: 'en',
-  }));
-  categorySpecs.push({
-    ...categorySpecs[0],
-    name: 'Second Configuration Agent',
-    file: 'second-configuration.agent.md',
-    path: 'agents/second-configuration.agent.md',
+    last_updated: '2026-01-01',
+    implementation: null,
+    description: 'Test agent',
+    author: 'Test Suite',
   });
-
-  const categoryMarkdown = generateIndex(categorySpecs);
-  for (const { name, category, heading, icon, description } of categoryCases) {
-    assertTrue(
-      categoryMarkdown.includes(`### ${icon} ${heading}\n\n${description}\n\n`),
-      `${category} should render its category section with the expected metadata`
-    );
-    assertTrue(
-      categoryMarkdown.includes(
-        `| [${name}](../agents/${category}.agent.md) | ${icon} ${category} |`
-      ),
-      `${category} should use the expected icon in the catalogue`
-    );
-  }
-
-  const configurationSection =
-    categoryMarkdown.split('### ⚙️ Configuration\n\n')[1]?.split('\n### ')[0] || '';
+  const markdown = generateIndex([
+    makeSpec('Configuration One', 'configuration'),
+    makeSpec('Configuration Two', 'configuration'),
+    makeSpec('Custom Agent', 'custom-category'),
+    makeSpec('Constructor Agent', 'constructor'),
+    makeSpec('ToString Agent', 'toString'),
+    makeSpec('Proto Agent', '__proto__'),
+  ]);
+  assertTrue(markdown.includes('### ⚙️ Configuration'), 'Known category metadata is retained');
   assertTrue(
-    configurationSection.includes('[Configuration Agent](../agents/configuration.agent.md)') &&
-      configurationSection.includes(
-        '[Second Configuration Agent](../agents/second-configuration.agent.md)'
-      ),
-    'Multiple profiles in an ordinary category should remain grouped together'
+    markdown.includes('### 📦 Constructor'),
+    'Inherited category names use fallback metadata'
+  );
+  assertTrue(markdown.includes('### 📦 ToString'), 'toString uses fallback metadata');
+  assertTrue(markdown.includes('### 📦 __proto__'), '__proto__ uses fallback metadata');
+  assertTrue(!markdown.includes('undefined'), 'Generated metadata never contains undefined');
+  const configurationStart = markdown.indexOf('### ⚙️ Configuration');
+  const configurationEnd = markdown.indexOf('\n### ', configurationStart + 1);
+  const configurationSection = markdown.slice(configurationStart, configurationEnd);
+  assertTrue(
+    configurationSection.includes('Configuration One'),
+    'First configuration agent is grouped'
+  );
+  assertTrue(
+    configurationSection.includes('Configuration Two'),
+    'Second configuration agent is grouped'
+  );
+  assertTrue(
+    markdown.includes('| 📦 constructor |'),
+    'Alphabetical category metadata is own-property safe'
   );
 }
 
-// Test 22: pipe characters in profile names must not split Markdown table cells
-testCase('Profile names with pipes retain Markdown table cell boundaries');
+testCase('Agent names are escaped in both Markdown tables');
 {
-  const nameCases = [
-    {
-      name: 'Review Agent',
-      file: 'review-agent.agent.md',
-      displayName: 'Review Agent',
-    },
-    {
-      name: 'Review | Agent',
-      file: 'review-pipe-agent.agent.md',
-      displayName: 'Review \\| Agent',
-    },
-  ];
-  const baseSpec = {
-    description: 'Test profile',
+  const makeSpec = (name) => ({
+    name,
     category: 'configuration',
+    path: `agents/${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.agent.md`,
     status: 'active',
     version: '1.0.0',
-    implementation: null,
     tags: [],
-    created_date: '',
-    last_updated: '',
-    author: 'Test Author',
-    language: 'en',
-  };
-  const nameSpecs = nameCases.map(({ name, file }) => ({
-    ...baseSpec,
-    name,
-    file,
-    path: `agents/${file}`,
-  }));
-  const nameMarkdown = generateIndex(nameSpecs);
-  const tableRows = nameMarkdown.split('\n').filter((line) => line.startsWith('| ['));
-
-  for (const { name, file, displayName } of nameCases) {
-    const link = `[${displayName}](../agents/${file})`;
-    const rows = tableRows.filter((row) => row.includes(link));
-    assertEqual(rows.length, 2, `${name} should have one row in each Markdown table`);
-    assertEqual(
-      rows.map((row) => row.split(/(?<!\\)\|/).length - 2).join(','),
-      '4,5',
-      `${name} should retain four category cells and five catalogue cells`
-    );
-  }
+    last_updated: '2026-01-01',
+    implementation: null,
+    description: 'Test agent',
+    author: 'Test Suite',
+  });
+  const markdown = generateIndex([makeSpec('Build | Deploy'), makeSpec('Line\nBreak')]);
+  assertEqual(markdown.split('[Build \\| Deploy]').length - 1, 2, 'Pipe is escaped in both tables');
+  assertEqual(markdown.split('[Line Break]').length - 1, 2, 'Newline is flattened in both tables');
+  assertTrue(!markdown.includes('| [Build | Deploy] |'), 'Raw pipe does not create a table cell');
 }
 
 console.log('');

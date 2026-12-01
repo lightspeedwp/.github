@@ -1,9 +1,9 @@
 ---
 file_type: documentation
 title: agent-spec-validator Hook
-description: Validates canonical agents/<name>.agent.md YAML frontmatter against the root-profile schema.
-version: v0.2.0
-last_updated: '2026-11-29'
+description: Validates agent AGENT.md YAML frontmatter for required multi-provider fields and value formats.
+version: v0.1.0
+last_updated: '2026-07-22'
 owners:
   - lightspeedwp/maintainers
 domain: governance
@@ -15,23 +15,31 @@ tags:
 
 # agent-spec-validator
 
-Validates canonical `agents/<name>.agent.md` YAML frontmatter against the root-profile schema.
-
-## Input
-
-Pass a canonical `agents/<name>.agent.md` profile or a directory that resolves to exactly one sibling or local profile. Retired `AGENT.md`-only layouts are not accepted.
-
-Required fields are `name`, `description`, `file_type: agent`, `title` and `last_updated` in `YYYY-MM-DD` form.
+Validates agent AGENT.md YAML frontmatter for required multi-provider fields and value formats.
 
 ## Triggers
 
 pre-commit, pre-push
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:563eb611a64e397dd9a268bf5492f4338505d20686679043f19b56c92bd6174e -->
+
 ## Usage
+
+Pass the agent directory that contains `AGENT.md` as `<path>`.
 
 ```bash
 node hooks/agent-spec-validator/index.js <path>
 ```
+
+For example, from the repository root:
+
+```bash
+node hooks/agent-spec-validator/index.js agents/chat-closure-agent
+```
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Programmatic:
 

@@ -6,14 +6,14 @@ on:
       - develop
       - main
     paths:
-      - '.github/workflows/meta-agent-validation.yml'
-      - 'agents/meta-agent/**'
-      - 'scripts/hooks/meta-agent-validate.sh'
+      - ".github/workflows/meta-agent-validation.yml"
+      - "agents/meta-agent/**"
+      - "hooks/meta-agent-validate.sh"
   push:
     branches:
       - develop
     paths:
-      - 'agents/meta-agent/**'
+      - "agents/meta-agent/**"
 
 concurrency:
   group: meta-agent-validation-${{ github.ref }}
@@ -38,8 +38,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version-file: '.nvmrc'
-          cache: 'npm'
+          node-version-file: ".nvmrc"
+          cache: "npm"
 
       - name: Install dependencies
         run: npm ci
@@ -48,7 +48,7 @@ jobs:
         run: npm test -- agents/meta-agent --testPathPattern="meta-agent" --coverage
         env:
           CI: true
-          NODE_OPTIONS: '--max-old-space-size=4096'
+          NODE_OPTIONS: "--max-old-space-size=4096"
 
       - name: Generate coverage report
         run: npm test -- agents/meta-agent --coverage --collectCoverageFrom="agents/meta-agent/skills/**/*.js" --coveragePathIgnorePatterns="test|spec"
@@ -76,8 +76,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version-file: '.nvmrc'
-          cache: 'npm'
+          node-version-file: ".nvmrc"
+          cache: "npm"
 
       - name: Install dependencies
         run: npm ci

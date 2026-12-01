@@ -4,7 +4,7 @@
 #
 # Compliant: a top-level `set -euo pipefail` or `set -Eeuo pipefail` line.
 # Scope: scripts/ and .github/, excluding .github/projects/ (archived project
-# artefacts) and node_modules/ (vendored dependencies, not first-party scripts).
+# artefacts and vendored copies, not executed by CI).
 # Baseline: scripts listed in BASELINE predate this policy and are tolerated
 # until fixed. Remove an entry once its script is compliant; never add to it.
 
@@ -21,8 +21,7 @@ scripts/summarize-native-type.sh
 # Outputs sorted list of all .sh and .bash files, excluding archived project artifacts
 collect_shell_files() {
   find scripts .github -type f \( -name '*.sh' -o -name '*.bash' \) \
-    -not -path '.github/projects/*' \
-    -not -path '*/node_modules/*' | sort
+    -not -path '.github/projects/*' | sort
 }
 
 # is_baselined - Check if a script is on the baseline exemption list

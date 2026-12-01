@@ -371,7 +371,7 @@ test('interaction works on mobile', async ({ page, isMobile }) => {
 
 **Related documentation:**
 
-- [Playwright Testing Agent](../testing-agent.agent.md) — core agent specification
+- [Playwright Testing Agent](./AGENT.md) — core agent specification
 - [Edge Cases & Error Handling](./EDGE_CASES_AND_ERROR_HANDLING.md) — handling failure modes
 - [Test Pack Builder](./skills/agent-attached/hermes/test-pack-builder/SKILL.md) — creating test packs
 
