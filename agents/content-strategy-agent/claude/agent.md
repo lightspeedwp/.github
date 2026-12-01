@@ -162,7 +162,7 @@ Claude integrates smoothly with:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology and 6-phase process
 - [tools.json](./tools.json) – Detailed tool specifications with input schemas
-- [content-strategy-agent.agent.md](../../content-strategy-agent.agent.md) – Agent specification and capabilities
+- [AGENT.md](../AGENT.md) – Agent specification and capabilities
 - [README.md](../README.md) – Quick reference and usage guide
 
 ## Best Practices for Claude

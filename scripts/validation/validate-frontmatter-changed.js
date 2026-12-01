@@ -14,7 +14,7 @@ const Ajv = require('ajv');
 const addFormats = require('ajv-formats');
 
 const CONFIG = {
-  schemaPath: path.join(__dirname, '../../schemas/frontmatter.schema.json'),
+  schemaPath: path.join(__dirname, '../../.schemas/frontmatter.schema.json'),
   rootDir: path.join(__dirname, '../..'),
 };
 

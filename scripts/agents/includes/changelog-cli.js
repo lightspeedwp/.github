@@ -12,11 +12,11 @@
  * ============================================================================
  */
 
-const fs = require("fs");
-const { execFileSync, execSync } = require("child_process");
-const commitParser = require("./commitParser");
-const categoryMapper = require("./categoryMapper");
-const changelogBuilder = require("./changelogBuilder");
+const fs = require('fs');
+const { execFileSync } = require('child_process');
+const commitParser = require('./commitParser');
+const categoryMapper = require('./categoryMapper');
+const changelogBuilder = require('./changelogBuilder');
 
 /**
  * Parse CLI arguments
@@ -30,10 +30,9 @@ function parseArgs(args) {
   };
 
   for (let i = 1; i < args.length; i++) {
-    if (args[i].startsWith("--")) {
+    if (args[i].startsWith('--')) {
       const key = args[i].substring(2);
-      const value =
-        args[i + 1] && !args[i + 1].startsWith("--") ? args[++i] : true;
+      const value = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true;
       parsed.options[key] = value;
     }
   }
@@ -46,31 +45,27 @@ function parseArgs(args) {
  * @param {string} since - Git reference
  * @returns {Object} Entries organized by section
  */
-function generateEntriesFromCommits(since = "origin/develop..HEAD") {
-  if (since && (!/^[a-zA-Z0-9_./~^@:-]+$/.test(since) || since.startsWith("-"))) {
-    throw new Error("Invalid git reference format");
+function generateEntriesFromCommits(since = 'origin/develop..HEAD') {
+  if (typeof since !== 'string' || since.startsWith('-') || !/^[a-zA-Z0-9_./~^@:-]+$/.test(since)) {
+    throw new Error('Invalid git reference format');
   }
   try {
-    const format = "%H%n%an%n%ae%n%s%n%b%n---END-COMMIT---%n";
-    // Arguments go to git directly, with no shell involved.
-    const output = execFileSync(
-      "git",
-      ["log", `--format=${format}`, ...(since ? [since] : [])],
-      { encoding: "utf8", stdio: "pipe" },
-    );
+    const format = '%H%n%an%n%ae%n%s%n%b%n---END-COMMIT---%n';
+    const output = execFileSync('git', ['log', `--format=${format}`, since], {
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
     const commits = [];
-    const commitStrings = output
-      .split("---END-COMMIT---\n")
-      .filter((s) => s.trim());
+    const commitStrings = output.split('---END-COMMIT---\n').filter((s) => s.trim());
 
     commitStrings.forEach((commitStr) => {
-      const lines = commitStr.trim().split("\n");
+      const lines = commitStr.trim().split('\n');
       if (lines.length >= 3) {
         commits.push({
           hash: lines[0],
           author: lines[1],
           email: lines[2],
-          message: lines.slice(3).join("\n"),
+          message: lines.slice(3).join('\n'),
         });
       }
     });
@@ -80,14 +75,14 @@ function generateEntriesFromCommits(since = "origin/develop..HEAD") {
     // Get PR numbers from current branch
     let prNumber = null;
     try {
-      const prBranch = execSync("git branch --show-current", {
-        encoding: "utf8",
+      const prBranch = execFileSync('git', ['branch', '--show-current'], {
+        encoding: 'utf8',
       }).trim();
       const prMatch = prBranch.match(/#(\d+)/);
       if (prMatch) {
         prNumber = prMatch[1];
       }
-    } catch (_e) {
+    } catch {
       // Ignore if not on a branch
     }
 
@@ -129,27 +124,24 @@ function generateEntriesFromCommits(since = "origin/develop..HEAD") {
  * @returns {Object} Single entry
  */
 function interactiveEntry() {
-  const readline = require("readline");
+  const readline = require('readline');
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
   });
 
   return new Promise((resolve) => {
-    rl.question("Changelog entry: ", (description) => {
-      rl.question(
-        "Section (added/fixed/changed/deprecated/removed/security): ",
-        (section) => {
-          rl.question("Scope (optional): ", (scope) => {
-            rl.close();
-            resolve({
-              description,
-              section: section || "changed",
-              scope: scope || null,
-            });
+    rl.question('Changelog entry: ', (description) => {
+      rl.question('Section (added/fixed/changed/deprecated/removed/security): ', (section) => {
+        rl.question('Scope (optional): ', (scope) => {
+          rl.close();
+          resolve({
+            description,
+            section: section || 'changed',
+            scope: scope || null,
           });
-        },
-      );
+        });
+      });
     });
   });
 }
@@ -158,21 +150,17 @@ function interactiveEntry() {
  * Show help message
  */
 function showHelp() {
-  console.log("Changelog CLI - Manage changelog entries from commits\n");
-  console.log("Usage: changelog-cli.js <command> [options]\n");
-  console.log("Commands:");
-  console.log(
-    "  generate    Generate entries from commits (default: since origin/develop)",
-  );
-  console.log("  add         Add single entry interactively");
-  console.log("  update      Update CHANGELOG.md with generated entries");
-  console.log("  validate    Validate CHANGELOG.md format");
-  console.log("  help        Show this help message\n");
-  console.log("Options:");
-  console.log("  --since <ref>    Git reference (for generate command)");
-  console.log(
-    "  --changelog <path> Path to CHANGELOG.md (default: ./CHANGELOG.md)\n",
-  );
+  console.log('Changelog CLI - Manage changelog entries from commits\n');
+  console.log('Usage: changelog-cli.js <command> [options]\n');
+  console.log('Commands:');
+  console.log('  generate    Generate entries from commits (default: since origin/develop)');
+  console.log('  add         Add single entry interactively');
+  console.log('  update      Update CHANGELOG.md with generated entries');
+  console.log('  validate    Validate CHANGELOG.md format');
+  console.log('  help        Show this help message\n');
+  console.log('Options:');
+  console.log('  --since <ref>    Git reference (for generate command)');
+  console.log('  --changelog <path> Path to CHANGELOG.md (default: ./CHANGELOG.md)\n');
 }
 
 /**
@@ -187,7 +175,7 @@ function main() {
   }
 
   const parsed = parseArgs(args);
-  const changelogPath = parsed.options.changelog || "./CHANGELOG.md";
+  const changelogPath = parsed.options.changelog || './CHANGELOG.md';
 
   if (!fs.existsSync(changelogPath)) {
     console.error(`Changelog not found: ${changelogPath}`);
@@ -196,16 +184,16 @@ function main() {
 
   try {
     switch (parsed.command) {
-      case "generate": {
-        const since = parsed.options.since || "origin/develop..HEAD";
+      case 'generate': {
+        const since = parsed.options.since || 'origin/develop..HEAD';
         const entries = generateEntriesFromCommits(since);
 
         if (Object.keys(entries).length === 0) {
-          console.log("No entries generated");
+          console.log('No entries generated');
           process.exit(0);
         }
 
-        console.log("Generated entries:");
+        console.log('Generated entries:');
         Object.entries(entries).forEach(([section, items]) => {
           console.log(`\n${section}:`);
           items.forEach((item) => {
@@ -217,7 +205,7 @@ function main() {
         break;
       }
 
-      case "add": {
+      case 'add': {
         interactiveEntry().then((entry) => {
           const entriesBySection = {
             [entry.section]: [
@@ -229,47 +217,44 @@ function main() {
           };
 
           changelogBuilder.updateChangelog(changelogPath, entriesBySection);
-          console.log("✓ Entry added to changelog");
+          console.log('✓ Entry added to changelog');
           process.exit(0);
         });
         break;
       }
 
-      case "update": {
-        const since = parsed.options.since || "origin/develop..HEAD";
+      case 'update': {
+        const since = parsed.options.since || 'origin/develop..HEAD';
         const entries = generateEntriesFromCommits(since);
 
         if (Object.keys(entries).length === 0) {
-          console.log("No entries to add");
+          console.log('No entries to add');
           process.exit(0);
         }
 
         changelogBuilder.updateChangelog(changelogPath, entries);
-        console.log("✓ Changelog updated with new entries");
+        console.log('✓ Changelog updated with new entries');
         process.exit(0);
         break;
       }
 
-      case "validate": {
-        const {
-          parseChangelog,
-          validateChangelog,
-        } = require("./changelogUtils.cjs");
+      case 'validate': {
+        const { parseChangelog, validateChangelog } = require('./changelogUtils.cjs');
         const data = parseChangelog(changelogPath);
         const result = validateChangelog(data);
 
         if (result.valid) {
-          console.log("✓ Changelog is valid");
+          console.log('✓ Changelog is valid');
           process.exit(0);
         } else {
-          console.error("✗ Changelog validation failed:");
+          console.error('✗ Changelog validation failed:');
           result.errors.forEach((err) => console.error(`  - ${err}`));
           process.exit(1);
         }
         break;
       }
 
-      case "help":
+      case 'help':
         showHelp();
         process.exit(0);
         break;

@@ -2,9 +2,8 @@
 title: 'Changelog'
 description: 'All notable changes to this project, formatted per Keep a Changelog 1.1.0 and Semantic Versioning'
 file_type: 'documentation'
-version: v1.1.0
 created_date: '2025-09-20'
-last_updated: '2026-11-29'
+last_updated: '2026-11-30'
 consolidation_phase: 'Phase 1 (merged sections)'
 owners:
   - LightSpeed Team
@@ -80,8 +79,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **CommonJS test suites now run** — 15 of the 20 `*.test.cjs` suites run in `npm test` and CI: 7 in Jest and 8 through `node --test`. Five that only test mocks are excluded. ([#4112](https://github.com/lightspeedwp/.github/issues/4112))
 - **Test folder rule** — The repository rules, spec 014 and the agent structure checker now accept `tests/` or `__tests__/`, matching what Jest already runs. ([#3469](https://github.com/lightspeedwp/.github/issues/3469))
-- **Agent and Skill Standards Rewritten** — Rewrites nine standards documents around one verified layout, with official sources, check dates and validator enforcement labels. ([#4102](https://github.com/lightspeedwp/.github/issues/4102))
-- **Unified Agent Profiles** — Gives every agent one root Markdown profile, shares instructions across tools, and adds a validated Claude Code plugin adapter. ([#4142](https://github.com/lightspeedwp/.github/issues/4142))
 - **Renovate Node and Composer updates no longer request reviewers** — Their manifests and lock files have no code owner, so updates that touch only those files skip the review request. ([#4086](https://github.com/lightspeedwp/.github/pull/4086))
 
 - **CI Check Scope** — Lint, typecheck, workflow lint and test checks now skip their work when a push changes no file they read. ([PR #4069](https://github.com/lightspeedwp/.github/pull/4069))
@@ -132,6 +129,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **PR label ownership** — The syncing labeler no longer removes router-owned PR type labels, ending add/remove churn while preserving one repository-classified type. ([#3545](https://github.com/lightspeedwp/.github/issues/3545))
+- **Agent validation safeguards** — Restored frontmatter, registry, validator and security-auditor checks in the agent-standards revert without reapplying the unapproved profile migration. ([#4146](https://github.com/lightspeedwp/.github/pull/4146))
 - **Changelog rule errors** — A rule that cannot run now fails validation as an error instead of being skipped, so a broken rule can no longer pass every entry. ([#4118](https://github.com/lightspeedwp/.github/issues/4118))
 - **Changelog validator command** — It now exits 0 when an entry passes, 1 when it fails and 2 for an operational error. The rule loader no longer reuses another file's rules. ([#4118](https://github.com/lightspeedwp/.github/issues/4118))
 - **Readme metadata reader** — `readMetadata` returned no plugin name or fields for a real `readme.txt`. It now reads the header between the title and the first section. ([#4112](https://github.com/lightspeedwp/.github/issues/4112))
@@ -397,9 +395,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Changelog-Agent Skills and Index Aligned** — Stale links repointed; `validate-changelog` finished as a real skill; skill versions moved into `metadata`; Claude definitions generated; the agent index regenerates clean. (#3814)
 
 ### Security
-
-<!-- Released history contains pre-existing MD049 debt; Unreleased remains linted. -->
-<!-- markdownlint-disable MD049 -->
 
 ## [1.0.0] - 2026-08-24
 
@@ -1729,8 +1724,6 @@ Thank you to everyone who contributed to these improvements!
 [0.4.0]: https://github.com/lightspeedwp/.github/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lightspeedwp/.github/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/lightspeedwp/.github/releases/tag/v0.2.0
-
-<!-- markdownlint-enable MD049 -->
 
 ---
 

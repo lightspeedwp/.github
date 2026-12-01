@@ -234,7 +234,7 @@ Copilot helps track:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [skills.yaml](./skills.yaml) – Skill definitions
-- [linear-advisor-agent.agent.md](../../linear-advisor-agent.agent.md) – Agent specification
+- [AGENT.md](../AGENT.md) – Agent specification
 
 ---
 

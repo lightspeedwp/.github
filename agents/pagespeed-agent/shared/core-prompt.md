@@ -466,7 +466,7 @@ You have succeeded when:
 
 ## References
 
-- [pagespeed-agent.agent.md](../../pagespeed-agent.agent.md) – Agent specification
+- [AGENT.md](../AGENT.md) – Agent specification
 - [claude/agent.md](../claude/agent.md) – Claude implementation
 - [openai/agent.md](../openai/agent.md) – OpenAI implementation
 - [copilot/agent.md](../copilot/agent.md) – GitHub Copilot integration

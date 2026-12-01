@@ -478,7 +478,7 @@ Before finalizing any response, verify:
 
 ## Related Documentation
 
-- [design-partner-agent.agent.md](../../design-partner-agent.agent.md) – Complete agent specification
+- [AGENT.md](../AGENT.md) – Complete agent specification
 - [README.md](../README.md) – Quick reference guide
 - [claude/agent.md](../claude/agent.md) – Claude-specific implementation
 - [copilot/agent.md](../copilot/agent.md) – GitHub Copilot integration
