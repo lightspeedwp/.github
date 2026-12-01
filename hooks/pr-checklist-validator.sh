@@ -8,7 +8,6 @@ set -e
 
 # Colors for output
 RED='\033[0;31m'
-YELLOW='\033[1;33m'
 GREEN='\033[0;32m'
 NC='\033[0m' # No Color
 
@@ -89,7 +88,6 @@ if [ "$BRANCH_TYPE" == "feat" ]; then
     "### Checklist"
   )
 
-  MISSING_SECTIONS=0
   for section in "${REQUIREMENTS[@]}"; do
     echo "   ☐ Will check for: '$section' in PR body"
   done
