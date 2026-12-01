@@ -35,9 +35,21 @@ const SOFT_PATTERNS = [
 // Values that are references or placeholders, not real secrets.
 const SAFE_VALUE_RE =
   /^(?:\$\{|\$\{\{|<|secrets\.|env\.|process\.env|os\.environ|vault:|process\.|import\.meta)/i;
+// Exact fake values used by repository test fixtures and documented negative
+// examples. Near-miss values (for example a suffixed token) stay eligible for
+// scanning; broad prefixes would wrongly exempt them.
+const FIXTURE_VALUES = new Set([
+  'test-token-12345',
+  'valid_key_pem_format',
+  'gh_test_token',
+  'secret123',
+  'FAKE_TOKEN_1234567890abcdef',
+  'secret-key-123',
+  'my-secret',
+  'my-secret\\n✅',
+]);
 // Prefixes that mark a value as an obvious placeholder (matched at start).
-const PLACEHOLDER_PREFIX_RE =
-  /^(?:your[-_]|example|placeholder|changeme|change-me|test[-_]|fake[-_]|gh_test)/i;
+const PLACEHOLDER_PREFIX_RE = /^(?:your[-_]|example|placeholder|changeme|change-me)/i;
 // Whole-value placeholder tokens.
 const PLACEHOLDER_RE =
   /^(?:xxx+|redacted|none|null|true|false|test|dummy|sample|todo|tbd|\.\.\.|\*+|my-secret|valid_key_pem_format)$/i;
@@ -57,6 +69,7 @@ const VARIATION_SELECTOR_RE = /\ufe0f/gu;
  */
 function isExemptLine(line) {
   if (SAFE_VALUE_RE.test(line)) return true;
+  if (FIXTURE_VALUES.has(line)) return true;
   if (PLACEHOLDER_PREFIX_RE.test(line)) return true;
   if (PLACEHOLDER_RE.test(line)) return true;
   if (line.includes('example') || line.includes('YOUR_')) return true;

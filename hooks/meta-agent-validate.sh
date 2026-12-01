@@ -35,12 +35,40 @@ while IFS= read -r -d '' FILE; do
 
   if VALIDATION_OUTPUT=$(node --input-type=commonjs - "$FILE" 2>&1 <<'NODE'
 const fs = require('fs');
-const { execFileSync } = require('child_process');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
 const { validateFrontmatterContent } = require('./agents/meta-agent/skills/frontmatter-validation/frontmatter-validation');
 const { detectRepoType } = require('./agents/meta-agent/skills/repo-type-detection/repo-type-detection');
 
 const file = process.argv[2];
-const content = execFileSync('git', ['show', '--end-of-options', `:${file}`], { encoding: 'utf8' });
+// Stream the indexed blob to a temporary file rather than capturing it with
+// execFileSync, whose default 1 MiB maxBuffer would fail on larger documents.
+// `:0:` keeps a filename beginning with "0:" a complete path instead of a
+// stage selector, and the BOM strip preserves BOM-prefixed root profiles.
+function readStagedBlob(name) {
+  const blobPath = path.join(os.tmpdir(), `meta-agent-validate-${process.pid}.blob`);
+  const fd = fs.openSync(blobPath, 'w');
+  let shown;
+  try {
+    shown = spawnSync('git', ['show', '--end-of-options', `:0:${name}`], {
+      stdio: ['ignore', fd, 'pipe'],
+    });
+  } finally {
+    fs.closeSync(fd);
+  }
+  try {
+    if (shown.error) throw shown.error;
+    if (shown.status !== 0) {
+      throw new Error(String(shown.stderr || 'git show failed').trim());
+    }
+    return fs.readFileSync(blobPath, 'utf8');
+  } finally {
+    fs.rmSync(blobPath, { force: true });
+  }
+}
+const staged = readStagedBlob(file);
+const content = staged.charCodeAt(0) === 0xfeff ? staged.slice(1) : staged;
 const repoType = detectRepoType('.');
 const schemaPath = `./schemas/${repoType}.frontmatter.schema.json`;
 // Schema files are optional (generic repos have no bundled schema).

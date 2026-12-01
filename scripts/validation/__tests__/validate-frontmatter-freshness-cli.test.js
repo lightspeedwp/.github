@@ -26,6 +26,8 @@ function runCase(previousDate, currentDate, file = 'doc.md', currentVersion = '1
       'git',
       [
         '-c',
+        'core.hooksPath=/dev/null',
+        '-c',
         'user.name=Test',
         '-c',
         'user.email=test@example.com',
@@ -70,6 +72,8 @@ function runFrontmatterOnlyCase({ dropFinalNewline = false } = {}) {
     execFileSync(
       'git',
       [
+        '-c',
+        'core.hooksPath=/dev/null',
         '-c',
         'user.name=Test',
         '-c',
@@ -116,6 +120,8 @@ function runStagedPlaceholderCase() {
     execFileSync(
       'git',
       [
+        '-c',
+        'core.hooksPath=/dev/null',
         '-c',
         'user.name=Test',
         '-c',
@@ -199,5 +205,15 @@ describe('validate-frontmatter-freshness template metadata', () => {
     const result = runCase(today, '{{LAST_UPDATED}}', templatePath, '1.0.0');
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('version was not updated');
+  });
+});
+
+describe('validate-frontmatter-freshness fixture isolation', () => {
+  it('passes a hooks override to every fixture commit', () => {
+    const source = fs.readFileSync(__filename, 'utf8');
+    const overrides = source.match(/core\.hooksPath=\/dev\/null/g) || [];
+    // runCase, runFrontmatterOnlyCase and runStagedPlaceholderCase each create
+    // a fixture repository, so all three commits must ignore external hooks.
+    expect(overrides.length).toBe(3);
   });
 });

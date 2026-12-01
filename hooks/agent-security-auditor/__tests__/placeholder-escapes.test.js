@@ -65,3 +65,23 @@ describe('agent-security-auditor decoration-only values', () => {
     expect(hook.isLikelySecret(`my-secret${ESCAPED_LINE_BREAK}✅`)).toBe(false);
   });
 });
+
+describe('agent-security-auditor exact fixture exemptions', () => {
+  test.each([
+    'test-token-12345',
+    'gh_test_token',
+    'secret123',
+    'FAKE_TOKEN_1234567890abcdef',
+    'secret-key-123',
+  ])('keeps the exact fixture value %s exempt', (value) => {
+    expect(hook.isLikelySecret(value)).toBe(false);
+  });
+
+  test.each([
+    'test-token-12345-production',
+    'gh_test_token_production',
+    'fake-token-12345-production',
+  ])('flags near-miss value %s as secret-eligible', (value) => {
+    expect(hook.isLikelySecret(value)).toBe(true);
+  });
+});
