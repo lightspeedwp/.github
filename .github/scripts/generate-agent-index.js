@@ -109,6 +109,7 @@ function collectAgentSpecs() {
   const specs = [];
 
   const visitedDirectories = new Set();
+  const canonicalRoot = fs.realpathSync.native(REPO_ROOT);
 
   // Find all .agent.md files
   function walkDir(dir) {
@@ -117,7 +118,13 @@ function collectAgentSpecs() {
     }
 
     try {
+      // A symlinked root would let the walk read specs from outside the
+      // repository; keep every descended directory inside the repo.
+      if (fs.lstatSync(dir).isSymbolicLink()) return;
       const canonicalDir = fs.realpathSync.native(dir);
+      if (canonicalDir !== canonicalRoot && !canonicalDir.startsWith(canonicalRoot + path.sep)) {
+        return;
+      }
       if (visitedDirectories.has(canonicalDir)) return;
       visitedDirectories.add(canonicalDir);
       const entries = fs.readdirSync(dir, { withFileTypes: true });

@@ -313,7 +313,7 @@ When creating issues or PRs programmatically (via CLI, API, or workflow), **ALL 
 - ❌ `feature` — use `type:feature`
 - ❌ `urgent` — use `priority:critical`
 - ❌ `ci` — use `area:ci`
-- ❌ `duplicate` — use `meta:duplicate`
+- ❌ `duplicate` — use `status:duplicate`
 
 ### References
 

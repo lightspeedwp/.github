@@ -53,7 +53,7 @@ const files = fs.readFileSync(stagedFiles, 'utf8').split('\0').filter(Boolean);
 for (const file of files) {
   console.log(`Checking: ${file}`);
   try {
-    const content = execFileSync('git', ['show', '--end-of-options', `:${file}`], { encoding: 'utf8' });
+    const content = execFileSync('git', ['show', '--end-of-options', `:0:${file}`], { encoding: 'utf8' });
     const normalised = content.replace(/^\uFEFF/, '');
     const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m);
     if (!match || match.index !== 0) throw new Error('Missing frontmatter delimiter');

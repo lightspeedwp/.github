@@ -95,3 +95,23 @@ run_case "$tmp/bom-agent.agent.md" 0 'All agent specs are valid'
   tail -n +2 "$fixtures/valid-agent.agent.md" | sed 's/$/\r/' >> "$tmp/opening-whitespace.agent.md"
 }
 run_case "$tmp/opening-whitespace.agent.md" 0 'All agent specs are valid'
+
+# A filename beginning with "0:" must be read as a complete path, not as a
+# stage selector for another file. The decoy worker.agent.md is valid;
+# 0:worker.agent.md is not, so the hook must report the invalid one.
+case_dir=$(mktemp -d "$tmp/zero-case.XXXXXX")
+(
+  cd "$case_dir"
+  git init -q
+  cp -- "$fixtures/valid-agent.agent.md" "worker.agent.md"
+  cp -- "$fixtures/no-frontmatter.agent.md" "0:worker.agent.md"
+  git add -- "worker.agent.md" "0:worker.agent.md"
+)
+status=0
+output=$(cd "$case_dir" && bash "$hook" 2>&1) || status=$?
+if [ "$status" -ne 1 ] || [[ "$output" != *"Missing frontmatter delimiter"* ]]; then
+  printf 'FAIL 0: filename case: expected exit 1 and a missing-frontmatter error, got %s\n%s\n' \
+    "$status" "$output"
+  exit 1
+fi
+printf 'PASS 0: filename case\n'

@@ -297,11 +297,17 @@ class StructureChecker {
       return this.results;
     }
 
+    // Scope decision: agents/_template-agent is the scaffold used to create
+    // new agents, not an audited agent. Counting it would distort the audit
+    // totals, so exclude it here while ordinary agent directories stay in scope.
     const entries = fs.readdirSync(this.agentsDir, { withFileTypes: true });
     const agentDirs = entries
       .filter(
         (entry) =>
-          entry.isDirectory() && !entry.name.startsWith('.') && !NON_AGENT_DIRS.has(entry.name)
+          entry.isDirectory() &&
+          !entry.name.startsWith('.') &&
+          !NON_AGENT_DIRS.has(entry.name) &&
+          entry.name !== '_template-agent'
       )
       .map((entry) => path.join(this.agentsDir, entry.name));
 

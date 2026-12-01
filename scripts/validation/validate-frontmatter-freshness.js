@@ -40,12 +40,22 @@ function parseArgs(argv) {
 }
 
 function runGit(args) {
-  return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' });
+  // A staged Markdown blob can exceed Node's default 1 MiB execFileSync
+  // output limit; raise it so large documents are still read from Git.
+  return execFileSync('git', args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: 'pipe',
+    maxBuffer: 64 * 1024 * 1024,
+  });
 }
 
 function changedMarkdownFiles({ base, head, staged }) {
   let output;
-  const diff = ['diff', '--name-only', '-z'];
+  // Deletions have no blob to validate. Do not filter by working-tree
+  // existence: a staged modification whose copy was removed from the working
+  // tree must still be checked against its staged blob.
+  const diff = ['diff', '--name-only', '-z', '--diff-filter=d'];
   if (staged) {
     output = runGit([...diff, '--cached', '--', '*.md', '*.mdx']);
   } else if (base && head) {
@@ -54,10 +64,17 @@ function changedMarkdownFiles({ base, head, staged }) {
     output = runGit([...diff, 'HEAD~1', 'HEAD', '--', '*.md', '*.mdx']);
   }
 
-  return output
-    .split('\0')
-    .filter(Boolean)
-    .filter((file) => fs.existsSync(path.join(ROOT, file)));
+  return output.split('\0').filter(Boolean);
+}
+
+/** Whether a revision has a blob for the file (used to tell new files from failed reads). */
+function gitHasBlob(rev, file) {
+  try {
+    runGit(['cat-file', '-e', `${rev}:${file}`]);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function extractFrontmatter(content) {
@@ -85,7 +102,7 @@ function gitShowFile(rev, file) {
 /** Read a file from the Git index (what --staged validation must check). */
 function gitShowIndexFile(file) {
   try {
-    return runGit(['show', '--end-of-options', `:${file}`]);
+    return runGit(['show', '--end-of-options', `:0:${file}`]);
   } catch {
     return null;
   }
@@ -103,11 +120,23 @@ function main() {
   const errors = [];
 
   for (const relPath of files) {
-    // Staged checks must inspect the staged blob; reading the working tree
-    // would let unstaged placeholder edits bypass the freshness rules.
-    const currentContent = args.staged
-      ? (gitShowIndexFile(relPath) ?? fs.readFileSync(path.join(ROOT, relPath), 'utf8'))
-      : fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    // Staged checks must inspect the staged blob. A failed read is a
+    // validation error, never a reason to fall back to working-tree content.
+    let currentContent;
+    if (args.staged) {
+      currentContent = gitShowIndexFile(relPath);
+      if (currentContent === null) {
+        errors.push(`${relPath}: could not read the staged Markdown blob.`);
+        continue;
+      }
+    } else {
+      try {
+        currentContent = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+      } catch {
+        errors.push(`${relPath}: could not read the Markdown file.`);
+        continue;
+      }
+    }
     const current = extractFrontmatter(currentContent);
 
     // Skip files without frontmatter.
@@ -120,8 +149,15 @@ function main() {
         ? gitShowFile(args.base, relPath)
         : gitShowFile('HEAD~1', relPath);
 
-    // New file in this diff scope; skip (handled by other validators).
-    if (!previousContent) continue;
+    // A blob absent at the base revision means a new file. A read failure
+    // over an existing blob must report an error, not skip the freshness check.
+    if (!previousContent) {
+      const baseRev = args.staged ? 'HEAD' : args.base ? args.base : 'HEAD~1';
+      if (gitHasBlob(baseRev, relPath)) {
+        errors.push(`${relPath}: could not read the base Markdown blob for ${baseRev}.`);
+      }
+      continue;
+    }
 
     const previous = extractFrontmatter(previousContent);
     if (!previous.raw || !previous.data) continue;

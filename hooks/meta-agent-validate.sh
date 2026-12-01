@@ -47,24 +47,27 @@ const file = process.argv[2];
 // `:0:` keeps a filename beginning with "0:" a complete path instead of a
 // stage selector, and the BOM strip preserves BOM-prefixed root profiles.
 function readStagedBlob(name) {
-  const blobPath = path.join(os.tmpdir(), `meta-agent-validate-${process.pid}.blob`);
-  const fd = fs.openSync(blobPath, 'w');
-  let shown;
+  // A private directory and an exclusive create prevent a planted symlink at
+  // a predictable /tmp path from redirecting the staged blob elsewhere.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meta-agent-validate-'));
+  const blobPath = path.join(tmpDir, 'staged-blob');
   try {
-    shown = spawnSync('git', ['show', '--end-of-options', `:0:${name}`], {
-      stdio: ['ignore', fd, 'pipe'],
-    });
-  } finally {
-    fs.closeSync(fd);
-  }
-  try {
+    const fd = fs.openSync(blobPath, 'wx');
+    let shown;
+    try {
+      shown = spawnSync('git', ['show', '--end-of-options', `:0:${name}`], {
+        stdio: ['ignore', fd, 'pipe'],
+      });
+    } finally {
+      fs.closeSync(fd);
+    }
     if (shown.error) throw shown.error;
     if (shown.status !== 0) {
       throw new Error(String(shown.stderr || 'git show failed').trim());
     }
     return fs.readFileSync(blobPath, 'utf8');
   } finally {
-    fs.rmSync(blobPath, { force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 const staged = readStagedBlob(file);
