@@ -10,7 +10,7 @@ description: >
   integrates with version control systems for automatic documentation updates.
 # This agent demonstrates content creation and templating capabilities
 
-file_type: .agent.md
+file_type: agent
 
 category: generation
 # Generation agents focus on creating new content (docs, code, reports)
@@ -18,11 +18,12 @@ category: generation
 
 status: active
 
-version: 1.1.0
+version: 1.1.1
 
 created_date: 2026-08-20
 
 updated_date: 2026-09-03
+last_updated: 2026-12-01
 
 created_by: claude@lightspeedwp.agency
 

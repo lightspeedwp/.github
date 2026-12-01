@@ -201,7 +201,7 @@ Automatic workflows triggered by content strategy changes:
 ## Related Documentation
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology and principles
-- [content-strategy-agent.agent.md](../../content-strategy-agent.agent.md) – Agent specification and capabilities
+- [AGENT.md](../AGENT.md) – Agent specification and capabilities
 - [claude/agent.md](../claude/agent.md) – Claude implementation details
 - [README.md](../README.md) – Quick reference guide
 

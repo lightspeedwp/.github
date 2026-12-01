@@ -11,7 +11,6 @@ tools:
   - edit
   - bash
   - webSearch
-  - Read
 permissions:
   - read
   - write

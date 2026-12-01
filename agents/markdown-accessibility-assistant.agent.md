@@ -1,16 +1,12 @@
 ---
-description: Improves the accessibility of markdown files using five GitHub best practices
+description: 'Improves the accessibility of markdown files using five GitHub best practices'
 name: Markdown Accessibility Assistant
-model: Claude Sonnet 4.6
+model: 'Claude Sonnet 4.6'
 tools:
   - read
   - edit
   - search
   - execute
-  - Read
-file_type: agent
-title: Markdown Accessibility Assistant
-last_updated: '2026-11-27'
 ---
 
 # Markdown Accessibility Assistant

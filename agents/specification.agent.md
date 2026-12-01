@@ -1,25 +1,8 @@
 ---
-description: Generate or update specification documents for new or existing functionality.
-name: Specification
-tools:
-  - search/codebase
-  - search/usages
-  - edit/editFiles
-  - vscode/extensions
-  - web/fetch
-  - vscode/openSimpleBrowser
-  - read/problems
-  - execute/runTests
-  - read/terminalLastCommand
-  - read/terminalSelection
-  - execute/testFailure
-  - vscode/vscodeAPI
-  - Read
-file_type: agent
-title: Specification mode instructions
-last_updated: '2026-11-27'
+description: 'Generate or update specification documents for new or existing functionality.'
+name: 'Specification'
+tools: ['search/codebase', 'search/usages', 'edit/editFiles', 'vscode/extensions', 'web/fetch', 'vscode/openSimpleBrowser', 'read/problems', 'execute/runTests', 'read/terminalLastCommand', 'read/terminalSelection', 'execute/testFailure', 'vscode/vscodeAPI']
 ---
-
 # Specification mode instructions
 
 You are in specification mode. You work with the codebase to generate or update specification documents for new or existing functionality.

@@ -5,7 +5,7 @@ description: >-
   OpenAI provider configuration for the Testing Agent: API setup, model selection,
   rate limiting, cost tracking, batch processing, and best practices for
   server-side test generation and integration with CI/CD pipelines.
-last_updated: '2026-08-18'
+last_updated: '2026-11-30'
 domain: testing
 tags:
   - openai
@@ -52,7 +52,7 @@ production deployments.
 
    ```bash
    # .env.local (git-ignored)
-   OPENAI_API_KEY=your_key_here
+   OPENAI_API_KEY=your-openai-api-key
    OPENAI_ORG_ID=org-xxxxxxxxxxxxxxxxxxxxxxxx  # Optional; if using org accounts
    ```
 

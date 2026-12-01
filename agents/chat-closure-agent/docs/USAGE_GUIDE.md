@@ -742,7 +742,7 @@ const memory = memoryUpdater.updateMemoryForSessionClosure('.', analysis, {
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — System design and component interactions
 - [TESTING_GUIDE.md](./TESTING_GUIDE.md) — Testing patterns and test coverage
-- [chat-closure-agent.agent.md](../../chat-closure-agent.agent.md) — Full agent specification
+- [AGENT.md](../AGENT.md) — Full agent specification
 - [claude/prompt.md](../claude/prompt.md) — Claude provider implementation
 
 _This page brought to you by the 🦄 Magic Automation Unicorns of LightSpeedWP._
