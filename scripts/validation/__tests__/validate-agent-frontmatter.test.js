@@ -29,6 +29,10 @@ function runCase(content, expectedStatus, diagnostic) {
     fs.copyFileSync(scriptSource, path.join(scriptDir, 'validate-agent-frontmatter.js'));
     fs.copyFileSync(schemaSource, path.join(tree, '.schemas', 'frontmatter.schema.json'));
     fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tree, 'node_modules'), 'dir');
+    const packageModules = path.join(repoRoot, 'scripts', 'validation', 'node_modules');
+    if (fs.existsSync(packageModules)) {
+      fs.symlinkSync(packageModules, path.join(scriptDir, 'node_modules'), 'dir');
+    }
     fs.writeFileSync(path.join(tree, 'agents', 'example.agent.md'), content);
 
     const result = spawnSync(
@@ -110,5 +114,21 @@ describe('Agent Frontmatter Validation', () => {
       0,
       'All agent files validated successfully'
     );
+  });
+});
+
+describe('validate-agent-frontmatter closing delimiter', () => {
+  const frontmatter =
+    '---\nname: Example\ndescription: Does a thing\nfile_type: agent\nlast_updated: "2026-07-22"\n';
+
+  it.each(['---suffix', '----', '--- # comment'])(
+    'rejects a closing delimiter with trailing text %s',
+    (delimiter) => {
+      runCase(`${frontmatter}${delimiter}\n`, 1, 'No frontmatter found');
+    }
+  );
+
+  it.each(['', ' \t'])('accepts whitespace after the closing delimiter %j', (ws) => {
+    runCase(`${frontmatter}---${ws}\n`, 0, 'All agent files validated successfully');
   });
 });

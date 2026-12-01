@@ -27,6 +27,7 @@ created_date: 2026-08-15
 # Shows how specifications evolve over time
 
 updated_date: 2026-09-03
+last_updated: 2026-12-01
 # Even though created earlier, it's been updated recently with improvements
 
 created_by: claude@lightspeedwp.agency

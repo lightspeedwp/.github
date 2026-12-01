@@ -223,8 +223,9 @@ function validate(agentPath) {
 
   for (const provider of declared) {
     if (!ALL_PROVIDERS.includes(provider)) {
+      const label = typeof provider === "string" ? provider : "<non-string>";
       errors.push(
-        `Unsupported provider '${provider}' declared in AGENT.md (allowed: ${ALL_PROVIDERS.join(", ")})`,
+        `Unsupported provider '${label}' declared in AGENT.md (allowed: ${ALL_PROVIDERS.join(", ")})`,
       );
       continue;
     }

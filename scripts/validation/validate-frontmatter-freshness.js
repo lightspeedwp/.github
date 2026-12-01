@@ -82,6 +82,15 @@ function gitShowFile(rev, file) {
   }
 }
 
+/** Read a file from the Git index (what --staged validation must check). */
+function gitShowIndexFile(file) {
+  try {
+    return runGit(['show', '--end-of-options', `:${file}`]);
+  } catch {
+    return null;
+  }
+}
+
 function main() {
   const args = parseArgs(process.argv);
   const files = changedMarkdownFiles(args);
@@ -94,7 +103,11 @@ function main() {
   const errors = [];
 
   for (const relPath of files) {
-    const currentContent = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    // Staged checks must inspect the staged blob; reading the working tree
+    // would let unstaged placeholder edits bypass the freshness rules.
+    const currentContent = args.staged
+      ? (gitShowIndexFile(relPath) ?? fs.readFileSync(path.join(ROOT, relPath), 'utf8'))
+      : fs.readFileSync(path.join(ROOT, relPath), 'utf8');
     const current = extractFrontmatter(currentContent);
 
     // Skip files without frontmatter.

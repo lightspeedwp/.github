@@ -67,7 +67,7 @@ agentFiles.forEach(({ filePath, displayPath }) => {
 
   // Extract frontmatter
   const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
-  const frontmatterMatch = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---/);
+  const frontmatterMatch = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
 
   if (!frontmatterMatch) {
     console.log(`❌ ${displayPath}: No frontmatter found`);

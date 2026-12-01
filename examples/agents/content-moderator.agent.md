@@ -52,6 +52,7 @@ created_date: 2026-09-01
 # Used for: Timeline tracking, deprecation schedules, historical reference
 
 updated_date: 2026-09-03
+last_updated: 2026-12-01
 # Date format: YYYY-MM-DD (ISO 8601)
 # Represents when this specification was last updated
 # Used for: Change tracking, documentation currency verification

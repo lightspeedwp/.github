@@ -364,3 +364,25 @@ describe("declared paths cannot escape the agent directory", () => {
     expect(hook.checkSharedPhrases(dir).errors).toEqual([]);
   });
 });
+
+describe("non-string providers", () => {
+  test("reports an unsupported non-string provider without throwing", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mpcc-nonstring-"));
+    try {
+      fs.writeFileSync(
+        path.join(dir, "AGENT.md"),
+        "---\nname: Test\ndescription: test\nproviders:\n  - toString: null\ncapabilities:\n  - x\n---\n",
+      );
+      fs.mkdirSync(path.join(dir, "shared"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "shared", "core-prompt.md"), "# core\n");
+      let result;
+      expect(() => {
+        result = hook.validate(dir);
+      }).not.toThrow();
+      expect(result.valid).toBe(false);
+      expect(result.errors.join(" ")).toContain("Unsupported provider");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

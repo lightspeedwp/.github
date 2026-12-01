@@ -637,6 +637,70 @@ test('Next steps use the registered validation command', () => {
   );
 });
 
+test('Implementation path segments cannot corrupt YAML or Markdown links', () => {
+  for (const invalid of [
+    'agents/team"blue/worker/',
+    'agents/team)one/worker/',
+    'agents/team blue/worker/',
+    'agents/team(blue)/worker/',
+  ]) {
+    assert(
+      !validateImplementationPath(invalid).valid,
+      `Should reject a path with an unsafe segment: ${invalid}`
+    );
+  }
+  const valid = validateImplementationPath('agents/custom/nested-worker/');
+  assert(valid.valid, 'A valid multi-segment path should still be accepted');
+  const spec = generateSpecContent({
+    agentName: 'worker',
+    displayName: 'Worker Agent',
+    description: 'Desc',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    purpose: 'Purpose',
+    implementationDir: valid.implementationDir,
+    implementationPath: valid.implementationPath,
+    implementationLink: valid.implementationLink,
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+  });
+  const frontmatter = YAML.load(spec.match(/^---\n([\s\S]*?)\n---/)[1]);
+  assert(frontmatter.implementation === 'agents/custom/nested-worker/');
+  assert(spec.includes('[SKILL.md](./custom/nested-worker/SKILL.md)'));
+});
+
+test('A batch display name with a newline stays on one line in every generator', () => {
+  const details = {
+    agentName: 'worker-agent',
+    displayName: 'Worker\nAgent',
+    description: 'Desc',
+    purpose: 'Purpose',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+    implementationDir: 'agents/worker-agent/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/worker-agent'),
+    implementationLink: './worker-agent',
+  };
+  const spec = generateSpecContent(details);
+  const skill = generateSkillContent(details);
+  const readme = generateReadmeContent(details);
+  assert(!spec.includes('# Worker\nAgent'), 'Spec heading must not contain a raw newline');
+  assert(!skill.includes('# Worker\nAgent'), 'SKILL heading must not contain a raw newline');
+  assert(!readme.includes('# Worker\nAgent'), 'README must not contain a raw newline');
+  assert(skill.includes('# Worker Agent\n'), 'SKILL heading must be a single line');
+  assert(readme.includes('# Worker Agent Implementation\n'), 'README H1 must be a single line');
+  assert(
+    readme.includes('Implementation folder for the Worker Agent specification.'),
+    'README overview must use the normalised name'
+  );
+});
+
 /**
  * Print test summary
  */

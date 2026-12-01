@@ -99,6 +99,64 @@ function runFrontmatterOnlyCase({ dropFinalNewline = false } = {}) {
   }
 }
 
+function runStagedPlaceholderCase() {
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'freshness-staged-'));
+  try {
+    const scriptDir = path.join(tree, 'scripts/validation');
+    fs.mkdirSync(scriptDir, { recursive: true });
+    fs.writeFileSync(path.join(tree, 'package.json'), JSON.stringify({ type: 'commonjs' }));
+    fs.copyFileSync(scriptSource, path.join(scriptDir, 'validate-frontmatter-freshness.js'));
+    fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tree, 'node_modules'), 'dir');
+    const document = path.join(tree, 'scripts/templates/agent.template.md');
+    fs.mkdirSync(path.dirname(document), { recursive: true });
+    const original = '---\nlast_updated: "2026-07-22"\nversion: "1.0.0"\n---\n\nSteady body\n';
+    fs.writeFileSync(document, original);
+    execFileSync('git', ['init', '-q'], { cwd: tree });
+    execFileSync('git', ['add', 'scripts/templates/agent.template.md'], { cwd: tree });
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '--no-gpg-sign',
+        '-qm',
+        'base',
+      ],
+      { cwd: tree }
+    );
+    // Stage a real body change with an unchanged version and stale date.
+    fs.writeFileSync(
+      document,
+      '---\nlast_updated: "2026-07-22"\nversion: "1.0.0"\n---\n\nChanged body\n'
+    );
+    execFileSync('git', ['add', 'scripts/templates/agent.template.md'], { cwd: tree });
+    // Now replace both fields with unresolved placeholders in the WORKING TREE
+    // only, without staging. The validator must still read the staged blob.
+    fs.writeFileSync(
+      document,
+      '---\nlast_updated: "{{LAST_UPDATED}}"\nversion: "{{VERSION}}"\n---\n\nChanged body\n'
+    );
+    return spawnSync(
+      process.execPath,
+      [path.join(scriptDir, 'validate-frontmatter-freshness.js'), '--staged'],
+      { cwd: tree, encoding: 'utf8' }
+    );
+  } finally {
+    fs.rmSync(tree, { recursive: true, force: true });
+  }
+}
+
+describe('validate-frontmatter-freshness staged content', () => {
+  it('does not let unstaged template placeholders bypass staged validation', () => {
+    const result = runStagedPlaceholderCase();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('last_updated was not updated');
+  });
+});
+
 describe('validate-frontmatter-freshness whitespace symmetry', () => {
   it('accepts a frontmatter-only edit with an unchanged version', () => {
     const result = runFrontmatterOnlyCase();

@@ -52,3 +52,16 @@ describe('agent-security-auditor escaped documentation placeholders', () => {
     }
   });
 });
+
+describe('agent-security-auditor decoration-only values', () => {
+  test.each([
+    ['emoji-only', '🔑'.repeat(12)],
+    ['decoration-only', '✅'.repeat(8)],
+  ])('flags an %s value as secret-eligible', (_label, value) => {
+    expect(hook.isLikelySecret(value)).toBe(true);
+  });
+
+  test('still exempts a decoration marker inside an escaped example', () => {
+    expect(hook.isLikelySecret(`my-secret${ESCAPED_LINE_BREAK}✅`)).toBe(false);
+  });
+});

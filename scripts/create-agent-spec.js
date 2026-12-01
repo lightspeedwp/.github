@@ -72,6 +72,14 @@ function validateImplementationPath(value) {
   if (normalised.split('/').includes('..')) {
     return { valid: false, error: 'Implementation path cannot contain parent traversal' };
   }
+  // Every segment is written into YAML frontmatter and Markdown link
+  // destinations. Restrict all segments (not just the leaf) to the skill-name
+  // charset, so quotes, parentheses, backslashes and whitespace cannot corrupt
+  // generated files or truncate link destinations.
+  const segments = normalised.split('/').filter((segment) => segment !== '' && segment !== '.');
+  if (segments.some((segment) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(segment))) {
+    return { valid: false, error: 'Implementation path contains an invalid segment' };
+  }
 
   const implementationPath = resolveImplementationDir(normalised, REPO_ROOT);
   const relative = path.relative(AGENTS_DIR, implementationPath);
@@ -434,6 +442,15 @@ async function gatherAgentDetails(prefilledCategory = null) {
 }
 
 /**
+ * Keep a display name on one line in every generated heading and YAML value.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function normaliseDisplayName(value) {
+  return String(value).replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Escape YAML string values to ensure valid YAML output
  */
 function escapeYamlString(value) {
@@ -451,7 +468,7 @@ function generateSpecContent(details) {
     '{{NAME}}': escapeYamlString(details.agentName),
     '{{AGENT_NAME}}': details.agentName,
     // The heading must be a single line; a batch name may contain newlines.
-    '{{DISPLAY_NAME}}': String(details.displayName).replace(/\s+/g, ' ').trim(),
+    '{{DISPLAY_NAME}}': normaliseDisplayName(details.displayName),
     '{{DESCRIPTION}}': escapeYamlString(details.description),
     '{{CATEGORY}}': escapeYamlString(details.category),
     '{{STATUS}}': escapeYamlString(details.status),
@@ -492,7 +509,7 @@ name: "${escapeYamlString(name)}"
 description: "${escapeYamlString(details.description)}"
 ---
 
-# ${details.displayName}
+# ${normaliseDisplayName(details.displayName)}
 
 ${details.description}
 `;
@@ -508,14 +525,15 @@ function generateReadmeContent(details) {
   const implementationDir = resolveExistingAncestor(declaredDir);
   const linkTo = (repoRelative) =>
     path.relative(implementationDir, path.join(REPO_ROOT, repoRelative)).split(path.sep).join('/');
+  const displayName = normaliseDisplayName(details.displayName);
   const body = [
-    `# ${details.displayName} Implementation`,
+    `# ${displayName} Implementation`,
     '',
     details.description,
     '',
     '## Overview',
     '',
-    `Implementation folder for the ${details.displayName} specification. It holds the open-spec skill entry point and the supporting files the agent needs. The parent spec records the agent purpose, responsibilities and operating modes.`,
+    `Implementation folder for the ${displayName} specification. It holds the open-spec skill entry point and the supporting files the agent needs. The parent spec records the agent purpose, responsibilities and operating modes.`,
     '',
     '## Quick Start',
     '',
@@ -548,8 +566,8 @@ function generateReadmeContent(details) {
   ].join('\n');
 
   return `---
-title: "${escapeYamlString(`${details.displayName} Implementation`)}"
-description: "Implementation notes for ${escapeYamlString(details.displayName)}."
+title: "${escapeYamlString(`${displayName} Implementation`)}"
+description: "Implementation notes for ${escapeYamlString(displayName)}."
 last_updated: "${escapeYamlString(details.lastUpdated)}"
 owners: ["${escapeYamlString(details.author)}"]
 file_type: "documentation"
@@ -684,7 +702,7 @@ async function processBatchFile(batchFilePath) {
 
       const details = {
         agentName,
-        displayName: agent.name,
+        displayName: normaliseDisplayName(agent.name),
         description,
         category,
         status,

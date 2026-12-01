@@ -22,21 +22,29 @@ if ! echo "$command" | grep -q "gh pr merge"; then
   exit 0
 fi
 
-# Extract PR number from command (e.g., "gh pr merge 1234")
-pr_number=$(echo "$command" | grep -oE '\s[0-9]+(\s|$)' | tr -d ' ' | head -1)
+# gh pr merge accepts a number, URL or branch. Extract the explicit target so
+# the hook validates THAT PR, not whatever PR belongs to the current branch.
+merge_target=$(printf '%s' "$command" \
+  | sed -nE 's/.*gh[[:space:]]+pr[[:space:]]+merge[[:space:]]+([^[:space:]]+).*/\1/p')
+case "$merge_target" in -*) merge_target="" ;; esac
 
-# If no explicit PR, get current PR
-if [ -z "$pr_number" ]; then
+if [ -n "$merge_target" ]; then
+  # Use the trailing digits of a PR URL as the display label; gh resolves the target.
+  pr_number=$(printf '%s' "$merge_target" | grep -oE '[0-9]+$' | head -1)
+  if [ -z "$pr_number" ]; then
+    pr_number="$merge_target"
+  fi
+  pr_json=$(gh pr view "$merge_target" --json body,headRefName --jq . 2>/dev/null || echo "")
+else
+  # No explicit target: validate the current branch's PR.
   pr_number=$(gh pr view --json number --jq '.number' 2>/dev/null || echo "")
   if [ -z "$pr_number" ]; then
     # Not in a PR context, let it through
     exit 0
   fi
+  pr_json=$(gh pr view "$pr_number" --json body,headRefName --jq . 2>/dev/null || echo "")
 fi
 
-# Fetch PR details. `template` is not a gh pr view --json field; requesting it
-# makes every invocation fail and silently bypasses all governance checks.
-pr_json=$(gh pr view "$pr_number" --json body,headRefName --jq . 2>/dev/null || echo "")
 if [ -z "$pr_json" ]; then
   # Fail closed: a governance gate must not allow a merge it could not verify.
   stop_reason="PR merge blocked: could not fetch PR details for PR #$pr_number"

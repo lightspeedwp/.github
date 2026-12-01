@@ -18,6 +18,10 @@ function runRawCase(content, args = []) {
     fs.copyFileSync(scriptSource, path.join(scriptDir, 'validate-agents.js'));
     fs.copyFileSync(schemaSource, path.join(tree, '.schemas/frontmatter.schema.json'));
     fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tree, 'node_modules'), 'dir');
+    const packageModules = path.join(repoRoot, 'scripts', 'validation', 'node_modules');
+    if (fs.existsSync(packageModules)) {
+      fs.symlinkSync(packageModules, path.join(scriptDir, 'node_modules'), 'dir');
+    }
     fs.writeFileSync(path.join(tree, 'agents/example.agent.md'), content);
     return spawnSync(process.execPath, [path.join(scriptDir, 'validate-agents.js'), ...args], {
       cwd: tree,

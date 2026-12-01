@@ -91,6 +91,8 @@ function extractFrontmatter(content) {
 function validateAgent(filePath) {
   const fileName = path.basename(filePath);
   const agentName = fileName.replace(/\.agent\.md$/, '').replace(/\.md$/, '');
+  // Key results by path: the same basename can exist in agents/ and .github/agents/.
+  const agentKey = path.relative(REPO_ROOT, filePath);
 
   results.total++;
 
@@ -101,7 +103,7 @@ function validateAgent(filePath) {
   } catch (err) {
     results.invalid++;
     results.errors.push(`[${agentName}] Cannot read file: ${err.message}`);
-    results.agents[agentName] = { valid: false, errors: [err.message], warnings: [] };
+    results.agents[agentKey] = { valid: false, errors: [err.message], warnings: [] };
     return;
   }
 
@@ -110,7 +112,7 @@ function validateAgent(filePath) {
   if (!parsed) {
     results.invalid++;
     results.errors.push(`[${agentName}] No frontmatter found`);
-    results.agents[agentName] = {
+    results.agents[agentKey] = {
       valid: false,
       errors: ['No frontmatter found'],
       warnings: [],
@@ -121,7 +123,7 @@ function validateAgent(filePath) {
   if (parsed.error) {
     results.invalid++;
     results.errors.push(`[${agentName}] ${parsed.error}`);
-    results.agents[agentName] = { valid: false, errors: [parsed.error], warnings: [] };
+    results.agents[agentKey] = { valid: false, errors: [parsed.error], warnings: [] };
     return;
   }
 
@@ -130,7 +132,7 @@ function validateAgent(filePath) {
     const error = 'Missing file_type';
     results.invalid++;
     results.errors.push(`[${agentName}] ${error}`);
-    results.agents[agentName] = {
+    results.agents[agentKey] = {
       valid: false,
       frontmatter,
       errors: [error],
@@ -143,7 +145,7 @@ function validateAgent(filePath) {
     const error = "Invalid file_type: expected 'agent'";
     results.invalid++;
     results.errors.push(`[${agentName}] ${error}`);
-    results.agents[agentName] = {
+    results.agents[agentKey] = {
       valid: false,
       frontmatter,
       errors: [error],
@@ -182,7 +184,7 @@ function validateAgent(filePath) {
     results.warnings += agentResult.warnings.length;
   }
 
-  results.agents[agentName] = agentResult;
+  results.agents[agentKey] = agentResult;
 }
 
 /**

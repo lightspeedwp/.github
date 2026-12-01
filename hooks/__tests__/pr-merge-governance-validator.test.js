@@ -73,3 +73,53 @@ describe('pr-merge-governance-validator', () => {
     expect(fs.readFileSync(hook, 'utf8')).not.toContain('body,headRefName,template');
   });
 });
+
+describe('pr-merge-governance-validator merge target resolution', () => {
+  function runWithTarget(command) {
+    const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-governance-target-'));
+    try {
+      const bin = path.join(tree, 'bin');
+      fs.mkdirSync(bin, { recursive: true });
+      const argsLog = path.join(tree, 'gh-args.log');
+      fs.writeFileSync(
+        path.join(bin, 'gh'),
+        '#!/bin/bash\nprintf "%s\\n" "$*" >> "$GH_ARGS_LOG"\nprintf "%s" "{}"\n'
+      );
+      fs.chmodSync(path.join(bin, 'gh'), 0o755);
+      const input = JSON.stringify({ tool_input: { command } });
+      spawnSync('git', ['init', '-q'], { cwd: tree });
+      const result = spawnSync('bash', [hook], {
+        cwd: tree,
+        input,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          GH_ARGS_LOG: argsLog,
+        },
+      });
+      return {
+        ghArgs: fs.existsSync(argsLog) ? fs.readFileSync(argsLog, 'utf8') : '',
+        output: result.stdout + result.stderr,
+      };
+    } finally {
+      fs.rmSync(tree, { recursive: true, force: true });
+    }
+  }
+
+  it.each([
+    ['a PR URL', 'gh pr merge https://github.com/lightspeedwp/.github/pull/9999'],
+    ['a branch name', 'gh pr merge feat/some-branch'],
+  ])('validates the explicit merge target when given %s', (_label, command) => {
+    const { ghArgs } = runWithTarget(command);
+    const viewCalls = ghArgs
+      .trim()
+      .split('\n')
+      .filter((line) => line.includes('pr view'));
+    expect(viewCalls).toHaveLength(1);
+    expect(viewCalls[0]).toContain(command.split(' ').pop());
+    expect(viewCalls[0]).toContain('--json body,headRefName');
+    // The current-branch fallback must not be used when a target is explicit.
+    expect(ghArgs).not.toContain('pr view --json number');
+  });
+});

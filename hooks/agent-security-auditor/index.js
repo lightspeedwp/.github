@@ -56,11 +56,6 @@ const VARIATION_SELECTOR_RE = /\ufe0f/gu;
  * @returns {boolean}
  */
 function isExemptLine(line) {
-  // Only empty fragments and decoration markers (e.g. the '✅' in a
-  // documentation example) are exempt by content. A short alphanumeric
-  // fragment is not: two short fragments can jointly hide a long credential,
-  // and a long ASCII symbol string must stay eligible for detection.
-  if (DECORATION_ONLY_RE.test(line.replace(VARIATION_SELECTOR_RE, ''))) return true;
   if (SAFE_VALUE_RE.test(line)) return true;
   if (PLACEHOLDER_PREFIX_RE.test(line)) return true;
   if (PLACEHOLDER_RE.test(line)) return true;
@@ -82,10 +77,16 @@ function isLikelySecret(rawValue) {
   // Escaped line breaks continue documentation examples inside JS strings.
   // Decide over the WHOLE value: it is a placeholder only when every line is,
   // so a real secret appended after an escape cannot hide behind a placeholder line.
-  return value
-    .split(/\\[nr]/)
-    .map((line) => line.trim())
-    .some((line) => !isExemptLine(line));
+  const fragments = value.split(/\\[nr]/).map((line) => line.trim());
+  // Decoration markers are exempt only as fragments of an escaped documentation
+  // example (e.g. a check mark after an escaped line break). A value made
+  // entirely of emoji must stay eligible for detection.
+  const isDocumentationExample = fragments.length > 1;
+  return fragments.some(
+    (line) =>
+      !isExemptLine(line) &&
+      !(isDocumentationExample && DECORATION_ONLY_RE.test(line.replace(VARIATION_SELECTOR_RE, '')))
+  );
 }
 
 function isScannable(file) {

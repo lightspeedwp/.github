@@ -23,6 +23,7 @@ version: 1.1.1
 created_date: 2026-08-20
 
 updated_date: 2026-09-03
+last_updated: 2026-12-01
 
 created_by: claude@lightspeedwp.agency
 
