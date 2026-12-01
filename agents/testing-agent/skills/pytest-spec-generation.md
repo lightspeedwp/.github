@@ -2,7 +2,7 @@
 name: pytest-spec-generation
 title: pytest Test Specification Generation Skill
 description: Generate comprehensive pytest test specifications for Python applications with fixtures, parametrization, async support, and best practices for modern Python projects
-version: 1.0.1
+version: 1.0.2
 category: testing
 tags:
   - pytest
@@ -388,7 +388,8 @@ class WeatherService:
         """Get weather for city"""
         response = requests.get(
             f'{self.base_url}/weather',
-            params={'city': city, 'api_key': self.api_key}
+            params={'city': city},
+            headers={'Authorization': f'Bearer {api_key}'}
         )
         response.raise_for_status()
         return response.json()

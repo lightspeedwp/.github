@@ -2,7 +2,7 @@
 
 /**
  * Agent Index Generator
- * Generates the canonical agent catalogue from direct agents/*.agent.md profiles
+ * Generates searchable agent index from all .agent.md specification files
  * Outputs to docs/AGENT-INDEX.md
  */
 
@@ -17,7 +17,7 @@ const __dirname = path.dirname(__filename);
 
 const REPO_ROOT = path.join(__dirname, '../../');
 const OUTPUT_FILE = path.join(__dirname, '../../docs/AGENT-INDEX.md');
-const AGENT_DIR = path.join(REPO_ROOT, 'agents');
+const AGENT_LOCATIONS = [path.join(REPO_ROOT, 'agents'), path.join(REPO_ROOT, '.github/agents')];
 
 // Category metadata
 const CATEGORY_INFO = {
@@ -31,9 +31,16 @@ const CATEGORY_INFO = {
   mode: { icon: '🎯', description: 'Operational modes and frameworks' },
 };
 
+function getCategoryInfo(category) {
+  return Object.hasOwn(CATEGORY_INFO, category)
+    ? CATEGORY_INFO[category]
+    : { icon: '📦', description: category };
+}
+
 // Parse YAML frontmatter
 function parseFrontmatter(content) {
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) return null;
 
   try {
@@ -44,8 +51,17 @@ function parseFrontmatter(content) {
   }
 }
 
+/**
+ * Normalise a repository-relative path for Markdown links on every platform.
+ * @param {string} value Path to normalise.
+ * @returns {string} POSIX-style path.
+ */
+function toPosixPath(value) {
+  return value.replace(/\\/g, '/');
+}
+
 // Parse agent spec file
-function parseAgentSpec(filePath, repoRoot = REPO_ROOT) {
+function parseAgentSpec(filePath, repoRoot) {
   try {
     const content = fs.readFileSync(filePath, 'utf8');
     const frontmatter = parseFrontmatter(content);
@@ -55,12 +71,17 @@ function parseAgentSpec(filePath, repoRoot = REPO_ROOT) {
       return null;
     }
 
-    // Extract first paragraph of content after frontmatter
-    const contentMatch = content.match(/^---\n[\s\S]*?\n---\n+([\s\S]*?)(?:\n##|$)/);
-    const summary = contentMatch ? contentMatch[1].trim().split('\n')[0] : '';
+    // Extract first paragraph of content after frontmatter, using the same
+    // BOM/CRLF/delimiter rules as parseFrontmatter so a description-less spec
+    // still yields a summary.
+    const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+    const contentMatch = normalised.match(
+      /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n+([\s\S]*?)(?:\r?\n##|$)/
+    );
+    const summary = contentMatch ? contentMatch[1].trim().split(/\r?\n/)[0] : '';
 
     // Calculate relative path from repo root for correct linking
-    const relPath = path.relative(repoRoot, filePath).split(path.sep).join('/');
+    const relPath = toPosixPath(path.relative(repoRoot, filePath));
 
     return {
       name: frontmatter.name || path.basename(filePath, '.agent.md'),
@@ -83,29 +104,70 @@ function parseAgentSpec(filePath, repoRoot = REPO_ROOT) {
   }
 }
 
-// Collect only direct root canonical agent profiles.
+// Collect all agent specs
 function collectAgentSpecs() {
   const specs = [];
 
-  if (!fs.existsSync(AGENT_DIR)) {
-    return specs;
+  const visitedDirectories = new Set();
+  const canonicalRoot = fs.realpathSync.native(REPO_ROOT);
+
+  // Find all .agent.md files
+  function walkDir(dir) {
+    if (!fs.existsSync(dir)) {
+      return;
+    }
+
+    try {
+      // A symlinked root would let the walk read specs from outside the
+      // repository; keep every descended directory inside the repo.
+      if (fs.lstatSync(dir).isSymbolicLink()) return;
+      const canonicalDir = fs.realpathSync.native(dir);
+      if (canonicalDir !== canonicalRoot && !canonicalDir.startsWith(canonicalRoot + path.sep)) {
+        return;
+      }
+      if (visitedDirectories.has(canonicalDir)) return;
+      visitedDirectories.add(canonicalDir);
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+
+      for (const entry of entries) {
+        const entryPath = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) {
+          try {
+            fs.statSync(entryPath);
+          } catch (error) {
+            console.warn(`Error inspecting ${entryPath}: ${error.message}`);
+          }
+          continue;
+        }
+
+        if (entry.isDirectory()) {
+          walkDir(entryPath);
+        } else if (entry.isFile() && entry.name.endsWith('.agent.md')) {
+          const spec = parseAgentSpec(entryPath, REPO_ROOT);
+          if (spec) {
+            specs.push(spec);
+          }
+        }
+      }
+    } catch (error) {
+      console.warn(`Error reading directory ${dir}: ${error.message}`);
+    }
   }
 
-  try {
-    const files = fs.readdirSync(AGENT_DIR, { withFileTypes: true });
+  // Search all agent locations
+  for (const location of AGENT_LOCATIONS) {
+    walkDir(location);
+  }
 
-    for (const file of files) {
-      if (!file.isFile() || !file.name.endsWith('.agent.md')) {
-        continue;
-      }
-
-      const spec = parseAgentSpec(path.join(AGENT_DIR, file.name), REPO_ROOT);
-      if (spec) {
-        specs.push(spec);
-      }
+  // Also search plugins directories (handle glob-like pattern)
+  const pluginsDir = path.join(REPO_ROOT, 'plugins');
+  if (fs.existsSync(pluginsDir)) {
+    const pluginEntries = fs.readdirSync(pluginsDir, { withFileTypes: true });
+    for (const entry of pluginEntries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const agentsPath = path.join(pluginsDir, entry.name, 'agents');
+      walkDir(agentsPath);
     }
-  } catch (error) {
-    console.warn(`Error reading directory ${AGENT_DIR}: ${error.message}`);
   }
 
   return specs.sort((a, b) => a.name.localeCompare(b.name));
@@ -136,10 +198,6 @@ function buildImplementationLink(spec) {
   return `[\`${display}\`](../${implPath}/)`;
 }
 
-/**
- * Keep a canonical name on one table row: line breaks (for example from a YAML
- * block scalar) become spaces and table separators are escaped.
- */
 function escapeTableCell(value) {
   return String(value)
     .replace(/\s*[\r\n]+\s*/g, ' ')
@@ -147,11 +205,12 @@ function escapeTableCell(value) {
     .replace(/\|/g, '\\|');
 }
 
-// Resolve category metadata without reading inherited Object properties.
-function getCategoryInfo(category) {
-  return Object.hasOwn(CATEGORY_INFO, category)
-    ? CATEGORY_INFO[category]
-    : { icon: '📦', description: category };
+function countCategories(specs) {
+  const categories = Object.create(null);
+  for (const spec of specs) {
+    categories[spec.category] = (categories[spec.category] || 0) + 1;
+  }
+  return categories;
 }
 
 // Generate markdown index
@@ -160,7 +219,7 @@ function generateIndex(specs) {
   let markdown = `---
 file_type: documentation
 title: Agent Index
-description: Searchable index of canonical agent profiles
+description: Searchable index of all agent specifications
 created_date: ${today}
 last_updated: ${today}
 author: Agent Index Generator
@@ -170,7 +229,7 @@ status: active
 
 # Agent Index
 
-Complete searchable index of all ${specs.length} canonical agent profiles in the LightSpeed \`.github\` control plane.
+Complete searchable index of all ${specs.length} agent specifications in the LightSpeed \`.github\` control plane.
 
 **Generated**: ${today}
 
@@ -188,17 +247,17 @@ Complete searchable index of all ${specs.length} canonical agent profiles in the
 `;
 
   // Group by category
-  const byCategory = new Map();
+  const byCategory = Object.create(null);
   for (const spec of specs) {
     const cat = spec.category || 'unknown';
-    if (!byCategory.has(cat)) {
-      byCategory.set(cat, []);
+    if (!byCategory[cat]) {
+      byCategory[cat] = [];
     }
-    byCategory.get(cat).push(spec);
+    byCategory[cat].push(spec);
   }
 
   // Generate category sections
-  for (const [category, agents] of byCategory) {
+  for (const [category, agents] of Object.entries(byCategory)) {
     const catInfo = getCategoryInfo(category);
     markdown += `\n### ${catInfo.icon} ${category.charAt(0).toUpperCase() + category.slice(1)}\n\n`;
     markdown += `${catInfo.description}\n\n`;
@@ -302,14 +361,17 @@ Complete searchable index of all ${specs.length} canonical agent profiles in the
   markdown += `**Generated**: ${new Date().toISOString()}\n`;
   markdown += `**Total Agents**: ${specs.length}\n`;
 
-  // Keep section boundaries to one blank line (Markdown MD012).
-  return markdown.replace(/\n{3,}/g, '\n\n');
+  return markdown;
 }
 
 // Lines that legitimately change on every run (timestamps). The --check mode
-// ignores exactly these lines; everything else must be byte-identical between
-// runs.
-const STAMP_PATTERNS = [/^(created_date|last_updated):/, /^\*\*Generated\*\*:/];
+// and the idempotency test ignore exactly these lines; everything else must
+// be byte-identical between runs.
+const STAMP_PATTERNS = [
+  /^(created_date|last_updated):/,
+  /^\*\*Generated\*\*:/,
+  /^Complete searchable index/,
+];
 
 function stripStamps(markdown) {
   return markdown
@@ -324,7 +386,7 @@ function main() {
   console.log('Generating agent index...');
 
   const specs = collectAgentSpecs();
-  console.log(`Found ${specs.length} canonical agent profiles`);
+  console.log(`Found ${specs.length} agent specifications`);
 
   const markdown = generateIndex(specs);
 
@@ -355,12 +417,9 @@ function main() {
   console.log(`   Draft: ${specs.filter((s) => s.status === 'draft').length}`);
   console.log(`   Deprecated: ${specs.filter((s) => s.status === 'deprecated').length}`);
 
-  const categories = new Map();
-  for (const spec of specs) {
-    categories.set(spec.category, (categories.get(spec.category) || 0) + 1);
-  }
+  const categories = countCategories(specs);
   console.log('\n📂 By Category:');
-  for (const [cat, count] of Array.from(categories).sort()) {
+  for (const [cat, count] of Object.entries(categories).sort()) {
     console.log(`   ${cat}: ${count}`);
   }
 
@@ -371,4 +430,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.exit(main());
 }
 
-export { buildImplementationLink, collectAgentSpecs, parseAgentSpec, generateIndex };
+export { buildImplementationLink, parseAgentSpec, generateIndex, toPosixPath, countCategories };

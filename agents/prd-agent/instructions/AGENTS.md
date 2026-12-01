@@ -171,7 +171,7 @@ Use **project-memory-manager** to:
 
 ## Related Documentation
 
-- [Canonical agent profile](../../prd-agent.agent.md) — Full agent capabilities and metadata
+- [../AGENT.md](../AGENT.md) — Full agent capabilities and metadata
 - [../README.md](../README.md) — Overview and quick start
 - [../CHANGELOG.md](../CHANGELOG.md) — Version history and updates
 

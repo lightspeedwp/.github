@@ -643,7 +643,7 @@ fi
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — System design
 - [USAGE_GUIDE.md](./USAGE_GUIDE.md) — API reference
-- [chat-closure-agent.agent.md](../../chat-closure-agent.agent.md) — Full agent specification
+- [AGENT.md](../AGENT.md) — Full agent specification
 - [jest documentation](https://jestjs.io/) — Test framework
 
 ## Troubleshooting Tests

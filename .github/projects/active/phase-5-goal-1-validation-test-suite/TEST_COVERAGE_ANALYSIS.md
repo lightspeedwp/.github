@@ -60,7 +60,7 @@ Phase 5 Goal 1 has expanded the agent specification validation test suite from 4
 
 **Files**:
 - Test: `hooks/__tests__/pre-commit-agent-spec-validation.test.sh`
-- Target: `scripts/hooks/pre-commit-agent-spec-validation.sh`
+- Target: `hooks/pre-commit-agent-spec-validation.sh`
 
 **Execution Time**: < 500ms ✅
 

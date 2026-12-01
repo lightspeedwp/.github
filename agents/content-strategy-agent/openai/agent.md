@@ -356,7 +356,7 @@ def setup_webhook_listener():
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology and 6-phase process
 - [tools.json](./tools.json) – Function specifications with full schemas
-- [content-strategy-agent.agent.md](../../content-strategy-agent.agent.md) – Agent specification and capabilities
+- [AGENT.md](../AGENT.md) – Agent specification and capabilities
 - [README.md](../README.md) – Quick reference guide
 - [OpenAI API Reference](https://platform.openai.com/docs/api-reference)
 

@@ -16,24 +16,24 @@ import path from 'path';
 import url from 'url';
 import { execFileSync } from 'child_process';
 import * as YAML from 'js-yaml';
+import {
+  DEFAULT_VERSION,
+  VALID_CATEGORIES,
+  VALID_STATUSES,
+  createImplementationDirectory,
+  escapeYamlString,
+  formatNextSteps,
+  generateReadmeContent,
+  generateSkillContent,
+  generateSpecContent,
+  validateImplementationPath,
+} from '../../../scripts/create-agent-spec.js';
+import { resolveImplementationDir } from '../../../.github/scripts/implementation-path.js';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.join(__dirname, '../../../');
 const TEMPLATE_PATH = path.join(PROJECT_ROOT, 'scripts/templates/agent.template.md');
 const CREATE_AGENT_SCRIPT = path.join(PROJECT_ROOT, 'scripts/create-agent-spec.js');
-const VALIDATOR_SCRIPT = path.join(PROJECT_ROOT, 'scripts/validation/validate-skills.js');
-const VALIDATOR_LIB = path.join(PROJECT_ROOT, 'scripts/validation/lib/skills-spec.js');
-const VALIDATOR_BASELINE = path.join(PROJECT_ROOT, 'scripts/validation/skills-baseline.json');
-let TEST_ROOT;
-let TEST_SCRIPT;
-let TEST_TEMPLATE;
-let TEST_AGENTS_DIR;
-
-process.on('exit', () => {
-  if (TEST_ROOT) {
-    fs.rmSync(TEST_ROOT, { recursive: true, force: true });
-  }
-});
 
 // Test tracking
 let passed = 0;
@@ -65,120 +65,6 @@ function assert(condition, message) {
 }
 
 /**
- * Copy the scaffold into an isolated repository so generation never touches real agents.
- */
-function prepareTestRepository() {
-  if (TEST_ROOT) {
-    fs.rmSync(TEST_ROOT, { recursive: true, force: true });
-  }
-
-  TEST_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'create-agent-spec-'));
-  TEST_SCRIPT = path.join(TEST_ROOT, 'scripts/create-agent-spec.mjs');
-  TEST_TEMPLATE = path.join(TEST_ROOT, 'scripts/templates/agent.template.md');
-  TEST_AGENTS_DIR = path.join(TEST_ROOT, 'agents');
-
-  fs.mkdirSync(path.dirname(TEST_SCRIPT), { recursive: true });
-  fs.mkdirSync(path.dirname(TEST_TEMPLATE), { recursive: true });
-  fs.mkdirSync(TEST_AGENTS_DIR, { recursive: true });
-  fs.copyFileSync(CREATE_AGENT_SCRIPT, TEST_SCRIPT);
-  fs.copyFileSync(TEMPLATE_PATH, TEST_TEMPLATE);
-}
-
-/**
- * Run the batch CLI against a temporary JSON fixture.
- */
-function runBatch(agents) {
-  prepareTestRepository();
-  const batchPath = path.join(TEST_ROOT, 'agents.json');
-  fs.writeFileSync(batchPath, JSON.stringify(agents, null, 2), 'utf-8');
-  return execFileSync(process.execPath, [TEST_SCRIPT, '--batch', batchPath], {
-    cwd: TEST_ROOT,
-    encoding: 'utf-8',
-  });
-}
-
-/**
- * Read a generated profile from the isolated repository.
- */
-function readGeneratedProfile(name) {
-  return fs.readFileSync(path.join(TEST_AGENTS_DIR, `${name}.agent.md`), 'utf-8');
-}
-
-/**
- * Validate generated canonical profiles with the repository gate. The nested
- * implementation skill is checked directly because implementation documents are
- * inventoried outside this gate's scope.
- */
-function assertGeneratedProfileValidates() {
-  const validationDir = path.join(TEST_ROOT, 'scripts/validation');
-  const libDir = path.join(validationDir, 'lib');
-  const schemaDir = path.join(TEST_ROOT, '.schemas');
-  fs.mkdirSync(libDir, { recursive: true });
-  fs.mkdirSync(schemaDir, { recursive: true });
-  fs.copyFileSync(VALIDATOR_SCRIPT, path.join(validationDir, 'validate-skills.js'));
-  fs.copyFileSync(VALIDATOR_LIB, path.join(libDir, 'skills-spec.js'));
-  fs.copyFileSync(VALIDATOR_BASELINE, path.join(validationDir, 'skills-baseline.json'));
-  fs.copyFileSync(
-    path.join(PROJECT_ROOT, '.schemas/frontmatter.schema.json'),
-    path.join(schemaDir, 'frontmatter.schema.json')
-  );
-  execFileSync(process.execPath, [path.join(validationDir, 'validate-skills.js')], {
-    cwd: TEST_ROOT,
-    encoding: 'utf8',
-    env: { ...process.env, NODE_PATH: path.join(PROJECT_ROOT, 'node_modules') },
-  });
-}
-
-/**
- * Parse profile frontmatter without YAML's implicit Date conversion.
- */
-function parseFrontmatter(content) {
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
-  assert(match, 'Generated profile has no YAML frontmatter');
-  const frontmatter = YAML.load(match[1], { schema: YAML.JSON_SCHEMA });
-  assert(
-    frontmatter && typeof frontmatter === 'object' && !Array.isArray(frontmatter),
-    'Generated frontmatter must be a mapping'
-  );
-  return frontmatter;
-}
-
-/**
- * Assert the governance and platform fields required by specification 029.
- */
-function assertProfileContract(frontmatter, expected) {
-  for (const field of ['name', 'description', 'title']) {
-    assert(
-      typeof frontmatter[field] === 'string' && frontmatter[field].trim().length > 0,
-      `${field} must be a non-empty string`
-    );
-  }
-
-  assert(frontmatter.name === expected.name, `Unexpected name: ${frontmatter.name}`);
-  assert(
-    frontmatter.description === expected.description,
-    `Unexpected description: ${frontmatter.description}`
-  );
-  assert(frontmatter.title === expected.title, `Unexpected title: ${frontmatter.title}`);
-  assert(frontmatter.file_type === 'agent', 'file_type must be agent');
-  assert(/^\d{4}-\d{2}-\d{2}$/.test(frontmatter.last_updated), 'last_updated must use YYYY-MM-DD');
-  const parsedDate = new Date(`${frontmatter.last_updated}T00:00:00Z`);
-  assert(
-    !Number.isNaN(parsedDate.getTime()) &&
-      parsedDate.toISOString().slice(0, 10) === frontmatter.last_updated,
-    'last_updated must be a valid calendar date'
-  );
-
-  if (frontmatter.tools !== undefined) {
-    assert(Array.isArray(frontmatter.tools), 'tools must be a YAML list');
-    assert(
-      frontmatter.tools.every((tool) => typeof tool === 'string' && tool.trim().length > 0),
-      'tools must contain non-empty strings'
-    );
-  }
-}
-
-/**
  * Test 1: Template file exists
  */
 test('Template file exists', () => {
@@ -193,7 +79,6 @@ test('Template has required placeholders', () => {
   const requiredPlaceholders = [
     '{{NAME}}',
     '{{DISPLAY_NAME}}',
-    '{{DISPLAY_NAME_YAML}}',
     '{{DESCRIPTION}}',
     '{{CATEGORY}}',
     '{{STATUS}}',
@@ -202,11 +87,7 @@ test('Template has required placeholders', () => {
     '{{LAST_UPDATED}}',
     '{{AUTHOR}}',
     '{{IMPLEMENTATION}}',
-    '{{IMPLEMENTATION_LINK}}',
-    '{{TOOLS}}',
     '{{PURPOSE}}',
-    '{{#IMPLEMENTATION}}',
-    '{{#TOOLS}}',
   ];
 
   for (const placeholder of requiredPlaceholders) {
@@ -265,8 +146,7 @@ test('Validate category function exists', () => {
  * Test 9: Valid categories defined
  */
 test('Valid categories are defined', () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
-  const categories = [
+  for (const category of [
     'governance',
     'automation',
     'planning',
@@ -275,13 +155,8 @@ test('Valid categories are defined', () => {
     'mode',
     'analysis',
     'infrastructure',
-  ];
-
-  for (const category of categories) {
-    assert(
-      content.includes(`'${category}'`),
-      `Category "${category}" not found in valid categories`
-    );
+  ]) {
+    assert(VALID_CATEGORIES.includes(category), `Category "${category}" not found`);
   }
 });
 
@@ -289,10 +164,9 @@ test('Valid categories are defined', () => {
  * Test 10: Valid statuses defined
  */
 test('Valid statuses are defined', () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
-  assert(/['"]active['"]/.test(content), 'active status not found');
-  assert(/['"]draft['"]/.test(content), 'draft status not found');
-  assert(/['"]deprecated['"]/.test(content), 'deprecated status not found');
+  assert(VALID_STATUSES.includes('active'), 'active status not found');
+  assert(VALID_STATUSES.includes('draft'), 'draft status not found');
+  assert(VALID_STATUSES.includes('deprecated'), 'deprecated status not found');
 });
 
 /**
@@ -395,41 +269,84 @@ test('CLI --help displays usage information', () => {
  * Test 21: DEFAULT_VERSION is valid (v1.0.0 format)
  */
 test('DEFAULT_VERSION is valid semantic version', () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
-  const versionMatch = content.match(/DEFAULT_VERSION\s*=\s*['"]([^'"]+)['"]/);
-  assert(versionMatch && versionMatch[1] === 'v1.0.0', 'DEFAULT_VERSION should be v1.0.0');
+  assert(DEFAULT_VERSION === 'v1.0.0', 'DEFAULT_VERSION should be v1.0.0');
 });
 
 /**
- * Test 22: YAML escaping function exists
+ * Test 22: YAML escaping produces valid quoted values
  */
 test('YAML escaping function exists', () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
-  assert(content.includes('escapeYamlString'), 'escapeYamlString function not found');
   assert(
-    content.includes('escapeYamlString') && content.includes('.replace('),
+    escapeYamlString('quoted "value"\\path\nnext') === 'quoted \\"value\\"\\\\path\\nnext',
     'YAML escaping not implemented'
   );
 });
 
 /**
- * Test 23: Path validation for batch processing
+ * Test 23: Implementation paths resolve once and reject traversal.
  */
-test('Batch processing validates paths', () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+test('Implementation paths resolve safely', () => {
+  const valid = validateImplementationPath('agents/custom-destination/');
+  assert(valid.valid, 'Custom implementation path should be valid');
   assert(
-    content.includes('path.resolve') && content.includes('path.relative'),
-    'Path resolution missing for security'
+    valid.implementationPath === path.join(PROJECT_ROOT, 'agents/custom-destination'),
+    'Resolved destination must stay under agents/'
   );
   assert(
-    content.includes('startsWith') && content.includes('AGENTS_DIR'),
-    'Path traversal protection missing'
+    valid.implementationDir === 'agents/custom-destination/',
+    'Canonical frontmatter path is wrong'
   );
+  assert(valid.implementationLink === './custom-destination', 'Implementation link is wrong');
+  assert(
+    resolveImplementationDir(valid.implementationDir, PROJECT_ROOT) === valid.implementationPath,
+    'Frontmatter path must resolve back to the created folder'
+  );
+
+  const defaultPath = validateImplementationPath('agents/worker/');
+  assert(defaultPath.valid, 'Default implementation path should be valid');
+  assert(
+    defaultPath.implementationDir === 'agents/worker/',
+    'Default frontmatter path must be repository-root relative'
+  );
+  assert(
+    resolveImplementationDir(defaultPath.implementationDir, PROJECT_ROOT) ===
+      defaultPath.implementationPath,
+    'Default frontmatter path must resolve back to the created folder'
+  );
+
+  for (const invalid of [
+    '../agents-old/escape',
+    'agents/../../escape',
+    '..\\agents-old\\escape',
+    '/absolute/path',
+    'C:\\absolute\\path',
+    '\\\\server\\share\\path',
+    '',
+    ' ',
+    '.',
+  ]) {
+    assert(!validateImplementationPath(invalid).valid, `Should reject ${invalid}`);
+  }
 });
 
 /**
  * Test 24: Batch entry validation implemented
  */
+test('Symlinked implementation ancestors are rejected', () => {
+  const agentsDir = path.join(PROJECT_ROOT, 'agents');
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'create-agent-spec-outside-'));
+  const linkName = `symlink-test-${process.pid}`;
+  const linkPath = path.join(agentsDir, linkName);
+  try {
+    fs.symlinkSync(outside, linkPath, 'dir');
+    const result = validateImplementationPath(`agents/${linkName}/new-worker/`);
+    assert(!result.valid, 'Symlinked ancestor escaping agents/ must be rejected');
+  } finally {
+    fs.rmSync(linkPath, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test('Batch entry validation checks data types', () => {
   const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
   assert(
@@ -442,304 +359,345 @@ test('Batch entry validation checks data types', () => {
   );
 });
 
-test('Batch creates a profile-only agent with governance fields and no attribution footer', () => {
-  runBatch([
-    {
-      name: 'profile-only-agent',
-      title: 'Profile Only Agent',
-      description: 'A profile-only agent.',
-      profileOnly: true,
-      tools: ['Read', 'Grep'],
-    },
-  ]);
+/**
+ * Test 25: Generated content uses the resolved implementation destination.
+ */
+test('Generated spec and skill use one implementation destination', () => {
+  const implementation = validateImplementationPath('agents/shared-worker/');
+  const details = {
+    agentName: 'worker',
+    displayName: 'Worker Agent',
+    description: 'Worker "quoted" description',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    purpose: 'Test purpose',
+    implementationDir: implementation.implementationDir,
+    implementationPath: implementation.implementationPath,
+    implementationLink: implementation.implementationLink,
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+  };
+  const spec = generateSpecContent(details);
+  assert(
+    spec.includes('[SKILL.md](./shared-worker/SKILL.md)'),
+    'Spec link must use custom destination'
+  );
+  assert(
+    spec.includes('[README.md](./shared-worker/README.md)'),
+    'README link must use custom destination'
+  );
+  const specFrontmatter = YAML.load(spec.match(/^---\n([\s\S]*?)\n---/)[1]);
+  assert(
+    specFrontmatter.implementation === 'agents/shared-worker/',
+    'Generated implementation must be repository-root relative'
+  );
+  assert(
+    resolveImplementationDir(specFrontmatter.implementation, PROJECT_ROOT) ===
+      implementation.implementationPath,
+    'Generated implementation must resolve back to the created folder'
+  );
 
-  const content = readGeneratedProfile('profile-only-agent');
-  const frontmatter = parseFrontmatter(content);
-  assertProfileContract(frontmatter, {
-    name: 'profile-only-agent',
-    title: 'Profile Only Agent',
-    description: 'A profile-only agent.',
-  });
-  assert(
-    JSON.stringify(frontmatter.tools) === JSON.stringify(['Read', 'Grep']),
-    'Tools were not normalised'
-  );
-  assert(!content.includes('Generated with'), 'Generated attribution footer is forbidden');
-  assert(
-    !fs.existsSync(path.join(TEST_AGENTS_DIR, 'profile-only-agent')),
-    'Profile-only mode created an implementation folder'
-  );
-  assert(!frontmatter.implementation, 'Profile-only mode emitted implementation metadata');
-  assertGeneratedProfileValidates();
+  const skill = generateSkillContent(details);
+  const match = skill.match(/^---\n([\s\S]*?)\n---/);
+  assert(match, 'Generated SKILL.md must contain frontmatter');
+  const frontmatter = YAML.load(match[1]);
+  assert(frontmatter.name === 'shared-worker', 'Skill name must match destination basename');
+  assert(frontmatter.description === details.description, 'Skill description must be preserved');
 });
 
-test('Batch rejects the CLI profile-only flag before creating any agent files', () => {
-  prepareTestRepository();
-  const batchPath = path.join(TEST_ROOT, 'agents.json');
-  fs.writeFileSync(
-    batchPath,
-    JSON.stringify([
-      {
-        name: 'batch-profile-agent',
-        description: 'Must not create files when batch mode conflicts with profile-only mode.',
-      },
-    ]),
-    'utf-8'
-  );
-
-  let error;
+/**
+ * Test 26: Implementation creation writes to the resolved path.
+ */
+test('Implementation creation writes valid skill metadata', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'create-agent-spec-'));
   try {
-    execFileSync(process.execPath, [TEST_SCRIPT, '--batch', batchPath, '--profile-only'], {
-      cwd: TEST_ROOT,
-      encoding: 'utf-8',
+    const details = {
+      displayName: 'Worker Agent',
+      description: 'Worker description',
+      author: 'Test Suite',
+      version: 'v1.0.0',
+      status: 'draft',
+      category: 'automation',
+      lastUpdated: '2026-11-30',
+      implementationPath: path.join(dir, 'custom-destination'),
+    };
+    assert(createImplementationDirectory(details), 'Implementation directory should be created');
+    const skill = fs.readFileSync(path.join(details.implementationPath, 'SKILL.md'), 'utf8');
+    const match = skill.match(/^---\n([\s\S]*?)\n---/);
+    assert(match, 'Written SKILL.md must contain frontmatter');
+    assert(YAML.load(match[1]).name === 'custom-destination', 'Written skill name is wrong');
+    const readme = fs.readFileSync(path.join(details.implementationPath, 'README.md'), 'utf8');
+    const readmeMatch = readme.match(/^---\n([\s\S]*?)\n---/);
+    assert(readmeMatch, 'Written README.md must contain frontmatter');
+    const readmeFrontmatter = YAML.load(readmeMatch[1]);
+    assert(readmeFrontmatter.file_type === 'documentation', 'Written README metadata is wrong');
+    assert(readmeFrontmatter.version === 'v1.0.0', 'README version is missing');
+    assert(readmeFrontmatter.status === 'draft', 'README status is missing');
+    assert(readmeFrontmatter.domain === 'automation', 'README domain is missing');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Test 27: Generated README includes every required section.
+ */
+test('Generated README includes all required folder README sections', () => {
+  const readme = generateReadmeContent({
+    agentName: 'worker',
+    displayName: 'Worker Agent',
+    description: 'Worker description',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    lastUpdated: '2026-11-30',
+  });
+  assert((readme.match(/^# /gm) || []).length === 1, 'README must have exactly one H1');
+  for (const heading of [
+    'Overview',
+    'Quick Start',
+    'Installation',
+    'Usage',
+    'Structure',
+    'Template References',
+    'Related Files',
+  ]) {
+    assert(readme.includes(`## ${heading}`), `README must include the ${heading} section`);
+  }
+  const frontmatter = YAML.load(readme.match(/^---\n([\s\S]*?)\n---/)[1]);
+  assert(frontmatter.file_type === 'documentation', 'README file_type must be documentation');
+  assert(
+    Array.isArray(frontmatter.owners) && frontmatter.owners.length === 1,
+    'README owners must be a one-element array'
+  );
+});
+
+/**
+ * Test 28: Next steps print an existing validation command.
+ */
+test('Body-only placeholders keep raw text and a single Agent suffix', () => {
+  const details = {
+    agentName: 'worker',
+    displayName: 'Worker Agent',
+    description: 'Worker description',
+    purpose: 'Run "lint" checks and handle $& and $$ safely',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+    implementationDir: 'agents/worker/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/worker'),
+    implementationLink: './worker',
+  };
+  const spec = generateSpecContent(details);
+  assert(spec.includes('# Worker Agent'), 'Heading must contain exactly one Agent suffix');
+  assert(!spec.includes('Agent Agent'), 'Heading must not duplicate the Agent suffix');
+  assert(
+    spec.includes('Run "lint" checks and handle $& and $$ safely'),
+    'Body text must stay literal, without YAML escaping or replacement patterns'
+  );
+});
+
+test('Names already ending in Agent do not gain a second suffix', () => {
+  const details = {
+    agentName: 'my-agent',
+    displayName: 'My Agent',
+    description: 'Desc',
+    purpose: 'Purpose',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+    implementationDir: 'agents/my-agent/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/my-agent'),
+    implementationLink: './my-agent',
+  };
+  const spec = generateSpecContent(details);
+  assert(spec.includes('# My Agent\n'), 'Heading must be exactly My Agent');
+  assert(!spec.includes('Agent Agent'), 'Heading must not duplicate the Agent suffix');
+});
+
+test('A batch display name with a newline stays on one heading line', () => {
+  const details = {
+    agentName: 'worker-agent',
+    displayName: 'Worker\nAgent',
+    description: 'Desc',
+    purpose: 'Purpose',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+    implementationDir: 'agents/worker-agent/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/worker-agent'),
+    implementationLink: './worker-agent',
+  };
+  const spec = generateSpecContent(details);
+  assert(spec.includes('# Worker Agent\n'), 'Heading must be a single line');
+  assert(!spec.includes('# Worker\nAgent'), 'Heading must not contain a raw newline');
+});
+
+test('Inserted placeholders are not re-expanded in a single pass', () => {
+  const details = {
+    agentName: 'worker',
+    displayName: 'Worker',
+    description: 'Desc',
+    purpose: 'Uses {{PURPOSE}} literally and $& here',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+    implementationDir: 'agents/worker/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/worker'),
+    implementationLink: './worker',
+  };
+  const spec = generateSpecContent(details);
+  assert(
+    spec.includes('Uses {{PURPOSE}} literally and $& here'),
+    'Inserted text must not be re-expanded or interpreted as a replacement pattern'
+  );
+});
+
+test('Generated README links are relative to the implementation directory', () => {
+  const implementationPath = path.join(PROJECT_ROOT, 'agents/custom/nested-worker');
+  const readme = generateReadmeContent({
+    agentName: 'worker',
+    displayName: 'Worker',
+    description: 'Worker description',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    lastUpdated: '2026-11-30',
+    implementationPath,
+  });
+  assert(readme.includes('[Skill entry point](./SKILL.md)'), 'Sibling link must be relative');
+  assert(
+    /- \[Parent spec\]\(\.\.\/[^)]*worker\.agent\.md\)/.test(readme),
+    'Parent spec link must use a computed relative path'
+  );
+});
+
+test('README links resolve symlinked output directories', () => {
+  const agentsDir = path.join(PROJECT_ROOT, 'agents');
+  const realDestination = fs.mkdtempSync(path.join(agentsDir, 'link-target-'));
+  const aliasName = `link-alias-${process.pid}`;
+  const aliasPath = path.join(agentsDir, aliasName);
+  try {
+    fs.symlinkSync(realDestination, aliasPath, 'dir');
+    const readme = generateReadmeContent({
+      agentName: 'worker',
+      displayName: 'Worker Agent',
+      description: 'Worker description',
+      category: 'automation',
+      status: 'draft',
+      version: 'v1.0.0',
+      author: 'Test Suite',
+      lastUpdated: '2026-11-30',
+      implementationPath: path.join(aliasPath, 'worker'),
     });
-  } catch (caughtError) {
-    error = caughtError;
+    // The link must be computed from the resolved destination, not the alias.
+    assert(
+      !readme.includes('link-alias-'),
+      'Generated links must not use the unresolved alias path'
+    );
+    assert(/\[Parent spec\]\(\.\.\//.test(readme), 'Parent spec link stays relative');
+  } finally {
+    fs.rmSync(aliasPath, { recursive: true, force: true });
+    fs.rmSync(realDestination, { recursive: true, force: true });
   }
-
-  assert(error, 'Conflicting batch and profile-only options were accepted');
-  const output = `${error.stdout || ''}${error.stderr || ''}`;
-  assert(
-    output.includes('--batch cannot be combined with --profile-only'),
-    'Conflicting options error was not reported'
-  );
-  assert(
-    !fs.existsSync(path.join(TEST_AGENTS_DIR, 'batch-profile-agent.agent.md')),
-    'Profile was created for conflicting options'
-  );
-  assert(
-    !fs.existsSync(path.join(TEST_AGENTS_DIR, 'batch-profile-agent')),
-    'Implementation directory was created for conflicting options'
-  );
 });
 
-test('Batch keeps the complex-agent default and creates implementation support', () => {
-  runBatch([
-    {
-      name: 'complex-agent',
-      title: 'Complex Agent',
-      description: 'An agent with implementation files.',
-    },
-  ]);
-
-  const content = readGeneratedProfile('complex-agent');
-  const frontmatter = parseFrontmatter(content);
-  assertProfileContract(frontmatter, {
-    name: 'complex-agent',
-    title: 'Complex Agent',
-    description: 'An agent with implementation files.',
+test('Next steps use the registered validation command', () => {
+  const steps = formatNextSteps('/tmp/spec.agent.md', {
+    implementationDir: 'agents/worker/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/worker'),
   });
   assert(
-    frontmatter.implementation === 'agents/complex-agent/',
-    'Implementation metadata is missing'
+    steps.some((step) => step.includes('npm run validate:agents')),
+    'Missing validate:agents command'
   );
   assert(
-    content.includes('[SKILL.md](./complex-agent/SKILL.md)'),
-    'Ordinary entry-point link changed'
+    !steps.some((step) => step.includes('validate:agent-specs')),
+    'Must not print removed command'
   );
   assert(
-    content.includes('[README.md](./complex-agent/README.md)'),
-    'Ordinary related link changed'
+    steps.some((step) => step.includes('agents/worker/')),
+    'Must print the repository-relative destination'
   );
-  assert(
-    fs.existsSync(path.join(TEST_AGENTS_DIR, 'complex-agent', 'README.md')),
-    'Implementation README is missing'
-  );
-  const skillPath = path.join(TEST_AGENTS_DIR, 'complex-agent', 'SKILL.md');
-  assert(fs.existsSync(skillPath), 'Implementation skill entry is missing');
-  const skillFrontmatter = parseFrontmatter(fs.readFileSync(skillPath, 'utf-8'));
-  assert(skillFrontmatter.name === 'complex-agent', 'Implementation skill name is invalid');
-  assert(
-    skillFrontmatter.description === 'An agent with implementation files.',
-    'Implementation skill description is invalid'
-  );
-  assertGeneratedProfileValidates();
 });
 
-test('Batch escapes frontmatter values while retaining raw title and purpose text in the body', () => {
-  const title = 'Escaping "Quoted" \\ Agent';
-  const description = 'Handles "quoted" values and \\ paths.';
-  const purpose = 'Preserves "quoted" purpose and \\ paths literally.';
-  runBatch([
-    {
-      name: 'escaping-agent',
-      title,
-      description,
-      purpose,
-      profileOnly: true,
-    },
-  ]);
-
-  const content = readGeneratedProfile('escaping-agent');
-  const frontmatter = parseFrontmatter(content);
-  assert(frontmatter.title === title, 'YAML escaping changed the title');
-  assert(frontmatter.description === description, 'YAML escaping changed the description');
-  assert(content.includes(`# ${title}\n`), 'Markdown heading was YAML-escaped');
-  assert(content.includes(`## Purpose\n\n${purpose}\n`), 'Markdown purpose was YAML-escaped');
-});
-
-test('Batch treats placeholder-like descriptions and dollar sequences literally', () => {
-  const description = 'Handles {{TOOLS}}, {{NAME}}, $$ and $& literally.';
-  const tools = ['Read', 'Grep'];
-  runBatch([
-    {
-      name: 'literal-description-agent',
-      title: 'Literal Description Agent',
-      description,
-      tools,
-      profileOnly: true,
-    },
-  ]);
-
-  const content = readGeneratedProfile('literal-description-agent');
-  const frontmatter = parseFrontmatter(content);
-  assert(frontmatter.description === description, 'YAML escaping changed the description');
-  assert(
-    JSON.stringify(frontmatter.tools) === JSON.stringify(tools),
-    'Description replacement changed the tools list'
-  );
-  assertGeneratedProfileValidates();
-});
-
-test('Batch rejects implementation paths outside agents/', () => {
-  let error;
-  try {
-    runBatch([
-      {
-        name: 'traversal-agent',
-        description: 'Must not escape the agents directory.',
-        implementation: '../outside/',
-      },
-    ]);
-  } catch (caughtError) {
-    error = caughtError;
+test('Implementation path segments cannot corrupt YAML or Markdown links', () => {
+  for (const invalid of [
+    'agents/team"blue/worker/',
+    'agents/team)one/worker/',
+    'agents/team blue/worker/',
+    'agents/team(blue)/worker/',
+  ]) {
+    assert(
+      !validateImplementationPath(invalid).valid,
+      `Should reject a path with an unsafe segment: ${invalid}`
+    );
   }
-
-  assert(error, 'Path traversal was accepted');
-  const output = `${error.stdout || ''}${error.stderr || ''}`;
-  assert(
-    output.includes('implementation path outside agents directory'),
-    'Path traversal error was not reported'
-  );
-  assert(!fs.existsSync(path.join(TEST_ROOT, 'outside')), 'Outside directory was created');
-  assert(
-    !fs.existsSync(path.join(TEST_AGENTS_DIR, 'traversal-agent.agent.md')),
-    'Profile was created for a rejected traversal path'
-  );
-});
-
-test('Batch URL-encodes quoted Markdown links while keeping implementation metadata raw', () => {
-  const implementation = 'agents/quoted-"implementation"/';
-  runBatch([
-    {
-      name: 'quoted-implementation-agent',
-      title: 'Quoted Implementation Agent',
-      description: 'An agent with a quoted implementation path.',
-      implementation,
-    },
-  ]);
-
-  const content = readGeneratedProfile('quoted-implementation-agent');
-  const frontmatter = parseFrontmatter(content);
-  assert(
-    frontmatter.implementation === implementation,
-    'YAML escaping changed the implementation path'
-  );
-  assert(
-    content.includes(`- **Folder:** \`${implementation}\``),
-    'Markdown folder reference was YAML-escaped'
-  );
-  assert(
-    content.includes('[SKILL.md](./quoted-%22implementation%22/SKILL.md)'),
-    'Markdown entry-point quote was not URL-encoded'
-  );
-  assert(
-    content.includes('[README.md](./quoted-%22implementation%22/README.md)'),
-    'Markdown related-link quote was not URL-encoded'
-  );
-  assertGeneratedProfileValidates();
-});
-
-test('Batch URL-encodes spaces, fragments, queries and parentheses per Markdown path segment', () => {
-  const implementation = 'agents/space folder/#section?query=1/(draft)/';
-  runBatch([
-    {
-      name: 'encoded-implementation-agent',
-      title: 'Encoded Implementation Agent',
-      description: 'An agent with reserved characters in its implementation path.',
-      implementation,
-    },
-  ]);
-
-  const content = readGeneratedProfile('encoded-implementation-agent');
-  const frontmatter = parseFrontmatter(content);
-  assert(
-    frontmatter.implementation === implementation,
-    'URL encoding changed the implementation metadata'
-  );
-  assert(
-    content.includes(`- **Folder:** \`${implementation}\``),
-    'URL encoding changed the raw folder reference'
-  );
-  assert(
-    content.includes('[SKILL.md](./space%20folder/%23section%3Fquery%3D1/%28draft%29/SKILL.md)'),
-    'Markdown entry-point path was not encoded segment by segment'
-  );
-  assert(
-    content.includes('[README.md](./space%20folder/%23section%3Fquery%3D1/%28draft%29/README.md)'),
-    'Markdown related-link path was not encoded segment by segment'
-  );
-  assertGeneratedProfileValidates();
-});
-
-test('Batch preserves dollar replacement sequences in tool names', () => {
-  const tools = ['search/$$', 'search/$&'];
-  runBatch([
-    {
-      name: 'literal-tools-agent',
-      title: 'Literal Tools Agent',
-      description: 'An agent with literal dollar sequences in tool names.',
-      tools,
-      profileOnly: true,
-    },
-  ]);
-
-  const frontmatter = parseFrontmatter(readGeneratedProfile('literal-tools-agent'));
-  assert(
-    JSON.stringify(frontmatter.tools) === JSON.stringify(tools),
-    'Template replacement expanded dollar sequences in tool names'
-  );
-});
-
-test('Batch falls back to the agent name for a blank explicit title', () => {
-  runBatch([
-    {
-      name: 'blank-title-agent',
-      title: '   ',
-      description: 'An agent whose explicit title is blank.',
-      profileOnly: true,
-    },
-  ]);
-
-  const content = readGeneratedProfile('blank-title-agent');
-  const frontmatter = parseFrontmatter(content);
-  assertProfileContract(frontmatter, {
-    name: 'blank-title-agent',
-    title: 'blank-title-agent',
-    description: 'An agent whose explicit title is blank.',
+  const valid = validateImplementationPath('agents/custom/nested-worker/');
+  assert(valid.valid, 'A valid multi-segment path should still be accepted');
+  const spec = generateSpecContent({
+    agentName: 'worker',
+    displayName: 'Worker Agent',
+    description: 'Desc',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    purpose: 'Purpose',
+    implementationDir: valid.implementationDir,
+    implementationPath: valid.implementationPath,
+    implementationLink: valid.implementationLink,
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
   });
-  assert(!content.includes('title: ""'), 'Blank title emitted an empty YAML scalar');
+  const frontmatter = YAML.load(spec.match(/^---\n([\s\S]*?)\n---/)[1]);
+  assert(frontmatter.implementation === 'agents/custom/nested-worker/');
+  assert(spec.includes('[SKILL.md](./custom/nested-worker/SKILL.md)'));
 });
 
-test('Interactive tools input starts unset so an empty answer remains optional', () => {
-  const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
+test('A batch display name with a newline stays on one line in every generator', () => {
+  const details = {
+    agentName: 'worker-agent',
+    displayName: 'Worker\nAgent',
+    description: 'Desc',
+    purpose: 'Purpose',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+    implementationDir: 'agents/worker-agent/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/worker-agent'),
+    implementationLink: './worker-agent',
+  };
+  const spec = generateSpecContent(details);
+  const skill = generateSkillContent(details);
+  const readme = generateReadmeContent(details);
+  assert(!spec.includes('# Worker\nAgent'), 'Spec heading must not contain a raw newline');
+  assert(!skill.includes('# Worker\nAgent'), 'SKILL heading must not contain a raw newline');
+  assert(!readme.includes('# Worker\nAgent'), 'README must not contain a raw newline');
+  assert(skill.includes('# Worker Agent\n'), 'SKILL heading must be a single line');
+  assert(readme.includes('# Worker Agent Implementation\n'), 'README H1 must be a single line');
   assert(
-    /let toolsInput = null;\s*while \(toolsInput === null\)/.test(content),
-    'Interactive tools input must start unset and enter the prompt loop'
-  );
-  assert(
-    /prompt\('Tools \(comma-separated, optional\)', '', validateTools\)/.test(content),
-    'The tools prompt must continue accepting an empty answer'
+    readme.includes('Implementation folder for the Worker Agent specification.'),
+    'README overview must use the normalised name'
   );
 });
 

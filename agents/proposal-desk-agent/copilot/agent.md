@@ -219,7 +219,7 @@ jobs:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology (provider-agnostic)
 - [skills.yaml](./skills.yaml) – Detailed skill definitions and parameters
-- [proposal-desk-agent.agent.md](../../proposal-desk-agent.agent.md) – Full agent specification
+- [AGENT.md](../AGENT.md) – Full agent specification
 
 _This page brought to you by the 🦄 Magic Automation Unicorns of LightSpeedWP._
 [Automation Docs](https://github.com/lightspeedwp/.github/tree/main/instructions)

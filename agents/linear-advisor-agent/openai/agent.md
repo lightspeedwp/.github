@@ -308,7 +308,7 @@ For long-running operations:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [tools.json](./tools.json) – Function specifications
-- [linear-advisor-agent.agent.md](../../linear-advisor-agent.agent.md) – Agent specification
+- [AGENT.md](../AGENT.md) – Agent specification
 
 ---
 

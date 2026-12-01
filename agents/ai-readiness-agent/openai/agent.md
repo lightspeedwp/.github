@@ -378,7 +378,7 @@ def comprehensive_assessment(org_profile: dict) -> dict:
 
 - [core-prompt.md](../shared/core-prompt.md) – Core methodology
 - [tools.json](./tools.json) – Function specifications and schemas
-- [ai-readiness-agent.agent.md](../../ai-readiness-agent.agent.md) – Agent specification
+- [AGENT.md](../AGENT.md) – Agent specification
 - [README.md](../README.md) – Quick reference guide
 
 _Built by 🧱 LightSpeedWP with ☕, 🚀, and open-source spirit!_
