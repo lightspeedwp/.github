@@ -16,7 +16,7 @@ if command -v shellcheck >/dev/null 2>&1; then
 	fi
 	printf 'PASS shellcheck clean\n'
 else
-	printf 'SKIP shellcheck not installed (devcheck fast still gates it)\n'
+	printf 'SKIP SC2034 check not run (shellcheck not installed)\n'
 fi
 
 # 2. Removing the declarations must not break the hook's happy path.
