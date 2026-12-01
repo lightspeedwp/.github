@@ -187,11 +187,13 @@
         "name": {
           "type": "string",
           "minLength": 1,
+          "pattern": "\\S",
           "description": "Human-readable agent name (VS Code required field)"
         },
         "description": {
           "type": "string",
           "minLength": 1,
+          "pattern": "\\S",
           "description": "Brief description of agent purpose (VS Code required field)"
         },
         "tools": {

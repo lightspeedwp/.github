@@ -388,6 +388,39 @@ testCase('Parser accepts BOM and CRLF frontmatter');
   }
 }
 
+testCase('Parser accepts whitespace after the opening delimiter');
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-delimiter-'));
+  try {
+    const file = path.join(dir, 'delimiter.agent.md');
+    fs.writeFileSync(file, '--- \t\nname: Delimiter Agent\ndescription: Delimiter spec\n---\n');
+    const spec = parseAgentSpec(file, dir);
+    assertEqual(spec?.name, 'Delimiter Agent', 'Opening-delimiter whitespace should parse');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+testCase('Summary fallback handles BOM and CRLF without a description');
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-summary-'));
+  try {
+    const file = path.join(dir, 'summary.agent.md');
+    fs.writeFileSync(
+      file,
+      '\uFEFF---\r\nname: Summary Agent\r\nfile_type: agent\r\n---\r\n\r\nA summary from the body.\r\n\r\n## Details\r\n'
+    );
+    const spec = parseAgentSpec(file, dir);
+    assertEqual(
+      spec?.description,
+      'A summary from the body.',
+      'BOM/CRLF body should supply the summary'
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 testCase('Category summary counts inherited property names safely');
 {
   const counts = countCategories([

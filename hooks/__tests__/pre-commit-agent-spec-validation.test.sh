@@ -48,8 +48,8 @@ sed 's/^last_updated:.*/last_updated: 2026-09-02T12:30:00-04:00/' \
   "$fixtures/valid-agent.agent.md" > "$tmp/unquoted-date-time.agent.md"
 sed 's/^last_updated:.*/last_updated: "2026-09-02T12:30:00Z"/' \
   "$fixtures/valid-agent.agent.md" > "$tmp/quoted-date-time.agent.md"
-run_case "$tmp/unquoted-date-time.agent.md" 0 'All agent specs are valid'
-run_case "$tmp/quoted-date-time.agent.md" 0 'All agent specs are valid'
+run_case "$tmp/unquoted-date-time.agent.md" 1 '/last_updated'
+run_case "$tmp/quoted-date-time.agent.md" 1 '/last_updated'
 
 
 sed 's/^description:.*/description: null/' \

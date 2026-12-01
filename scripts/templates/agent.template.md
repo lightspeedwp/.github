@@ -12,7 +12,7 @@ implementation: "{{IMPLEMENTATION}}"
 language: "en"
 ---
 
-# {{DISPLAY_NAME}} Agent
+# {{DISPLAY_NAME}}
 
 ## Purpose
 

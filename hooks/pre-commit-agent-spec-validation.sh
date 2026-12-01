@@ -45,12 +45,7 @@ const validate = ajv.compile({
     author: { type: 'string' },
     version: { type: 'string' },
     created_date: definitions.optionalFrontmatterFields.properties.created_date,
-    last_updated: {
-      anyOf: [
-        definitions.requiredFrontmatterFields.properties.last_updated,
-        { type: 'string', format: 'date-time' }, // Preserve legacy timestamp compatibility.
-      ],
-    },
+    last_updated: definitions.requiredFrontmatterFields.properties.last_updated,
   },
 });
 

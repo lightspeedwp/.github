@@ -24,6 +24,7 @@
     "agents/task-planner-agent/__tests__/metadata.test.js",
     "agents/task-researcher-agent/__tests__/core-prompt.test.js",
     "agents/task-researcher-agent/__tests__/metadata.test.js",
+    "hooks/__tests__/pr-merge-governance-validator.test.js",
     "hooks/plugin-integrity-checker/__tests__/plugin-integrity-checker.test.js",
     "lib/hooks/__tests__/pre-push.test.js",
     "scripts/__tests__/check-git-hooks.cli.test.js",

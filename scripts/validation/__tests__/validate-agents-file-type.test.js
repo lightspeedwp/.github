@@ -75,6 +75,14 @@ describe('validate-agents file_type contract', () => {
     expect(result.status).toBe(0);
   });
 
+  it('does not treat a frontmatter error key as a parse failure', () => {
+    const result = runCase(
+      'name: Example\ndescription: Does a thing\nfile_type: agent\nlast_updated: "2026-07-22"\nerror: deprecated-flow'
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout + result.stderr).not.toContain('Failed to parse YAML');
+  });
+
   it('keeps a missing frontmatter block distinct', () => {
     const result = runRawCase('# No frontmatter\n');
     expect(result.status).toBe(1);

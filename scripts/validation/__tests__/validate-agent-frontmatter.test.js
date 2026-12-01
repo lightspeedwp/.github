@@ -79,6 +79,19 @@ describe('Agent Frontmatter Validation', () => {
     );
   });
 
+  it.each([
+    ['name', '" "'],
+    ['name', '"\\t"'],
+    ['description', '" "'],
+    ['description', '"\\t"'],
+  ])('rejects a whitespace-only %s', (field, value) => {
+    runCase(
+      valid.replace(new RegExp(`^${field}:.*$`, 'm'), `${field}: ${value}`),
+      1,
+      'must match pattern'
+    );
+  });
+
   it('accepts a BOM-prefixed specification', () => {
     runCase(`\uFEFF${valid}`, 0, 'All agent files validated successfully');
   });

@@ -34,9 +34,15 @@ if [ -z "$pr_number" ]; then
   fi
 fi
 
-# Fetch PR details
-pr_json=$(gh pr view "$pr_number" --json body,headRefName,template --jq . 2>/dev/null || echo "")
+# Fetch PR details. `template` is not a gh pr view --json field; requesting it
+# makes every invocation fail and silently bypasses all governance checks.
+pr_json=$(gh pr view "$pr_number" --json body,headRefName --jq . 2>/dev/null || echo "")
 if [ -z "$pr_json" ]; then
+  # Fail closed: a governance gate must not allow a merge it could not verify.
+  stop_reason="PR merge blocked: could not fetch PR details for PR #$pr_number"
+  system_message="⛔ PR #$pr_number merge blocked - governance rules could not be verified because GitHub data was unavailable. Retry once access is restored."
+  jq -n --arg stopReason "$stop_reason" --arg systemMessage "$system_message" \
+    '{continue: false, stopReason: $stopReason, systemMessage: $systemMessage}'
   exit 0
 fi
 
@@ -112,13 +118,13 @@ if [ "$template_valid" = false ] || [ "$has_linked_issues" = false ]; then
   [ "$template_valid" = false ] && reasons+=("PR template not correct for branch prefix '$branch_prefix'")
   [ "$has_linked_issues" = false ] && reasons+=("No linked issues found (use 'Fixes #123' or 'Relates to #456')")
 
-  cat <<EOF
-{
-  "continue": false,
-  "stopReason": "PR merge blocked: $(printf '%s; ' "${reasons[@]}" | sed 's/; $//')",
-  "systemMessage": "⛔ PR #$pr_number merge blocked - governance rules violated:\n$(printf '  • %s\n' "${reasons[@]}")\n\nFix the PR by:\n1. Updating the PR body to match the $branch_prefix branch template (see AGENTS.md PR routing)\n2. Adding linked issues (Fixes #XXX or Relates to #XXX) in the PR body"
-}
-EOF
+  stop_reason="PR merge blocked: $(printf '%s; ' "${reasons[@]}" | sed 's/; $//')"
+  bullets="$(printf '  • %s\n' "${reasons[@]}")"
+  system_message=$(printf \
+    '⛔ PR #%s merge blocked - governance rules violated:\n%s\n\nFix the PR by:\n1. Updating the PR body to match the %s branch template (see AGENTS.md PR routing)\n2. Adding linked issues (Fixes #XXX or Relates to #XXX) in the PR body' \
+    "$pr_number" "$bullets" "$branch_prefix")
+  jq -n --arg stopReason "$stop_reason" --arg systemMessage "$system_message" \
+    '{continue: false, stopReason: $stopReason, systemMessage: $systemMessage}'
   exit 0
 fi
 

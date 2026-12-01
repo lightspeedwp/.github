@@ -54,6 +54,64 @@ function runCase(previousDate, currentDate, file = 'doc.md', currentVersion = '1
   }
 }
 
+function runFrontmatterOnlyCase({ dropFinalNewline = false } = {}) {
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'freshness-trim-'));
+  try {
+    const scriptDir = path.join(tree, 'scripts/validation');
+    fs.mkdirSync(scriptDir, { recursive: true });
+    fs.writeFileSync(path.join(tree, 'package.json'), JSON.stringify({ type: 'commonjs' }));
+    fs.copyFileSync(scriptSource, path.join(scriptDir, 'validate-frontmatter-freshness.js'));
+    fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tree, 'node_modules'), 'dir');
+    const document = path.join(tree, 'doc.md');
+    const original = '---\nlast_updated: "2026-07-22"\nversion: "1.0.0"\n---\n\nSteady body\n';
+    fs.writeFileSync(document, original);
+    execFileSync('git', ['init', '-q'], { cwd: tree });
+    execFileSync('git', ['add', 'doc.md'], { cwd: tree });
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '--no-gpg-sign',
+        '-qm',
+        'base',
+      ],
+      { cwd: tree }
+    );
+    // Frontmatter-only edit (or removal of the body's final newline), with an
+    // unchanged version and date.
+    fs.writeFileSync(
+      document,
+      '---\nlast_updated: "2026-07-22"\nversion: "1.0.0"\ntitle: Added\n---\n\nSteady body' +
+        (dropFinalNewline ? '' : '\n')
+    );
+    execFileSync('git', ['add', 'doc.md'], { cwd: tree });
+    return spawnSync(
+      process.execPath,
+      [path.join(scriptDir, 'validate-frontmatter-freshness.js'), '--staged'],
+      { cwd: tree, encoding: 'utf8' }
+    );
+  } finally {
+    fs.rmSync(tree, { recursive: true, force: true });
+  }
+}
+
+describe('validate-frontmatter-freshness whitespace symmetry', () => {
+  it('accepts a frontmatter-only edit with an unchanged version', () => {
+    const result = runFrontmatterOnlyCase();
+    expect(result.status).toBe(0);
+  });
+
+  it('detects removal of the body final newline as a body edit', () => {
+    const result = runFrontmatterOnlyCase({ dropFinalNewline: true });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('version was not updated');
+  });
+});
+
 describe('validate-frontmatter-freshness template metadata', () => {
   const today = new Date().toISOString().slice(0, 10);
   const templatePath = 'scripts/templates/agent.template.md';

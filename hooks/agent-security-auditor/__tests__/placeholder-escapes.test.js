@@ -15,6 +15,18 @@ describe('agent-security-auditor escaped documentation placeholders', () => {
     }
   );
 
+  test('flags two short alphanumeric fragments hiding a longer value', () => {
+    expect(hook.isLikelySecret(`abcdefg${ESCAPED_LINE_BREAK}hijklmn`)).toBe(true);
+  });
+
+  test('keeps long ASCII symbol-only credentials eligible for detection', () => {
+    expect(hook.isLikelySecret('!@!@!@!@!@!@')).toBe(true);
+  });
+
+  test('trims escaped fragments before checking placeholders', () => {
+    expect(hook.isLikelySecret(`xxx${ESCAPED_LINE_BREAK}  redacted  `)).toBe(false);
+  });
+
   test('keeps an escaped documentation example exempt', () => {
     // Mirrors agents/prompt-engineer-agent/rules/.github-rules.js:258
     expect(hook.isLikelySecret(`my-secret${ESCAPED_LINE_BREAK}✅`)).toBe(false);

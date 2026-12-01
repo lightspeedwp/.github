@@ -40,7 +40,7 @@ function getCategoryInfo(category) {
 // Parse YAML frontmatter
 function parseFrontmatter(content) {
   const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
-  const match = normalised.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) return null;
 
   try {
@@ -71,9 +71,14 @@ function parseAgentSpec(filePath, repoRoot) {
       return null;
     }
 
-    // Extract first paragraph of content after frontmatter
-    const contentMatch = content.match(/^---\n[\s\S]*?\n---\n+([\s\S]*?)(?:\n##|$)/);
-    const summary = contentMatch ? contentMatch[1].trim().split('\n')[0] : '';
+    // Extract first paragraph of content after frontmatter, using the same
+    // BOM/CRLF/delimiter rules as parseFrontmatter so a description-less spec
+    // still yields a summary.
+    const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+    const contentMatch = normalised.match(
+      /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n+([\s\S]*?)(?:\r?\n##|$)/
+    );
+    const summary = contentMatch ? contentMatch[1].trim().split(/\r?\n/)[0] : '';
 
     // Calculate relative path from repo root for correct linking
     const relPath = toPosixPath(path.relative(repoRoot, filePath));

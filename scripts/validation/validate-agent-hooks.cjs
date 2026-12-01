@@ -84,6 +84,29 @@ function isDirectory(target) {
   return fs.existsSync(target) && fs.statSync(target).isDirectory();
 }
 
+/**
+ * True when a symlink component between `from` and `to` stops a recursive
+ * directory walk from `from` reaching `to`. Only the relative path is checked,
+ * so a symlinked checkout/temp root above `from` does not count.
+ * @param {string} from Covering directory already selected for a recursive scan.
+ * @param {string} to Candidate target below it.
+ * @returns {boolean}
+ */
+function hasSymlinkBelow(from, to) {
+  const relative = path.relative(from, to);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return true;
+  let current = from;
+  for (const segment of relative.split(path.sep)) {
+    current = path.join(current, segment);
+    try {
+      if (fs.lstatSync(current).isSymbolicLink()) return true;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isInside(child, parent) {
   const relative = path.relative(parent, child);
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
@@ -97,12 +120,13 @@ function normaliseSecurityTargets(targets) {
   const directories = unique.filter(isDirectory).sort((a, b) => a.length - b.length);
   return unique
     .filter((target) => {
-      if (isDirectory(target)) {
-        return !directories.some(
-          (directory) => directory !== target && isInside(target, directory)
-        );
-      }
-      return !directories.some((directory) => isInside(target, directory));
+      const covering = directories.filter(
+        (directory) => directory !== target && isInside(target, directory)
+      );
+      if (covering.length === 0) return true;
+      // A directory walk does not follow symlinks, so keep the explicit target
+      // only when every covering directory would be stopped by one.
+      return covering.every((directory) => hasSymlinkBelow(directory, target));
     })
     .sort();
 }

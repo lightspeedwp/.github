@@ -332,6 +332,21 @@ test('Implementation paths resolve safely', () => {
 /**
  * Test 24: Batch entry validation implemented
  */
+test('Symlinked implementation ancestors are rejected', () => {
+  const agentsDir = path.join(PROJECT_ROOT, 'agents');
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'create-agent-spec-outside-'));
+  const linkName = `symlink-test-${process.pid}`;
+  const linkPath = path.join(agentsDir, linkName);
+  try {
+    fs.symlinkSync(outside, linkPath, 'dir');
+    const result = validateImplementationPath(`agents/${linkName}/new-worker/`);
+    assert(!result.valid, 'Symlinked ancestor escaping agents/ must be rejected');
+  } finally {
+    fs.rmSync(linkPath, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test('Batch entry validation checks data types', () => {
   const content = fs.readFileSync(CREATE_AGENT_SCRIPT, 'utf-8');
   assert(
@@ -463,6 +478,146 @@ test('Generated README includes all required folder README sections', () => {
 /**
  * Test 28: Next steps print an existing validation command.
  */
+test('Body-only placeholders keep raw text and a single Agent suffix', () => {
+  const details = {
+    agentName: 'worker',
+    displayName: 'Worker Agent',
+    description: 'Worker description',
+    purpose: 'Run "lint" checks and handle $& and $$ safely',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+    implementationDir: 'agents/worker/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/worker'),
+    implementationLink: './worker',
+  };
+  const spec = generateSpecContent(details);
+  assert(spec.includes('# Worker Agent'), 'Heading must contain exactly one Agent suffix');
+  assert(!spec.includes('Agent Agent'), 'Heading must not duplicate the Agent suffix');
+  assert(
+    spec.includes('Run "lint" checks and handle $& and $$ safely'),
+    'Body text must stay literal, without YAML escaping or replacement patterns'
+  );
+});
+
+test('Names already ending in Agent do not gain a second suffix', () => {
+  const details = {
+    agentName: 'my-agent',
+    displayName: 'My Agent',
+    description: 'Desc',
+    purpose: 'Purpose',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+    implementationDir: 'agents/my-agent/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/my-agent'),
+    implementationLink: './my-agent',
+  };
+  const spec = generateSpecContent(details);
+  assert(spec.includes('# My Agent\n'), 'Heading must be exactly My Agent');
+  assert(!spec.includes('Agent Agent'), 'Heading must not duplicate the Agent suffix');
+});
+
+test('A batch display name with a newline stays on one heading line', () => {
+  const details = {
+    agentName: 'worker-agent',
+    displayName: 'Worker\nAgent',
+    description: 'Desc',
+    purpose: 'Purpose',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+    implementationDir: 'agents/worker-agent/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/worker-agent'),
+    implementationLink: './worker-agent',
+  };
+  const spec = generateSpecContent(details);
+  assert(spec.includes('# Worker Agent\n'), 'Heading must be a single line');
+  assert(!spec.includes('# Worker\nAgent'), 'Heading must not contain a raw newline');
+});
+
+test('Inserted placeholders are not re-expanded in a single pass', () => {
+  const details = {
+    agentName: 'worker',
+    displayName: 'Worker',
+    description: 'Desc',
+    purpose: 'Uses {{PURPOSE}} literally and $& here',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    createdDate: '2026-11-30',
+    lastUpdated: '2026-11-30',
+    implementationDir: 'agents/worker/',
+    implementationPath: path.join(PROJECT_ROOT, 'agents/worker'),
+    implementationLink: './worker',
+  };
+  const spec = generateSpecContent(details);
+  assert(
+    spec.includes('Uses {{PURPOSE}} literally and $& here'),
+    'Inserted text must not be re-expanded or interpreted as a replacement pattern'
+  );
+});
+
+test('Generated README links are relative to the implementation directory', () => {
+  const implementationPath = path.join(PROJECT_ROOT, 'agents/custom/nested-worker');
+  const readme = generateReadmeContent({
+    agentName: 'worker',
+    displayName: 'Worker',
+    description: 'Worker description',
+    category: 'automation',
+    status: 'draft',
+    version: 'v1.0.0',
+    author: 'Test Suite',
+    lastUpdated: '2026-11-30',
+    implementationPath,
+  });
+  assert(readme.includes('[Skill entry point](./SKILL.md)'), 'Sibling link must be relative');
+  assert(
+    /- \[Parent spec\]\(\.\.\/[^)]*worker\.agent\.md\)/.test(readme),
+    'Parent spec link must use a computed relative path'
+  );
+});
+
+test('README links resolve symlinked output directories', () => {
+  const agentsDir = path.join(PROJECT_ROOT, 'agents');
+  const realDestination = fs.mkdtempSync(path.join(agentsDir, 'link-target-'));
+  const aliasName = `link-alias-${process.pid}`;
+  const aliasPath = path.join(agentsDir, aliasName);
+  try {
+    fs.symlinkSync(realDestination, aliasPath, 'dir');
+    const readme = generateReadmeContent({
+      agentName: 'worker',
+      displayName: 'Worker Agent',
+      description: 'Worker description',
+      category: 'automation',
+      status: 'draft',
+      version: 'v1.0.0',
+      author: 'Test Suite',
+      lastUpdated: '2026-11-30',
+      implementationPath: path.join(aliasPath, 'worker'),
+    });
+    // The link must be computed from the resolved destination, not the alias.
+    assert(
+      !readme.includes('link-alias-'),
+      'Generated links must not use the unresolved alias path'
+    );
+    assert(/\[Parent spec\]\(\.\.\//.test(readme), 'Parent spec link stays relative');
+  } finally {
+    fs.rmSync(aliasPath, { recursive: true, force: true });
+    fs.rmSync(realDestination, { recursive: true, force: true });
+  }
+});
+
 test('Next steps use the registered validation command', () => {
   const steps = formatNextSteps('/tmp/spec.agent.md', {
     implementationDir: 'agents/worker/',

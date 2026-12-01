@@ -239,6 +239,12 @@ describe('documentation governance regressions', () => {
     expect(agents).not.toContain('Each agent must have both a code file');
   });
 
+  test('the validation README documents a reproducible install', () => {
+    const readme = readRepoFile('scripts/validation/README.md');
+    expect(readme).toContain('npm ci');
+    expect(readme).toMatch(/Install dependencies from the repository root/);
+  });
+
   test('the agent template emits the required language field', () => {
     expect(readRepoFile('scripts/templates/agent.template.md')).toMatch(/^language: "en"$/m);
   });

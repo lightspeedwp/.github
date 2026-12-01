@@ -42,6 +42,25 @@ const DEFAULT_VERSION = 'v1.0.0';
  * @param {unknown} value User-supplied implementation value.
  * @returns {{valid: boolean, error?: string, implementationDir?: string, implementationPath?: string, implementationLink?: string}}
  */
+/**
+ * Resolve symlinks in the deepest existing ancestor of a path, then re-append
+ * any not-yet-created segments. A destination may not exist yet, so the whole
+ * path cannot be passed to realpath directly.
+ * @param {string} target Absolute path.
+ * @returns {string} Absolute path with existing symlinks resolved.
+ */
+function resolveExistingAncestor(target) {
+  let existing = target;
+  const missing = [];
+  while (!fs.existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) break;
+    missing.unshift(path.basename(existing));
+    existing = parent;
+  }
+  return missing.reduce((acc, segment) => path.join(acc, segment), fs.realpathSync(existing));
+}
+
 function validateImplementationPath(value) {
   if (typeof value !== 'string' || value.trim() === '') {
     return { valid: false, error: 'Implementation path cannot be empty' };
@@ -61,6 +80,20 @@ function validateImplementationPath(value) {
     relative === '..' ||
     relative.startsWith(`..${path.sep}`) ||
     path.isAbsolute(relative)
+  ) {
+    return { valid: false, error: 'Implementation path outside agents directory' };
+  }
+
+  // A symlinked ancestor can redirect a write outside agents/ even though the
+  // lexical path above looks contained. Resolve the deepest existing ancestor
+  // and confirm it is still inside the real agents directory.
+  const realAgentsDir = fs.realpathSync(AGENTS_DIR);
+  const realAncestor = resolveExistingAncestor(implementationPath);
+  const realRelative = path.relative(realAgentsDir, realAncestor);
+  if (
+    realRelative === '..' ||
+    realRelative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(realRelative)
   ) {
     return { valid: false, error: 'Implementation path outside agents directory' };
   }
@@ -320,11 +353,13 @@ async function gatherAgentDetails(prefilledCategory = null) {
   }
 
   // Display name (for markdown)
-  const displayName =
-    agentName
-      .split('-')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ') + ' Agent';
+  // The display name is the complete heading text: append the suffix only
+  // when the title-cased name does not already end in 'Agent'.
+  const title = agentName
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+  const displayName = /\bAgent$/i.test(title) ? title : `${title} Agent`;
 
   // Description
   let description = null;
@@ -415,7 +450,8 @@ function generateSpecContent(details) {
   const replacements = {
     '{{NAME}}': escapeYamlString(details.agentName),
     '{{AGENT_NAME}}': details.agentName,
-    '{{DISPLAY_NAME}}': escapeYamlString(details.displayName),
+    // The heading must be a single line; a batch name may contain newlines.
+    '{{DISPLAY_NAME}}': String(details.displayName).replace(/\s+/g, ' ').trim(),
     '{{DESCRIPTION}}': escapeYamlString(details.description),
     '{{CATEGORY}}': escapeYamlString(details.category),
     '{{STATUS}}': escapeYamlString(details.status),
@@ -426,14 +462,15 @@ function generateSpecContent(details) {
     '{{IMPLEMENTATION}}': details.implementationDir,
     '{{IMPLEMENTATION_DIR}}': details.implementationDir.replace(/\/$/, ''),
     '{{IMPLEMENTATION_LINK}}': details.implementationLink,
-    '{{PURPOSE}}': escapeYamlString(details.purpose),
+    '{{PURPOSE}}': details.purpose,
   };
 
-  for (const [key, value] of Object.entries(replacements)) {
-    content = content.replace(new RegExp(key, 'g'), value);
-  }
-
-  return content;
+  // One pass with a function replacer: user values are inserted literally, so
+  // `$&`, `$$` and `$\`` keep their meaning and inserted text is never
+  // re-expanded by a later placeholder substitution.
+  return content.replace(/\{\{[A-Z_]+\}\}/g, (token) =>
+    Object.hasOwn(replacements, token) ? replacements[token] : token
+  );
 }
 
 /**
@@ -465,6 +502,12 @@ ${details.description}
  * Generate the implementation README with repository document metadata.
  */
 function generateReadmeContent(details) {
+  // Resolve symlinked ancestors so links are calculated from the directory the
+  // README is actually written to, not from a shorter alias path.
+  const declaredDir = details.implementationPath || path.join(AGENTS_DIR, details.agentName);
+  const implementationDir = resolveExistingAncestor(declaredDir);
+  const linkTo = (repoRelative) =>
+    path.relative(implementationDir, path.join(REPO_ROOT, repoRelative)).split(path.sep).join('/');
   const body = [
     `# ${details.displayName} Implementation`,
     '',
@@ -493,15 +536,15 @@ function generateReadmeContent(details) {
     '',
     '## Template References',
     '',
-    '- Agent spec template: scripts/templates/agent.template.md',
-    '- README standards: .github/instructions/readme.instructions.md',
-    '- Folder README guidance: instructions/community-standards.instructions.md',
+    `- [Agent spec template](${linkTo('scripts/templates/agent.template.md')})`,
+    `- [README standards](${linkTo('.github/instructions/readme.instructions.md')})`,
+    `- [Folder README guidance](${linkTo('instructions/community-standards.instructions.md')})`,
     '',
     '## Related Files',
     '',
-    `- Parent spec: agents/${details.agentName}.agent.md`,
-    '- Skill entry point: SKILL.md',
-    '- Portable README standards: instructions/readme.instructions.md',
+    `- [Parent spec](${linkTo(`agents/${details.agentName}.agent.md`)})`,
+    '- [Skill entry point](./SKILL.md)',
+    `- [Portable README standards](${linkTo('instructions/readme.instructions.md')})`,
   ].join('\n');
 
   return `---

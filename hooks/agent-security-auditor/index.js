@@ -41,6 +41,14 @@ const PLACEHOLDER_PREFIX_RE =
 // Whole-value placeholder tokens.
 const PLACEHOLDER_RE =
   /^(?:xxx+|redacted|none|null|true|false|test|dummy|sample|todo|tbd|\.\.\.|\*+|my-secret|valid_key_pem_format)$/i;
+// Decoration markers used in documentation examples (checks, crosses, bullets,
+// emoji). Deliberately excludes ASCII punctuation so symbol-only credentials
+// such as alternating '!' and '@' are still detected.
+const DECORATION_ONLY_RE =
+  /^[\s\u2022\u25cb\u25cf\u2705\u2714\u2716\u274c\u26a0\u{1f300}-\u{1faff}]*$/u;
+// Variation selectors (U+FE0F) are combining marks; strip them before the
+// character-class test so the regex stays lint-clean.
+const VARIATION_SELECTOR_RE = /\ufe0f/gu;
 
 /**
  * Whether one logical line is a reference/placeholder/example (not secret material).
@@ -48,7 +56,11 @@ const PLACEHOLDER_RE =
  * @returns {boolean}
  */
 function isExemptLine(line) {
-  if (line.length < 8) return true;
+  // Only empty fragments and decoration markers (e.g. the '✅' in a
+  // documentation example) are exempt by content. A short alphanumeric
+  // fragment is not: two short fragments can jointly hide a long credential,
+  // and a long ASCII symbol string must stay eligible for detection.
+  if (DECORATION_ONLY_RE.test(line.replace(VARIATION_SELECTOR_RE, ''))) return true;
   if (SAFE_VALUE_RE.test(line)) return true;
   if (PLACEHOLDER_PREFIX_RE.test(line)) return true;
   if (PLACEHOLDER_RE.test(line)) return true;
@@ -65,10 +77,15 @@ function isExemptLine(line) {
  */
 function isLikelySecret(rawValue) {
   const value = rawValue.replace(/^['"]|['"]$/g, '').trim();
+  // Apply the minimum length to the complete value, not to escaped fragments.
+  if (value.length < 8) return false;
   // Escaped line breaks continue documentation examples inside JS strings.
   // Decide over the WHOLE value: it is a placeholder only when every line is,
   // so a real secret appended after an escape cannot hide behind a placeholder line.
-  return value.split(/\\[nr]/).some((line) => !isExemptLine(line));
+  return value
+    .split(/\\[nr]/)
+    .map((line) => line.trim())
+    .some((line) => !isExemptLine(line));
 }
 
 function isScannable(file) {

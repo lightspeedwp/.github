@@ -76,7 +76,7 @@ function extractFrontmatter(content) {
 
 function gitShowFile(rev, file) {
   try {
-    return runGit(['show', '--end-of-options', `${rev}:${file}`]).trim();
+    return runGit(['show', '--end-of-options', `${rev}:${file}`]);
   } catch {
     return null;
   }

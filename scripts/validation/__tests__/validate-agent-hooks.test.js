@@ -1,6 +1,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const repoRootForTests = path.resolve(__dirname, '../../..');
 const {
   findAgentDirs,
   findSecurityTargets,
@@ -103,6 +104,73 @@ describe('validate-agent-hooks security discovery', () => {
     const agentsDir = path.join(root, 'agents');
     const dirs = findAgentDirs(agentsDir);
     expect(findSecurityTargets(agentsDir, dirs)).toEqual([path.join(agentsDir, 'example')]);
+  });
+
+  it('keeps an explicitly selected symlinked implementation directory', () => {
+    const agentsDir = path.join(root, 'agents');
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hooks-linked-'));
+    try {
+      write(root, 'agents/AGENT.md', agent('target: github-copilot'));
+      write(root, 'agents/linked.agent.md', '# Profile\n');
+      fs.symlinkSync(outside, path.join(agentsDir, 'linked'), 'dir');
+      const targets = findSecurityTargets(agentsDir, []);
+      expect(targets).toContain(path.join(agentsDir, 'linked'));
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps a nested target reached through an intermediate symlink', () => {
+    const agentsDir = path.join(root, 'agents');
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hooks-nested-'));
+    try {
+      write(root, 'agents/AGENT.md', agent('target: github-copilot'));
+      fs.symlinkSync(outside, path.join(agentsDir, 'linked'), 'dir');
+      const nested = path.join(agentsDir, 'linked', 'implementation');
+      fs.mkdirSync(path.join(outside, 'implementation'), { recursive: true });
+      expect(normaliseSecurityTargets([agentsDir, nested])).toContain(nested);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('the security auditor traverses an explicitly retained symlink root', () => {
+    const security = require(path.join(repoRootForTests, 'hooks/agent-security-auditor'));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hooks-audit-'));
+    try {
+      write(root, 'agents/AGENT.md', agent('target: github-copilot'));
+      write(root, 'agents/linked.agent.md', '# Profile\n');
+      fs.symlinkSync(outside, path.join(root, 'agents', 'linked'), 'dir');
+      fs.writeFileSync(
+        path.join(outside, 'impl.js'),
+        'const token = "sk_live_a1b2c3d4e5f6g7h8";\n'
+      );
+      const targets = findSecurityTargets(path.join(root, 'agents'), []);
+      const linked = path.join(root, 'agents', 'linked');
+      expect(targets).toContain(linked);
+      const result = security.validate(linked);
+      expect(result.valid).toBe(false);
+      expect(result.errors.join(' ')).toContain('Hardcoded credential');
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('still deduplicates nested targets when the checkout root is symlinked', () => {
+    const realRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hooks-real-'));
+    const alias = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hooks-alias-'));
+    const linkedRoot = path.join(alias, 'checkout');
+    try {
+      fs.symlinkSync(realRoot, linkedRoot, 'dir');
+      write(linkedRoot, 'agents/example/AGENT.md', agent('target: github-copilot'));
+      write(linkedRoot, 'agents/example/nested/AGENT.md', agent('target: github-copilot'));
+      const agentsDir = path.join(linkedRoot, 'agents');
+      const dirs = findAgentDirs(agentsDir);
+      expect(findSecurityTargets(agentsDir, dirs)).toEqual([path.join(agentsDir, 'example')]);
+    } finally {
+      fs.rmSync(realRoot, { recursive: true, force: true });
+      fs.rmSync(alias, { recursive: true, force: true });
+    }
   });
 
   it('deduplicates repeated file and plugin targets', () => {

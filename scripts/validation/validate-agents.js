@@ -79,7 +79,7 @@ function extractFrontmatter(content) {
     if (Object.prototype.toString.call(data) !== '[object Object]') {
       return { error: 'YAML frontmatter must be a mapping' };
     }
-    return data;
+    return { data };
   } catch (err) {
     return { error: `Failed to parse YAML: ${err.message}` };
   }
@@ -106,8 +106,8 @@ function validateAgent(filePath) {
   }
 
   // Extract frontmatter
-  const frontmatter = extractFrontmatter(content);
-  if (!frontmatter) {
+  const parsed = extractFrontmatter(content);
+  if (!parsed) {
     results.invalid++;
     results.errors.push(`[${agentName}] No frontmatter found`);
     results.agents[agentName] = {
@@ -118,13 +118,14 @@ function validateAgent(filePath) {
     return;
   }
 
-  if (frontmatter.error) {
+  if (parsed.error) {
     results.invalid++;
-    results.errors.push(`[${agentName}] ${frontmatter.error}`);
-    results.agents[agentName] = { valid: false, errors: [frontmatter.error], warnings: [] };
+    results.errors.push(`[${agentName}] ${parsed.error}`);
+    results.agents[agentName] = { valid: false, errors: [parsed.error], warnings: [] };
     return;
   }
 
+  const frontmatter = parsed.data;
   if (!Object.hasOwn(frontmatter, 'file_type')) {
     const error = 'Missing file_type';
     results.invalid++;
