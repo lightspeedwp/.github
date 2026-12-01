@@ -1,8 +1,8 @@
 ---
 title: "LightSpeed Global AI Rules"
 description: "Organisation-wide AI agent rules, coding standards, and contribution guidelines for all LightSpeed WordPress projects."
-version: "v1.1"
-last_updated: "2026-09-22""
+version: "v1.2"
+last_updated: "2026-11-30"
 file_type: "agents-index"
 maintainer: "LightSpeed Team"
 authors: ["LightSpeed Team"]
@@ -10,13 +10,6 @@ license: "GPL-3.0"
 tags: ["agents", "ai", "coding-standards", "governance", "wordpress"]
 domain: "governance"
 stability: "stable"
-references:
-  - path: "agents/agent.md"
-    description: "Main agent implementations index"
-  - path: ".github/custom-instructions.md"
-    description: "Repo-local Copilot and agent instructions"
-  - path: ".github/prompts/prompts.md"
-    description: "Prompts index"
 ---
 
 # LightSpeed – Global AI Rules (AGENTS.md)
@@ -36,7 +29,7 @@ references:
 ## Agent Directory
 
 - See [Main Agent Index](agents/agent.md) for all agent implementations and specs.
-- Each agent must have both a code file (`.js`, `.py`, etc.) and a spec (`.md`) following the template.
+- Agent specifications may be root `*.agent.md` profiles; implementation folders are optional. Keep executable code, tests and supporting assets in the implementation folder when present.
 - All contributors must follow the org [Coding Standards](instructions/coding-standards.instructions.md).
 
 ## Agent Test Status

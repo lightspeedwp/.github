@@ -35,7 +35,6 @@ const agentFiles = agentDirs
       .readdirSync(dir)
       .filter((filename) => filename.endsWith('.agent.md'))
       .map((filename) => ({
-        filename,
         filePath: path.join(dir, filename),
         displayPath: path.relative(path.join(__dirname, '../..'), path.join(dir, filename)),
       }))
@@ -55,7 +54,7 @@ console.log('🔍 Validating Agent Frontmatter\n');
 console.log('='.repeat(80));
 
 // Validate each agent file
-agentFiles.forEach(({ filename, filePath, displayPath }) => {
+agentFiles.forEach(({ filePath, displayPath }) => {
   if (!fs.existsSync(filePath)) {
     console.log(`⚠️  ${displayPath}: File not found`);
     results.total++;
@@ -67,7 +66,8 @@ agentFiles.forEach(({ filename, filePath, displayPath }) => {
   const content = fs.readFileSync(filePath, 'utf8');
 
   // Extract frontmatter
-  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const frontmatterMatch = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
 
   if (!frontmatterMatch) {
     console.log(`❌ ${displayPath}: No frontmatter found`);
@@ -80,10 +80,21 @@ agentFiles.forEach(({ filename, filePath, displayPath }) => {
   try {
     const frontmatter = yaml.load(frontmatterMatch[1]);
 
-    if (!frontmatter || frontmatter.file_type !== 'agent') {
-      const fileTypeLabel = frontmatter?.file_type || 'unknown';
-      console.log(`ℹ️  ${displayPath}: Skipped (file_type=${fileTypeLabel})`);
-      results.skipped++;
+    if (!Object.hasOwn(frontmatter ?? {}, 'file_type')) {
+      const error = 'Missing file_type';
+      console.log(`❌ ${displayPath}: ${error}`);
+      results.total++;
+      results.failed++;
+      results.errors.push({ file: displayPath, error });
+      return;
+    }
+
+    if (frontmatter.file_type !== 'agent') {
+      const error = "Invalid file_type: expected 'agent'";
+      console.log(`❌ ${displayPath}: ${error}`);
+      results.total++;
+      results.failed++;
+      results.errors.push({ file: displayPath, error });
       return;
     }
 

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import yaml from 'js-yaml';
 
 const repoRoot = path.resolve(__dirname, '../..');
 
@@ -222,5 +223,97 @@ describe('governance file refactor', () => {
       ).toBe(false);
       expect(fs.existsSync(path.join(repoRoot, 'specs/007-label-audit-consolidation'))).toBe(false);
     });
+  });
+});
+
+function readFrontmatter(relativePath) {
+  const content = readRepoFile(relativePath);
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  expect(match).not.toBeNull();
+  return yaml.load(match[1]);
+}
+
+describe('documentation governance regressions', () => {
+  test('agent guidance allows profile-only agents with optional implementation folders', () => {
+    expect(agents).toContain('implementation folders are optional');
+    expect(agents).not.toContain('Each agent must have both a code file');
+  });
+
+  test('the validation README documents a reproducible install', () => {
+    const readme = readRepoFile('scripts/validation/README.md');
+    expect(readme).toContain('npm ci');
+    expect(readme).toMatch(/Install dependencies from the repository root/);
+  });
+
+  test('the agent template emits the required language field', () => {
+    expect(readRepoFile('scripts/templates/agent.template.md')).toMatch(/^language: "en"$/m);
+  });
+
+  test('AGENTS.md has valid current metadata and no retired references field', () => {
+    const frontmatter = readFrontmatter('AGENTS.md');
+    expect(frontmatter.last_updated).toBe('2026-11-30');
+    expect(frontmatter.authors).toContain('LightSpeed Team');
+    expect(frontmatter.references).toBeUndefined();
+  });
+
+  test('CLAUDE.md has valid metadata and a table of contents', () => {
+    const frontmatter = readFrontmatter('CLAUDE.md');
+    expect(frontmatter.last_updated).toBe('2026-11-30');
+    expect(frontmatter.version).toBe('v1.2');
+    expect(frontmatter.owners).toContain('LightSpeed Team');
+    expect(frontmatter.language).toBe('en');
+    expect(claude).toContain('## Table of Contents');
+    expect(claude).toContain('[Development Commands](#development-commands)');
+    expect(claude).toContain('[Repository Boundaries](#repository-boundaries)');
+  });
+
+  test('CLAUDE.md label examples all use canonical labels', () => {
+    const section = extractSection(claude, /^### Valid Label Examples \(Prefixed\)$/m, /^### /m);
+    const labels = [...section.matchAll(/`([a-z]+:[^`]+)`/g)].map(([, label]) => label);
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) {
+      expect(canonicalLabels.has(label)).toBe(true);
+    }
+  });
+
+  test('the agent index has valid metadata and repository-relative links', () => {
+    const frontmatter = readFrontmatter('agents/agent.md');
+    expect(frontmatter.last_updated).toBe('2026-11-30');
+    expect(frontmatter.owners).toContain('Ash Shaw');
+    expect(frontmatter.language).toBe('en');
+    const agentIndex = readRepoFile('agents/agent.md');
+    expect(agentIndex).toContain('../.schemas/frontmatter.schema.json');
+    expect(agentIndex).toContain('[../AGENTS.md](../AGENTS.md)');
+    expect(agentIndex).toContain('../.github/prompts/prompts.md');
+    expect(agentIndex).not.toContain('../../AGENTS.md');
+    expect(agentIndex).not.toContain('../../schemas/frontmatter.schema.json');
+  });
+
+  test('Copilot instructions use the canonical branch count and existing guidance link', () => {
+    const frontmatter = readFrontmatter('.github/custom-instructions.md');
+    expect(frontmatter.file_type).toBe('custom-instructions');
+    expect(frontmatter.owners).toContain('lightspeedwp/maintainers');
+    expect(frontmatter.language).toBe('en');
+    const instructions = readRepoFile('.github/custom-instructions.md');
+    expect(instructions).toContain('38 allowed values');
+    expect(instructions).toContain('(38 types, examples, consequences)');
+    expect(instructions).not.toContain('34 allowed values');
+    expect(fs.existsSync(path.join(repoRoot, 'instructions/branch-naming.instructions.md'))).toBe(
+      true
+    );
+  });
+
+  test('Meta Agent installation docs point to the established hooks directory', () => {
+    for (const relativePath of [
+      'agents/meta-agent/CHANGELOG.md',
+      'agents/meta-agent/IMPLEMENTATION_GUIDE.md',
+      'agents/meta-agent/QUICK_START.md',
+      'agents/meta-agent/FAQ.md',
+      'agents/meta-agent/TROUBLESHOOTING.md',
+      'agents/meta-agent/TRAINING_GUIDE.md',
+    ]) {
+      expect(readRepoFile(relativePath)).not.toContain('scripts/hooks/meta-agent-validate.sh');
+    }
+    expect(fs.existsSync(path.join(repoRoot, 'hooks/meta-agent-validate.sh'))).toBe(true);
   });
 });

@@ -6,37 +6,41 @@
  * Outputs to docs/AGENT-INDEX.md
  */
 
-import fs from "fs";
-import path from "path";
-import * as YAML from "js-yaml";
-import { fileURLToPath, pathToFileURL } from "url";
-import { isRootRelativeImplementation } from "./implementation-path.js";
+import fs from 'fs';
+import path from 'path';
+import * as YAML from 'js-yaml';
+import { fileURLToPath, pathToFileURL } from 'url';
+import { isRootRelativeImplementation } from './implementation-path.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const REPO_ROOT = path.join(__dirname, "../../");
-const OUTPUT_FILE = path.join(__dirname, "../../docs/AGENT-INDEX.md");
-const AGENT_LOCATIONS = [
-  path.join(REPO_ROOT, "agents"),
-  path.join(REPO_ROOT, ".github/agents"),
-];
+const REPO_ROOT = path.join(__dirname, '../../');
+const OUTPUT_FILE = path.join(__dirname, '../../docs/AGENT-INDEX.md');
+const AGENT_LOCATIONS = [path.join(REPO_ROOT, 'agents'), path.join(REPO_ROOT, '.github/agents')];
 
 // Category metadata
 const CATEGORY_INFO = {
-  configuration: { icon: "⚙️", description: "Configuration and setup agents" },
-  analysis: { icon: "🔍", description: "Analysis and research agents" },
-  integration: { icon: "🔗", description: "Integration and API agents" },
-  planning: { icon: "📋", description: "Planning and roadmap agents" },
-  governance: { icon: "📋", description: "Governance and process agents" },
-  automation: { icon: "⚡", description: "Automation and workflow agents" },
-  tooling: { icon: "🛠️", description: "Development tools and utilities" },
-  mode: { icon: "🎯", description: "Operational modes and frameworks" },
+  configuration: { icon: '⚙️', description: 'Configuration and setup agents' },
+  analysis: { icon: '🔍', description: 'Analysis and research agents' },
+  integration: { icon: '🔗', description: 'Integration and API agents' },
+  planning: { icon: '📋', description: 'Planning and roadmap agents' },
+  governance: { icon: '📋', description: 'Governance and process agents' },
+  automation: { icon: '⚡', description: 'Automation and workflow agents' },
+  tooling: { icon: '🛠️', description: 'Development tools and utilities' },
+  mode: { icon: '🎯', description: 'Operational modes and frameworks' },
 };
+
+function getCategoryInfo(category) {
+  return Object.hasOwn(CATEGORY_INFO, category)
+    ? CATEGORY_INFO[category]
+    : { icon: '📦', description: category };
+}
 
 // Parse YAML frontmatter
 function parseFrontmatter(content) {
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) return null;
 
   try {
@@ -47,10 +51,19 @@ function parseFrontmatter(content) {
   }
 }
 
+/**
+ * Normalise a repository-relative path for Markdown links on every platform.
+ * @param {string} value Path to normalise.
+ * @returns {string} POSIX-style path.
+ */
+function toPosixPath(value) {
+  return value.replace(/\\/g, '/');
+}
+
 // Parse agent spec file
 function parseAgentSpec(filePath, repoRoot) {
   try {
-    const content = fs.readFileSync(filePath, "utf8");
+    const content = fs.readFileSync(filePath, 'utf8');
     const frontmatter = parseFrontmatter(content);
 
     if (!frontmatter) {
@@ -58,29 +71,32 @@ function parseAgentSpec(filePath, repoRoot) {
       return null;
     }
 
-    // Extract first paragraph of content after frontmatter
-    const contentMatch = content.match(
-      /^---\n[\s\S]*?\n---\n+([\s\S]*?)(?:\n##|$)/,
+    // Extract first paragraph of content after frontmatter, using the same
+    // BOM/CRLF/delimiter rules as parseFrontmatter so a description-less spec
+    // still yields a summary.
+    const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+    const contentMatch = normalised.match(
+      /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n+([\s\S]*?)(?:\r?\n##|$)/
     );
-    const summary = contentMatch ? contentMatch[1].trim().split("\n")[0] : "";
+    const summary = contentMatch ? contentMatch[1].trim().split(/\r?\n/)[0] : '';
 
     // Calculate relative path from repo root for correct linking
-    const relPath = path.relative(repoRoot, filePath);
+    const relPath = toPosixPath(path.relative(repoRoot, filePath));
 
     return {
-      name: frontmatter.name || path.basename(filePath, ".agent.md"),
-      description: frontmatter.description || summary || "",
+      name: frontmatter.name || path.basename(filePath, '.agent.md'),
+      description: frontmatter.description || summary || '',
       file: path.basename(filePath),
       path: relPath,
-      category: frontmatter.category || "unknown",
-      status: frontmatter.status || "active",
-      version: frontmatter.version || "1.0.0",
+      category: frontmatter.category || 'unknown',
+      status: frontmatter.status || 'active',
+      version: frontmatter.version || '1.0.0',
       implementation: frontmatter.implementation || null,
       tags: frontmatter.tags || [],
-      created_date: frontmatter.created_date || "",
-      last_updated: frontmatter.last_updated || "",
-      author: frontmatter.author || "Unknown",
-      language: frontmatter.language || "en",
+      created_date: frontmatter.created_date || '',
+      last_updated: frontmatter.last_updated || '',
+      author: frontmatter.author || 'Unknown',
+      language: frontmatter.language || 'en',
     };
   } catch (error) {
     console.error(`Error parsing ${filePath}: ${error.message}`);
@@ -92,6 +108,9 @@ function parseAgentSpec(filePath, repoRoot) {
 function collectAgentSpecs() {
   const specs = [];
 
+  const visitedDirectories = new Set();
+  const canonicalRoot = fs.realpathSync.native(REPO_ROOT);
+
   // Find all .agent.md files
   function walkDir(dir) {
     if (!fs.existsSync(dir)) {
@@ -99,16 +118,32 @@ function collectAgentSpecs() {
     }
 
     try {
-      const files = fs.readdirSync(dir);
+      // A symlinked root would let the walk read specs from outside the
+      // repository; keep every descended directory inside the repo.
+      if (fs.lstatSync(dir).isSymbolicLink()) return;
+      const canonicalDir = fs.realpathSync.native(dir);
+      if (canonicalDir !== canonicalRoot && !canonicalDir.startsWith(canonicalRoot + path.sep)) {
+        return;
+      }
+      if (visitedDirectories.has(canonicalDir)) return;
+      visitedDirectories.add(canonicalDir);
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
 
-      for (const file of files) {
-        const filePath = path.join(dir, file);
-        const stat = fs.statSync(filePath);
+      for (const entry of entries) {
+        const entryPath = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) {
+          try {
+            fs.statSync(entryPath);
+          } catch (error) {
+            console.warn(`Error inspecting ${entryPath}: ${error.message}`);
+          }
+          continue;
+        }
 
-        if (stat.isDirectory()) {
-          walkDir(filePath);
-        } else if (file.endsWith(".agent.md")) {
-          const spec = parseAgentSpec(filePath, REPO_ROOT);
+        if (entry.isDirectory()) {
+          walkDir(entryPath);
+        } else if (entry.isFile() && entry.name.endsWith('.agent.md')) {
+          const spec = parseAgentSpec(entryPath, REPO_ROOT);
           if (spec) {
             specs.push(spec);
           }
@@ -125,11 +160,12 @@ function collectAgentSpecs() {
   }
 
   // Also search plugins directories (handle glob-like pattern)
-  const pluginsDir = path.join(REPO_ROOT, "plugins");
+  const pluginsDir = path.join(REPO_ROOT, 'plugins');
   if (fs.existsSync(pluginsDir)) {
-    const pluginDirs = fs.readdirSync(pluginsDir);
-    for (const pluginDir of pluginDirs) {
-      const agentsPath = path.join(pluginsDir, pluginDir, "agents");
+    const pluginEntries = fs.readdirSync(pluginsDir, { withFileTypes: true });
+    for (const entry of pluginEntries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const agentsPath = path.join(pluginsDir, entry.name, 'agents');
       walkDir(agentsPath);
     }
   }
@@ -151,20 +187,35 @@ function buildImplementationLink(spec) {
   // `path.relative`, which emits backslashes on Windows).
   // The root-relative rule is shared with the validator (implementation-path.js).
   // A bare name keeps this generator's legacy meaning: relative to the spec's folder.
-  const specDir = path.posix.dirname(spec.path.split(path.sep).join("/"));
+  const specDir = path.posix.dirname(spec.path.split(path.sep).join('/'));
   const joined = isRootRelativeImplementation(raw)
     ? path.posix.normalize(raw)
     : path.posix.join(specDir, raw);
   // path.normalize keeps one trailing slash; strip it so the template below
   // emits exactly one. (`agents/X/` must not become `agents/X//`.)
-  const implPath = joined.replace(/\/+$/, "");
-  const display = raw.endsWith("/") ? raw : `${raw}/`;
+  const implPath = joined.replace(/\/+$/, '');
+  const display = raw.endsWith('/') ? raw : `${raw}/`;
   return `[\`${display}\`](../${implPath}/)`;
+}
+
+function escapeTableCell(value) {
+  return String(value)
+    .replace(/\s*[\r\n]+\s*/g, ' ')
+    .trim()
+    .replace(/\|/g, '\\|');
+}
+
+function countCategories(specs) {
+  const categories = Object.create(null);
+  for (const spec of specs) {
+    categories[spec.category] = (categories[spec.category] || 0) + 1;
+  }
+  return categories;
 }
 
 // Generate markdown index
 function generateIndex(specs) {
-  const today = new Date().toISOString().split("T")[0];
+  const today = new Date().toISOString().split('T')[0];
   let markdown = `---
 file_type: documentation
 title: Agent Index
@@ -187,18 +238,18 @@ Complete searchable index of all ${specs.length} agent specifications in the Lig
 | Metric | Count |
 | --- | --- |
 | Total Agents | ${specs.length} |
-| Active Agents | ${specs.filter((s) => s.status === "active").length} |
-| Draft Agents | ${specs.filter((s) => s.status === "draft").length} |
-| Deprecated Agents | ${specs.filter((s) => s.status === "deprecated").length} |
+| Active Agents | ${specs.filter((s) => s.status === 'active').length} |
+| Draft Agents | ${specs.filter((s) => s.status === 'draft').length} |
+| Deprecated Agents | ${specs.filter((s) => s.status === 'deprecated').length} |
 
 ## Agents by Category
 
 `;
 
   // Group by category
-  const byCategory = {};
+  const byCategory = Object.create(null);
   for (const spec of specs) {
-    const cat = spec.category || "unknown";
+    const cat = spec.category || 'unknown';
     if (!byCategory[cat]) {
       byCategory[cat] = [];
     }
@@ -207,10 +258,7 @@ Complete searchable index of all ${specs.length} agent specifications in the Lig
 
   // Generate category sections
   for (const [category, agents] of Object.entries(byCategory)) {
-    const catInfo = CATEGORY_INFO[category] || {
-      icon: "📦",
-      description: category,
-    };
+    const catInfo = getCategoryInfo(category);
     markdown += `\n### ${catInfo.icon} ${category.charAt(0).toUpperCase() + category.slice(1)}\n\n`;
     markdown += `${catInfo.description}\n\n`;
 
@@ -219,21 +267,18 @@ Complete searchable index of all ${specs.length} agent specifications in the Lig
 
     for (const agent of agents) {
       const statusBadge =
-        agent.status === "active"
-          ? "✅ Active"
-          : agent.status === "draft"
-            ? "📝 Draft"
-            : "🚫 Deprecated";
-      const tags =
-        agent.tags.length > 0
-          ? agent.tags.map((t) => `\`${t}\``).join(", ")
-          : "—";
-      const specLink = `[${agent.name}](../${agent.path})`;
+        agent.status === 'active'
+          ? '✅ Active'
+          : agent.status === 'draft'
+            ? '📝 Draft'
+            : '🚫 Deprecated';
+      const tags = agent.tags.length > 0 ? agent.tags.map((t) => `\`${t}\``).join(', ') : '—';
+      const specLink = `[${escapeTableCell(agent.name)}](../${agent.path})`;
 
       markdown += `| ${specLink} | ${statusBadge} | ${agent.version} | ${tags} |\n`;
     }
 
-    markdown += "\n";
+    markdown += '\n';
   }
 
   // Add all agents section
@@ -243,10 +288,9 @@ Complete searchable index of all ${specs.length} agent specifications in the Lig
   markdown += `| --- | --- | --- | --- | --- |\n`;
 
   for (const spec of specs) {
-    const statusBadge =
-      spec.status === "active" ? "✅" : spec.status === "draft" ? "📝" : "🚫";
-    const specLink = `[${spec.name}](../${spec.path})`;
-    const catInfo = CATEGORY_INFO[spec.category] || { icon: "📦" };
+    const statusBadge = spec.status === 'active' ? '✅' : spec.status === 'draft' ? '📝' : '🚫';
+    const specLink = `[${escapeTableCell(spec.name)}](../${spec.path})`;
+    const catInfo = getCategoryInfo(spec.category);
 
     markdown += `| ${specLink} | ${catInfo.icon} ${spec.category} | ${statusBadge} ${spec.status} | ${spec.version} | ${spec.last_updated} |\n`;
   }
@@ -285,14 +329,14 @@ Complete searchable index of all ${specs.length} agent specifications in the Lig
         markdown += `- [${spec.name}](../${spec.path})\n`;
       }
 
-      markdown += "\n";
+      markdown += '\n';
     }
   }
 
   // Add author section
   const byAuthor = {};
   for (const spec of specs) {
-    const author = spec.author || "Unknown";
+    const author = spec.author || 'Unknown';
     if (!byAuthor[author]) {
       byAuthor[author] = [];
     }
@@ -305,7 +349,7 @@ Complete searchable index of all ${specs.length} agent specifications in the Lig
     for (const agent of agents) {
       markdown += `- [${agent.name}](../${agent.path}) — ${agent.description}\n`;
     }
-    markdown += "\n";
+    markdown += '\n';
   }
 
   // Add footer
@@ -331,15 +375,15 @@ const STAMP_PATTERNS = [
 
 function stripStamps(markdown) {
   return markdown
-    .split("\n")
+    .split('\n')
     .filter((line) => !STAMP_PATTERNS.some((re) => re.test(line)))
-    .join("\n");
+    .join('\n');
 }
 
 // Main execution
 function main() {
-  const check = process.argv.includes("--check");
-  console.log("Generating agent index...");
+  const check = process.argv.includes('--check');
+  console.log('Generating agent index...');
 
   const specs = collectAgentSpecs();
   console.log(`Found ${specs.length} agent specifications`);
@@ -347,14 +391,12 @@ function main() {
   const markdown = generateIndex(specs);
 
   if (check) {
-    const current = fs.existsSync(OUTPUT_FILE)
-      ? fs.readFileSync(OUTPUT_FILE, "utf8")
-      : null;
+    const current = fs.existsSync(OUTPUT_FILE) ? fs.readFileSync(OUTPUT_FILE, 'utf8') : null;
     if (current === null || stripStamps(current) !== stripStamps(markdown)) {
-      console.error("agent index drifted from generated output");
+      console.error('agent index drifted from generated output');
       process.exit(1);
     }
-    console.log("✅ Agent index is current (ignoring date stamps).");
+    console.log('✅ Agent index is current (ignoring date stamps).');
     return 0;
   }
 
@@ -365,25 +407,18 @@ function main() {
   }
 
   // Write output
-  fs.writeFileSync(OUTPUT_FILE, markdown, "utf8");
+  fs.writeFileSync(OUTPUT_FILE, markdown, 'utf8');
   console.log(`✅ Agent index generated: ${OUTPUT_FILE}`);
 
   // Print summary
-  console.log("\n📊 Agent Index Summary:");
+  console.log('\n📊 Agent Index Summary:');
   console.log(`   Total agents: ${specs.length}`);
-  console.log(
-    `   Active: ${specs.filter((s) => s.status === "active").length}`,
-  );
-  console.log(`   Draft: ${specs.filter((s) => s.status === "draft").length}`);
-  console.log(
-    `   Deprecated: ${specs.filter((s) => s.status === "deprecated").length}`,
-  );
+  console.log(`   Active: ${specs.filter((s) => s.status === 'active').length}`);
+  console.log(`   Draft: ${specs.filter((s) => s.status === 'draft').length}`);
+  console.log(`   Deprecated: ${specs.filter((s) => s.status === 'deprecated').length}`);
 
-  const categories = {};
-  for (const spec of specs) {
-    categories[spec.category] = (categories[spec.category] || 0) + 1;
-  }
-  console.log("\n📂 By Category:");
+  const categories = countCategories(specs);
+  console.log('\n📂 By Category:');
   for (const [cat, count] of Object.entries(categories).sort()) {
     console.log(`   ${cat}: ${count}`);
   }
@@ -391,11 +426,8 @@ function main() {
   return 0;
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.exit(main());
 }
 
-export { buildImplementationLink, parseAgentSpec, generateIndex };
+export { buildImplementationLink, parseAgentSpec, generateIndex, toPosixPath, countCategories };

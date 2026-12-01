@@ -50,9 +50,9 @@ echo -e "${GREEN}✓ PASS: Branch name is valid${NC}"
 BRANCH_TYPE=$(echo "$BRANCH" | cut -d'/' -f1)
 
 # 3. Check for staged changes (if any)
-STAGED_CHANGES=$(git diff --cached --name-only 2>/dev/null | wc -l)
+STAGED_FILES=$(git diff --cached --name-only) || exit $?
 
-if [ "$STAGED_CHANGES" -eq 0 ]; then
+if [ -z "$STAGED_FILES" ]; then
   echo ""
   echo "⚠️  WARNING: No staged changes detected"
   echo "   If you meant to stage files, run: git add {files}"

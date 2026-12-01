@@ -9,9 +9,10 @@ created_date: "{{CREATED_DATE}}"
 last_updated: "{{LAST_UPDATED}}"
 author: "{{AUTHOR}}"
 implementation: "{{IMPLEMENTATION}}"
+language: "en"
 ---
 
-# {{DISPLAY_NAME}} Agent
+# {{DISPLAY_NAME}}
 
 ## Purpose
 
@@ -37,8 +38,8 @@ implementation: "{{IMPLEMENTATION}}"
 ## Implementation Reference
 
 - **Folder:** `{{IMPLEMENTATION}}`
-- **Entry Point:** [SKILL.md](./{{AGENT_NAME}}/SKILL.md)
-- **Related:** [README.md](./{{AGENT_NAME}}/README.md)
+- **Entry Point:** [SKILL.md]({{IMPLEMENTATION_LINK}}/SKILL.md)
+- **Related:** [README.md]({{IMPLEMENTATION_LINK}}/README.md)
 
 ---
 

@@ -109,10 +109,32 @@ describe('per-class field sets', () => {
   it('accepts the subagent fields on a subagent definition', () => {
     const result = check(
       'agents/example.agent.md',
-      '---\nname: example\ndescription: Reviews things\ntools: Read, Grep\nmodel: sonnet\n' +
+      '---\nname: example\ndescription: Reviews things\ntools:\n  - Read\n  - Grep\nmodel: sonnet\n' +
         'file_type: agent\ntitle: Example Agent\nlast_updated: 2026-10-01\n---\n\nDo the thing.\n'
     );
     expect(result.status).toBe(0);
+  });
+
+  it('rejects scalar tools on a subagent definition', () => {
+    const result = check(
+      'agents/example.agent.md',
+      '---\nname: example\ndescription: Reviews things\ntools: Read, Grep\n' +
+        'file_type: agent\ntitle: Example Agent\nlast_updated: 2026-10-01\n---\n\nDo the thing.\n'
+    );
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('[optional-field-shape]');
+    expect(result.output).toContain('`tools` must be a list');
+  });
+
+  it('rejects non-string tools entries on a subagent definition', () => {
+    const result = check(
+      'agents/example.agent.md',
+      '---\nname: example\ndescription: Reviews things\ntools: [Read, 3]\n' +
+        'file_type: agent\ntitle: Example Agent\nlast_updated: 2026-10-01\n---\n\nDo the thing.\n'
+    );
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('[optional-field-shape]');
+    expect(result.output).toContain('`tools` must be a list of strings');
   });
 
   it('rejects a skill-only field on a subagent definition', () => {
@@ -314,6 +336,14 @@ describe('skills tree structure', () => {
     const result = check(
       'skills/_template-skill/SKILL.md',
       '---\nname: template-skill\ndescription: Replace me.\n---\n\n# Insert instructions below\n'
+    );
+    expect(result.status).toBe(0);
+  });
+
+  it('skips the _template-agent scaffold', () => {
+    const result = check(
+      'agents/_template-agent/template.agent.md',
+      '---\nname: template-agent\ndescription: Replace me.\nfile_type: template\n---\n\n# Insert instructions below\n'
     );
     expect(result.status).toBe(0);
   });
@@ -880,6 +910,17 @@ describe('review findings on this branch', () => {
     }
   });
 
+  it('requires file_type to be agent on a subagent definition', () => {
+    const result = check(
+      'agents/example.agent.md',
+      '---\nname: example\ndescription: Does a thing.\nfile_type: documentation\n' +
+        'title: T\nlast_updated: "2026-10-02"\n---\n\nDo it.\n'
+    );
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('[optional-field-shape]');
+    expect(result.output).toContain('`file_type` must be agent');
+  });
+
   it('applies the description length cap to skills only', () => {
     const long = 'x'.repeat(1100);
     const skill = check(
@@ -942,6 +983,20 @@ describe('review findings on this branch', () => {
     expect(Object.keys(schema.definitions.optionalFrontmatterFields.properties)).toContain(
       'metadata'
     );
+    expect(schema.definitions.requiredFrontmatterFields.properties.last_updated.format).toBe(
+      'date'
+    );
+    const canonicalSchema = JSON.parse(
+      fs.readFileSync(
+        path.join(__dirname, '..', '..', '..', '.schemas', 'frontmatter.schema.json'),
+        'utf8'
+      )
+    );
+    expect(canonicalSchema.definitions.commonFields.properties.last_updated.format).toBe('date');
+    const agentBranch = canonicalSchema.oneOf.find((branch) =>
+      branch.title?.startsWith('Agent Specification')
+    );
+    expect(agentBranch.properties.metadata.additionalProperties).toEqual({ type: 'string' });
   });
 
   it('rejects references on an AGENTS.md and says where the field belongs', () => {
@@ -1203,6 +1258,10 @@ describe('skills-spec: permissions shape', () => {
 describe('skills-spec: status and author shape', () => {
   const shapes = (fields) => spec.validateOptionalFieldShapes(fields, 'subagent-definition');
 
+  it.each(['', ' \t '])('rejects a blank subagent title (%j)', (title) => {
+    expect(shapes({ title })[0]).toContain('`title` must be a non-empty string');
+  });
+
   it('accepts a string author and a schema status', () => {
     expect(shapes({ author: 'LightSpeed Team', status: 'active' })).toEqual([]);
     for (const status of ['active', 'deprecated', 'draft', 'experimental']) {
@@ -1435,6 +1494,21 @@ describe('footer recognition tracks the shared policy and the configured phrases
 describe('review findings on the per-field commit', () => {
   const REQUIRED_SHAPES = { file_type: 'agent', title: 'Reviewer', last_updated: '2026-10-02' };
 
+  it('enforces real calendar dates for subagent last_updated', () => {
+    expect(
+      spec.validateOptionalFieldShapes(
+        { ...REQUIRED_SHAPES, last_updated: '2026-02-30' },
+        'subagent-definition'
+      )
+    ).toEqual([expect.stringContaining('`last_updated` must be a real calendar date')]);
+    expect(
+      spec.validateOptionalFieldShapes(
+        { ...REQUIRED_SHAPES, last_updated: '2026-02-28' },
+        'subagent-definition'
+      )
+    ).toEqual([]);
+  });
+
   it('rejects a required field that is present but the wrong shape', () => {
     expect(spec.validateOptionalFieldShapes({ ...REQUIRED_SHAPES, title: [] })[0]).toContain(
       '`title` must be a string but is a list'
@@ -1542,5 +1616,68 @@ describe('review findings on the per-field commit', () => {
       expect(spec.hasBody('*Built by LightSpeedWP with open-source spirit!*\n')).toBe(false);
       expect(spec.hasBody('_Built by LightSpeedWP_\n')).toBe(false);
     });
+  });
+});
+
+describe('schema-defined optional field shapes on subagent definitions', () => {
+  const requiredSubagentFields = [
+    'name: example',
+    'description: Does a thing.',
+    'file_type: agent',
+    'title: T',
+    'last_updated: "2026-10-02"',
+  ];
+
+  const subagent = (extra) =>
+    `---\n${[...requiredSubagentFields, ...extra].join('\n')}\n---\n\nDo it.\n`;
+
+  it('rejects a non-array owners value on a root subagent profile', () => {
+    const result = check('agents/example.agent.md', subagent(['owners: 42']));
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('[optional-field-shape]');
+    expect(result.output).toContain('`owners`');
+  });
+
+  it('accepts a one-element owners array on a root subagent profile', () => {
+    const result = check('agents/example.agent.md', subagent(['owners: ["Team"]']));
+    expect(result.status).toBe(0);
+  });
+
+  it('does not reintroduce canonical-profile required fields or a separate class', () => {
+    // Only the required subagent fields plus one recognised optional field:
+    // version, tags, created_date, domain and stability are not required.
+    const result = check('agents/example.agent.md', subagent(['owners: ["Team"]']));
+    expect(result.status).toBe(0);
+    expect(spec.classify('agents/example.agent.md').class).toBe('subagent-definition');
+    expect(Object.hasOwn(spec.CLASS_FIELD_SETS, 'canonical-profile')).toBe(false);
+  });
+
+  it('rejects a scalar tags value using the canonical frontmatter schema', () => {
+    const result = check('agents/example.agent.md', subagent(['tags: "a"']));
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('[optional-field-shape]');
+    expect(result.output).toContain('`tags`');
+  });
+
+  it('maps Ajv errors into stable per-field findings', () => {
+    const fakeValidator = (frontmatter) => {
+      if (!Array.isArray(frontmatter.owners)) {
+        fakeValidator.errors = [
+          {
+            instancePath: '/owners',
+            keyword: 'type',
+            params: { type: 'array' },
+            message: 'must be array',
+          },
+        ];
+        return false;
+      }
+      fakeValidator.errors = null;
+      return true;
+    };
+    const bad = spec.schemaOptionalFieldFindings({ owners: 42 }, fakeValidator);
+    expect(bad).toHaveLength(1);
+    expect(bad[0]).toMatch(/^`owners` must be/);
+    expect(spec.schemaOptionalFieldFindings({ owners: ['Team'] }, fakeValidator)).toEqual([]);
   });
 });
