@@ -5,8 +5,8 @@
 # created from branches matching each type.
 #
 # Format: Each type has:
-#   - default_labels: Router-owned type/priority labels only (must exist in
-#     .github/labels.yml)
+#   - default_labels: Router-owned PR type labels only (must exist in
+#     .github/labels.yml). Branch-priority defaults remain in .github/labeler.yml.
 #   - area_keywords: Scope hints for review; file-based area labels are owned
 #     by .github/labeler.yml
 #
