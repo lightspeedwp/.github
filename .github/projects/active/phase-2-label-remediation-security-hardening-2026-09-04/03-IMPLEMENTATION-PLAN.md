@@ -113,7 +113,7 @@ This document outlines outstanding work, enhancements, and follow-up tasks from 
 - [ ] Integrated into CI/CD
 
 #### Files Involved
-- `scripts/hooks/pre-commit-agent-spec-validation.sh`
+- `hooks/pre-commit-agent-spec-validation.sh`
 - `.husky/pre-commit`
 - `.npm-run-all.json`
 

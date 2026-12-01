@@ -4,6 +4,7 @@
  */
 
 const yaml = require('js-yaml');
+const { hasTemplateValue } = require('../validate-frontmatter-freshness');
 
 // Mock today's date for testing
 const mockTodayUTC = '2026-08-19';
@@ -70,6 +71,13 @@ function validateFrontmatterFreshness(
 }
 
 describe('validate-frontmatter-freshness', () => {
+  it('recognises unresolved template metadata', () => {
+    expect(hasTemplateValue('{{LAST_UPDATED}}')).toBe(true);
+    expect(hasTemplateValue('{{VERSION}}')).toBe(true);
+    expect(hasTemplateValue('2026-11-30')).toBe(false);
+    expect(hasTemplateValue(undefined)).toBe(false);
+  });
+
   describe('extractFrontmatter', () => {
     it('should extract frontmatter from file with YAML block', () => {
       const content = `---

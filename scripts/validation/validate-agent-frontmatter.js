@@ -35,7 +35,6 @@ const agentFiles = agentDirs
       .readdirSync(dir)
       .filter((filename) => filename.endsWith('.agent.md'))
       .map((filename) => ({
-        filename,
         filePath: path.join(dir, filename),
         displayPath: path.relative(path.join(__dirname, '../..'), path.join(dir, filename)),
       }))
@@ -64,12 +63,11 @@ agentFiles.forEach(({ filePath, displayPath }) => {
     return;
   }
 
-  const raw = fs.readFileSync(filePath, 'utf8');
-  // Accept a UTF-8 BOM, blanks after the opener and CRLF, like the canonical hook.
-  const content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  const content = fs.readFileSync(filePath, 'utf8');
 
   // Extract frontmatter
-  const frontmatterMatch = content.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---/);
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const frontmatterMatch = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
 
   if (!frontmatterMatch) {
     console.log(`❌ ${displayPath}: No frontmatter found`);
@@ -82,15 +80,21 @@ agentFiles.forEach(({ filePath, displayPath }) => {
   try {
     const frontmatter = yaml.load(frontmatterMatch[1]);
 
-    if (!frontmatter || frontmatter.file_type !== 'agent') {
-      const fileTypeLabel = frontmatter?.file_type || 'missing';
-      console.log(`❌ ${displayPath}: Invalid (file_type=${fileTypeLabel})`);
+    if (!Object.hasOwn(frontmatter ?? {}, 'file_type')) {
+      const error = 'Missing file_type';
+      console.log(`❌ ${displayPath}: ${error}`);
       results.total++;
       results.failed++;
-      results.errors.push({
-        file: displayPath,
-        error: `file_type must be agent; received ${fileTypeLabel}`,
-      });
+      results.errors.push({ file: displayPath, error });
+      return;
+    }
+
+    if (frontmatter.file_type !== 'agent') {
+      const error = "Invalid file_type: expected 'agent'";
+      console.log(`❌ ${displayPath}: ${error}`);
+      results.total++;
+      results.failed++;
+      results.errors.push({ file: displayPath, error });
       return;
     }
 

@@ -6,7 +6,6 @@
  * Interactive tool to scaffold new agent specifications.
  * Usage: npm run create:agent
  * Usage: npm run create:agent -- --category governance
- * Usage: npm run create:agent -- --profile-only
  * Usage: npm run create:agent -- --batch agents.json
  *
  * @module scripts/create-agent-spec
@@ -15,12 +14,13 @@
 import fs from 'fs';
 import path from 'path';
 import url from 'url';
+import { resolveImplementationDir } from '../.github/scripts/implementation-path.js';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 
 // Configuration
-const PROJECT_ROOT = path.join(__dirname, '..');
-const AGENTS_DIR = path.join(PROJECT_ROOT, 'agents');
+const REPO_ROOT = path.join(__dirname, '..');
+const AGENTS_DIR = path.join(REPO_ROOT, 'agents');
 const TEMPLATE_PATH = path.join(__dirname, 'templates/agent.template.md');
 const VALID_CATEGORIES = [
   'governance',
@@ -38,6 +38,90 @@ const VALID_STATUSES = ['active', 'draft', 'deprecated'];
 const DEFAULT_VERSION = 'v1.0.0';
 
 /**
+ * Resolve and validate one implementation destination for every generator path.
+ * @param {unknown} value User-supplied implementation value.
+ * @returns {{valid: boolean, error?: string, implementationDir?: string, implementationPath?: string, implementationLink?: string}}
+ */
+/**
+ * Resolve symlinks in the deepest existing ancestor of a path, then re-append
+ * any not-yet-created segments. A destination may not exist yet, so the whole
+ * path cannot be passed to realpath directly.
+ * @param {string} target Absolute path.
+ * @returns {string} Absolute path with existing symlinks resolved.
+ */
+function resolveExistingAncestor(target) {
+  let existing = target;
+  const missing = [];
+  while (!fs.existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) break;
+    missing.unshift(path.basename(existing));
+    existing = parent;
+  }
+  return missing.reduce((acc, segment) => path.join(acc, segment), fs.realpathSync(existing));
+}
+
+function validateImplementationPath(value) {
+  if (typeof value !== 'string' || value.trim() === '') {
+    return { valid: false, error: 'Implementation path cannot be empty' };
+  }
+  const normalised = value.trim().replace(/\\/g, '/');
+  if (path.posix.isAbsolute(normalised) || path.win32.isAbsolute(value.trim())) {
+    return { valid: false, error: 'Implementation path must be relative' };
+  }
+  if (normalised.split('/').includes('..')) {
+    return { valid: false, error: 'Implementation path cannot contain parent traversal' };
+  }
+  // Every segment is written into YAML frontmatter and Markdown link
+  // destinations. Restrict all segments (not just the leaf) to the skill-name
+  // charset, so quotes, parentheses, backslashes and whitespace cannot corrupt
+  // generated files or truncate link destinations.
+  const segments = normalised.split('/').filter((segment) => segment !== '' && segment !== '.');
+  if (segments.some((segment) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(segment))) {
+    return { valid: false, error: 'Implementation path contains an invalid segment' };
+  }
+
+  const implementationPath = resolveImplementationDir(normalised, REPO_ROOT);
+  const relative = path.relative(AGENTS_DIR, implementationPath);
+  if (
+    relative === '' ||
+    relative === '..' ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
+    return { valid: false, error: 'Implementation path outside agents directory' };
+  }
+
+  // A symlinked ancestor can redirect a write outside agents/ even though the
+  // lexical path above looks contained. Resolve the deepest existing ancestor
+  // and confirm it is still inside the real agents directory.
+  const realAgentsDir = fs.realpathSync(AGENTS_DIR);
+  const realAncestor = resolveExistingAncestor(implementationPath);
+  const realRelative = path.relative(realAgentsDir, realAncestor);
+  if (
+    realRelative === '..' ||
+    realRelative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(realRelative)
+  ) {
+    return { valid: false, error: 'Implementation path outside agents directory' };
+  }
+
+  const relativePosix = relative.split(path.sep).join('/');
+  const rootRelativePosix = path.relative(REPO_ROOT, implementationPath).split(path.sep).join('/');
+  const skillName = path.basename(implementationPath);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skillName) || skillName.length > 64) {
+    return { valid: false, error: 'Implementation directory must be a valid skill name' };
+  }
+
+  return {
+    valid: true,
+    implementationDir: `${rootRelativePosix}/`,
+    implementationPath,
+    implementationLink: `./${relativePosix}`,
+  };
+}
+
+/**
  * Parse command-line arguments
  */
 function parseArgs() {
@@ -45,7 +129,6 @@ function parseArgs() {
   const result = {
     category: null,
     batchFile: null,
-    profileOnly: false,
     help: false,
     verbose: false,
   };
@@ -55,8 +138,6 @@ function parseArgs() {
       result.category = args[++i];
     } else if (args[i] === '--batch' && args[i + 1]) {
       result.batchFile = args[++i];
-    } else if (args[i] === '--profile-only') {
-      result.profileOnly = true;
     } else if (args[i] === '--help' || args[i] === '-h') {
       result.help = true;
     } else if (args[i] === '--verbose' || args[i] === '-v') {
@@ -80,34 +161,25 @@ Usage:
 Options:
   --category <name>    Pre-fill category (governance, automation, planning, tooling, integration, mode, analysis, infrastructure, data, communication)
   --batch <file>       Generate multiple agents from JSON file
-  --profile-only       Create only the root profile, without an implementation folder
   --verbose            Show detailed output
   --help               Show this help message
 
 Examples:
   npm run create:agent
   npm run create:agent -- --category governance
-  npm run create:agent -- --profile-only
   npm run create:agent -- --batch agents.json
 
 Batch File Format (agents.json):
 [
   {
-    "name": "simple-agent",
-    "description": "A profile-only agent",
-    "profileOnly": true,
-    "tools": ["read/readFile", "search/codebase"]
-  },
-  {
-    "name": "complex-agent",
-    "description": "An agent with implementation files",
-    "implementation": "agents/complex-agent/"
+    "name": "Agent Name",
+    "description": "Agent description",
+    "category": "governance",
+    "author": "Your Name",
+    "implementation": "agents/agent-name/",
+    "purpose": "What this agent does"
   }
 ]
-
-Omit profileOnly and implementation to keep the complex-agent default.
-Set profileOnly to true, or implementation to null/false, for a profile-only agent.
-Tools may be supplied as a YAML-style list of strings or a comma-separated string.
 `);
 }
 
@@ -234,88 +306,6 @@ function validateVersion(version) {
 }
 
 /**
- * Validate and normalise optional agent tools.
- */
-function validateTools(tools) {
-  if (tools === undefined || tools === null) {
-    return { valid: true, tools: [] };
-  }
-
-  let values;
-  if (typeof tools === 'string') {
-    if (!tools.trim()) {
-      return { valid: true, tools: [] };
-    }
-    values = tools.split(',');
-  } else if (Array.isArray(tools)) {
-    values = tools;
-  } else {
-    return {
-      valid: false,
-      error: 'Tools must be an array of strings or a comma-separated string',
-    };
-  }
-
-  const normalised = [];
-  for (const tool of values) {
-    if (typeof tool !== 'string' || !tool.trim()) {
-      return {
-        valid: false,
-        error: 'Every tool must be a non-empty string',
-      };
-    }
-
-    const value = tool.trim();
-    if (/[\r\n]/.test(value)) {
-      return { valid: false, error: 'Tool names cannot contain line breaks' };
-    }
-    normalised.push(value);
-  }
-
-  return { valid: true, tools: normalised };
-}
-
-/**
- * Resolve an optional implementation folder within agents/.
- * Undefined keeps the complex-agent default; null, false and empty strings
- * explicitly select a profile-only agent.
- */
-function resolveImplementationDirectory(agentName, implementation) {
-  if (implementation === undefined) {
-    return `agents/${agentName}/`;
-  }
-
-  if (
-    implementation === null ||
-    implementation === false ||
-    (typeof implementation === 'string' && !implementation.trim())
-  ) {
-    return null;
-  }
-
-  if (typeof implementation !== 'string') {
-    throw new Error('implementation must be a path string, null, or false');
-  }
-
-  const root = path.resolve(PROJECT_ROOT);
-  const agentsRoot = path.resolve(AGENTS_DIR);
-  const implementationPath = path.resolve(root, implementation.trim());
-  const relativePath = path.relative(agentsRoot, implementationPath);
-
-  if (
-    !relativePath ||
-    relativePath === '..' ||
-    relativePath.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relativePath)
-  ) {
-    throw new Error('implementation path outside agents directory');
-  }
-
-  const repositoryPath = path.join('agents', relativePath);
-  return `${repositoryPath.split(path.sep).join('/')}/`;
-}
-
-/**
  * Get current date in YYYY-MM-DD format
  */
 function getCurrentDate() {
@@ -360,7 +350,7 @@ async function prompt(question, defaultValue = null, validator = null) {
 /**
  * Interactive flow to gather agent specification details
  */
-async function gatherAgentDetails(prefilledCategory = null, profileOnly = false) {
+async function gatherAgentDetails(prefilledCategory = null) {
   console.log('\n🚀 Agent Specification Generator\n');
   console.log('Answer the following questions to create your agent specification.\n');
 
@@ -370,11 +360,14 @@ async function gatherAgentDetails(prefilledCategory = null, profileOnly = false)
     agentName = await prompt("Agent name (kebab-case, e.g., 'my-agent')", null, validateAgentName);
   }
 
-  // Display name and governance title
-  const displayName = agentName
+  // Display name (for markdown)
+  // The display name is the complete heading text: append the suffix only
+  // when the title-cased name does not already end in 'Agent'.
+  const title = agentName
     .split('-')
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ');
+  const displayName = /\bAgent$/i.test(title) ? title : `${title} Agent`;
 
   // Description
   let description = null;
@@ -420,20 +413,13 @@ async function gatherAgentDetails(prefilledCategory = null, profileOnly = false)
     );
   }
 
-  // Optional tools
-  let toolsInput = null;
-  while (toolsInput === null) {
-    toolsInput = await prompt('Tools (comma-separated, optional)', '', validateTools);
-  }
-  const tools = validateTools(toolsInput).tools;
-
   // Implementation directory
-  const implementationDir = profileOnly ? null : `agents/${agentName}/`;
-  if (implementationDir) {
-    console.log(`Implementation directory: ${implementationDir}`);
-  } else {
-    console.log('Profile-only mode: no implementation directory will be created.');
+  const implementation = validateImplementationPath(`agents/${agentName}/`);
+  if (!implementation.valid) {
+    throw new Error(implementation.error);
   }
+  const { implementationDir } = implementation;
+  console.log(`Implementation directory: ${implementationDir}`);
 
   const createdDate = getCurrentDate();
   const lastUpdated = getCurrentDate();
@@ -447,11 +433,21 @@ async function gatherAgentDetails(prefilledCategory = null, profileOnly = false)
     version,
     author,
     purpose,
-    tools,
     implementationDir,
+    implementationPath: implementation.implementationPath,
+    implementationLink: implementation.implementationLink,
     createdDate,
     lastUpdated,
   };
+}
+
+/**
+ * Keep a display name on one line in every generated heading and YAML value.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function normaliseDisplayName(value) {
+  return String(value).replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -463,54 +459,16 @@ function escapeYamlString(value) {
 }
 
 /**
- * Include or remove an optional template block.
- */
-function renderTemplateBlock(content, name, include) {
-  if (include) {
-    return content.replace(new RegExp(`{{#${name}}}\\n?|{{/${name}}}\\n?`, 'g'), '');
-  }
-
-  return content.replace(new RegExp(`{{#${name}}}[\\s\\S]*?{{/${name}}}\\n?`, 'g'), '');
-}
-
-/**
  * Generate spec file content from template and values
  */
 function generateSpecContent(details) {
   let content = fs.readFileSync(TEMPLATE_PATH, 'utf-8');
-  const hasImplementation = Boolean(details.implementationDir);
-  const toolsValidation = validateTools(details.tools);
-
-  if (!toolsValidation.valid) {
-    throw new Error(toolsValidation.error);
-  }
-
-  content = renderTemplateBlock(content, 'IMPLEMENTATION', hasImplementation);
-  content = renderTemplateBlock(content, 'TOOLS', toolsValidation.tools.length > 0);
-
-  // Give the frontmatter scalar its own YAML-safe value while keeping the raw path available.
-  content = content.replace(
-    'implementation: "{{IMPLEMENTATION}}"',
-    'implementation: "{{IMPLEMENTATION_YAML}}"'
-  );
-
-  const implementation = hasImplementation ? details.implementationDir : '';
-  const implementationFolder = hasImplementation
-    ? path
-        .relative(AGENTS_DIR, path.resolve(PROJECT_ROOT, implementation))
-        .split(path.sep)
-        .join('/')
-    : '';
-  const implementationLink = implementationFolder
-    .split('/')
-    .map((segment) => encodeURIComponent(segment).replace(/\(/g, '%28').replace(/\)/g, '%29'))
-    .join('/');
-  const toolsYaml = toolsValidation.tools.map((tool) => `- ${JSON.stringify(tool)}`).join('\n  ');
 
   const replacements = {
     '{{NAME}}': escapeYamlString(details.agentName),
-    '{{DISPLAY_NAME_YAML}}': escapeYamlString(details.displayName),
-    '{{DISPLAY_NAME}}': details.displayName,
+    '{{AGENT_NAME}}': details.agentName,
+    // The heading must be a single line; a batch name may contain newlines.
+    '{{DISPLAY_NAME}}': normaliseDisplayName(details.displayName),
     '{{DESCRIPTION}}': escapeYamlString(details.description),
     '{{CATEGORY}}': escapeYamlString(details.category),
     '{{STATUS}}': escapeYamlString(details.status),
@@ -518,20 +476,18 @@ function generateSpecContent(details) {
     '{{CREATED_DATE}}': escapeYamlString(details.createdDate),
     '{{LAST_UPDATED}}': escapeYamlString(details.lastUpdated),
     '{{AUTHOR}}': escapeYamlString(details.author),
-    '{{IMPLEMENTATION_YAML}}': escapeYamlString(implementation),
-    '{{IMPLEMENTATION}}': implementation,
-    '{{IMPLEMENTATION_FOLDER}}': implementationFolder,
-    '{{IMPLEMENTATION_LINK}}': implementationLink,
-    '{{TOOLS}}': toolsYaml,
+    '{{IMPLEMENTATION}}': details.implementationDir,
+    '{{IMPLEMENTATION_DIR}}': details.implementationDir.replace(/\/$/, ''),
+    '{{IMPLEMENTATION_LINK}}': details.implementationLink,
     '{{PURPOSE}}': details.purpose,
   };
 
-  // Resolve placeholders once so values containing placeholders or dollar sequences stay literal.
-  content = content.replace(/\{\{[A-Z_]+\}\}/g, (placeholder) =>
-    Object.hasOwn(replacements, placeholder) ? replacements[placeholder] : placeholder
+  // One pass with a function replacer: user values are inserted literally, so
+  // `$&`, `$$` and `$\`` keep their meaning and inserted text is never
+  // re-expanded by a later placeholder substitution.
+  return content.replace(/\{\{[A-Z_]+\}\}/g, (token) =>
+    Object.hasOwn(replacements, token) ? replacements[token] : token
   );
-
-  return content;
 }
 
 /**
@@ -544,18 +500,94 @@ function writeSpecFile(details, content) {
 }
 
 /**
+ * Generate the implementation SKILL.md with the required open-spec metadata.
+ */
+function generateSkillContent(details) {
+  const name = path.basename(details.implementationPath);
+  return `---
+name: "${escapeYamlString(name)}"
+description: "${escapeYamlString(details.description)}"
+---
+
+# ${normaliseDisplayName(details.displayName)}
+
+${details.description}
+`;
+}
+
+/**
+ * Generate the implementation README with repository document metadata.
+ */
+function generateReadmeContent(details) {
+  // Resolve symlinked ancestors so links are calculated from the directory the
+  // README is actually written to, not from a shorter alias path.
+  const declaredDir = details.implementationPath || path.join(AGENTS_DIR, details.agentName);
+  const implementationDir = resolveExistingAncestor(declaredDir);
+  const linkTo = (repoRelative) =>
+    path.relative(implementationDir, path.join(REPO_ROOT, repoRelative)).split(path.sep).join('/');
+  const displayName = normaliseDisplayName(details.displayName);
+  const body = [
+    `# ${displayName} Implementation`,
+    '',
+    details.description,
+    '',
+    '## Overview',
+    '',
+    `Implementation folder for the ${displayName} specification. It holds the open-spec skill entry point and the supporting files the agent needs. The parent spec records the agent purpose, responsibilities and operating modes.`,
+    '',
+    '## Quick Start',
+    '',
+    'Open SKILL.md for the agent instructions, then run npm run validate:agents to check the generated frontmatter.',
+    '',
+    '## Installation',
+    '',
+    'No build step is required. Keep this folder at the repository-relative path recorded in the parent spec and commit it with the spec.',
+    '',
+    '## Usage',
+    '',
+    'Load the parent spec and follow its Implementation Reference to SKILL.md. Add assets, scripts and tests here as the implementation grows.',
+    '',
+    '## Structure',
+    '',
+    '- SKILL.md: open-spec skill entry point with name and description.',
+    '- README.md: this folder guide.',
+    '',
+    '## Template References',
+    '',
+    `- [Agent spec template](${linkTo('scripts/templates/agent.template.md')})`,
+    `- [README standards](${linkTo('.github/instructions/readme.instructions.md')})`,
+    `- [Folder README guidance](${linkTo('instructions/community-standards.instructions.md')})`,
+    '',
+    '## Related Files',
+    '',
+    `- [Parent spec](${linkTo(`agents/${details.agentName}.agent.md`)})`,
+    '- [Skill entry point](./SKILL.md)',
+    `- [Portable README standards](${linkTo('instructions/readme.instructions.md')})`,
+  ].join('\n');
+
+  return `---
+title: "${escapeYamlString(`${displayName} Implementation`)}"
+description: "Implementation notes for ${escapeYamlString(displayName)}."
+last_updated: "${escapeYamlString(details.lastUpdated)}"
+owners: ["${escapeYamlString(details.author)}"]
+file_type: "documentation"
+language: "en"
+version: "${escapeYamlString(details.version)}"
+tags: ["agent", "implementation"]
+status: "${escapeYamlString(details.status)}"
+stability: "stable"
+domain: "${escapeYamlString(details.category)}"
+---
+
+${body}
+`;
+}
+
+/**
  * Create directory structure for implementation
  */
 function createImplementationDirectory(details) {
-  if (!details.implementationDir) {
-    return false;
-  }
-
-  const implementationDir = resolveImplementationDirectory(
-    details.agentName,
-    details.implementationDir
-  );
-  const implPath = path.resolve(PROJECT_ROOT, implementationDir);
+  const implPath = details.implementationPath;
 
   if (!fs.existsSync(implPath)) {
     fs.mkdirSync(implPath, { recursive: true });
@@ -564,17 +596,9 @@ function createImplementationDirectory(details) {
     const skillMdPath = path.join(implPath, 'SKILL.md');
     const readmePath = path.join(implPath, 'README.md');
 
-    fs.writeFileSync(
-      skillMdPath,
-      `---\nname: ${JSON.stringify(details.agentName)}\ndescription: ${JSON.stringify(details.description)}\n---\n\n# ${details.displayName}\n\n${details.description}\n`,
-      'utf-8'
-    );
+    fs.writeFileSync(skillMdPath, generateSkillContent(details), 'utf-8');
 
-    fs.writeFileSync(
-      readmePath,
-      `# ${details.displayName} Implementation\n\nImplementation details coming soon.\n`,
-      'utf-8'
-    );
+    fs.writeFileSync(readmePath, generateReadmeContent(details), 'utf-8');
 
     return true;
   }
@@ -665,45 +689,29 @@ async function processBatchFile(batchFilePath) {
 
       const author = String(agent.author || 'LightSpeed Team').trim();
       const purpose = String(agent.purpose || description).trim();
-      const displayName = String(agent.title || '').trim() || String(agent.name).trim();
-      const toolsValidation = validateTools(agent.tools);
-      if (!toolsValidation.valid) {
-        console.error(`❌ ${agent.name}: ${toolsValidation.error}`);
-        failed++;
-        continue;
-      }
 
-      if (agent.profileOnly !== undefined && typeof agent.profileOnly !== 'boolean') {
-        console.error(`❌ ${agent.name}: profileOnly must be a boolean`);
+      const implementation = validateImplementationPath(
+        agent.implementation || `agents/${agentName}/`
+      );
+      if (!implementation.valid) {
+        console.error(`❌ ${agent.name}: ${implementation.error}`);
         failed++;
         continue;
       }
-
-      let implementationDir;
-      try {
-        if (agent.profileOnly && agent.implementation !== undefined) {
-          throw new Error('profileOnly cannot be combined with implementation');
-        }
-        implementationDir = agent.profileOnly
-          ? null
-          : resolveImplementationDirectory(agentName, agent.implementation);
-      } catch (error) {
-        console.error(`❌ ${agent.name}: ${error.message}`);
-        failed++;
-        continue;
-      }
+      const { implementationDir } = implementation;
 
       const details = {
         agentName,
-        displayName,
+        displayName: normaliseDisplayName(agent.name),
         description,
         category,
         status,
         version,
         author,
         purpose,
-        tools: toolsValidation.tools,
         implementationDir,
+        implementationPath: implementation.implementationPath,
+        implementationLink: implementation.implementationLink,
         createdDate: getCurrentDate(),
         lastUpdated: getCurrentDate(),
       };
@@ -727,6 +735,18 @@ async function processBatchFile(batchFilePath) {
   }
 }
 
+function formatNextSteps(specPath, details) {
+  const implementationDisplay = details.implementationPath
+    ? `${path.relative(REPO_ROOT, details.implementationPath).split(path.sep).join('/')}/`
+    : details.implementationDir;
+  return [
+    `   1. Review the generated spec at: ${specPath}`,
+    `   2. Add implementation files to: ${implementationDisplay}`,
+    '   3. Run validation: npm run validate:agents',
+    '   4. Commit and push to your branch',
+  ];
+}
+
 /**
  * Main entry point
  */
@@ -738,20 +758,13 @@ async function main() {
     process.exit(0);
   }
 
-  if (options.batchFile && options.profileOnly) {
-    console.error(
-      '❌ --batch cannot be combined with --profile-only; set profileOnly in each batch entry instead.'
-    );
-    process.exit(1);
-  }
-
   if (options.batchFile) {
     await processBatchFile(options.batchFile);
     return;
   }
 
   // Interactive mode
-  const details = await gatherAgentDetails(options.category, options.profileOnly);
+  const details = await gatherAgentDetails(options.category);
 
   if (!details) {
     console.error('\n❌ Specification generation cancelled');
@@ -765,28 +778,39 @@ async function main() {
 
   console.log(`✅ Spec file created: ${specPath}`);
 
-  // Create the optional implementation directory
-  if (details.implementationDir) {
-    const dirCreated = createImplementationDirectory(details);
-    if (dirCreated) {
-      console.log(`✅ Implementation directory created: ${details.implementationDir}`);
-    }
+  // Create implementation directory
+  const dirCreated = createImplementationDirectory(details);
+  if (dirCreated) {
+    console.log(`✅ Implementation directory created: ${details.implementationDir}`);
   }
 
   console.log('\n✨ Agent specification generated successfully!\n');
   console.log('📋 Next steps:');
-  console.log(`   1. Review the generated spec at: ${specPath}`);
-  if (details.implementationDir) {
-    console.log(`   2. Add implementation files to: ${details.implementationDir}`);
-  } else {
-    console.log(`   2. Add agents/${details.agentName}/ later only if implementation is needed`);
-  }
-  console.log('   3. Run validation: npm run validate:agents');
-  console.log('   4. Commit and push to your branch\n');
+  for (const step of formatNextSteps(specPath, details)) console.log(step);
+  console.log('');
 }
 
-// Run main
-main().catch((error) => {
-  console.error('❌ Error:', error.message);
-  process.exit(1);
-});
+const isMain =
+  process.argv[1] && url.pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isMain) {
+  main().catch((error) => {
+    console.error('❌ Error:', error.message);
+    process.exit(1);
+  });
+}
+
+export {
+  AGENTS_DIR,
+  DEFAULT_VERSION,
+  REPO_ROOT,
+  VALID_CATEGORIES,
+  VALID_STATUSES,
+  createImplementationDirectory,
+  escapeYamlString,
+  formatNextSteps,
+  generateReadmeContent,
+  generateSkillContent,
+  generateSpecContent,
+  validateImplementationPath,
+};

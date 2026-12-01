@@ -106,7 +106,7 @@ Currently:
   - Full test suite (116 tests)
   - Frontmatter validation for changed markdown files
   - Codecov integration
-- [x] Pre-commit hook (`scripts/hooks/meta-agent-validate.sh`)
+- [x] Pre-commit hook (`hooks/meta-agent-validate.sh`)
   - Local validation before commits
   - Frontmatter schema validation
   - <1s performance per file

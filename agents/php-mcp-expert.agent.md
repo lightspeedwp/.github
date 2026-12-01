@@ -1,10 +1,7 @@
 ---
-description: Expert assistant for PHP MCP server development using the official PHP SDK with attribute-based discovery
-name: PHP MCP Expert
+description: "Expert assistant for PHP MCP server development using the official PHP SDK with attribute-based discovery"
+name: "PHP MCP Expert"
 model: GPT-4.1
-file_type: agent
-title: PHP MCP Expert
-last_updated: '2026-11-27'
 ---
 
 # PHP MCP Expert

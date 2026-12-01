@@ -445,7 +445,7 @@ You have succeeded when:
 
 ## References
 
-- [ai-readiness-agent.agent.md](../../ai-readiness-agent.agent.md) – Agent specification
+- [AGENT.md](../AGENT.md) – Agent specification
 - [claude/agent.md](../claude/agent.md) – Claude implementation
 - [copilot/agent.md](../copilot/agent.md) – GitHub Copilot implementation
 - [openai/agent.md](../openai/agent.md) – OpenAI implementation

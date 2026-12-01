@@ -1,5 +1,5 @@
 /**
- * Contract tests for the branch types shared by the validators and AGENTS.md.
+ * Contract tests for the branch types shared by the validators and CLAUDE.md.
  *
  * @module scripts/validation/__tests__/validate-branch-names.test.js
  */
@@ -52,14 +52,16 @@ const EXPECTED_ALLOWED_TYPES = [
 /**
  * Extract the branch-type table from the canonical repository guidance.
  *
- * @param {string} markdown - AGENTS.md contents.
+ * @param {string} markdown - CLAUDE.md contents.
  * @returns {{ type: string, example: string }[]} Documented table rows.
  */
 function extractDocumentedBranchTypes(markdown) {
-  const section = markdown.match(/### Allowed Type Values \(Use Exactly\)([\s\S]*?)(?=^### )/m);
+  const section = markdown.match(
+    /### Allowed Type Values \(Use Exactly\)([\s\S]*?)### FORBIDDEN Prefixes/
+  );
 
   if (!section) {
-    throw new Error('AGENTS.md is missing the allowed branch-type section');
+    throw new Error('CLAUDE.md is missing the allowed branch-type section');
   }
 
   return [...section[1].matchAll(/^\| `([a-z0-9]+)` .* \| `([^`]+)` \|$/gm)].map(
@@ -104,7 +106,7 @@ describe('branch type contract', () => {
     'utf8'
   );
   const agentsMd = fs.readFileSync(path.resolve(__dirname, '../../../AGENTS.md'), 'utf8');
-  const documentedTypes = extractDocumentedBranchTypes(agentsMd);
+  const documentedTypes = extractDocumentedBranchTypes(claudeMd);
   const instructionTypes = extractInstructionBranchTypes(branchInstructions);
   const instructionExamples = extractBranchExamples(
     branchInstructions.match(
@@ -141,19 +143,8 @@ describe('branch type contract', () => {
     expect(validateBranchName(branchName).valid).toBe(false);
   });
 
-  test('keeps the AGENTS.md type table aligned with the canonical validator', () => {
+  test('keeps the CLAUDE.md type table aligned with the canonical validator', () => {
     expect(documentedTypes.map(({ type }) => type)).toEqual(EXPECTED_ALLOWED_TYPES);
-  });
-
-  test('loads the shared branch rules through CLAUDE.md without duplicating the table', () => {
-    const activeImport = /^@AGENTS\.md[ \t]*$/m;
-
-    expect(claudeMd).toMatch(activeImport);
-    expect(claudeMd).not.toMatch(/### Allowed Type Values \(Use Exactly\)/);
-  });
-
-  test('does not treat a code-span mention as the CLAUDE.md import', () => {
-    expect('Shared rules live in `@AGENTS.md` for reference.').not.toMatch(/^@AGENTS\.md[ \t]*$/m);
   });
 
   test('keeps the portable branch instructions aligned with the validators', () => {

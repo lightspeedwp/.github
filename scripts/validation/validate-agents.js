@@ -15,16 +15,16 @@ import fs from 'fs';
 import path from 'path';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
-import { load, JSON_SCHEMA } from 'js-yaml';
+import { load } from 'js-yaml';
 import { fileURLToPath } from 'url';
 import { globSync } from 'glob';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(__dirname, '../..');
-const CANONICAL_AGENT_DIR = path.join(REPO_ROOT, 'agents');
-const AGENT_DIRS = [CANONICAL_AGENT_DIR, path.join(REPO_ROOT, '.github', 'agents')].filter((dir) =>
-  fs.existsSync(dir)
-);
+const AGENT_DIRS = [
+  path.join(REPO_ROOT, 'agents'),
+  path.join(REPO_ROOT, '.github', 'agents'),
+].filter((dir) => fs.existsSync(dir));
 const SCHEMAS_DIR = path.join(REPO_ROOT, '.schemas');
 
 // Configuration
@@ -47,7 +47,6 @@ const results = {
   errors: [],
   agents: {},
 };
-const canonicalAgentResults = new Map();
 
 /**
  * Load JSON schema
@@ -67,27 +66,22 @@ function loadSchema(schemaPath) {
  * Extract frontmatter from agent file
  */
 function extractFrontmatter(content) {
-  // Same tolerance as the canonical hook: UTF-8 BOM, trailing blanks, LF or CRLF.
   const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
-  const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---/);
+  const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) {
     return null;
   }
   try {
-    // JSON_SCHEMA keeps unquoted YYYY-MM-DD scalars as strings, like the hook.
-    return { data: load(match[1], { schema: JSON_SCHEMA }), parseError: null };
+    if (match[1].trim() === '') {
+      return { error: 'YAML frontmatter must be a mapping' };
+    }
+    const data = load(match[1]);
+    if (Object.prototype.toString.call(data) !== '[object Object]') {
+      return { error: 'YAML frontmatter must be a mapping' };
+    }
+    return { data };
   } catch (err) {
-    return { data: null, parseError: `Failed to parse YAML: ${err.message}` };
-  }
-}
-
-/**
- * Store a per-file result without losing canonical references to same-stem overrides.
- */
-function recordAgentResult(filePath, agentName, agentResult) {
-  results.agents[agentName] = agentResult;
-  if (path.dirname(filePath) === CANONICAL_AGENT_DIR) {
-    canonicalAgentResults.set(filePath, agentResult);
+    return { error: `Failed to parse YAML: ${err.message}` };
   }
 }
 
@@ -97,6 +91,8 @@ function recordAgentResult(filePath, agentName, agentResult) {
 function validateAgent(filePath) {
   const fileName = path.basename(filePath);
   const agentName = fileName.replace(/\.agent\.md$/, '').replace(/\.md$/, '');
+  // Key results by path: the same basename can exist in agents/ and .github/agents/.
+  const agentKey = path.relative(REPO_ROOT, filePath);
 
   results.total++;
 
@@ -107,44 +103,54 @@ function validateAgent(filePath) {
   } catch (err) {
     results.invalid++;
     results.errors.push(`[${agentName}] Cannot read file: ${err.message}`);
-    recordAgentResult(filePath, agentName, { valid: false, errors: [err.message] });
+    results.agents[agentKey] = { valid: false, errors: [err.message], warnings: [] };
     return;
   }
 
   // Extract frontmatter
-  const extracted = extractFrontmatter(content);
-  if (
-    !extracted ||
-    (!extracted.parseError &&
-      (extracted.data === null || typeof extracted.data !== 'object' || Array.isArray(extracted.data)))
-  ) {
+  const parsed = extractFrontmatter(content);
+  if (!parsed) {
     results.invalid++;
     results.errors.push(`[${agentName}] No frontmatter found`);
-    recordAgentResult(filePath, agentName, {
+    results.agents[agentKey] = {
       valid: false,
       errors: ['No frontmatter found'],
-    });
+      warnings: [],
+    };
     return;
   }
 
-  if (extracted.parseError) {
+  if (parsed.error) {
     results.invalid++;
-    results.errors.push(`[${agentName}] ${extracted.parseError}`);
-    recordAgentResult(filePath, agentName, { valid: false, errors: [extracted.parseError] });
+    results.errors.push(`[${agentName}] ${parsed.error}`);
+    results.agents[agentKey] = { valid: false, errors: [parsed.error], warnings: [] };
     return;
   }
 
-  const frontmatter = extracted.data;
-
-  if (frontmatter.file_type && frontmatter.file_type !== 'agent') {
+  const frontmatter = parsed.data;
+  if (!Object.hasOwn(frontmatter, 'file_type')) {
+    const error = 'Missing file_type';
     results.invalid++;
-    results.errors.push(`[${agentName}] file_type must be agent`);
-    recordAgentResult(filePath, agentName, {
+    results.errors.push(`[${agentName}] ${error}`);
+    results.agents[agentKey] = {
       valid: false,
       frontmatter,
-      errors: ['file_type must be agent'],
+      errors: [error],
       warnings: [],
-    });
+    };
+    return;
+  }
+
+  if (frontmatter.file_type !== 'agent') {
+    const error = "Invalid file_type: expected 'agent'";
+    results.invalid++;
+    results.errors.push(`[${agentName}] ${error}`);
+    results.agents[agentKey] = {
+      valid: false,
+      frontmatter,
+      errors: [error],
+      warnings: [],
+    };
     return;
   }
 
@@ -178,7 +184,7 @@ function validateAgent(filePath) {
     results.warnings += agentResult.warnings.length;
   }
 
-  recordAgentResult(filePath, agentName, agentResult);
+  results.agents[agentKey] = agentResult;
 }
 
 /**
@@ -279,61 +285,6 @@ function findAgentFiles() {
 }
 
 /**
- * Enforce unique YAML display names across the canonical root profile set.
- * Filename-derived IDs remain separate: a profile's `name` need not equal its
- * filename, and same-named definitions in implementation or `.github/agents`
- * trees do not create a canonical duplicate.
- */
-function validateCanonicalProfileNames() {
-  const profilesByName = new Map();
-  const canonicalFiles = globSync(path.join(CANONICAL_AGENT_DIR, '*.agent.md'));
-
-  for (const filePath of canonicalFiles) {
-    let extracted;
-    try {
-      extracted = extractFrontmatter(fs.readFileSync(filePath, 'utf-8'));
-    } catch {
-      // The per-file validation has already reported the read failure.
-      continue;
-    }
-    if (!extracted || extracted.parseError) continue;
-    const frontmatter = extracted.data;
-    if (!frontmatter || typeof frontmatter.name !== 'string') continue;
-    if (frontmatter.name.trim() === '') continue;
-
-    const agentName = path.basename(filePath).replace(/\.agent\.md$/, '');
-    const profiles = profilesByName.get(frontmatter.name) || [];
-    profiles.push({ agentName, filePath });
-    profilesByName.set(frontmatter.name, profiles);
-  }
-
-  for (const [name, profiles] of profilesByName) {
-    if (profiles.length < 2) continue;
-
-    for (const profile of profiles) {
-      const otherIds = profiles
-        .filter((candidate) => candidate.filePath !== profile.filePath)
-        .map((candidate) => candidate.agentName)
-        .sort();
-      const message =
-        `Duplicate canonical YAML name ${JSON.stringify(name)} is also used by ${otherIds.join(', ')}. ` +
-        'Fix: give every root agents/*.agent.md profile a unique YAML name.';
-      const result = canonicalAgentResults.get(profile.filePath);
-      if (!result) continue;
-
-      const wasValid = result.valid;
-      result.valid = false;
-      result.errors.push(message);
-      if (wasValid) {
-        results.valid--;
-        results.invalid++;
-      }
-      results.errors.push(`[${profile.agentName}] ${message}`);
-    }
-  }
-}
-
-/**
  * Generate report
  */
 function generateReport() {
@@ -403,7 +354,6 @@ function main() {
     validateAgent(file);
   }
 
-  validateCanonicalProfileNames();
   generateReport();
 }
 

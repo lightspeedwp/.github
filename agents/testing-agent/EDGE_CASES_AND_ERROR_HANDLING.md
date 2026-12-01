@@ -253,7 +253,7 @@ When an edge case test fails in CI:
 
 **Related documentation:**
 
-- [Playwright Testing Agent](../testing-agent.agent.md) — core agent specification
+- [Playwright Testing Agent](./AGENT.md) — core agent specification
 - [How to Test the Playwright Testing Agent](./TESTING.md) — packaging and provider validation
 - [Test Pack Builder](./skills/agent-attached/hermes/test-pack-builder/SKILL.md) — creating review-ready test packs
 
