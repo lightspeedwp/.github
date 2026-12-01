@@ -99,6 +99,10 @@ run_test_suite \
   "$SCRIPT_DIR/../../../hooks/__tests__/meta-agent-validate.test.sh"
 
 run_test_suite \
+  "PR Checklist Hook Tests" \
+  "$SCRIPT_DIR/../../../hooks/__tests__/pr-checklist-validator.test.sh"
+
+run_test_suite \
   "Validation Script Unit Tests" \
   "$SCRIPT_DIR/validate-agent-specs.test.js"
 
