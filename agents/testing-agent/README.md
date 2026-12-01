@@ -50,7 +50,7 @@ status: active
 > **Historical snapshot — reference only.** This is a point-in-time export
 > captured at migration. It is **not kept in sync** with the live agent and is
 > **not an integrity gate**; some files have been edited since. Canonical
-> behaviour lives in [`AGENT.md`](../testing-agent.agent.md),
+> behaviour lives in [`AGENT.md`](./AGENT.md),
 > [`shared/core-prompt.md`](./shared/core-prompt.md), and the live
 > `test-pack-builder` skill — see AGENT.md §"Preserved Source Export".
 

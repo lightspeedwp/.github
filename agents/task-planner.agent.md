@@ -1,35 +1,7 @@
 ---
-description: Task planner for creating actionable implementation plans - Brought to you by microsoft/edge-ai
-name: Task Planner Instructions
-tools:
-  - changes
-  - search/codebase
-  - edit/editFiles
-  - extensions
-  - fetch
-  - findTestFiles
-  - githubRepo
-  - new
-  - openSimpleBrowser
-  - problems
-  - runCommands
-  - runNotebooks
-  - runTests
-  - search
-  - search/searchResults
-  - runCommands/terminalLastCommand
-  - runCommands/terminalSelection
-  - testFailure
-  - usages
-  - vscodeAPI
-  - terraform
-  - Microsoft Docs
-  - azure_get_schema_for_Bicep
-  - context7
-  - Read
-file_type: agent
-title: Task Planner Instructions
-last_updated: '2026-11-27'
+description: "Task planner for creating actionable implementation plans - Brought to you by microsoft/edge-ai"
+name: "Task Planner Instructions"
+tools: ["changes", "search/codebase", "edit/editFiles", "extensions", "fetch", "findTestFiles", "githubRepo", "new", "openSimpleBrowser", "problems", "runCommands", "runNotebooks", "runTests", "search", "search/searchResults", "runCommands/terminalLastCommand", "runCommands/terminalSelection", "testFailure", "usages", "vscodeAPI", "terraform", "Microsoft Docs", "azure_get_schema_for_Bicep", "context7"]
 ---
 
 # Task Planner Instructions

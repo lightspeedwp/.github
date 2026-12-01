@@ -426,7 +426,7 @@ Next steps:
 
 ## Related Documentation
 
-- [design-partner-agent.agent.md](../../design-partner-agent.agent.md) – Complete agent specification
+- [AGENT.md](../AGENT.md) – Complete agent specification
 - [../claude/agent.md](../claude/agent.md) – Claude implementation
 - [skills.yaml](./skills.yaml) – Skill definitions
 - [../openai/agent.md](../openai/agent.md) – OpenAI implementation

@@ -1,37 +1,15 @@
 #!/usr/bin/env node
 
 /**
- * Canonical root-profile inventory for the Phase 4 report.
- *
- * Profile validation uses the canonical agent-spec-validator. Implementation
- * folders are optional, so checkAllAgents() records one entry per root profile
- * instead of imposing the legacy seven-component folder template. checkAgent()
- * remains available for explicit folder audits.
+ * Agent Structure Checker (T035)
+ * Phase 4: Standardize Agent Folder Structure
+ * Validates that all agents conform to the 7-component folder structure
  */
 
 import fs from 'fs';
-import { createRequire } from 'module';
 import path from 'path';
 import PackageJsonValidator from './package-json-validator.js';
-
-const moduleRequire = createRequire(import.meta.url);
-const { validate: validateAgentProfile } = moduleRequire('../../../hooks/agent-spec-validator');
-const yaml = moduleRequire('js-yaml');
-const { splitFrontmatter } = moduleRequire('./skills-spec.js');
-
-/**
- * Read a root profile's YAML `name`, or undefined when it is missing or unreadable.
- * Parse problems are reported by the profile validator, so they are ignored here.
- */
-function readProfileName(profilePath) {
-  try {
-    const split = splitFrontmatter(fs.readFileSync(profilePath, 'utf8'));
-    const data = split ? yaml.load(split.frontmatter, { schema: yaml.JSON_SCHEMA }) : null;
-    return typeof data?.name === 'string' && data.name.trim() !== '' ? data.name : undefined;
-  } catch {
-    return undefined;
-  }
-}
+import { NON_AGENT_DIRS } from './package-conventions.js';
 
 /**
  * Required components for agent structure (7-item template)
@@ -319,57 +297,24 @@ class StructureChecker {
       return this.results;
     }
 
-    const profiles = fs
-      .readdirSync(this.agentsDir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith('.agent.md'))
-      .map((entry) => entry.name)
-      .sort();
+    // Scope decision: agents/_template-agent is the scaffold used to create
+    // new agents, not an audited agent. Counting it would distort the audit
+    // totals, so exclude it here while ordinary agent directories stay in scope.
+    const entries = fs.readdirSync(this.agentsDir, { withFileTypes: true });
+    const agentDirs = entries
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          !entry.name.startsWith('.') &&
+          !NON_AGENT_DIRS.has(entry.name) &&
+          entry.name !== '_template-agent'
+      )
+      .map((entry) => path.join(this.agentsDir, entry.name));
 
-    // Unique YAML names across the root set, matching validate-agents.js.
-    const idsByName = new Map();
-    for (const profile of profiles) {
-      const name = readProfileName(path.join(this.agentsDir, profile));
-      if (name === undefined) continue;
-      const ids = idsByName.get(name) || [];
-      ids.push(profile.replace(/\.agent\.md$/, ''));
-      idsByName.set(name, ids);
-    }
-
-    for (const profile of profiles) {
-      const profilePath = path.join(this.agentsDir, profile);
-      const validation = validateAgentProfile(profilePath);
-      const agentId = profile.replace(/\.agent\.md$/, '');
-      const name = readProfileName(profilePath);
-      const sharedWith = name === undefined ? [] : (idsByName.get(name) || []).filter((id) => id !== agentId);
-      if (sharedWith.length > 0) {
-        validation.valid = false;
-        validation.errors.push(
-          `Duplicate canonical YAML name ${JSON.stringify(name)} is also used by ${sharedWith.sort().join(', ')}. ` +
-            'Fix: give every root agents/*.agent.md profile a unique YAML name.'
-        );
-      }
-      const result = {
-        agent: profile.replace(/\.agent\.md$/, ''),
-        path: profilePath,
-        conformant: validation.valid,
-        present: ['canonical profile'],
-        missing: [],
-        issues: [
-          ...validation.errors.map((message) => ({
-            component: profile,
-            severity: 'error',
-            message,
-          })),
-          ...validation.warnings.map((message) => ({
-            component: profile,
-            severity: 'warning',
-            message,
-          })),
-        ],
-        componentCount: 1,
-        maxComponents: 1,
-      };
+    for (const agentPath of agentDirs) {
+      const result = this.checkAgent(agentPath);
       this.results.byAgent.push(result);
+
       this.results.total++;
       if (result.conformant) {
         this.results.conformant++;

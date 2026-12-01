@@ -35,7 +35,7 @@ npx playwright install
 ```
 
 Provider-agnostic behaviour is defined in
-[`../shared/core-prompt.md`](../shared/core-prompt.md) and [`../AGENT.md`](../../testing-agent.agent.md).
+[`../shared/core-prompt.md`](../shared/core-prompt.md) and [`../AGENT.md`](../AGENT.md).
 
 ---
 
