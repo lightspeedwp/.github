@@ -8,6 +8,8 @@
 
 **Input**: User description: Review branch refactor/agents-resturcturing with major agent restructuring, skills consolidation, registry creation, and breaking reference remediation.
 
+**Structure authority**: The agent structure adopted on [GIT-2302](https://linear.app/lightspeedwp/issue/GIT-2302) and delivered by GIT-3041 supersedes this draft's legacy seven-component folder requirement. Every active agent has one canonical root `agents/<name>.agent.md` profile with `name` and `description` frontmatter. Working instructions live in root `AGENTS.md`, with an optional nested copy inside an implementation folder. `agents/<name>/` is optional implementation support, and `package.json`, `CHANGELOG.md` and `config/` are required only where executable agent code exists. The bespoke `AGENT.md` definition file is retired.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Audit & Remediate Broken References (Priority: P1)
@@ -26,19 +28,19 @@ As an automation engineer, I need to identify and fix all broken script referenc
 
 ---
 
-### User Story 2 - Standardize Agent Folder Structure Across All Agents (Priority: P1)
+### User Story 2 - Standardize Canonical Profiles and Optional Implementation Folders (Priority: P1)
 
-As a platform architect, I need to establish a standardized folder structure for all agents in the `agents/` directory (following the prd-agent pattern), so that all agents have consistent, discoverable structure and clear boundaries between agent definition, skills, tests, and configuration.
+As a platform architect, I need every agent to have one canonical root `agents/<name>.agent.md` profile, with an optional `agents/<name>/` implementation folder when code, tests, configuration or supporting documentation are needed.
 
-**Why this priority**: Inconsistent agent structure makes onboarding difficult, complicates skill management, and creates maintenance debt. P1 because it's foundational to all subsequent consolidation work.
+**Why this priority**: A consistent profile contract makes agents discoverable without forcing profile-only agents to maintain empty implementation structures. P1 because it is foundational to all subsequent consolidation work.
 
-**Independent Test**: Can audit each agent folder against standardized structure checklist; validate that agents with subfolders (changelog-agent, issue-agent, etc.) have correct structure; document any deviations.
+**Independent Test**: Audit every canonical root profile against the adopted profile contract, then audit each implementation folder that exists for relevant code, tests, configuration and documentation.
 
 **Acceptance Scenarios**:
 
-1. **Given** an agent is moved to standardized structure, **When** folder is audited, **Then** it contains required elements: agent definition file, skills subfolder, tests subfolder, configuration files, README
-2. **Given** multiple agents have been restructured, **When** comparison audit runs, **Then** all agents follow identical structural pattern with no deviations
-3. **Given** standardized structure is in place, **When** new agent is created, **Then** it automatically follows the established pattern with clear folder organization
+1. **Given** any active agent, **When** its profile is audited, **Then** it has one canonical root `agents/<name>.agent.md` profile and no implementation folder is required
+2. **Given** an agent with implementation code, **When** its optional folder is audited, **Then** the folder contains the relevant implementation, configuration, documentation and tests
+3. **Given** a new agent is created, **When** scaffolding completes, **Then** it creates a valid canonical profile and adds an implementation folder only when supporting implementation is needed
 
 ---
 
@@ -135,7 +137,7 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 ### Functional Requirements
 
 - **FR-001**: System MUST audit all agent files and identify breaking references from renames/moves, generating a report with file locations, line numbers, and severity
-- **FR-002**: System MUST enforce standardized folder structure for all agents. Each agent MUST contain: `AGENT.md` (definition), `CHANGELOG.md` (version history), `package.json` (dependencies), `README.md` (documentation), `skills/` (subfolder), `tests/` or `__tests__/` (subfolder; both are discovered by `.jest.config.cjs`), `config/` (subfolder). Tests MUST use framework matching agent type (Jest for JS agents, Bats for shell scripts, Playwright for UI agents)
+- **FR-002**: System MUST enforce one canonical root `agents/<name>.agent.md` profile per active agent, with `name` and `description` frontmatter plus the repository governance fields. `agents/<name>/` implementation folders MUST be optional and MUST NOT be required for profile-only agents. When implementation code exists, its folder MUST retain relevant code, configuration, documentation and tests in `tests/` or `__tests__/` (both are discovered by `.jest.config.cjs`). `package.json`, `CHANGELOG.md` and `config/` are required only where executable agent code needs them. Tests MUST use the framework matching the implementation type (Jest for JS agents, Bats for shell scripts, Playwright for UI agents)
 - **FR-003**: System MUST identify all agent skills and root skills, organized by category subfolders (skills/{category}/{scope}-{title} pattern), compare them for duplication, and generate consolidation recommendations with duplication scores
 - **FR-004**: System MUST create an agents registry listing all agents with metadata (name, description, version, folder path, status), discoverable and machine-parseable
 - **FR-005**: System MUST create a skills registry for each agent documenting all skills used, their agentskills.io specification compliance status, schema version, and missing/invalid fields
@@ -147,7 +149,7 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 
 ### Key Entities
 
-- **Agent**: A self-contained module with standardized folder structure: AGENT.md (definition), CHANGELOG.md (version history), package.json (dependencies), README.md (documentation), skills/ (agent-specific skills), `tests/` or `__tests__/` (test files using Jest/Bats/Playwright per agent type), config/ (configuration files). Contains metadata (name, description, version, status)
+- **Agent**: One canonical root `agents/<name>.agent.md` profile containing platform and repository governance metadata. An optional `agents/<name>/` implementation folder may contain code, tests (`tests/` or `__tests__/`), configuration, changelog and README files; tests are required for implementation code, not for profile-only agents
 - **Skill**: A reusable component that can be used by one or more agents. Has agentskills.io specification compliance status and schema version
 - **AgentRegistry**: Machine-readable catalog of all agents with metadata, dependencies, skills, and restructuring status
 - **SkillRegistry**: Catalog of all skills (root and agent-specific) with compliance status, usage count, duplication analysis
@@ -159,7 +161,7 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 ### Measurable Outcomes
 
 - **SC-001**: 100% of broken references from agent renames/moves are identified and fixed; CI passes with no import/path errors
-- **SC-002**: 100% of agents in `agents/` folder conform to standardized folder structure as defined in standardization spec
+- **SC-002**: 100% of active agents have exactly one canonical root `agents/<name>.agent.md` profile; implementation folders are optional, and every implementation folder with code retains relevant tests
 - **SC-003**: Deduplication audit identifies all duplicate and near-duplicate skills; consolidation plan achieves zero true duplicates post-implementation
 - **SC-004**: Agent registry and skills registry are generated in JSON format and validated; registries are at `agents/registry.json` (consolidated) and `agents/{agent}/registry.json` (per-agent); both are auto-generated from filesystem state on demand
 - **SC-005**: 100% of agent skills pass agentskills.io specification compliance or have documented, justified exceptions
@@ -180,7 +182,7 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 - **Multi-agent script ownership**: Scripts with dependencies on multiple agents are decomposed into agent-specific subscripts or elevated to shared utilities rather than duplicated across agents.
 - **Backward compatibility**: Root scripts continue to work during restructuring; deprecation happens after agents are self-contained. Consuming repositories receive migration guidance before deprecation.
 - **External dependencies**: agentskills.io specification is authoritative; any conflicts with current agent skill structure should be resolved in favor of specification compliance
-- **Testing framework selection**: Testing uses context-appropriate frameworks: Jest (JavaScript agents/skills, `tests/` or `__tests__/` folder, both matched by `.jest.config.cjs`), Bats (shell scripts, `tests/` folder), Playwright (UI-heavy agents, `tests/e2e/` folder). Each agent documents its chosen framework in README.md. Minimum target is 80% coverage; actual implementation deferred to Phase 2 spec with dedicated test creation phase
+- **Testing framework selection**: Testing uses context-appropriate frameworks: Jest (JavaScript agents/skills, `tests/` or `__tests__/` folder, both matched by `.jest.config.cjs`), Bats (shell scripts, `tests/` folder), Playwright (UI-heavy agents, `tests/e2e/` folder). Agents with implementation code document their chosen framework in their README.md. Minimum target is 80% coverage; actual implementation deferred to Phase 2 spec with dedicated test creation phase
 - **Skills naming convention**: All skills MUST follow naming pattern `{category}/{scope}-{title}` where category is a categorical subfolder in `skills/` (e.g., `skills/validation/broken-refs-finder`, `skills/audit/structure-checker`). Categories organize skills functionally (validation, audit, reporting, registry, etc.)
 - **Phase 1 scope**: This specification covers Phase 1 work (audit, standardization, skill consolidation, registry generation, planning). Linting phase, test creation phase, and comprehensive documentation phase are explicitly deferred to Phase 2 spec to keep Phase 1 30-day timeline realistic and enable shipping Phase 1 PR without linting/test gates
 - **Deferred user stories**: Plugin creation for Claude/Copilot (User Story 8) and SpecKit skill integration (User Story 9) are deferred to Phase 2 spec. Phase 1 focuses on core restructuring infrastructure (7 user stories)
@@ -204,6 +206,14 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 - Q: Should skills adopt a categorical naming convention {category}/{scope}-{title} with categorical subfolders? → A: Yes - Adopt pattern with example categories: skills/validation/, skills/audit/, skills/reporting/, skills/registry/
 - Q: Should we add User Stories 8 (Plugins) & 9 (SpecKit Integration) to this spec, or defer to Phase 2? → A: Option A - Defer both to Phase 2 spec; Phase 1 focuses on core restructuring infrastructure (7 user stories)
 
+### Session 2026-12-02 (Standards alignment with GIT-2302)
+
+- Q: Does the 2026-09-18 answer "Option B - Recommended: AGENT.md, CHANGELOG.md, package.json, README.md, skills/, tests/, config/" still apply? → A: No. It is superseded by the structure authority above. The earlier answer is retained as a historical clarification record only.
+- Q: Where do agent working instructions live? → A: Root `AGENTS.md`, with an optional nested file inside an implementation folder. `AGENT.md` is retired.
+- Q: Which supporting files are mandatory for every agent? → A: Only the canonical `agents/<name>.agent.md` profile. `package.json`, `CHANGELOG.md` and `config/` are required only where executable agent code needs them. Tests in `tests/` or `__tests__/` are required for implementation code, not for profile-only agents.
+
 ## Notes
 
 This is an exceptionally large initiative that will likely require decomposition into multiple phase-based specifications per agent. The scope here is P1/P2 work (audit, consolidation, registry creation, planning). P3 work (script migration, root agent movement) will be planned but deferred to later specifications.
+
+**Alignment status (2026-12-02)**: `spec.md` now states the adopted structure. The derived artefacts `plan.md`, `tasks.md`, `research.md`, `quickstart.md` and `data-model.md` still describe the legacy seven-component requirement and remain to be aligned under GIT-2626 / GIT-2304.
