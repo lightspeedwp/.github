@@ -8,6 +8,10 @@ author: "LightSpeed Team"
 maintainer: "LightSpeed Team"
 tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
 status: "draft"
+owners: ["LightSpeed Team"]
+stability: "experimental"
+domain: "governance"
+language: "en-GB"
 ---
 
 # Quickstart: End-to-End Validation Scenarios
@@ -63,13 +67,14 @@ npm run audit:structure
 **Expected Output**:
 
 - JSON report listing each agent's conformance status
-- Agents with one canonical root `*.agent.md` profile: ✓ PASS
-- Agents without a canonical profile: ⚠ NEEDS_REMEDIATION
+- Agents with one canonical root `*.agent.md` profile and all applicable implementation-folder checks passed (including required tests under FR-002): ✓ PASS
+- Agents without a canonical profile, or with implementation code failing a configuration, documentation or test check: ⚠ NEEDS_REMEDIATION
 
 **Validation**:
 
 - ✓ 100% of active agents have one canonical root `*.agent.md` profile (or are flagged as needing remediation)
 - ✓ Every implementation folder with code retains relevant configuration, documentation and tests
+- ✓ PASS is reported only when the canonical profile and all applicable implementation-folder checks pass
 - ✓ No agent without a canonical profile remains undetected
 
 ---

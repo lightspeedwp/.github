@@ -8,6 +8,10 @@ author: "LightSpeed Team"
 maintainer: "LightSpeed Team"
 tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
 status: "draft"
+owners: ["LightSpeed Team"]
+stability: "experimental"
+domain: "governance"
+language: "en-GB"
 ---
 
 # Tasks: Agent Structure Standardization & Skill Consolidation (Enhanced)
@@ -99,8 +103,9 @@ status: "draft"
 
 - [ ] T033 [P] [US2] Create a canonical `*.agent.md` profile template in .github/templates/agent-structure-template/ (with an optional implementation-folder scaffold)
 - [ ] T034 [US2] Document the canonical profile and optional implementation folder in .github/docs/AGENT_FOLDER_STRUCTURE.md (profile always required; supporting files only where code exists)
-- [x] T035 [P] [US2] Implement folder structure validation in scripts/validation/lib/structure-checker.js
-- [ ] T036 [US2] Generate structure audit report and save to .github/reports/agents/structure-audit.json
+- [x] T035 [P] [US2] Implement folder structure validation in scripts/validation/lib/structure-checker.js (legacy: validated the 7-component folder requirement; superseded by T035a)
+- [ ] T035a [US2] Implement the canonical root `agents/<name>.agent.md` profile check in scripts/validation/lib/structure-checker.js, with optional implementation-folder checks for code, configuration, documentation and tests (FR-002 / SC-002); prerequisite for T036
+- [ ] T036 [US2] Generate structure audit report from the canonical profile check (T035a) and save to .github/reports/agents/structure-audit.json
 - [x] T037 [P] [US2] Identify agents missing required components (legacy: per Decision 1's 7-item template; superseded by the canonical profile check)
 - [ ] T038 [P] [US2] Create remediation recommendations for non-conformant agents in .github/reports/agents/structure-remediation-recommendations.json
 - [ ] T039 [US2] Document CHANGELOG.md format requirements for agents with implementation code in .github/docs/CHANGELOG_FORMAT.md
@@ -252,6 +257,8 @@ status: "draft"
 ## Dependency Graph
 
 **US5 prerequisite**: T072a MUST complete before T073, and T074 depends on both, so the consolidated `agents/registry.json` includes every active agent, including those that previously had only nested profiles.
+
+**US2 prerequisite**: T035a MUST complete before T036 so the structure audit report reflects canonical profiles rather than the legacy seven-component template.
 
 ```
 Phase 1 (Setup) → Phase 2 (Foundational, BLOCKING)

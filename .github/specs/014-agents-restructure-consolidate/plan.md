@@ -8,6 +8,10 @@ author: "LightSpeed Team"
 maintainer: "LightSpeed Team"
 tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
 status: "draft"
+owners: ["LightSpeed Team"]
+stability: "experimental"
+domain: "governance"
+language: "en-GB"
 ---
 
 # Implementation Plan: Agent Structure Standardization & Skill Consolidation
