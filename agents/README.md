@@ -53,10 +53,10 @@ Agents with both specification files and complete implementations (28 total).
 
 ### Architecture & Design
 
-- **[ADR Generator](./adr-generator/)** – [`adr.agent.md`](./adr.agent.md)
+- **[ADR Generator](./adr-generator/)** – [`adr.agent.md`](./adr-generator/adr.agent.md)
   - Expert at creating comprehensive Architectural Decision Records (ADRs)
 
-- **[Design Partner Agent](./design-partner-agent/)** – [`design-partner.agent.md`](./design-partner.agent.md)
+- **[Design Partner Agent](./design-partner-agent/)** – [`design-partner.agent.md`](./design-partner-agent/design-partner.agent.md)
   - AI-powered design collaboration for UI/UX review and design systems
 
 ### Content & Documentation
@@ -72,7 +72,7 @@ Agents with both specification files and complete implementations (28 total).
 - **[PRD Agent](./prd-agent/)** – [`prd.agent.md`](./prd.agent.md)
   - Product requirement document creation and management
 
-- **[PRD Factory & Planner](./prd-factory-planner-agent/)** – [`prd-factory-planner.agent.md`](./prd-factory-planner.agent.md)
+- **[PRD Factory & Planner](./prd-factory-planner-agent/)** – [`prd-factory-planner.agent.md`](./prd-agent/prd-factory-planner.agent.md)
   - Automated PRD generation and project planning
 
 - **[Task Planner](./task-planner-agent/)** – [`task-planner.agent.md`](./task-planner.agent.md)
@@ -86,29 +86,29 @@ Agents with both specification files and complete implementations (28 total).
 - **[PR Creation Agent](./pr-creation-agent/)** – [`pr-creation.agent.md`](./pr-creation.agent.md)
   - Pull request creation and management
 
-- **[Chat Closure Agent](./chat-closure-agent/)** – [`chat-closure.agent.md`](./chat-closure.agent.md)
+- **[Chat Closure Agent](./chat-closure-agent/)** – [`chat-closure.agent.md`](./chat-closure-agent/chat-closure.agent.md)
   - Automated session handoff and chat closure workflows
 
-- **[Linting Agent](./linting-agent/)** – [`linting.agent.md`](./linting.agent.md)
+- **[Linting Agent](./linting-agent/)** – [`linting.agent.md`](./linting-agent/linting.agent.md)
   - Code quality and linting assistance
 
-- **[Testing Agent](./testing-agent/)** – [`testing.agent.md`](./testing.agent.md)
+- **[Testing Agent](./testing-agent/)** – [`testing.agent.md`](./testing-agent/testing.agent.md)
   - Test case generation and quality assurance
 
 ### Business & Client Tools
 
-- **[Linear Advisor Agent](./linear-advisor-agent/)** – [`linear-advisor.agent.md`](./linear-advisor.agent.md)
+- **[Linear Advisor Agent](./linear-advisor-agent/)** – [`linear-advisor.agent.md`](./linear-advisor-agent/linear-advisor.agent.md)
   - Project management and Linear issue integration
 
-- **[Proposal Desk Agent](./proposal-desk-agent/)** – [`proposal-desk.agent.md`](./proposal-desk.agent.md)
+- **[Proposal Desk Agent](./proposal-desk-agent/)** – [`proposal-desk.agent.md`](./proposal-desk-agent/proposal-desk.agent.md)
   - Proposal and quote generation for scope definition
 
-- **[Harvest Analytical Agent](./harvest-analytical-agent/)** – [`harvest-analytical.agent.md`](./harvest-analytical.agent.md)
+- **[Harvest Analytical Agent](./harvest-analytical-agent/)** – [`harvest-analytical.agent.md`](./harvest-analytical-agent/harvest-analytical.agent.md)
   - Time tracking analytics and project profitability analysis
 
 ### WordPress & E-Commerce
 
-- **[WordPress Config Agent](./wp-config-agent/)** – [`wp-config.agent.md`](./wp-config.agent.md)
+- **[WordPress Config Agent](./wp-config-agent/)** – [`wp-config.agent.md`](./wp-config-agent/wp-config.agent.md)
   - WordPress site configuration and optimization
 
 - **[WordPress DB Migration Agent](./wp-db-migration-agent/)** – [`wp-db-migration.agent.md`](./wp-db-migration-agent/wp-db-migration.agent.md)
@@ -117,24 +117,24 @@ Agents with both specification files and complete implementations (28 total).
 - **[WordPress Schema Audit Agent](./wp-schema-audit-agent/)** – [`wp-schema-audit.agent.md`](./wp-schema-audit-agent/wp-schema-audit.agent.md)
   - Audits a site's JSON-LD structured data against schema.org and Google rich-result rules
 
-- **[WooCommerce Config Agent](./woo-config-agent/)** – [`woo-config.agent.md`](./woo-config.agent.md)
+- **[WooCommerce Config Agent](./woo-config-agent/)** – [`woo-config.agent.md`](./woo-config-agent/woo-config.agent.md)
   - WooCommerce store configuration and setup
 
-- **[Tour Operator Config Agent](./tour-operator-config-agent/)** – [`tour-operator-config.agent.md`](./tour-operator-config.agent.md)
+- **[Tour Operator Config Agent](./tour-operator-config-agent/)** – [`tour-operator-config.agent.md`](./tour-operator-config-agent/tour-operator-config.agent.md)
   - WordPress configuration for tour operator websites
 
-- **[WordPress Agent](./wordpress/)** – [`wordpress.agent.md`](./wordpress.agent.md)
+- **[WordPress Agent](./wordpress/)** – [`wordpress.agent.md`](./wordpress-release-utilities-agent/wordpress.agent.md)
   - WordPress release utilities and versioning
 
 ### Integration & Analytics
 
-- **[Metadata Agent](./metadata-agent/)** – [`metadata.agent.md`](./metadata.agent.md)
+- **[Metadata Agent](./metadata-agent/)** – [`metadata.agent.md`](./metadata-agent/metadata.agent.md)
   - Metadata management and extraction
 
-- **[PageSpeed Agent](./pagespeed-agent/)** – [`pagespeed.agent.md`](./pagespeed.agent.md)
+- **[PageSpeed Agent](./pagespeed-agent/)** – [`pagespeed.agent.md`](./pagespeed-agent/pagespeed.agent.md)
   - Web performance optimization and load-time analysis
 
-- **[Zendesk Support Agent](./zendesk-support-agent/)** – [`zendesk-support.agent.md`](./zendesk-support.agent.md)
+- **[Zendesk Support Agent](./zendesk-support-agent/)** – [`zendesk-support.agent.md`](./zendesk-support-agent/zendesk-support.agent.md)
   - Customer support ticket management integration
 
 - **[Client Website Discovery Assistant](./client-website-discovery-assistant-agent/)** – [`client-website-discovery-assistant.agent.md`](./client-website-discovery-assistant.agent.md)
@@ -142,13 +142,13 @@ Agents with both specification files and complete implementations (28 total).
 
 ### Special Cases
 
-- **[Meta Agent](./meta-agent/)** – [`meta.agent.md`](./meta.agent.md)
+- **[Meta Agent](./meta-agent/)** – [`meta.agent.md`](./meta-agent/meta.agent.md)
   - Meta-level agent coordination
 
-- **[Prompt Engineer](./prompt-engineer/)** – [`prompt-engineer.agent.md`](./prompt-engineer.agent.md)
+- **[Prompt Engineer](./prompt-engineer/)** – [`prompt-engineer.agent.md`](./prompt-engineer-agent/prompt-engineer.agent.md)
   - Prompt optimization and engineering
 
-- **[Release Agent](./release/)** – [`release.agent.md`](./release.agent.md)
+- **[Release Agent](./release/)** – [`release.agent.md`](./release-agent/release.agent.md)
   - Release management and versioning
 
 - **[Task Researcher Agent](./task-researcher-agent/)** – [`task-researcher.agent.md`](./task-researcher.agent.md)
@@ -171,10 +171,10 @@ These specifications define operating modes for other agents:
 
 These specifications define core agent infrastructure and coordination:
 
-- [`issues.agent.md`](./issues.agent.md) – Issue management orchestration
-- [`labeling.agent.md`](./labeling.agent.md) – Labeling and categorization
-- [`metrics.agent.md`](./metrics.agent.md) – Metrics and analytics
-- [`reporting.agent.md`](./reporting.agent.md) – Reporting and summaries
+- [`issues.agent.md`](./issue-agent/issues.agent.md) – Issue management orchestration
+- [`labeling.agent.md`](./labeling-agent/labeling.agent.md) – Labeling and categorization
+- [`metrics.agent.md`](./metrics-agent/metrics.agent.md) – Metrics and analytics
+- [`reporting.agent.md`](./reporting-agent/reporting.agent.md) – Reporting and summaries
 
 ## Cross-References
 
