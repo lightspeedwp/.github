@@ -38,7 +38,7 @@ A profile-only agent needs no implementation folder and no supporting files. **G
 
 ## The canonical profile
 
-One Markdown file at the root of `agents/` with YAML frontmatter followed by the agent's working prompt. Real example: `agents/mode-thinking.agent.md`, which passes `npm run validate:agents`. `agents/specification.agent.md` is a real profile but does **not** yet pass, because it lacks `file_type`.
+One Markdown file at the root of `agents/` with YAML frontmatter followed by the agent's working prompt. Real, verified example file: `agents/mode-thinking.agent.md`, which passes `npm run validate:agents`. `agents/specification.agent.md` is a real profile but does **not** yet pass, because it lacks `file_type`. The YAML below is a **simplified canonical shape**, not a verbatim copy.
 
 ```yaml
 ---
@@ -48,9 +48,10 @@ title: Thinking Mode
 file_type: agent
 last_updated: '2026-09-22'
 tools:
-  - codebase
+  - read
   - search
   - edit
+  - execute
 ---
 # Thinking Mode
 Research the problem, implement iteratively, and verify rigorously.
@@ -67,7 +68,7 @@ These come from the platform (GitHub Copilot / Claude Code), not from this repos
 | `tools`       | No                                 | Write as a **YAML list**. Both platforms accept a comma-separated string, but repository validators reject the string form. |
 | `model`       | No                                 | Omit to inherit the default.                                                                                                |
 
-Claude Code supports further optional fields (`disallowedTools`, `permissionMode`, `mcpServers`, `hooks`, `skills`, `memory`, `maxTurns`, `isolation`, `background`, and others); GitHub supports `target`, `disable-model-invocation`, `user-invocable`, `mcp-servers`, `metadata`. Use only fields both platforms can read unless a platform-specific field is intentional. `tools` as a list is **Enforced** by `scripts/validation/validate-agent-frontmatter.js` against `.schemas/frontmatter.schema.json`; the rest are **Guidance only** (gap for T020).
+Claude Code supports further optional fields (`disallowedTools`, `permissionMode`, `mcpServers`, `hooks`, `skills`, `memory`, `maxTurns`, `isolation`, `background`, and others); GitHub supports `target`, `disable-model-invocation`, `user-invocable`, `mcp-servers`, `metadata`. Use only fields both platforms can read unless a platform-specific field is intentional. `tools` as a list is **Enforced** by `scripts/validation/validate-agent-frontmatter.js` against `.schemas/frontmatter.schema.json`; the rest are **Guidance only** (gap for T020). On GitHub, tool aliases are `execute`, `read`, `edit`, `search`, `agent`, `web`, `todo`; all unrecognized tool names are ignored, and repository validators check list form, not alias values.
 
 ### Repository governance fields
 
