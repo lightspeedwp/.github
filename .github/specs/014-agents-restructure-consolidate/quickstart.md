@@ -1,3 +1,15 @@
+---
+file_type: "documentation"
+title: "Quickstart: End-to-End Validation Scenarios"
+description: "Five runnable validation scenarios for the specification 014 agent restructuring work."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+---
+
 # Quickstart: End-to-End Validation Scenarios
 
 **Version**: 1.0 | **Last Updated**: 2026-09-18

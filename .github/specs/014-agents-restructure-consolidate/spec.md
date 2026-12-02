@@ -1,3 +1,15 @@
+---
+file_type: "documentation"
+title: "Feature Specification: Agent Structure Standardization & Skill Consolidation"
+description: "Defines the canonical agent profile structure, skill consolidation and registry generation for specification 014."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+---
+
 # Feature Specification: Agent Structure Standardization & Skill Consolidation
 
 **Feature Branch**: `refactor/agents-restructure-consolidate`

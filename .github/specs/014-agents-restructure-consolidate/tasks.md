@@ -1,3 +1,15 @@
+---
+file_type: "documentation"
+title: "Tasks: Agent Structure Standardization & Skill Consolidation (Enhanced)"
+description: "Lists tasks for canonical agent profiles, skill consolidation and registry generation for specification 014."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+---
+
 # Tasks: Agent Structure Standardization & Skill Consolidation (Enhanced)
 
 **Input**: Clarified specification with 5 resolved gaps and Phase 1 design artifacts
@@ -152,8 +164,9 @@
 - [ ] T070 [P] [US5] Implement agent registry generator in scripts/validation/lib/agent-registry-generator.js
 - [ ] T071 [US5] Scan all agents in agents/ in scripts/validation/lib/agents-scanner.js
 - [ ] T072 [P] [US5] Extract agent metadata (id, name, version, folder_path, status, skills, depends_on)
-- [ ] T073 [P] [US5] Parse canonical root `*.agent.md` profiles to populate agent definitions in registry
-- [ ] T074 [US5] Generate consolidated agent registry and save to agents/registry.json
+- [ ] T072a [US5] Create a canonical root `agents/<name>.agent.md` profile for every active agent that has only a nested `*.agent.md` profile, preserving its metadata; record each migration (prerequisite for T073)
+- [ ] T073 [P] [US5] Parse canonical root `*.agent.md` profiles (after T072a) to populate agent definitions in registry
+- [ ] T074 [US5] Generate consolidated agent registry and save to agents/registry.json (depends on T072a and T073; must include every active agent)
 - [ ] T075 [P] [US5] Generate per-agent registries (agents/{agent-id}/registry.json) for agents with implementation folders, per Decision 4
 - [ ] T076 [P] [US5] Validate all registry files against contracts/registry-schema.json
 - [ ] T077 [US5] Implement dependency analyzer in scripts/validation/lib/dependency-analyzer.js
@@ -237,6 +250,8 @@
 ---
 
 ## Dependency Graph
+
+**US5 prerequisite**: T072a MUST complete before T073, and T074 depends on both, so the consolidated `agents/registry.json` includes every active agent, including those that previously had only nested profiles.
 
 ```
 Phase 1 (Setup) → Phase 2 (Foundational, BLOCKING)

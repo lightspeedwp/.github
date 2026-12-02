@@ -1,3 +1,15 @@
+---
+file_type: "documentation"
+title: "Data Model: Agent & Skill Registries"
+description: "Entity definitions and validation rules for specification 014 agent and skill registries."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+---
+
 # Data Model: Agent & Skill Registries
 
 **Date**: 2026-09-18 (Enhanced with Clarifications) | **Phase**: 1 Design | **Status**: Ready for Implementation

@@ -1,3 +1,15 @@
+---
+file_type: "documentation"
+title: "Technical Research & Decisions: Agent Structure Standardization & Skill Consolidation"
+description: "Phase 0 research decisions for specification 014, including the superseded seven-component folder decision."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+---
+
 # Technical Research & Decisions: Agent Structure Standardization & Skill Consolidation
 
 **Date**: 2026-09-18 (Enhanced with Clarifications) | **Phase**: 0 Research | **Status**: Complete

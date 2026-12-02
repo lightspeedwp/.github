@@ -1,3 +1,15 @@
+---
+file_type: "documentation"
+title: "Implementation Plan: Agent Structure Standardization & Skill Consolidation"
+description: "Plans the canonical agent profile structure, skill consolidation and registry generation for specification 014."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+---
+
 # Implementation Plan: Agent Structure Standardization & Skill Consolidation
 
 **Branch**: `refactor/agents-restructure-consolidate` | **Date**: 2026-09-18 | **Spec**: [014-agents-restructure-consolidate/spec.md](./spec.md)
