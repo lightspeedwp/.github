@@ -1,12 +1,30 @@
+---
+file_type: "documentation"
+title: "Technical Research & Decisions: Agent Structure Standardization & Skill Consolidation"
+description: "Phase 0 research decisions for specification 014, including the superseded seven-component folder decision."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+owners: ["LightSpeed Team"]
+stability: "experimental"
+domain: "governance"
+language: "en-GB"
+---
+
 # Technical Research & Decisions: Agent Structure Standardization & Skill Consolidation
 
 **Date**: 2026-09-18 (Enhanced with Clarifications) | **Phase**: 0 Research | **Status**: Complete
 
 **Input**: Clarified feature specification (spec.md) with 5 resolved critical gaps
 
+> **Structure authority (2026-12-02)**: The structure adopted on [GIT-2302](https://linear.app/lightspeedwp/issue/GIT-2302) and delivered by GIT-3041 supersedes the legacy seven-component folder requirement in this document. Every active agent has one canonical root `agents/<name>.agent.md` profile; `agents/<name>/` implementation folders are optional; `package.json`, `CHANGELOG.md` and `config/` are required only where executable agent code exists; working instructions live in root `AGENTS.md` and `AGENT.md` is retired. See [spec.md](./spec.md).
+
 ---
 
-## Decision 1: Agent Folder Structure Template
+## Decision 1: Agent Folder Structure Template (superseded 2026-12-02)
 
 **Decision**: Every agent MUST contain 7 standardized components:
 
@@ -18,14 +36,16 @@
 6. `tests/` or `__tests__/` - Subfolder for test files
 7. `config/` - Subfolder for configuration files
 
-**Rationale**: Standardized structure enables automated tooling; each agent self-contained; package.json provides dependency declaration standard; reduces onboarding overhead.
+**Rationale (historical)**: Standardized structure enables automated tooling; each agent self-contained; package.json provides dependency declaration standard; reduces onboarding overhead. This decision is superseded; see the note below.
 
 **Alternatives Considered**:
 
 - Option A (Minimal, 5 items) - *Rejected*: Missing CHANGELOG.md and package.json
 - Option C (Comprehensive, 11 items) - *Rejected*: Excessive for MVP
 
-**Implementation Impact**: Task T016 validates all 7 components; T008 documents template.
+**Implementation Impact (superseded)**: Task T016 validated all 7 components; T008 documented the template. Both are legacy references retained as a historical record.
+
+**Superseded by (2026-12-02)**: This decision is retained as a historical research record only. The adopted structure is one canonical root `agents/<name>.agent.md` profile per active agent, optional `agents/<name>/` implementation folders, `package.json`/`CHANGELOG.md`/`config/` only where executable code exists, and root `AGENTS.md` for working instructions (`AGENT.md` retired). See the Structure authority note in spec.md.
 
 ---
 
@@ -72,7 +92,7 @@
 
 **Decision**: JSON registries auto-generated from filesystem:
 
-- Per-agent: `agents/{agent}/registry.json`
+- Per-agent: `agents/{agent}/registry.json` (only for agents with an implementation folder)
 - Consolidated: `skills/registry.json`
 - Triggers: On-demand CLI; integrable with pre-commit hooks/CI
 
