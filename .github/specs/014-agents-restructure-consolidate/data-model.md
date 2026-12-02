@@ -1,6 +1,24 @@
+---
+file_type: "documentation"
+title: "Data Model: Agent & Skill Registries"
+description: "Entity definitions and validation rules for specification 014 agent and skill registries."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+owners: ["LightSpeed Team"]
+stability: "experimental"
+domain: "governance"
+language: "en-GB"
+---
+
 # Data Model: Agent & Skill Registries
 
 **Date**: 2026-09-18 (Enhanced with Clarifications) | **Phase**: 1 Design | **Status**: Ready for Implementation
+
+> **Structure authority (2026-12-02)**: The structure adopted on [GIT-2302](https://linear.app/lightspeedwp/issue/GIT-2302) and delivered by GIT-3041 supersedes the legacy seven-component folder requirement in this document. Every active agent has one canonical root `agents/<name>.agent.md` profile; `agents/<name>/` implementation folders are optional; `package.json`, `CHANGELOG.md` and `config/` are required only where executable agent code exists; working instructions live in root `AGENTS.md` and `AGENT.md` is retired. See [spec.md](./spec.md).
 
 ## Entity Definitions
 
@@ -12,7 +30,7 @@
 - `name` (string): Human-readable name
 - `description` (string): Purpose and capabilities
 - `version` (string): Semantic version (e.g., "1.0.0")
-- `folder_path` (string): Relative path from repo root (e.g., "agents/prd-agent")
+- `folder_path` (string): Relative path from repo root to the canonical profile (e.g., "agents/prd-agent.agent.md"); optional implementation folder at "agents/prd-agent/"
 - `status` (enum): one of `active`, `deprecated`, `in-restructure`, `needs-remediation`
 
 **Metadata**
@@ -22,15 +40,13 @@
 - `restructure_priority` (enum): P1, P2, P3 (from spec)
 - `owner_team` (string): Responsible team
 
-**Folder Structure** (per Decision 1: Agent Folder Structure)
+**Folder Structure** (adopted 2026-12-02; supersedes Decision 1)
 
-- `AGENT.md` - Agent definition file
-- `CHANGELOG.md` - Version history
-- `package.json` - Dependencies declaration
-- `README.md` - Human-readable documentation
-- `skills/` - Agent-specific skills subfolder
-- `tests/` or `__tests__/` - Test files subfolder (framework: Jest/Bats/Playwright)
-- `config/` - Configuration files subfolder
+- `agents/<name>.agent.md` - Canonical profile (required for every active agent), with `name` and `description` frontmatter
+- `AGENTS.md` - Root working instructions (optional nested copy in the implementation folder)
+- `agents/<name>/` - Optional implementation folder, present only where code, configuration, documentation or tests are needed
+- `package.json`, `CHANGELOG.md`, `config/` - Required only where executable agent code exists
+- `tests/` or `__tests__/` - Test files for implementation code (framework: Jest/Bats/Playwright)
 
 **Relationships**
 
@@ -40,10 +56,10 @@
 
 **Validation Rules**
 
-- `id` must match folder name (e.g., agent in "agents/prd-agent" has id="prd-agent")
+- `id` must match the canonical profile filename (e.g., "agents/prd-agent.agent.md" has id="prd-agent")
 - `version` must follow semantic versioning
-- `folder_path` must exist and be accessible
-- All 7 folder structure components must be present (per Decision 1)
+- `folder_path` must point to an existing canonical profile
+- One canonical root `*.agent.md` profile must exist for every active agent
 - `dependencies` must reference existing agents (no dangling refs)
 
 **Lifecycle States**
@@ -110,7 +126,7 @@ PENDING
 **File Locations**
 
 - Consolidated: `agents/registry.json` (all agents)
-- Per-agent: `agents/{agent-id}/registry.json` (single agent)
+- Per-agent: `agents/{agent-id}/registry.json` (single agent with an implementation folder)
 
 **Entry Fields** (per Decision 4: Registry Format)
 
@@ -173,7 +189,7 @@ PENDING → IN_RESTRUCTURE → COMPLETED
 **Transition Rules**:
 
 - PENDING → IN_RESTRUCTURE: Manual transition when restructuring work begins
-- IN_RESTRUCTURE → COMPLETED: Automatic when all 7 folder structure components verified
+- IN_RESTRUCTURE → COMPLETED: Automatic only when the canonical profile is verified, implementation-folder checks pass where code exists, and all referenced skill dependencies resolve (a missing dependency keeps the agent in restructuring, per spec.md)
 - IN_RESTRUCTURE → NEEDS_REMEDIATION: Automatic when structure checks fail
 - NEEDS_REMEDIATION → IN_RESTRUCTURE: Manual transition after fixes applied
 
