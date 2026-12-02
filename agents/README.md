@@ -48,7 +48,7 @@ Agents with both specification files and complete implementations (28 total).
 
 ### AI Assessment & Readiness
 
-- **[AI Readiness Estimator](./ai-readiness-estimator-agent/)** – [`ai-readiness-estimator.agent.md`](./ai-readiness-estimator.agent.md)
+- **[AI Readiness Estimator](./ai-readiness-estimator-agent/)** – [`ai-readiness-estimator.agent.md`](./ai-readiness-estimator-agent/ai-readiness-estimator.agent.md)
   - AI capability assessment and organizational readiness evaluation
 
 ### Architecture & Design
@@ -61,7 +61,7 @@ Agents with both specification files and complete implementations (28 total).
 
 ### Content & Documentation
 
-- **[Website Content Strategist](./website-content-strategist-agent/)** – [`website-content-strategist.agent.md`](./website-content-strategist.agent.md)
+- **[Website Content Strategist](./website-content-strategist-agent/)** – [`website-content-strategist.agent.md`](./website-content-strategist-agent/website-content-strategist.agent.md)
   - Content strategy planning, audits, and SEO optimization
 
 - **[Changelog](./changelog-agent/)** – [`changelog.agent.md`](./changelog-agent/changelog.agent.md)
@@ -72,18 +72,17 @@ Agents with both specification files and complete implementations (28 total).
 - **[PRD Agent](./prd-agent/)** – [`prd.agent.md`](./prd.agent.md)
   - Product requirement document creation and management
 
-- **[PRD Factory & Planner](./prd-factory-planner-agent/)** – [`prd-factory-planner.agent.md`](./prd-agent/prd-factory-planner.agent.md)
+- **[PRD Factory & Planner](./prd-agent/)** – [`prd-factory-planner.agent.md`](./prd-agent/prd-factory-planner.agent.md)
   - Automated PRD generation and project planning
 
 - **[Task Planner](./task-planner-agent/)** – [`task-planner.agent.md`](./task-planner.agent.md)
   - Multi-mode planning agent for architecture, implementation, and task planning
 
-- **[Website Scope Estimator](./website-scope-estimator-agent/)** – [`website-scope-estimator.agent.md`](./website-scope-estimator.agent.md)
+- **[Website Scope Estimator](./website-scope-estimator-agent/)** – [`website-scope-estimator.agent.md`](./website-scope-estimator-agent/website-scope-estimator.agent.md)
   - Project estimation and feature scoping tool
 
 ### Development Tools
 
-- **[PR Creation Agent](./pr-creation-agent/)** – [`pr-creation.agent.md`](./pr-creation.agent.md)
   - Pull request creation and management
 
 - **[Chat Closure Agent](./chat-closure-agent/)** – [`chat-closure.agent.md`](./chat-closure-agent/chat-closure.agent.md)
@@ -123,7 +122,7 @@ Agents with both specification files and complete implementations (28 total).
 - **[Tour Operator Config Agent](./tour-operator-config-agent/)** – [`tour-operator-config.agent.md`](./tour-operator-config-agent/tour-operator-config.agent.md)
   - WordPress configuration for tour operator websites
 
-- **[WordPress Agent](./wordpress/)** – [`wordpress.agent.md`](./wordpress-release-utilities-agent/wordpress.agent.md)
+- **[WordPress Agent](./wordpress-release-utilities-agent/)** – [`wordpress.agent.md`](./wordpress-release-utilities-agent/wordpress.agent.md)
   - WordPress release utilities and versioning
 
 ### Integration & Analytics
@@ -137,7 +136,7 @@ Agents with both specification files and complete implementations (28 total).
 - **[Zendesk Support Agent](./zendesk-support-agent/)** – [`zendesk-support.agent.md`](./zendesk-support-agent/zendesk-support.agent.md)
   - Customer support ticket management integration
 
-- **[Client Website Discovery Assistant](./client-website-discovery-assistant-agent/)** – [`client-website-discovery-assistant.agent.md`](./client-website-discovery-assistant.agent.md)
+- **[Client Website Discovery Assistant](./client-website-discovery-assistant-agent/)** – [`client-website-discovery-assistant.agent.md`](./client-website-discovery-assistant-agent/client-website-discovery-assistant.agent.md)
   - Website assessment and competitive analysis
 
 ### Special Cases
@@ -145,10 +144,10 @@ Agents with both specification files and complete implementations (28 total).
 - **[Meta Agent](./meta-agent/)** – [`meta.agent.md`](./meta-agent/meta.agent.md)
   - Meta-level agent coordination
 
-- **[Prompt Engineer](./prompt-engineer/)** – [`prompt-engineer.agent.md`](./prompt-engineer-agent/prompt-engineer.agent.md)
+- **[Prompt Engineer](./prompt-engineer-agent/)** – [`prompt-engineer.agent.md`](./prompt-engineer-agent/prompt-engineer.agent.md)
   - Prompt optimization and engineering
 
-- **[Release Agent](./release/)** – [`release.agent.md`](./release-agent/release.agent.md)
+- **[Release Agent](./release-agent/)** – [`release.agent.md`](./release-agent/release.agent.md)
   - Release management and versioning
 
 - **[Task Researcher Agent](./task-researcher-agent/)** – [`task-researcher.agent.md`](./task-researcher.agent.md)
@@ -163,9 +162,7 @@ These agents have specification files but no corresponding implementation folder
 These specifications define operating modes for other agents:
 
 - [`mode-thinking.agent.md`](./mode-thinking.agent.md) – Thinking/reasoning mode
-- [`mode-prd.agent.md`](./mode-prd.agent.md) – PRD generation mode
 - [`mode-demonstrate-understanding.agent.md`](./mode-demonstrate-understanding.agent.md) – Understanding demonstration mode
-- [`mode-document-reviewer.agent.md`](./mode-document-reviewer.agent.md) – Document review mode
 
 ### Core Infrastructure Specs
 
