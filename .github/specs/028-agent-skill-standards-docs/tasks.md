@@ -3,7 +3,7 @@ file_type: "documentation"
 title: "Tasks: Agent and Skill Standards Documentation"
 description: "Lists the tasks for rewriting the nine agent and skill standards documents."
 version: "v1.0"
-last_updated: "2026-11-25"
+last_updated: "2026-12-02"
 owners: ["LightSpeed Team"]
 tags: ["agents", "skills", "standards", "documentation", "spec-kit"]
 status: "draft"
@@ -76,3 +76,24 @@ domain: "governance"
 - T019 after every rewrite task.
 - T025 after T019 and before T020, and T026 after T025.
 - T022 and T023 last, after T026.
+
+## Re-baseline (2026-12-02)
+
+Checked read-only against `develop` at `12d035b06f`. No task box was changed by this review.
+
+Landed since 25 November: Spec Kit v1.4.4 (`58c8207df4`, spec 025); specification 028 (PR #4101, `f5c329584e`); all nine standards documents rewritten (PR #4141, `58e23c6770`, GIT-2878); validation and security contracts restored (PR #4146, `21f4ffa19c`); GIT-2913, GIT-3019, GIT-2307 and GIT-3041 Done.
+
+T004 to T026 remain open:
+
+- T004 to T007: no per-rule source record; the "before any rewrite" gate was bypassed by PR #4141.
+- T008, T011, T014 to T017: nine documents rewritten, but `AGENT_STANDARDS.md` still shows the legacy `AGENT.md` architecture and `last_updated: 2026-08-21`; FR-002 differences are absent; INSTRUCTIONS and PROMPTS have no Claude Code load formats.
+- T009 and T012: no throwaway-tree validation record.
+- T010 and T019: no enforcement table; only five of nine documents mark rules as enforced or guidance.
+- T013: no distribution section; no `marketplace` mention in any standards document.
+- T018: superseded terms remain (31 legacy-term matches in `AGENT_STANDARDS.md`).
+- T020 and T025: no `claude plugin validate` run and no gap list.
+- T026: no pinned Claude Code CI step; `documentation.yml` lacks the `.claude-plugin/**` path filter.
+- T021: CATALOG has the 028 row; `docs/index.md` has no links to the nine documents.
+- T022 to T024: no audit record; spec 014 FR-002 still mandates `AGENT.md`, `CHANGELOG.md`, `package.json` and `config/`.
+
+`.claude-plugin/marketplace.json` was added in `4cbb6e4266`, included in PR #4141, deleted by the revert `463b699cda`, and is absent on `develop`: Week 5 needs restoring, not starting. Weeks 3 to 4 span 1,062 `SKILL.md` and 74 `plugin.json` files tracked on `develop`; the 24 November defect counts are not re-verified.
