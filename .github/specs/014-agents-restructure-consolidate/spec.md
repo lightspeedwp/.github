@@ -149,7 +149,7 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 
 ### Key Entities
 
-- **Agent**: One canonical root `agents/<name>.agent.md` profile containing platform and repository governance metadata. An optional `agents/<name>/` implementation folder may contain code, tests (`tests/` or `__tests__/`), configuration, changelog and README files; tests are required for implementation code, not for profile-only agents
+- **Agent**: One canonical root `agents/<name>.agent.md` profile containing platform and repository governance metadata. An optional `agents/<name>/` implementation folder may contain code, tests (`tests/` or `__tests__/`), configuration, changelog and README files; tests are required for implementation code, not for profile-only agents. A `README.md` is required only for agents with implementation code, where it documents the chosen test framework
 - **Skill**: A reusable component that can be used by one or more agents. Has agentskills.io specification compliance status and schema version
 - **AgentRegistry**: Machine-readable catalog of all agents with metadata, dependencies, skills, and restructuring status
 - **SkillRegistry**: Catalog of all skills (root and agent-specific) with compliance status, usage count, duplication analysis
@@ -163,7 +163,7 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 - **SC-001**: 100% of broken references from agent renames/moves are identified and fixed; CI passes with no import/path errors
 - **SC-002**: 100% of active agents have exactly one canonical root `agents/<name>.agent.md` profile; implementation folders are optional, and every implementation folder with code retains relevant tests
 - **SC-003**: Deduplication audit identifies all duplicate and near-duplicate skills; consolidation plan achieves zero true duplicates post-implementation
-- **SC-004**: Agent registry and skills registry are generated in JSON format and validated; registries are at `agents/registry.json` (consolidated) and `agents/{agent}/registry.json` (per-agent); both are auto-generated from filesystem state on demand
+- **SC-004**: Agent registry and skills registry are generated in JSON format and validated. The consolidated `agents/registry.json` lists every active agent as required by FR-004. A per-agent `agents/{agent}/registry.json` is generated only for agents with an implementation folder, so profile-only agents never require one; both are auto-generated from filesystem state on demand
 - **SC-005**: 100% of agent skills pass agentskills.io specification compliance or have documented, justified exceptions
 - **SC-006**: Skill dependency graph is complete and accurate; shared skills in root folder are used by all agents that need them (no local copies of shared skills)
 - **SC-007**: All root scripts have been mapped to logical agent owners; migration/deprecation plan is created with zero unmapped scripts
@@ -178,7 +178,7 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 - **Skills compliance**: All agent skills should eventually comply with agentskills.io specification; until then, deviations will be documented with rationale
 - **Shared vs. agent-specific skills**: Skills that are used by 2+ agents should be consolidated to root `skills/` folder; skills used by 1 agent can stay in agent folder if agent-specific customization is justified. Version-pinned skill copies are permitted in agent folders ONLY when versions differ from root; identical versions must use the shared root skill.
 - **Missing skill dependencies**: Agents with missing skill dependencies are treated as incomplete and block restructuring completion until the dependency is created or reference removed.
-- **Registry format & automation**: Registries are machine-generated from filesystem state in JSON format: `agents/registry.json` (consolidated) and `agents/{agent}/registry.json` (per-agent). Registries are auto-generated on demand and never manually maintained. Regeneration is triggered during audit, consolidation, and validation phases.
+- **Registry format & automation**: Registries are machine-generated from filesystem state in JSON format: `agents/registry.json` (consolidated, listing every active agent) and `agents/{agent}/registry.json` (per-agent, only for agents with an implementation folder). Registries are auto-generated on demand and never manually maintained. Regeneration is triggered during audit, consolidation, and validation phases.
 - **Multi-agent script ownership**: Scripts with dependencies on multiple agents are decomposed into agent-specific subscripts or elevated to shared utilities rather than duplicated across agents.
 - **Backward compatibility**: Root scripts continue to work during restructuring; deprecation happens after agents are self-contained. Consuming repositories receive migration guidance before deprecation.
 - **External dependencies**: agentskills.io specification is authoritative; any conflicts with current agent skill structure should be resolved in favor of specification compliance
@@ -194,7 +194,7 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 
 - Q: How should the system handle agents requiring different versions of the same skill? → A: Option B - Allow version-pinned skill copies in individual agents only when versions differ; identical versions must use root shared skill
 - Q: How should broken or missing skill dependencies be handled during restructuring? → A: Option A - Flag missing dependencies; agent restructuring is incomplete until dependency is created or reference removed
-- Q: What is the authoritative format and location for the agent registry and skills registry? → A: Option A - JSON registries in agent folders (`agents/{agent}/registry.json`) plus consolidated root registry (`agents/registry.json`); auto-generated from filesystem
+- Q: What is the authoritative format and location for the agent registry and skills registry? → A: Option A - JSON registries in agent folders (`agents/{agent}/registry.json`) plus consolidated root registry (`agents/registry.json`); auto-generated from filesystem (Superseded 2026-12-02: per-agent registries are generated only for agents with an implementation folder; profile-only agents are listed in the consolidated `agents/registry.json`. See the clarification session below.)
 - Q: How should scripts that logically depend on multiple agents be handled during migration? → A: Option B - Decompose multi-agent scripts into agent-specific subscripts; each agent owns relevant portion; shared logic becomes reusable library/utility
 - Q: What is the minimum viable timeline and phasing for the 30-day completion estimate? → A: Phase 1 (Days 1–5) Audit & broken reference remediation; Phase 2 (Days 6–12) Standardize structure & deduplication; Phase 3 (Days 13–20) Registries & compliance; Phase 4 (Days 21–30) Agent restructuring specs & planning
 
@@ -211,9 +211,10 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 - Q: Does the 2026-09-18 answer "Option B - Recommended: AGENT.md, CHANGELOG.md, package.json, README.md, skills/, tests/, config/" still apply? → A: No. It is superseded by the structure authority above. The earlier answer is retained as a historical clarification record only.
 - Q: Where do agent working instructions live? → A: Root `AGENTS.md`, with an optional nested file inside an implementation folder. `AGENT.md` is retired.
 - Q: Which supporting files are mandatory for every agent? → A: Only the canonical `agents/<name>.agent.md` profile. `package.json`, `CHANGELOG.md` and `config/` are required only where executable agent code needs them. Tests in `tests/` or `__tests__/` are required for implementation code, not for profile-only agents.
+- Q: Where do per-agent registries live for profile-only agents? → A: They are not generated. The consolidated `agents/registry.json` lists every active agent (FR-004); `agents/{agent}/registry.json` is produced only for agents with an implementation folder, so profile-only agents never require one.
 
 ## Notes
 
 This is an exceptionally large initiative that will likely require decomposition into multiple phase-based specifications per agent. The scope here is P1/P2 work (audit, consolidation, registry creation, planning). P3 work (script migration, root agent movement) will be planned but deferred to later specifications.
 
-**Alignment status (2026-12-02)**: `spec.md` now states the adopted structure. The derived artefacts `plan.md`, `tasks.md`, `research.md`, `quickstart.md` and `data-model.md` still describe the legacy seven-component requirement and remain to be aligned under GIT-2626 / GIT-2304.
+**Alignment status (2026-12-02)**: `spec.md` and its derived artefacts `plan.md`, `tasks.md`, `research.md`, `quickstart.md` and `data-model.md` now state the adopted structure. Root `AGENTS.md`, instruction files, templates, validators and agent definitions remain to be aligned under GIT-2626 / GIT-2304.

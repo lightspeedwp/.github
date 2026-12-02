@@ -4,9 +4,11 @@
 
 **Input**: Clarified feature specification (spec.md) with 5 resolved critical gaps
 
+> **Structure authority (2026-12-02)**: The structure adopted on [GIT-2302](https://linear.app/lightspeedwp/issue/GIT-2302) and delivered by GIT-3041 supersedes the legacy seven-component folder requirement in this document. Every active agent has one canonical root `agents/<name>.agent.md` profile; `agents/<name>/` implementation folders are optional; `package.json`, `CHANGELOG.md` and `config/` are required only where executable agent code exists; working instructions live in root `AGENTS.md` and `AGENT.md` is retired. See [spec.md](./spec.md).
+
 ---
 
-## Decision 1: Agent Folder Structure Template
+## Decision 1: Agent Folder Structure Template (superseded 2026-12-02)
 
 **Decision**: Every agent MUST contain 7 standardized components:
 
@@ -26,6 +28,8 @@
 - Option C (Comprehensive, 11 items) - *Rejected*: Excessive for MVP
 
 **Implementation Impact**: Task T016 validates all 7 components; T008 documents template.
+
+**Superseded by (2026-12-02)**: This decision is retained as a historical research record only. The adopted structure is one canonical root `agents/<name>.agent.md` profile per active agent, optional `agents/<name>/` implementation folders, `package.json`/`CHANGELOG.md`/`config/` only where executable code exists, and root `AGENTS.md` for working instructions (`AGENT.md` retired). See the Structure authority note in spec.md.
 
 ---
 
@@ -72,7 +76,7 @@
 
 **Decision**: JSON registries auto-generated from filesystem:
 
-- Per-agent: `agents/{agent}/registry.json`
+- Per-agent: `agents/{agent}/registry.json` (only for agents with an implementation folder)
 - Consolidated: `skills/registry.json`
 - Triggers: On-demand CLI; integrable with pre-commit hooks/CI
 
