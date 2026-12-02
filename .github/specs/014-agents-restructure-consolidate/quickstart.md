@@ -67,14 +67,14 @@ npm run audit:structure
 **Expected Output**:
 
 - JSON report listing each agent's conformance status
-- Agents with one canonical root `*.agent.md` profile and all applicable implementation-folder checks passed (including required tests under FR-002): ✓ PASS
-- Agents without a canonical profile, or with implementation code failing a configuration, documentation or test check: ⚠ NEEDS_REMEDIATION
+- Agents with one canonical root `*.agent.md` profile whose frontmatter satisfies FR-002 (`name` and `description` present) and all applicable implementation-folder checks passed (including required tests): ✓ PASS
+- Agents without a canonical profile, with incomplete FR-002 frontmatter, or with implementation code failing a configuration, documentation or test check: ⚠ NEEDS_REMEDIATION
 
 **Validation**:
 
 - ✓ 100% of active agents have one canonical root `*.agent.md` profile (or are flagged as needing remediation)
 - ✓ Every implementation folder with code retains relevant configuration, documentation and tests
-- ✓ PASS is reported only when the canonical profile and all applicable implementation-folder checks pass
+- ✓ PASS is reported only when the canonical profile has valid FR-002 frontmatter and all applicable implementation-folder checks pass
 - ✓ No agent without a canonical profile remains undetected
 
 ---

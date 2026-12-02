@@ -189,7 +189,7 @@ PENDING → IN_RESTRUCTURE → COMPLETED
 **Transition Rules**:
 
 - PENDING → IN_RESTRUCTURE: Manual transition when restructuring work begins
-- IN_RESTRUCTURE → COMPLETED: Automatic when the canonical profile is verified (and implementation-folder checks pass where code exists)
+- IN_RESTRUCTURE → COMPLETED: Automatic only when the canonical profile is verified, implementation-folder checks pass where code exists, and all referenced skill dependencies resolve (a missing dependency keeps the agent in restructuring, per spec.md)
 - IN_RESTRUCTURE → NEEDS_REMEDIATION: Automatic when structure checks fail
 - NEEDS_REMEDIATION → IN_RESTRUCTURE: Manual transition after fixes applied
 

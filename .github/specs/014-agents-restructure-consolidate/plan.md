@@ -106,12 +106,12 @@ specs/014-agents-restructure-consolidate/
 
 ```text
 agents/
-├── {50+ agents}/           # Agents to be restructured
-│   ├── *.agent.md         # Agent definition
-│   ├── skills/            # Agent-specific skills (to be consolidated)
-│   ├── tests/             # Agent tests
-│   └── README.md          # Agent documentation
-├── registry.json          # Consolidated agent registry (TO BE GENERATED)
+├── <name>.agent.md         # Canonical profile, one per active agent (required)
+├── <name>/                 # Optional implementation folder, only where code exists
+│   ├── skills/             # Agent-specific skills (to be consolidated)
+│   ├── tests/              # Agent tests (or __tests__/)
+│   └── README.md           # Agent documentation
+├── registry.json           # Consolidated agent registry (TO BE GENERATED)
 
 skills/
 ├── {shared skills}/       # Root shared skills (to be consolidated)

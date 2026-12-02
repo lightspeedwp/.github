@@ -36,14 +36,14 @@ language: "en-GB"
 6. `tests/` or `__tests__/` - Subfolder for test files
 7. `config/` - Subfolder for configuration files
 
-**Rationale**: Standardized structure enables automated tooling; each agent self-contained; package.json provides dependency declaration standard; reduces onboarding overhead.
+**Rationale (historical)**: Standardized structure enables automated tooling; each agent self-contained; package.json provides dependency declaration standard; reduces onboarding overhead. This decision is superseded; see the note below.
 
 **Alternatives Considered**:
 
 - Option A (Minimal, 5 items) - *Rejected*: Missing CHANGELOG.md and package.json
 - Option C (Comprehensive, 11 items) - *Rejected*: Excessive for MVP
 
-**Implementation Impact**: Task T016 validates all 7 components; T008 documents template.
+**Implementation Impact (superseded)**: Task T016 validated all 7 components; T008 documented the template. Both are legacy references retained as a historical record.
 
 **Superseded by (2026-12-02)**: This decision is retained as a historical research record only. The adopted structure is one canonical root `agents/<name>.agent.md` profile per active agent, optional `agents/<name>/` implementation folders, `package.json`/`CHANGELOG.md`/`config/` only where executable code exists, and root `AGENTS.md` for working instructions (`AGENT.md` retired). See the Structure authority note in spec.md.
 

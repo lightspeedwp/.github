@@ -95,7 +95,7 @@ language: "en-GB"
 
 ---
 
-## Phase 4: User Story 2 - Standardize Agent Folder Structure (P1) — Days 6–12
+## Phase 4: User Story 2 - Standardize Canonical Profiles and Optional Implementation Folders (P1) — Days 6–12
 
 **Goal**: Every active agent has one canonical root `*.agent.md` profile; implementation folders conform only where code exists
 
@@ -147,7 +147,7 @@ language: "en-GB"
 
 - [ ] T058 [P] [US4] Implement skills registry generator in scripts/validation/lib/skills-registry-generator.js
 - [ ] T059 [US4] Scan all agent skills in agents/*/skills/ and root skills/ in scripts/validation/lib/skills-scanner.js
-- [ ] T060 [P] [US4] Implement agentskills.io compliance checker in scripts/validation/lib/compliance-checker.js (per Decision 1 research)
+- [ ] T060 [P] [US4] Implement agentskills.io compliance checker in scripts/validation/lib/compliance-checker.js (per FR-006 and the Agent Skills specification)
 - [ ] T061 [P] [US4] Extract skill metadata (id, name, version, location, type, description) and populate registry
 - [ ] T062 [US4] Generate consolidated skills registry and save to skills/registry.json
 - [ ] T063 [P] [US4] Generate per-category skills registries (skills/{category}/registry.json) per Decision 4
@@ -211,7 +211,7 @@ language: "en-GB"
 
 - [ ] T094 [P] [US7] Audit all scripts in scripts/ folder in scripts/validation/lib/scripts-audit.js
 - [ ] T095 [US7] Create script-to-agent mapping in scripts/reports/script-to-agent-mapping.json
-- [ ] T096 [P] [US7] For each script: identify logically-related agent owner (per Decision 5 research)
+- [ ] T096 [P] [US7] For each script: identify logically-related agent owner (per spec.md multi-agent script ownership)
 - [ ] T097 [P] [US7] For each script: document dependencies and usage across codebase
 - [ ] T098 [US7] Generate migration plan with: target agent, required tests, deprecation timeline
 - [ ] T099 [P] [US7] Create deprecation notices for scripts in scripts/DEPRECATION_NOTICES.md

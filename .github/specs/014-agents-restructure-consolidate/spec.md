@@ -96,13 +96,13 @@ As a skills governance manager, I need to create a registry of all agent skills 
 
 As a platform architect, I need to create a registry of all agents in the `agents/` folder that tracks agent metadata (name, description, version), skill dependencies, script dependencies, and implementation status, so that agent relationships, skill usage, and dependencies across agents are documented and discoverable.
 
-**Why this priority**: Registry enables orchestration, discovery, and dependency management across agents. P2 because it builds on standardized structure and skill consolidation.
+**Why this priority**: Registry enables orchestration, discovery, and dependency management across agents. P2 because it builds on the canonical profile structure and skill consolidation.
 
 **Independent Test**: Can generate agent registry from all agent folders; validate that all agents are discoverable, metadata is complete, skill dependencies are traced correctly, and registry can be used to identify cross-agent dependencies.
 
 **Acceptance Scenarios**:
 
-1. **Given** all agents are in standardized structure, **When** registry generation runs, **Then** registry contains all agents with metadata: name, description, version, skills used, scripts referenced, status (active/deprecated), dependencies on other agents
+1. **Given** all active agents have a canonical root `*.agent.md` profile, **When** registry generation runs, **Then** registry contains all agents with metadata: name, description, version, skills used, scripts referenced, status (active/deprecated), dependencies on other agents
 2. **Given** agent registry is complete, **When** dependency analysis runs, **Then** circular dependencies are identified, shared skill usage is documented, and script dependencies are traced
 3. **Given** registry exists, **When** new agent is created, **Then** it can be automatically added to registry and existing agents can discover it
 
@@ -217,7 +217,7 @@ As a system maintainer, I need to plan the reconstruction of root-level scripts 
 ### Session 2026-09-18 (Critical Gap Resolution via /speckit-analyze)
 
 - Q: Should we extend the 30-day timeline to add dedicated Linting, Test Creation, and Documentation phases, or defer them to Phase 2? → A: Option C - Phased rollout: Phase 1 (this spec) delivers core restructuring in 30 days; Linting, Test Creation, and Documentation phases deferred to Phase 2 spec
-- Q: What files and folder structure should EVERY agent contain? → A: Option B - Recommended: AGENT.md, CHANGELOG.md, package.json, README.md, skills/, tests/, config/
+- Q: What files and folder structure should EVERY agent contain? → A: Option B - Recommended: AGENT.md, CHANGELOG.md, package.json, README.md, skills/, tests/, config/ (Superseded 2026-12-02: see the clarification session below; retained as a historical record only.)
 - Q: Which testing framework should agents mandate for test coverage? → A: Option D - Mixed (context-dependent): Jest for JavaScript agents (`__tests__/` folders; widened to `tests/` or `__tests__/` by GIT-2307), Bats for shell scripts (tests/ folder), Playwright for UI agents (tests/e2e/ folder)
 - Q: Should skills adopt a categorical naming convention {category}/{scope}-{title} with categorical subfolders? → A: Yes - Adopt pattern with example categories: skills/validation/, skills/audit/, skills/reporting/, skills/registry/
 - Q: Should we add User Stories 8 (Plugins) & 9 (SpecKit Integration) to this spec, or defer to Phase 2? → A: Option A - Defer both to Phase 2 spec; Phase 1 focuses on core restructuring infrastructure (7 user stories)
