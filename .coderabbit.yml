@@ -3,10 +3,28 @@
 # Branch-type-specific review context is maintained externally in docs/BRANCHING_STRATEGY.md
 # section 5.3 ("Branch-Type Review Context"), which maps branch types to review focus areas.
 # CodeRabbit reviews are guided by this reference table for targeted, actionable feedback.
+#
+# Review quota on this plan is shared and limited (1 review/hour). A push that
+# lands while a review is running discards that review but still spends the
+# allowance ("superseded reviews", docs.coderabbit.ai/management/rate-limits).
+# Automatic reviews therefore run once per PR and pause after that; further
+# reviews are requested manually with `@coderabbitai review` once the branch is
+# stable. Use `@coderabbitai review` (incremental) for fixes, not
+# `@coderabbitai full review`, which re-reviews the whole cumulative diff from
+# scratch and re-opens findings on untouched lines.
+
+language: 'en-GB' # UK English, matching AGENTS.md
 
 reviews:
   # === Review Workflow Settings ===
-  request_changes_workflow: true # Require workflow for requesting changes
+  # Automatic Approvals replaces the legacy `request_changes_workflow` alias.
+  # Only Critical findings request changes; Major and lower findings stay
+  # advisory, so one nitpick cannot force CHANGES_REQUESTED and burn the quota.
+  # See docs.coderabbit.ai/pr-reviews/automatic-approvals (November 2026).
+  auto_approvals:
+    enabled: true
+    min_blocking_severity: critical
+  profile: quiet # Inline comments only for high-impact critical/major findings
   high_level_summary: true # Provide high-level summary in reviews
   poem: false # Disable poem output in reviews
   review_status: true # Show review status in output
@@ -35,6 +53,11 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    # Belt-and-braces: pause automatic reviews after the first reviewed commit,
+    # so later agentic CI-fix pushes cannot start (and supersede) further
+    # automatic reviews. The first review can still be superseded by a push;
+    # batch commits and request one review once the branch is stable.
+    auto_pause_after_reviewed_commits: 1
     # Review a new PR once, automatically; do not re-review on every push.
     # The plan allows 1 review an hour, and push-triggered re-reviews used it
     # up before queued PRs got a turn (#3517). Re-reviews after fixes are
@@ -1055,4 +1078,4 @@ reviews:
 # - DoD checklist: .github/workflows/dod-checklist.yml
 # - Documentation validation: .github/workflows/docs-validation.yml
 
-early_access: true
+early_access: true # Beta/experimental feature toggle, not a finding-volume control
