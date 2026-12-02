@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Renovate auto-merge via Mergify** — `.github/mergify.yml` adds `app/renovate`/`renovate[bot]` to `auto_merge_conditions`, so green Renovate PRs are queued once GitHub branch protection is satisfied. Does not weaken `develop-branch-ruleset`.
+
 ### Added
 
 - **Pull Request Preflight** — `npm run pr:preflight` checks a pull request's template sections, changelog entry and spec audit before it is opened, using the CI rules. ([#4103](https://github.com/lightspeedwp/.github/issues/4103))
