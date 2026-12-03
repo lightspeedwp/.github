@@ -81,6 +81,14 @@ Where `{scope}` describes the instruction's domain (kebab-case).
 - `instructions/pr-review-guidelines.instructions.md`
 - `instructions/accessibility-wcag22.instructions.md`
 
+### What Claude Code loads (and does not load)
+
+This document governs LightSpeed `instructions/*.instructions.md`. **These `*.instructions.md` files are NOT automatically loaded by Claude Code.** Verified against current Claude Code docs:
+
+**Claude Code DOES load** (memory): `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`, `AGENTS.md` (root `AGENTS.md` when no `CLAUDE.md`, or `@AGENTS.md` import; not `AGENTS.local.md`/`AGENTS.override.md`/`.agents/`), `.claude/rules/*.md` (recursive, optional `paths`), `@path` imports, org/managed `/etc/claude-code`, `.github/copilot-instructions.md` via migration, `~/.claude/rules/`, etc. **It is context, not enforced config.**
+
+**Claude Code does NOT load** `*.instructions.md`, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/` automatically. LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@` or repo convention. **`*.agent.md` profiles are Claude Code subagents** (separate, `name`+`description`).
+
 ### Scope Selection
 
 ```mermaid
