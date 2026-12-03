@@ -16,7 +16,7 @@ language: 'en-GB'
 
 # Plugins Standards
 
-Standards for creating installable **Claude Code plugins** and distributing them via **`.claude-plugin/marketplace.json`**. Verified against current Claude Code docs (**Claude Code 2.1.332**, `code.claude.com/docs/en/plugins-reference`, `/plugins/marketplace-reference`, checked 2026-12-03). Rule marks: **Repository convention/guidance** vs **validator-enforced requirements** are distinguished below; `claude plugin validate` / `npm run validate:plugins` are authoritative for Claude Code, while kebab-case `name` is recommended (not required) by the manifest reference. Nothing pre-existing is ignored. (VS Code/JetBrains/CLI hosts differ; `claude plugin validate` is authoritative for Claude Code.)
+Standards for creating installable **Claude Code plugins** and distributing them via **`.claude-plugin/marketplace.json`**. Verified against current Claude Code docs (**Claude Code 2.1.335**, `code.claude.com/docs/en/plugins-reference`, `/plugins/marketplace-reference`, checked 2026-12-03). Rule marks: **Repository convention/guidance** vs **validator-enforced requirements** are distinguished below; `claude plugin validate` / `npm run validate:plugins` are authoritative for Claude Code, while kebab-case `name` is recommended (not required) by the manifest reference. Nothing pre-existing is ignored. (VS Code/JetBrains/CLI hosts differ; `claude plugin validate` is authoritative for Claude Code.)
 
 ## Overview
 
@@ -165,7 +165,7 @@ plugins/{plugin-name}/
 }
 ```
 
-### Manifest Fields (Claude Code 2.1.332; only `name` required)
+### Manifest Fields (Claude Code 2.1.335; only `name` required)
 
 | Field                                                                                                                                                                                                                                                                                                   | Required | Notes                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |

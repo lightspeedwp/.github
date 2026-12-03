@@ -108,7 +108,7 @@ prompts/documentation-generator.md
 
 ### What Claude Code loads (and does not load)
 
-This document governs `prompts/{name}.md`. **`prompts/*.md` here is NOT automatically loaded by Claude Code.** Verified against current Claude Code docs (Claude Code 2.1.332, `code.claude.com/docs/en/memory`, `/skills`, `/plugins-reference`, checked 2026-12-03):
+This document governs `prompts/{name}.md`. **`prompts/*.md` here is NOT automatically loaded by Claude Code.** Verified against current Claude Code docs (Claude Code 2.1.335, `code.claude.com/docs/en/memory`, `/skills`, `/plugins-reference`, checked 2026-12-03):
 
 **Claude Code DOES load** custom commands/skills + memory:
 

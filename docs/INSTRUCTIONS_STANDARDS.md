@@ -94,7 +94,7 @@ Where `{scope}` describes the instruction's domain (kebab-case).
 
 ### What Claude Code loads (and does not load)
 
-This document governs LightSpeed `instructions/*.instructions.md`. **These `*.instructions.md` files are NOT automatically loaded by Claude Code.** Verified against current Claude Code docs (Claude Code 2.1.332, `code.claude.com/docs/en/memory`, checked 2026-12-03):
+This document governs LightSpeed `instructions/*.instructions.md`. **These `*.instructions.md` files are NOT automatically loaded by Claude Code.** Verified against current Claude Code docs (Claude Code 2.1.335, `code.claude.com/docs/en/memory`, checked 2026-12-03):
 
 **Claude Code DOES load** (as _context_, not enforced configuration):
 
