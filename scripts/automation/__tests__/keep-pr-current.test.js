@@ -231,11 +231,13 @@ describe('the removed Mergify rule', () => {
     expect(config).not.toMatch(/^\s*update:\s*\{\}/m);
   });
 
-  test('leaves Dependabot auto-merge in place', () => {
+  test('leaves Dependabot and Renovate auto-merge in place', () => {
     const config = fs.readFileSync(mergifyConfigPath, 'utf8');
 
     expect(config).toContain('merge_protections_settings');
-    expect(config).toContain('author~=^(dependabot\\[bot\\]|app/dependabot)$');
+    expect(config).toContain(
+      'author~=^(dependabot\\[bot\\]|app/dependabot|app/renovate|renovate\\[bot\\])$'
+    );
   });
 
   // Without this the workflow could silently stop being wired to anything and
