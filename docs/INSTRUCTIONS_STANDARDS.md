@@ -88,7 +88,7 @@ Where `{scope}` describes the instruction's domain (kebab-case).
 
 **Examples:**
 
-- `instructions/coding-standards.instructions.md`
+- [coding-standards.instructions.md](../instructions/coding-standards.instructions.md)
 - `instructions/pr-review-guidelines.instructions.md`
 - `instructions/accessibility-wcag22.instructions.md`
 
@@ -363,7 +363,7 @@ instructions:
 
 ### Real-World Repository Examples
 
-- `instructions/coding-standards.instructions.md`, `instructions/a11y.instructions.md`, `instructions/documentation-formats.instructions.md`, `instructions/issues.instructions.md`, `instructions/pull-requests.instructions.md`
+- [coding-standards](../instructions/coding-standards.instructions.md), [a11y](../instructions/a11y.instructions.md), [documentation-formats](../instructions/documentation-formats.instructions.md), [issues](../instructions/issues.instructions.md), [pull-requests](../instructions/pull-requests.instructions.md)
 
 ### Example 1: Code Review Guidelines
 

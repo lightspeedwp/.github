@@ -3,7 +3,7 @@ file_type: documentation
 title: AI References Standards
 description: Standards for maintaining canonical AI model and runner references
 version: 1.0.1
-last_updated: '2026-08-21'
+last_updated: '2026-12-03'
 ---
 
 # AI References Standards
@@ -138,7 +138,7 @@ version: 1.0.0
 released: 2026-01-15
 eol_date: 2027-01-15  # End of life (if applicable)
 status: current  # current, deprecated, archived
-last_updated: 2026-07-24
+last_updated: 2026-12-03
 ---
 
 # Model Name
@@ -209,7 +209,7 @@ const config = {
 name: multi-agent-orchestration
 type: runner
 version: 1.0.0
-last_updated: 2026-07-24
+last_updated: 2026-12-03
 ---
 
 # Multi-Agent Orchestration
@@ -327,7 +327,7 @@ migration: See [New Pattern](./new-pattern.md)
 
 ## Status: Deprecated
 
-This model is deprecated as of 2026-07-24. Use [Claude Opus 5.5](./Claude.md) instead.
+This model is deprecated as of 2026-09-22. Use [Claude Opus 5.5](./Claude.md) instead.
 ```
 
 ---
@@ -343,7 +343,7 @@ Document major decisions in `DECISION_LOG.md`:
 
 ## Decision: Default Model Selection
 
-**Date:** 2026-07-24  
+**Date:** 2026-09-22  
 **Decision:** Use Claude Opus 5.5 as default for complex reasoning tasks  
 **Rationale:** Best reasoning capability, acceptable latency and cost  
 **Alternatives:** Claude Sonnet (faster but less capable), Claude Haiku (cheaper but limited)  
@@ -398,7 +398,7 @@ name: claude
 provider: Anthropic
 current_version: "claude-opus-5-5"
 status: current
-last_updated: 2026-07-24
+last_updated: 2026-12-03
 ---
 
 # Claude Models
@@ -508,7 +508,7 @@ See all references: [`ai/`](../../ai/)
 
 ---
 
-**Last Updated:** 2026-07-24  
+**Last Updated:** 2026-12-03  
 **Version:** 1.0.0
 
 ---

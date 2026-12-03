@@ -1,7 +1,7 @@
 ---
 file_type: documentation
 title: Plugins Standards
-description: Standards for creating Claude Code plugins (.claude-plugin/plugin.json) and the .claude-plugin/marketplace.json distribution file
+description: Claude Code plugins (.claude-plugin/plugin.json) and .claude-plugin/marketplace.json
 version: 'v2.0'
 last_updated: '2026-12-03'
 author: LightSpeed Team
@@ -86,6 +86,8 @@ graph TD
     F --> F1["`mcpServers`/`lspServers`"]
 ```
 
+*Plain-text:* commands→`commands`, reusable capability→`skills`, subagent→`agents`, event automation→`hooks`, external tools→`mcpServers`/`lspServers`; all namespaced under `name`.
+
 ---
 
 ## File Structure
@@ -122,7 +124,7 @@ plugins/{plugin-name}/
 
 ```json
 {
-  "$schema": "https://json.schemastore.org/claude-code-plugin.json",
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "deploy-tools",
   "displayName": "Deploy Tools",
   "version": "1.2.0",
@@ -165,7 +167,7 @@ plugins/{plugin-name}/
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `name`                                                                                                                                                                                                                                                                                                  | ✅       | kebab-case; namespaced; `enabledPlugins` uses it                                                                                 |
 | `$schema`, `displayName`, `version`, `description`, `author`, `homepage`, `repository`, `license`, `keywords`, `metadata`, `defaultEnabled`, `engines`, `dependencies`, `icon`, `documentationUrl`, `supportUrl`, `privacyPolicyUrl`, `termsOfServiceUrl`, `network`, `userConfig`, `types`, `channels` | optional | per plugins-reference; `version` not semver-checked; **`version` precedence manifest > marketplace**                             |
-| `commands`, `agents`, `skills`, `hooks`, `mcpServers`, `lspServers`, `outputStyles`, `workflows`, `experimental.*`                                                                                                                                                                                      | optional | component paths `./`, contained+existing; **`commands`, `agents`, `outputStyles`, `workflows`, `experimental.*` REPLACE default scans.** `commands` accepts `./commands/`+extra; `outputStyles`/`workflows` accept dir or file + list `./X/`+extra; **`agents` accepts only `.md` FILES, no directories — listing `./agents/` does NOT keep defaults; to retain defaults, list the `.md` files explicitly.** **`skills` ADDS (but a marketplace root `source:"./"` listing specific `skills` subdirs loads only those; no default append)**; `hooks`,`mcpServers`,`lspServers` **merge**; NOT legacy `commands` array / `mcp` |
+| `commands`, `agents`, `skills`, `hooks`, `mcpServers`, `lspServers`, `outputStyles`, `workflows`, `experimental.themes`, `experimental.monitors`                                                                                                                                                                                      | optional | component paths `./`, contained+existing; **`experimental.evals` NOT validated** (`claude plugin eval` checks when run); **`commands`, `agents`, `outputStyles`, `workflows`, `experimental.themes`, `experimental.monitors` REPLACE default scans.** `commands` accepts `./commands/`+extra; `outputStyles`/`workflows` accept dir or file + list `./X/`+extra; **`agents` accepts only `.md` FILES, no directories — listing `./agents/` does NOT keep defaults; to retain defaults, list the `.md` files explicitly.** **`skills` ADDS (but a marketplace root `source:"./"` listing specific `skills` subdirs loads only those; no default append)**; `hooks`,`mcpServers`,`lspServers` **merge**; NOT legacy `commands` array / `mcp` |
 
 **NOT claiming** `displayName`/`version`/etc required, legacy `author` string, `activationEvents`, `settings`, `mcp.servers`, root `plugin.json`. **`claude plugin validate` authoritative.**
 
