@@ -96,6 +96,14 @@ prompts/security-audit-template.md
 prompts/documentation-generator.md
 ```
 
+### What Claude Code loads (and does not load)
+
+This document governs `prompts/{name}.md`. **`prompts/*.md` here is NOT automatically loaded by Claude Code.** Verified against current Claude Code docs:
+
+**Claude Code DOES load** custom commands/skills: `.claude/commands/*.md` (and `.claude/commands/**`), `.claude/skills/*/SKILL.md`, `@path` references, and memory (`CLAUDE.md`/`AGENTS.md`). **NOT** `prompts/`, `prompts/*.md`, `*.prompt.md`, or a separate legacy entry file (subagents `agents/<name>.agent.md` loaded separately).
+
+**Claude Code does NOT load** `prompts/{name}.md`, `*.prompt.md`, or a separate legacy entry file. Use `.claude/commands/` for Claude-Code-loaded prompts; repo `prompts/` is for repo tooling. 
+
 ### File Structure
 
 ```yaml
