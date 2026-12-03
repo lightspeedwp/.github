@@ -39,6 +39,8 @@ graph LR
     H --> I["Publish to<br/>marketplace"]
 ```
 
+*Plain-text lifecycle:* Plan -> Create plugin dir -> `.claude-plugin/plugin.json` -> Components at root -> MCP/hooks -> Tests -> README -> `claude plugin validate` -> Publish to marketplace.
+
 ## Quick Links
 
 - [Plugin Concept](#plugin-concept)
@@ -71,6 +73,7 @@ Where a plugin applies (Claude Code `enabledPlugins`/marketplaces; **not** assum
 graph TD
 %%{init: { 'accessibility': { 'diagWithoutTitle':true } }}%%
     accTitle: Plugin type decision tree
+    accDescr: Choose plugin components: commands for actions, skills for reusable capability, agents for subagent, hooks for event automation, MCP/LSP for external tools; all namespaced.
     A{"What should<br/>the plugin do?"} -->|commands| B["commands/"]
     A -->|reusable capability| C["skills/*/SKILL.md"]
     A -->|subagent| D["agents/*.md"]
@@ -90,7 +93,7 @@ graph TD
 ```text
 plugins/{plugin-name}/
 ├── .claude-plugin/
-│   └── plugin.json                 # manifest, OPTIONAL; only `name` required
+│   └── plugin.json                 # Claude Code OPTIONAL; **repo `validate:plugins` REQUIRES it exists**; only `name` required
 ├── skills/
 │   └── {name}/SKILL.md             # Agent Skills spec
 ├── commands/                        # flat .md commands (or plugin.json `commands`)
@@ -113,7 +116,7 @@ plugins/{plugin-name}/
 
 ## `.claude-plugin/plugin.json` Manifest
 
-**Save at `.claude-plugin/plugin.json` under plugin root. Manifest is OPTIONAL. `name` is the only REQUIRED key (kebab-case; no spaces, `@`, `:`, `/`, control; reserved `claude-*`/`anthropic-*`/`cc-plugin-*`/etc).** Unrecognized top-level keys are **stripped + warned**; strict objects (`userConfig`, `channels`, `lspServers`, `monitors`) reject unknown keys. `claude plugin validate ./my-plugin`, `--strict`. **Not assuming** legacy `commands`-array / `hooks`-array / `mcp.servers` / `activationEvents` / `settings` / `author`-string / root `plugin.json`.
+**Save at `.claude-plugin/plugin.json` under plugin root. Manifest is OPTIONAL for Claude Code (no-manifest plugins load from standard layout). BUT this repository's `npm run validate:plugins` + `hooks/plugin-integrity-checker` REQUIRE `.claude-plugin/plugin.json` to EXIST + be valid (plus `.codex-plugin/plugin.json`, `copilot-plugin.json`, `.claude-plugin/`, etc.). `name` is the only REQUIRED manifest key (kebab-case; no spaces, `@`, `:`, `/`, control; reserved `claude-*`/`anthropic-*`/`cc-plugin-*`/etc).** Unrecognized top-level keys are **stripped + warned**; strict objects (`userConfig`, `channels`, `lspServers`, `monitors`) reject unknown keys. `claude plugin validate ./my-plugin`, `--strict`. **Not assuming** legacy `commands`-array / `hooks`-array / `mcp.servers` / `activationEvents` / `settings` / `author`-string / root `plugin.json`.
 
 ### Canonical example
 
@@ -162,7 +165,7 @@ plugins/{plugin-name}/
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `name`                                                                                                                                                                                                                                                                                                  | ✅       | kebab-case; namespaced; `enabledPlugins` uses it                                                                                 |
 | `$schema`, `displayName`, `version`, `description`, `author`, `homepage`, `repository`, `license`, `keywords`, `metadata`, `defaultEnabled`, `engines`, `dependencies`, `icon`, `documentationUrl`, `supportUrl`, `privacyPolicyUrl`, `termsOfServiceUrl`, `network`, `userConfig`, `types`, `channels` | optional | per plugins-reference; `version` not semver-checked; **`version` precedence manifest > marketplace**                             |
-| `commands`, `agents`, `skills`, `hooks`, `mcpServers`, `lspServers`, `outputStyles`, `workflows`, `experimental.*`                                                                                                                                                                                      | optional | component paths `./`, contained+existing; ****replaces default `commands/` scan** when `commands` set (list `./commands/` + extra to retain); hooks/`mcpServers`/`lspServers` **merge**; NOT legacy `commands` array / `mcp` |
+| `commands`, `agents`, `skills`, `hooks`, `mcpServers`, `lspServers`, `outputStyles`, `workflows`, `experimental.*`                                                                                                                                                                                      | optional | component paths `./`, contained+existing; ****`commands`, `agents`, `outputStyles`, `workflows`, `experimental.*` REPLACE default scans** (list `./X/`+extra to retain); **`skills` ADDS**; `hooks`,`mcpServers`,`lspServers` **merge**; NOT legacy `commands` array / `mcp` |
 
 **NOT claiming** `displayName`/`version`/etc required, legacy `author` string, `activationEvents`, `settings`, `mcp.servers`, root `plugin.json`. **`claude plugin validate` authoritative.**
 

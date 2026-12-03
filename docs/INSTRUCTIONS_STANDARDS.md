@@ -72,6 +72,8 @@ graph LR
     G --> H["Maintain &<br/>Iterate"]
 ```
 
+*Plain-text lifecycle:* Draft instruction -> Add frontmatter -> Write sections -> Add real examples -> Load appropriately -> Review & validate -> Publish active -> Maintain & iterate.
+
 ---
 
 ## File Format & Structure
@@ -103,7 +105,7 @@ This document governs LightSpeed `instructions/*.instructions.md`. **These `*.in
 - Managed policy `/etc/claude-code/CLAUDE.md`, `claudeMd` managed key, `claudeMdExcludes`
 - `.github/copilot-instructions.md` + `.claude/rules` migration via `/init`, `~/.claude/rules/`, `~/.claude/CLAUDE.md`, `--add-dir`, etc.
 
-**Claude Code does NOT load** `*.instructions.md`, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/`, or `.claude/skills` instruction bodies automatically as memory. LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@`, repo convention, or a `.claude/rules` pointer. **`*.agent.md` profiles are Claude Code subagents** when exposed: canonical repository `agents/<name>.agent.md`, `name`+`description`, working instructions in `AGENTS.md`; **Claude Code does NOT discover a root `agents/<name>.agent.md` alone — it needs a plugin adapter rooted at `agents/`** (or `.claude/agents/`, or plugin `agents/`); adopted GIT-2302/GIT-3041. Instructions are **not** the same as agent profiles, skills, or hooks.
+**Claude Code does NOT load** `*.instructions.md` **outside `.claude/rules/`**, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/`, or `.claude/skills` instruction bodies automatically as memory. **`.claude/rules/*.md` is recursive, so `*.instructions.md` inside `.claude/rules/` WOULD load.** LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@`, repo convention, or a `.claude/rules` pointer. **`*.agent.md` profiles are Claude Code subagents** when exposed: canonical repository `agents/<name>.agent.md`, `name`+`description`, working instructions in `AGENTS.md`; **Claude Code does NOT discover a root `agents/<name>.agent.md` alone — it needs a plugin adapter rooted at `agents/`** (or `.claude/agents/`, or plugin `agents/`); adopted GIT-2302/GIT-3041. Instructions are **not** the same as agent profiles, skills, or hooks.
 
 ### Scope Selection
 
@@ -130,13 +132,14 @@ Instructions use Markdown with YAML frontmatter. LightSpeed documentation frontm
 ---
 file_type: instructions
 name: instruction-name
+title: Instruction title
 description: One-line description of instruction scope
 language: markdown
 scope: organisation  # or team, repository, process
 version: 'v1.0'
 last_updated: '2026-12-03'
 audience: developers  # or agents, teams, reviewers
-status: active  # or deprecated, archived
+status: active  # active, deprecated, draft, experimental
 ---
 
 # Instruction Title
@@ -364,6 +367,7 @@ instructions:
 ---
 file_type: instructions
 name: pr-review-guidelines
+title: Pull Request Review Guidelines
 description: Standards for reviewing pull requests
 language: markdown
 scope: organisation
@@ -394,6 +398,7 @@ Standards for reviewing pull requests, ensuring quality, consistency, security.
 ---
 file_type: instructions
 name: accessibility-wcag22
+title: Accessibility Standards (WCAG 2.2 AA)
 description: WCAG 2.2 AA accessibility standards for all projects
 language: markdown
 scope: organisation

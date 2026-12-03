@@ -40,6 +40,8 @@ graph LR
     I --> J["Update &<br/>Maintain"]
 ```
 
+*Plain-text lifecycle:* Define use case -> Draft prompt -> Test with model -> Tune parameters -> Create test cases -> Document variables -> Validate output -> Publish -> Monitor performance -> Update & maintain.
+
 ---
 
 ## Prompt Concept
@@ -113,7 +115,7 @@ This document governs `prompts/{name}.md`. **`prompts/*.md` here is NOT automati
 - **Custom commands**: `.claude/commands/*.md` (and `.claude/commands/**`), invoked `/name` / `/plugin:name`, optional `description`, `argument-hint`, `allowed-tools`, `model`, etc.; `commands` in plugins (flat `.md`, dirs, object map); `.claude-plugin/marketplace.json` `commands`.
 - **Skills**: `.claude/skills/*/SKILL.md`, `SKILL.md` per Agent Skills spec; plugin `skills/`; `$ARGUMENTS` etc.
 - **Subagents**: canonical repo `agents/<name>.agent.md` is a **repository convention, NOT loaded directly by Claude Code**; needs a **plugin adapter rooted at `agents/`** **or** files in `.claude/agents/`, **or** plugin `agents/`; separate.
-- **Memory**: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/rules`, `@path`. **If `CLAUDE.md` and `AGENTS.md` are both present in/above the working directory, Claude Code reads only `CLAUDE.md` by default; `AGENTS.md` references then may not load.** Load both via `@AGENTS.md` in `CLAUDE.md` **or** `Project instructions=claude-md-and-agents-md`; the setting comes from **user `~/.claude/settings.json`, `--settings`, or managed settings only — NOT committable for the team.**
+- **Memory**: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/rules`, `@path`. **If `CLAUDE.md` and `AGENTS.md` are both present in/above the working directory, Claude Code reads only `CLAUDE.md` by default; `AGENTS.md` references then may not load.** Load both via `@AGENTS.md` in `CLAUDE.md` **or** `Project instructions=claude-md-and-agents-md`. **A mere prose mention of `AGENTS.md` in `CLAUDE.md` is NOT an import;** the `@AGENTS.md` import (or `claude-md-and-agents-md`) is required to load both. the setting comes from **user `~/.claude/settings.json`, `--settings`, or managed settings only — NOT committable for the team.**
 - `@path` references inside loaded files; `@`-reference a repo `prompts/` file to pull it in manually.
 
 **Claude Code does NOT load** `prompts/`, `prompts/*.md`, `*.prompt.md`, or a separate legacy entry file automatically. LightSpeed `prompts/*.md` is for repo tooling; **use `.claude/commands/` for Claude-Code-loaded prompts.** **Not assuming** `agents/<name>.agent.md` supports a native `prompts:` profile field; `prompts:` references are repo convention. `model`/`temperature` in a LightSpeed prompt file are documentation unless a runtime reads them; Claude Code custom-command `model` is separate.
@@ -128,7 +130,6 @@ description: One-line description of what this prompt does
 version: '1.0.0'
 use_case: code-review
 model: claude-opus-4-8
-temperature: 0.3
 context_tokens: 8000
 success_criteria:
   - criterion_1
@@ -330,7 +331,6 @@ description: Review code for security vulnerabilities and best practices
 version: '1.0.0'
 use_case: code-review
 model: claude-opus-4-8
-temperature: 0.3
 context_tokens: 12000
 testing: true
 ---
@@ -360,7 +360,6 @@ description: Generate API documentation from code
 version: '1.1.0'
 use_case: documentation
 model: claude-sonnet-5
-temperature: 0.2
 testing: true
 ---
 
