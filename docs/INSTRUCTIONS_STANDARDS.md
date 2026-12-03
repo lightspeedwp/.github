@@ -421,7 +421,7 @@ All developers and designers contributing to LightSpeedWP projects must follow t
 WCAG 2.2 Level AA for all user-facing content.
 
 ## General Rules
-1. Semantic HTML
+1. Semantic HTML: use elements for their meaning (e.g. `<button>`/`<nav>`/`<h1>`, not styled `<div>`/`<span>`)
 2. Color contrast: 4.5:1 minimum for normal text
 3. Keyboard navigation: full functionality without mouse
 4. Alt text on all images (descriptive alt for informative; **empty `alt=""` for decorative**);
