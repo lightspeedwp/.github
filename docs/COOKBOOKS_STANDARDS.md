@@ -386,7 +386,7 @@ from the `skills/` folder, reducing code duplication.
 
 ## Quick Walkthrough
 1. Create agent folder structure
-2. Write agent.md with skill references
+2. Write a canonical `agents/<name>.agent.md` profile with skill references
 3. Create agent README.md
 4. Add examples
 5. Test and validate
