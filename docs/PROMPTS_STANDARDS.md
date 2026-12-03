@@ -118,6 +118,8 @@ This document governs `prompts/{name}.md`. **`prompts/*.md` here is NOT automati
 - **Memory**: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/rules`, `@path`. **If `CLAUDE.md` and `AGENTS.md` are both present in/above the working directory, Claude Code reads only `CLAUDE.md` by default; `AGENTS.md` references then may not load.** Load both via `@AGENTS.md` in `CLAUDE.md` **or** `Project instructions=claude-md-and-agents-md`. **A mere prose mention of `AGENTS.md` in `CLAUDE.md` is NOT an import;** the `@AGENTS.md` import (or `claude-md-and-agents-md`) is required to load both. the setting comes from **user `~/.claude/settings.json`, `--settings`, or managed settings only — NOT committable for the team.**
 - `@path` references inside loaded files; `@`-reference a repo `prompts/` file to pull it in manually.
 
+**`{{var}}` vs Claude Code:** LightSpeed `{{variable}}` is repo-convention; **Claude Code custom commands do NOT substitute `{{language}}`/`{{code}}`; convert `{{X}}`→`$X`, `$ARGUMENTS`,`$ARGUMENTS[N]`,`$N`,`$name`,`${CLAUDE_*}`** when making a `.claude/commands` file; retain `{{}}` only for repo tooling.
+
 **Claude Code does NOT load** `prompts/`, `prompts/*.md`, `*.prompt.md`, or a separate legacy entry file automatically. LightSpeed `prompts/*.md` is for repo tooling; **use `.claude/commands/` for Claude-Code-loaded prompts.** **Not assuming** `agents/<name>.agent.md` supports a native `prompts:` profile field; `prompts:` references are repo convention. `model`/`temperature` in a LightSpeed prompt file are documentation unless a runtime reads them; Claude Code custom-command `model` is separate.
 
 ### File Structure
@@ -303,7 +305,7 @@ Follow semantic versioning: **MAJOR** output-format change; **MINOR** new option
 - **0.5–0.7**: Balanced (generation with guidelines)
 - **0.8–1.0**: Creative, varied (brainstorming, ideation)
 
-**Exception:** **Claude Sonnet 5.5 (and adaptive-thinking/later models) reject `temperature`, `top_p`, `top_k` (HTTP 400); omit sampling** for those models; ranges apply only where the target model accepts sampling.
+**Exception:** **Claude Sonnet 5.5 (and adaptive-thinking/later models) reject `temperature`, `top_p`, `top_k` (HTTP 400); omit sampling**; ranges apply only where target model accepts sampling. **API version `2026-10-21` rejects `temperature`/`top_p`/`top_k` on EVERY model** regardless of model-level sampling support (a model accepting sampling on an older API version is insufficient).
 
 ### Max Tokens
 

@@ -79,11 +79,11 @@ graph TD
     A -->|subagent| D["agents/*.md"]
     A -->|event automation| E["hooks/hooks.json"]
     A -->|external tools| F["mcpServers / .mcp.json"]
-    B --> I["✅ plugin.json commands"]
-    C --> I
-    D --> I
-    E --> I
-    F --> I
+    B --> B1["`commands`"]
+    C --> C1["`skills`"]
+    D --> D1["`agents`"]
+    E --> E1["`hooks`"]
+    F --> F1["`mcpServers`/`lspServers`"]
 ```
 
 ---
@@ -165,7 +165,7 @@ plugins/{plugin-name}/
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `name`                                                                                                                                                                                                                                                                                                  | ✅       | kebab-case; namespaced; `enabledPlugins` uses it                                                                                 |
 | `$schema`, `displayName`, `version`, `description`, `author`, `homepage`, `repository`, `license`, `keywords`, `metadata`, `defaultEnabled`, `engines`, `dependencies`, `icon`, `documentationUrl`, `supportUrl`, `privacyPolicyUrl`, `termsOfServiceUrl`, `network`, `userConfig`, `types`, `channels` | optional | per plugins-reference; `version` not semver-checked; **`version` precedence manifest > marketplace**                             |
-| `commands`, `agents`, `skills`, `hooks`, `mcpServers`, `lspServers`, `outputStyles`, `workflows`, `experimental.*`                                                                                                                                                                                      | optional | component paths `./`, contained+existing; ****`commands`, `agents`, `outputStyles`, `workflows`, `experimental.*` REPLACE default scans.** `commands` accepts `./commands/`+extra; `outputStyles`/`workflows` accept dir or file + list `./X/`+extra; **`agents` accepts only `.md` FILES, no directories — listing `./agents/` does NOT keep defaults; to retain defaults, list the `.md` files explicitly.** **`skills` ADDS**; `hooks`,`mcpServers`,`lspServers` **merge**; NOT legacy `commands` array / `mcp` |
+| `commands`, `agents`, `skills`, `hooks`, `mcpServers`, `lspServers`, `outputStyles`, `workflows`, `experimental.*`                                                                                                                                                                                      | optional | component paths `./`, contained+existing; **`commands`, `agents`, `outputStyles`, `workflows`, `experimental.*` REPLACE default scans.** `commands` accepts `./commands/`+extra; `outputStyles`/`workflows` accept dir or file + list `./X/`+extra; **`agents` accepts only `.md` FILES, no directories — listing `./agents/` does NOT keep defaults; to retain defaults, list the `.md` files explicitly.** **`skills` ADDS (but a marketplace root `source:"./"` listing specific `skills` subdirs loads only those; no default append)**; `hooks`,`mcpServers`,`lspServers` **merge**; NOT legacy `commands` array / `mcp` |
 
 **NOT claiming** `displayName`/`version`/etc required, legacy `author` string, `activationEvents`, `settings`, `mcp.servers`, root `plugin.json`. **`claude plugin validate` authoritative.**
 
@@ -226,7 +226,7 @@ claude plugin validate ./.claude-plugin/marketplace.json
 
 ### GIT-2302 org-wide distribution
 
-**One canonical copy referenced by path**; org-wide `.claude-plugin/marketplace.json`; `source: "./"` or `git-subdir` `strict:false`, **not copies**; plugins cannot reference files outside root. **On this repo, `.claude-plugin/marketplace.json` is currently MISSING** (Week5/LS-4233 restore; not asserting done). Copilot reads `.claude-plugin/marketplace.json`; canonical `agents/*.agent.md` + `SKILL.md`. (Not making assumptions about undocumented Copilot-private fields.)
+**One canonical copy referenced by path**; org-wide `.claude-plugin/marketplace.json`; `source: "./"` or `git-subdir`; **`strict:false` only when safe (no component fields; conflicts otherwise); default `strict:true`; NOT copies**; plugins cannot reference files outside root. **On this repo, `.claude-plugin/marketplace.json` is currently MISSING** (Week5/LS-4233 restore; not asserting done). Copilot reads `.claude-plugin/marketplace.json`; canonical `agents/*.agent.md` + `SKILL.md`. (Not making assumptions about undocumented Copilot-private fields.)
 
 ---
 

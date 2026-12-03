@@ -444,7 +444,7 @@ Fast, cost-effective model for standard tasks.
 Lightweight model for simple tasks.
 
 - **Speed:** <1s latency
-- **Cost:** <$1/1M tokens
+- **Cost:** Haiku 5.5 $0.10 input / $0.50 output per MTok (from $0.50 input / $2.50 output per MTok for prompts >100,000 tokens)
 - **Use:** Fast responses, simple operations
 
 ```

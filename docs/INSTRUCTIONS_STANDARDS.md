@@ -105,7 +105,7 @@ This document governs LightSpeed `instructions/*.instructions.md`. **These `*.in
 - Managed policy `/etc/claude-code/CLAUDE.md`, `claudeMd` managed key, `claudeMdExcludes`
 - `.github/copilot-instructions.md` + `.claude/rules` migration via `/init`, `~/.claude/rules/`, `~/.claude/CLAUDE.md`. `--add-dir` + `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` for extra dirs; `--add-dir` alone does NOT load memory.
 
-**Claude Code does NOT load** `*.instructions.md` **outside `.claude/rules/`**, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/`, or `.claude/skills` instruction bodies automatically as memory. **`.claude/rules/*.md` is recursive, so `*.instructions.md` inside `.claude/rules/` WOULD load.** LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@`, repo convention, or a `.claude/rules` pointer. **`*.agent.md` profiles are Claude Code subagents** when exposed: canonical repository `agents/<name>.agent.md`, `name`+`description`, working instructions in `AGENTS.md`; **Claude Code does NOT discover a root `agents/<name>.agent.md` alone — it needs a plugin adapter rooted at `agents/`** (or `.claude/agents/`, or plugin `agents/`); adopted GIT-2302/GIT-3041. Instructions are **not** the same as agent profiles, skills, or hooks.
+**Claude Code does NOT load** `*.instructions.md` **outside `.claude/rules/`**, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/`, or `.claude/skills` instruction bodies automatically as memory. **`.claude/rules/*.md` is recursive, so `*.instructions.md` inside `.claude/rules/` WOULD load** (including custom-subagent path-scoped rules; `@`/rules-loading nuances apply; repo `*.instructions.md` outside `.claude/rules/` still NOT auto-loaded). LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@`, repo convention, or a `.claude/rules` pointer. **`*.agent.md` profiles are Claude Code subagents** when exposed: canonical repository `agents/<name>.agent.md`, `name`+`description`, working instructions in `AGENTS.md`; **Claude Code does NOT discover a root `agents/<name>.agent.md` alone — it needs a plugin adapter rooted at `agents/`** (or `.claude/agents/`, or plugin `agents/`); adopted GIT-2302/GIT-3041. Instructions are **not** the same as agent profiles, skills, or hooks.
 
 ### Scope Selection
 
@@ -143,7 +143,7 @@ scope: organisation  # or team, repository, process
 version: 'v1.0'
 last_updated: '2026-12-03'
 audience: developers  # or agents, teams, reviewers
-status: active  # active, deprecated, draft, experimental
+status: active  # active, deprecated, draft
 ---
 
 # Instruction Title
@@ -289,7 +289,7 @@ Link to related documents (use inline links, not a frontmatter `references` fiel
 | `version`      | string | ✅       | e.g. `v1.0` (LightSpeed convention; not a required platform field) |
 | `last_updated` | string | ✅       | ISO `YYYY-MM-DD`                                                   |
 | `audience`     | string | optional | Target audience (e.g. developers, agents)                          |
-| `status`       | string | optional | `active`, `deprecated`, `draft`, `experimental`                                 |
+| `status`       | string | optional | `active`, `deprecated`, `draft`                                 |
 | `title`        | string | repo     | repository frontmatter                                             |
 
 **IMPORTANT:** Do NOT include a `references` frontmatter field. Use inline links in the References section instead.
@@ -341,7 +341,7 @@ Update frontmatter `status: deprecated`.
 1. **Announcement phase** — deprecation notice.
 2. **Maintenance phase** — fix critical issues only.
 3. **Archive phase** — move to `instructions/archive/`.
-4. **Removal phase** — remove after a defined period.
+4. **Removal phase** — remove after a **defined period** recorded in frontmatter/comments + policy (e.g. 6 months from archive; set explicitly per instruction; not unbounded).
 
 ---
 
