@@ -370,7 +370,7 @@ Set appropriate limits:
 Agents reference prompts:
 
 ```yaml
-# In agent.md
+# In agents/<name>.agent.md
 prompts:
   - code-review-checklist
   - security-audit-template
@@ -498,7 +498,7 @@ Explore available prompt templates and reusable prompt patterns in the repositor
 Agents reference prompts through their configuration:
 
 ```yaml
-# In agent.md
+# In agents/<name>.agent.md
 prompts:
   - code-review-template
   - documentation-generator
