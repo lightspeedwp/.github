@@ -284,7 +284,7 @@ Link to related documents (use inline links, not a frontmatter `references` fiel
 | `file_type`    | string | repo     | `instructions` (repository frontmatter schema validates)           |
 | `name`         | string | ✅       | Unique identifier (kebab-case)                                     |
 | `description`  | string | ✅       | One-line summary                                                   |
-| `language`     | string | ✅       | `markdown`                                                         |
+| `language`     | string | ✅       | **content language `en-GB`**                                                         |
 | `scope`        | string | ✅       | `organisation`, `team`, `repository`, `process`                    |
 | `version`      | string | ✅       | e.g. `v1.0` (LightSpeed convention; not a required platform field) |
 | `last_updated` | string | ✅       | ISO `YYYY-MM-DD`                                                   |
