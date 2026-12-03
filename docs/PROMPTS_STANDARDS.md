@@ -129,7 +129,7 @@ name: prompt-name
 description: One-line description of what this prompt does
 version: '1.0.0'
 use_case: code-review
-model: claude-opus-4-8
+model: claude-opus-5-5
 context_tokens: 8000
 success_criteria:
   - criterion_1
@@ -283,13 +283,16 @@ Follow semantic versioning: **MAJOR** output-format change; **MINOR** new option
 
 ## Performance Tuning
 
+> **Models:** use latest Claude; **always bump to latest Opus/Sonnet when available.** Current (official Anthropic, `platform.claude.com/docs/en/models/overview`, checked 2026-12-03): **Claude Opus 5.5** `claude-opus-5-5`, **Claude Sonnet 5.5** `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`. `claude-opus-4-8`/`claude-sonnet-5` are **legacy** (not latest; user reports deprecated; verify current on official docs; **don't pin**). `model`/`temperature` here are repo-convention unless a runtime reads them; **non-default sampling/temperature can be rejected on later/adaptive-thinking models** (don't assume `temperature:0.3`+model works); Claude Code custom-command `model` separate.
+
+
 ### Model Selection
 
 | Model            | Use Case                         |
 | ---------------- | -------------------------------- |
-| Claude Opus 4.8  | Complex reasoning, high accuracy |
-| Claude Sonnet 5  | Balanced speed/quality           |
-| Claude Haiku 4.5 | Fast, simple tasks               |
+| Claude Opus 5.5  | Complex reasoning, high accuracy |
+| Claude Sonnet 5.5  | Balanced speed/quality           |
+| Claude Haiku 5.5 | Fast, simple tasks               |
 
 > Verify current model names/versions against provider docs; not assumed.
 
@@ -330,7 +333,7 @@ name: code-review-security-focus
 description: Review code for security vulnerabilities and best practices
 version: '1.0.0'
 use_case: code-review
-model: claude-opus-4-8
+model: claude-opus-5-5
 context_tokens: 12000
 testing: true
 ---
@@ -359,7 +362,7 @@ name: documentation-generator-api
 description: Generate API documentation from code
 version: '1.1.0'
 use_case: documentation
-model: claude-sonnet-5
+model: claude-sonnet-5-5
 testing: true
 ---
 

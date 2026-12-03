@@ -183,7 +183,7 @@ When to use this model:
 
 ```javascript
 const config = {
-  model: 'claude-opus-4-8',
+  model: 'claude-opus-5-5',
   temperature: 0.3,  // For consistency
   maxTokens: 4096,
   topP: 0.9
@@ -327,7 +327,7 @@ migration: See [New Pattern](./new-pattern.md)
 
 ## Status: Deprecated
 
-This model is deprecated as of 2026-07-24. Use [Claude Opus 4.8](./Claude.md) instead.
+This model is deprecated as of 2026-07-24. Use [Claude Opus 5.5](./Claude.md) instead.
 ```
 
 ---
@@ -344,10 +344,10 @@ Document major decisions in `DECISION_LOG.md`:
 ## Decision: Default Model Selection
 
 **Date:** 2026-07-24  
-**Decision:** Use Claude Opus 4.8 as default for complex reasoning tasks  
+**Decision:** Use Claude Opus 5.5 as default for complex reasoning tasks  
 **Rationale:** Best reasoning capability, acceptable latency and cost  
 **Alternatives:** Claude Sonnet (faster but less capable), Claude Haiku (cheaper but limited)  
-**Impact:** All new agents default to Claude Opus 4.8  
+**Impact:** All new agents default to Claude Opus 5.5  
 **Review Date:** 2027-01-24
 ```
 
@@ -363,7 +363,7 @@ Document major decisions in `DECISION_LOG.md`:
 
 ### Claude
 
-Claude Opus 4.8 is the primary model. See [Claude.md](../ai/Claude.md) for:
+Claude Opus 5.5 is the primary model. See [Claude.md](../ai/Claude.md) for:
 
 - Model capabilities and versions
 - Recommended temperature and settings
@@ -396,14 +396,14 @@ Placeholders for future models:
 ---
 name: claude
 provider: Anthropic
-current_version: "claude-opus-4-8"
+current_version: "claude-opus-5-5"
 status: current
 last_updated: 2026-07-24
 ---
 
 # Claude Models
 
-## Latest: Claude Opus 4.8
+## Latest: Claude Opus 5.5
 
 The most capable Claude model, optimised for complex reasoning and analysis.
 
@@ -425,13 +425,13 @@ The most capable Claude model, optimised for complex reasoning and analysis.
 
 ```javascript
 {
-  model: 'claude-opus-4-8',
+  model: 'claude-opus-5-5',
   temperature: 0.3,  // For consistency
   maxTokens: 8000    // Allow full reasoning
 }
 ```
 
-## Claude Sonnet 5
+## Claude Sonnet 5.5
 
 Fast, cost-effective model for standard tasks.
 
@@ -439,7 +439,7 @@ Fast, cost-effective model for standard tasks.
 - **Cost:** ~$3/1M tokens
 - **Use:** Standard tasks, real-time applications
 
-## Claude Haiku 4.5
+## Claude Haiku 5.5
 
 Lightweight model for simple tasks.
 

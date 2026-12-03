@@ -141,7 +141,7 @@ export const meta = {
     {
       title: 'Phase Name',
       detail: 'What happens in this phase',
-      model: 'claude-opus-4-8',          // Optional: override model
+      model: 'claude-opus-5-5',          // Optional: override model
     },
   ],
 }
