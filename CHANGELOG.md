@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **CodeRabbit** — disable `reviews.profile: quiet` -> `assertive` to provide more review feedback. `assertive` does not guarantee nothing hidden; `path_filters` exclusions + `auto_pause_after_reviewed_commits` still apply; no claim all reviews shown. (PR #4181)
+- **CodeRabbit** — `reviews.profile` `quiet`->`assertive` for more feedback; not no-hidden guarantee. (PR #4181)
 
 - **Renovate auto-merge via Mergify** — `.github/mergify.yml` adds `app/renovate`/`renovate[bot]` to `auto_merge_conditions`, so green Renovate PRs are queued once GitHub branch protection is satisfied. Does not weaken `develop-branch-ruleset`. (#4172)
 
