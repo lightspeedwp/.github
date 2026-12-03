@@ -184,9 +184,9 @@ When to use this model:
 ```javascript
 const config = {
   model: 'claude-opus-5-5',
-  temperature: 0.3,  // For consistency
+  // non-default sampling rejected on adaptive models; omit temperature/top_p/top_k
   maxTokens: 4096,
-  topP: 0.9
+  
 }
 ```
 
@@ -414,7 +414,7 @@ The most capable Claude model, optimised for complex reasoning and analysis.
 | Reasoning | ⭐⭐⭐⭐⭐ | Best-in-class reasoning |
 | Code Generation | ⭐⭐⭐⭐⭐ | Excellent code output |
 | Speed | ⭐⭐⭐ | ~6s latency typical |
-| Cost | ~$15/1M tokens | Highest cost, best results |
+| Cost | $4 input / $20 output per MTok | Highest cost, best results |
 
 ### Use Cases
 
@@ -426,7 +426,7 @@ The most capable Claude model, optimised for complex reasoning and analysis.
 ```javascript
 {
   model: 'claude-opus-5-5',
-  temperature: 0.3,  // For consistency
+  // non-default sampling rejected on adaptive models; omit temperature/top_p/top_k
   maxTokens: 8000    // Allow full reasoning
 }
 ```
@@ -436,7 +436,7 @@ The most capable Claude model, optimised for complex reasoning and analysis.
 Fast, cost-effective model for standard tasks.
 
 - **Speed:** ~2s latency
-- **Cost:** ~$3/1M tokens
+- **Cost:** $2 input / $10 output per MTok
 - **Use:** Standard tasks, real-time applications
 
 ## Claude Haiku 5.5

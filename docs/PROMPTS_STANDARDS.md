@@ -125,6 +125,7 @@ This document governs `prompts/{name}.md`. **`prompts/*.md` here is NOT automati
 ```yaml
 ---
 file_type: prompt
+title: Prompt title
 name: prompt-name
 description: One-line description of what this prompt does
 version: '1.0.0'
@@ -283,7 +284,7 @@ Follow semantic versioning: **MAJOR** output-format change; **MINOR** new option
 
 ## Performance Tuning
 
-> **Models:** use latest Claude; **always bump to latest Opus/Sonnet when available.** Current (official Anthropic, `platform.claude.com/docs/en/models/overview`, checked 2026-12-03): **Claude Opus 5.5** `claude-opus-5-5`, **Claude Sonnet 5.5** `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`. `claude-opus-4-8`/`claude-sonnet-5` are **legacy** (not latest; user reports deprecated; verify current on official docs; **don't pin**). `model`/`temperature` here are repo-convention unless a runtime reads them; **non-default sampling/temperature can be rejected on later/adaptive-thinking models** (don't assume `temperature:0.3`+model works); Claude Code custom-command `model` separate.
+> **Models:** (and `temperature` only where model accepts sampling; Sonnet 5.5 rejects it)  use latest Claude; **always bump to latest Opus/Sonnet when available.** Current (official Anthropic, `platform.claude.com/docs/en/models/overview`, checked 2026-12-03): **Claude Opus 5.5** `claude-opus-5-5`, **Claude Sonnet 5.5** `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`. `claude-opus-4-8`/`claude-sonnet-5` are **legacy** (not latest; user reports deprecated; verify current on official docs; **don't pin**). `model`/`temperature` here are repo-convention unless a runtime reads them; **non-default sampling/temperature can be rejected on later/adaptive-thinking models** (don't assume `temperature:0.3`+model works); Claude Code custom-command `model` separate.
 
 
 ### Model Selection
@@ -301,6 +302,8 @@ Follow semantic versioning: **MAJOR** output-format change; **MINOR** new option
 - **0.0–0.3**: Deterministic, factual (code review, analysis)
 - **0.5–0.7**: Balanced (generation with guidelines)
 - **0.8–1.0**: Creative, varied (brainstorming, ideation)
+
+**Exception:** **Claude Sonnet 5.5 (and adaptive-thinking/later models) reject `temperature`, `top_p`, `top_k` (HTTP 400); omit sampling** for those models; ranges apply only where the target model accepts sampling.
 
 ### Max Tokens
 
@@ -329,6 +332,7 @@ prompts:
 ```yaml
 ---
 file_type: prompt
+title: Code Review — Security Focus
 name: code-review-security-focus
 description: Review code for security vulnerabilities and best practices
 version: '1.0.0'
@@ -358,6 +362,7 @@ Provide findings as {{output_format}}.
 ```yaml
 ---
 file_type: prompt
+title: API Documentation Generator
 name: documentation-generator-api
 description: Generate API documentation from code
 version: '1.1.0'
