@@ -138,7 +138,7 @@ tags: ['instructions']
 stability: stable
 domain: governance
 description: One-line description of instruction scope
-language: markdown
+language: en-GB
 scope: organisation  # or team, repository, process
 version: 'v1.0'
 last_updated: '2026-12-03'
@@ -373,7 +373,7 @@ file_type: instructions
 name: pr-review-guidelines
 title: Pull Request Review Guidelines
 description: Standards for reviewing pull requests
-language: markdown
+language: en-GB
 scope: organisation
 version: 'v1.2'
 last_updated: '2026-12-03'
@@ -404,7 +404,7 @@ file_type: instructions
 name: accessibility-wcag22
 title: Accessibility Standards (WCAG 2.2 AA)
 description: WCAG 2.2 AA accessibility standards for all projects
-language: markdown
+language: en-GB
 scope: organisation
 version: 'v2.0'
 last_updated: '2026-12-03'
