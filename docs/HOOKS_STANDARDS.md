@@ -227,7 +227,7 @@ Hooks are registered in agent or plugin configuration:
 ### In Agents
 
 ```yaml
-# In agent.md
+# In agents/<name>.agent.md
 hooks:
   - validation
   - preprocessing
