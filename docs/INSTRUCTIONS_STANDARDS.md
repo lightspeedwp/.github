@@ -1,7 +1,7 @@
 ---
 file_type: documentation
 title: Instructions Standards
-description: Standards for creating portable instruction files for agents and tools, and how Claude Code loads (or does not load) them
+description: Portable instruction-file standards and how Claude Code loads them
 version: 'v2.0'
 last_updated: '2026-12-03'
 author: LightSpeed Team
@@ -99,13 +99,13 @@ This document governs LightSpeed `instructions/*.instructions.md`. **These `*.in
 **Claude Code DOES load** (as _context_, not enforced configuration):
 
 - `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`
-- `AGENTS.md` (root `AGENTS.md` when no `CLAUDE.md`, or `@AGENTS.md` import; not `AGENTS.local.md`, `AGENTS.override.md`, or anything under `.agents/`); `CLAUDE.md` imports `AGENTS.md`
+- `AGENTS.md` (root `AGENTS.md` when no `CLAUDE.md` **or `CLAUDE.local.md`**, or `@AGENTS.md` import; not `AGENTS.local.md`, `AGENTS.override.md`, or anything under `.agents/`); `CLAUDE.md` imports `AGENTS.md`
 - `.claude/rules/*.md` (recursive; optional `paths` frontmatter; loaded at launch or on matching file read/write/edit)
 - `@path` imports (recursive, max 4 hops; not inside backticks; external-path approval; `@~`; skipped in code spans/fences)
 - Managed policy `/etc/claude-code/CLAUDE.md`, `claudeMd` managed key, `claudeMdExcludes`
 - `.github/copilot-instructions.md` + `.claude/rules` migration via `/init`, `~/.claude/rules/`, `~/.claude/CLAUDE.md`. `--add-dir` + `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` for extra dirs; `--add-dir` alone does NOT load memory; **added-dir rules with `paths` frontmatter are still excluded** (load via `.claude/rules`/`@` another way).
 
-**Claude Code does NOT load** `*.instructions.md` **outside `.claude/rules/`**, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/`, or `.claude/skills` instruction bodies automatically as memory. **`.claude/rules/*.md` is recursive, so `*.instructions.md` inside `.claude/rules/` WOULD load** (including custom-subagent path-scoped rules; `@`/rules-loading nuances apply; repo `*.instructions.md` outside `.claude/rules/` still NOT auto-loaded). LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@`, repo convention, or a `.claude/rules` pointer. **`*.agent.md` profiles are Claude Code subagents** when exposed: canonical repository `agents/<name>.agent.md`, `name`+`description`, working instructions in `AGENTS.md`; **Claude Code does NOT discover a root `agents/<name>.agent.md` alone — it needs a plugin adapter rooted at `agents/`** (or `.claude/agents/`, or plugin `agents/`); adopted GIT-2302/GIT-3041. Instructions are **not** the same as agent profiles, skills, or hooks.
+**Claude Code does NOT load** `*.instructions.md` **outside rule-loading locations (`.claude/rules/`, loaded subagent rules)**, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/`, or `.claude/skills` instruction bodies automatically as memory. **`.claude/rules/*.md` is recursive, so `*.instructions.md` inside `.claude/rules/` WOULD load** (including custom-subagent path-scoped rules; `@`/rules-loading nuances apply; repo `*.instructions.md` outside `.claude/rules/` still NOT auto-loaded). LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@`, repo convention, or a `.claude/rules` pointer. **`*.agent.md` profiles are Claude Code subagents** when exposed: canonical repository `agents/<name>.agent.md`, `name`+`description`, working instructions in `AGENTS.md`; **Claude Code does NOT discover a root `agents/<name>.agent.md` alone — it needs a plugin adapter rooted at `agents/`** (or `.claude/agents/`, or plugin `agents/`); adopted GIT-2302/GIT-3041. Instructions are **not** the same as agent profiles, skills, or hooks.
 
 ### Scope Selection
 

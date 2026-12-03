@@ -416,7 +416,7 @@ The most capable Claude model, optimised for complex reasoning and analysis.
 | Reasoning | ⭐⭐⭐⭐⭐ | Best-in-class reasoning |
 | Code Generation | ⭐⭐⭐⭐⭐ | Excellent code output |
 | Speed | ⭐⭐⭐ | ~6s latency typical |
-| Cost | $4 input / $20 output per MTok | Highest cost, best results |
+| Cost | $4 input / $20 output per MTok | Lower than Fable 5.2 ($8/$40); strong results |
 
 ### Use Cases
 
