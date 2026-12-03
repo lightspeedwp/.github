@@ -52,7 +52,7 @@ domain: "governance"
 - [X] T014 [P] [US3] Rewrite `docs/INSTRUCTIONS_STANDARDS.md` with the formats Claude Code loads and does not load
 - [X] T015 [P] [US3] Rewrite `docs/PROMPTS_STANDARDS.md` with the formats Claude Code loads and does not load
 - [X] T016 [P] [US3] Rewrite `docs/PLUGINS_STANDARDS.md` for `.claude-plugin/plugin.json` and the marketplace file
-- [ ] T017 [P] [US3] Update `docs/HOOKS_STANDARDS.md`, `docs/WORKFLOWS_STANDARDS.md`, `docs/COOKBOOKS_STANDARDS.md` and `docs/AI_REFERENCES_STANDARDS.md`
+- [X] T017 [P] [US3] Update `docs/HOOKS_STANDARDS.md`, `docs/WORKFLOWS_STANDARDS.md`, `docs/COOKBOOKS_STANDARDS.md` and `docs/AI_REFERENCES_STANDARDS.md`
 - [X] T018 [US3] Search the nine documents for the superseded terms and remove each standard-setting use
 
 ## Phase 6: User Story 4 - Enforcement (P2)
