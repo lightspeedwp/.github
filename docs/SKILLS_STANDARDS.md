@@ -220,12 +220,12 @@ node scripts/validation/validate-skills.js --write-baseline
 class's rules, so a platform extension is only permitted where the platform
 actually applies.
 
-| Class                 | Files                                                                                                    | Allowed fields                                                                                                                | Source                                     |
-| --------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `open-spec-skill`     | `skills/**`, `agents/**`, `plugins/**` bundled skills                                                    | the six specification fields                                                                                                  | https://agentskills.io/specification       |
-| `claude-code-skill`     | `.claude/skills/**` and the directories listed in `CLAUDE_CODE_SKILL_ROOTS` (`scripts/validation/lib/skills-spec.js`) | those six plus the documented Claude Code platform fields                                                                       | https://code.claude.com/docs/en/skills       |
-| `subagent-definition` | `*.agent.md`                                                                                             | the subagent frontmatter table plus this repository's own `schemas/agent-config.schema.json` required and optional field sets | https://code.claude.com/docs/en/sub-agents |
-| `agents-md`           | `AGENTS.md`                                                                                              | the document frontmatter this repository uses                                                                                 | https://agents.md                          |
+| Class                 | Files                                                                                                                 | Allowed fields                                                                                                                | Source                                     |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `open-spec-skill`     | `skills/**`, `agents/**`, `plugins/**` bundled skills                                                                 | the six specification fields                                                                                                  | https://agentskills.io/specification       |
+| `claude-code-skill`   | `.claude/skills/**` and the directories listed in `CLAUDE_CODE_SKILL_ROOTS` (`scripts/validation/lib/skills-spec.js`) | those six plus the documented Claude Code platform fields                                                                     | https://code.claude.com/docs/en/skills     |
+| `subagent-definition` | `*.agent.md`                                                                                                          | the subagent frontmatter table plus this repository's own `schemas/agent-config.schema.json` required and optional field sets | https://code.claude.com/docs/en/sub-agents |
+| `agents-md`           | `AGENTS.md`                                                                                                           | the document frontmatter this repository uses                                                                                 | https://agents.md                          |
 
 The specification permits exactly six top-level fields on a skill:
 
@@ -243,6 +243,29 @@ There is no top-level `version`, `category`, `tags`, `dependencies`,
 `metadata` instead. Claude Code's platform fields are permitted only on the
 `claude-code-skill` class, because a claude.ai upload or a `package_skill.py`
 build rejects them.
+
+#### Claude Code extension layer
+
+**Two layers.** The **portable layer** is exactly the six Agent Skills
+specification fields above; a skill uploaded to claude.ai or the Skills API
+**hard-errors** on any other top-level key. The **Claude Code layer** adds the
+fields Claude Code accepts and acts on, permitted **only** on `claude-code-skill`
+directory classes (not on a portable skill intended for claude.ai/API upload).
+In Claude Code, `name` is **optional** and `description` is **recommended**
+(vs the portable layer requiring `name`, and `description` being required
+there). Keep per-platform routing (`metadata.yml`, `agents/*.yaml`) **outside**
+`SKILL.md`. The repository source of truth is `CLAUDE_CODE_SKILL_FIELDS` in
+`scripts/validation/lib/skills-spec.js`. Claude Code extension fields:
+
+`agent`, `argument-hint`, `arguments`, `background`, `context`,
+`disable-model-invocation`, `disallowed-tools`, `effort`, `hooks`, `model`,
+`paths`, `shell`, `user-invocable`, `when_to_use`.
+
+**Which layer each repository skill targets:** portable/open-spec skills
+(`open-spec-skill`, `skills/**`, `agents/**`, `plugins/**` bundled) use **only
+the six**; `claude-code-skill` (`.claude/skills/**`, `CLAUDE_CODE_SKILL_ROOTS`)
+may use **six + Claude Code fields**; skills intended for claude.ai/API upload
+must drop extension fields. See the file-class table above.
 
 ### Known findings
 
@@ -325,7 +348,7 @@ Detailed explanation of what this skill does and why it exists.
 
 ## Usage in Agents
 
-Reference this skill in an agent's `agent.md`:
+Reference this skill in an agent's canonical `agents/<name>.agent.md` profile:
 
 ```yaml
 skills:
@@ -560,4 +583,4 @@ Provides comprehensive code analysis including complexity metrics, code smells, 
 
 ---
 
-*Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!*
+_Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_
