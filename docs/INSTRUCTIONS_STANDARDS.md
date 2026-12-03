@@ -335,7 +335,7 @@ status: deprecated
 Instructions can be referenced by agents to guide their behaviour:
 
 ```yaml
-# In agent.md
+# In agents/<name>.agent.md
 instructions:
   - coding-standards
   - pr-review-guidelines
