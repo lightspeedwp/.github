@@ -3,7 +3,7 @@ file_type: documentation
 title: Workflows Standards
 description: Standards for creating reusable agentic workflows
 version: 1.0.1
-last_updated: '2026-08-21'
+last_updated: '2026-12-03'
 ---
 
 # Workflows Standards

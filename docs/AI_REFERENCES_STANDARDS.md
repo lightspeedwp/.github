@@ -405,6 +405,8 @@ last_updated: 2026-12-03
 
 ## Latest: Claude Opus 5.5
 
+Anthropic recommends **Claude Opus 5.5** for most workloads and long-running agentic coding; **Claude Fable 5.2** is the highest-capability generally available model for demanding reasoning and long-horizon agentic work (`claude-fable-5-2`). **Not claiming Opus 5.5 is the single most capable model.** Source: `platform.claude.com/docs/en/models/overview`, checked 2026-12-03.
+
 The most capable Claude model, optimised for complex reasoning and analysis.
 
 ### Capabilities
