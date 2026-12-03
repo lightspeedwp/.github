@@ -51,9 +51,19 @@
   ],
   "bypass_actors": [
     {
+      "actor_id": 2740,
+      "actor_type": "Integration",
+      "bypass_mode": "pull_request"
+    },
+    {
       "actor_id": 1577675,
       "actor_type": "User",
       "bypass_mode": "pull_request"
+    },
+    {
+      "actor_id": 1805603,
+      "actor_type": "User",
+      "bypass_mode": "always"
     }
   ]
 }
