@@ -184,7 +184,7 @@ When to use this model:
 ```javascript
 const config = {
   model: 'claude-opus-5-5',
-  // non-default sampling rejected on adaptive models; omit temperature/top_p/top_k
+  // scope: Opus5.5+ rejects non-default sampling; API 2026-10-21 rejects sampling on every model; Opus4.6 accepts top_p on pre-2026-10-21 API; omit for Opus5.5
   maxTokens: 4096,
   
 }
@@ -428,8 +428,8 @@ The most capable Claude model, optimised for complex reasoning and analysis.
 ```javascript
 {
   model: 'claude-opus-5-5',
-  // non-default sampling rejected on adaptive models; omit temperature/top_p/top_k
-  maxTokens: 8000    // Allow full reasoning
+  // scope: Opus5.5+ rejects non-default sampling; API 2026-10-21 rejects sampling on every model; Opus4.6 accepts top_p on pre-2026-10-21 API; omit for Opus5.5
+  maxTokens: 8000    // example budget only; `maxTokens` covers thinking + response on Opus 5.5; tune per workload
 }
 ```
 
