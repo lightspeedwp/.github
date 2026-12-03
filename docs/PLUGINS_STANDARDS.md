@@ -48,7 +48,11 @@ graph LR
 - [`.claude-plugin/plugin.json` Manifest](#claude-pluginpluginjson-manifest)
 - [`.claude-plugin/marketplace.json`](#claude-pluginmarketplacejson)
 - [Commands & Hooks](#commands--hooks)
+- [Settings & Configuration](#settings--configuration)
+- [MCP Integration](#mcp-integration)
 - [Best Practices](#best-practices)
+- [Testing Plugins](#testing-plugins)
+- [Publishing](#publishing)
 - [Examples](#examples)
 
 ---
@@ -118,7 +122,7 @@ plugins/{plugin-name}/
 
 ## `.claude-plugin/plugin.json` Manifest
 
-**Save at `.claude-plugin/plugin.json` under plugin root. Manifest is OPTIONAL for Claude Code (no-manifest plugins load from standard layout). BUT this repository's `npm run validate:plugins` + `hooks/plugin-integrity-checker` REQUIRE `.claude-plugin/plugin.json` to EXIST + be valid (plus `.codex-plugin/plugin.json`, `copilot-plugin.json`, `.claude-plugin/`, etc.). `name` is the only REQUIRED manifest key (kebab-case; no spaces, `@`, `:`, `/`, control; reserved `claude-*`/`anthropic-*`/`cc-plugin-*`/etc).** Unrecognized top-level keys are **stripped + warned**; strict objects (`userConfig`, `channels`, `lspServers`, `monitors`) reject unknown keys. `claude plugin validate ./my-plugin`, `--strict`. **Not assuming** legacy `commands`-array / `hooks`-array / `mcp.servers` / `activationEvents` / `settings` / `author`-string / root `plugin.json`.
+**Save at `.claude-plugin/plugin.json` under plugin root. Manifest is OPTIONAL for Claude Code (no-manifest plugins load from standard layout). BUT this repository's `npm run validate:plugins` **checks only `plugins/lightspeed-github-ops/`** + `hooks/plugin-integrity-checker` REQUIRE `.claude-plugin/plugin.json` to EXIST (not every plugin dir) + be valid (plus `.codex-plugin/plugin.json`, `copilot-plugin.json`, `.claude-plugin/`, etc.). `name` is the only REQUIRED manifest key (kebab-case; no spaces, `@`, `:`, `/`, control; reserved `claude-*`/`anthropic-*`/`cc-plugin-*`/etc).** Unrecognized top-level keys are **stripped + warned**; strict objects (`userConfig`, `channels`, `lspServers`, `monitors`) reject unknown keys. `claude plugin validate ./my-plugin`, `--strict`. **Not assuming** legacy `commands`-array / `hooks`-array / `mcp.servers` / `activationEvents` / `settings` / `author`-string / root `plugin.json`.
 
 ### Canonical example
 

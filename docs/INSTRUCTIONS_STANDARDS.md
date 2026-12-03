@@ -424,7 +424,7 @@ WCAG 2.2 Level AA for all user-facing content.
 1. Semantic HTML
 2. Color contrast: 4.5:1 minimum for normal text
 3. Keyboard navigation: full functionality without mouse
-4. Alt text on all images
+4. Alt text on all images (descriptive alt for informative; **empty `alt=""` for decorative**);
 ```
 
 ---
