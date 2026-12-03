@@ -162,7 +162,7 @@ plugins/{plugin-name}/
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `name`                                                                                                                                                                                                                                                                                                  | ✅       | kebab-case; namespaced; `enabledPlugins` uses it                                                                                 |
 | `$schema`, `displayName`, `version`, `description`, `author`, `homepage`, `repository`, `license`, `keywords`, `metadata`, `defaultEnabled`, `engines`, `dependencies`, `icon`, `documentationUrl`, `supportUrl`, `privacyPolicyUrl`, `termsOfServiceUrl`, `network`, `userConfig`, `types`, `channels` | optional | per plugins-reference; `version` not semver-checked; **`version` precedence manifest > marketplace**                             |
-| `commands`, `agents`, `skills`, `hooks`, `mcpServers`, `lspServers`, `outputStyles`, `workflows`, `experimental.*`                                                                                                                                                                                      | optional | component paths `./`, contained+existing; **replaces/adds/merges** default location per key; NOT legacy `commands` array / `mcp` |
+| `commands`, `agents`, `skills`, `hooks`, `mcpServers`, `lspServers`, `outputStyles`, `workflows`, `experimental.*`                                                                                                                                                                                      | optional | component paths `./`, contained+existing; ****replaces default `commands/` scan** when `commands` set (list `./commands/` + extra to retain); hooks/`mcpServers`/`lspServers` **merge**; NOT legacy `commands` array / `mcp` |
 
 **NOT claiming** `displayName`/`version`/etc required, legacy `author` string, `activationEvents`, `settings`, `mcp.servers`, root `plugin.json`. **`claude plugin validate` authoritative.**
 
@@ -219,7 +219,7 @@ claude plugin validate ./.claude-plugin/marketplace.json
 
 ### Plugin sources
 
-`source`: relative-path string (`./`, `./plugins/x`, must `./`, no `..`) | `github` (`repo`,`ref`,`sha`) | `url` (`url`,`ref`,`sha`) | `git-subdir` (`url`,`path`,`ref`,`sha`) | `npm` (`package`,`version`,`registry`; no install scripts; no `..`/git/folder/`file:`/`npm:`; `http` tarball restricted) | `archive` (`url`,`sha256`; https) | `command` (`command`,`timeout`,`mode`; prints abs path; not runnable... `mode copy|link`). `strict` default `true` (append vs conflict); no-`plugin.json` entry=manifest.
+`source`: relative-path string (`./`, `./plugins/x`, must `./`, no `..`) | `github` (`repo`,`ref`,`sha`) | `url` (`url`,`ref`,`sha`) | `git-subdir` (`url`,`path`,`ref`,`sha`) | `npm` (`package`,`version`,`registry`; no install scripts; no `..`/git/folder/`file:`/`npm:`; `http` tarball restricted) | `archive` (`url`,`sha256`; https) | `command` (`command`,`timeout`,`mode`; **Claude Code executes the command on install/update AND again once per session; it shows the command for review first; `mode copy|link`; can print different path; not runnable-without-execution**). `strict` default `true` (append vs conflict); no-`plugin.json` entry=manifest.
 
 ### GIT-2302 org-wide distribution
 
@@ -278,17 +278,25 @@ Pre-publication checklist (`name`,`version`,`description`,`author`,`license`,tes
 
 ### Simple plugin
 
+**Directory structure:**
+
+```text
+code-analyser/
+├── .claude-plugin/
+│   └── plugin.json
+├── commands/
+└── skills/
+```
+
+**`.claude-plugin/plugin.json`** (separate manifest; `name`,`version`,`description`,`author`,`license` at manifest root):
+
 ```json
 {
-  ".claude-plugin/plugin.json": {
-    "name": "code-analyser",
-    "version": "1.0.0",
-    "description": "Analyse code",
-    "author": { "name": "LightSpeed" },
-    "license": "MIT"
-  },
-  "commands": {},
-  "skills": []
+  "name": "code-analyser",
+  "version": "1.0.0",
+  "description": "Analyse code",
+  "author": { "name": "LightSpeed" },
+  "license": "MIT"
 }
 ```
 

@@ -16,7 +16,7 @@ language: 'en-GB'
 
 # Prompts Standards
 
-Guidelines for creating reusable, well-tested prompt templates that agents and tools can leverage. Rule marks: **Enforced** by a named validator, or **Guidance only**. Nothing pre-existing is ignored.
+Guidelines for creating reusable, well-tested prompt templates that agents and tools can leverage. Rules below are documented; **not** claiming per-rule **Enforced**/**Guidance only** marks here (enforcement is tracked for T019). Nothing pre-existing is ignored.
 
 ## Overview
 
@@ -112,8 +112,8 @@ This document governs `prompts/{name}.md`. **`prompts/*.md` here is NOT automati
 
 - **Custom commands**: `.claude/commands/*.md` (and `.claude/commands/**`), invoked `/name` / `/plugin:name`, optional `description`, `argument-hint`, `allowed-tools`, `model`, etc.; `commands` in plugins (flat `.md`, dirs, object map); `.claude-plugin/marketplace.json` `commands`.
 - **Skills**: `.claude/skills/*/SKILL.md`, `SKILL.md` per Agent Skills spec; plugin `skills/`; `$ARGUMENTS` etc.
-- **Subagents**: canonical `agents/<name>.agent.md`, `.claude/agents/`, plugin `agents/`; separate.
-- **Memory**: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/rules`, `@path`.
+- **Subagents**: canonical repo `agents/<name>.agent.md` is a **repository convention, NOT loaded directly by Claude Code**; needs a **plugin adapter rooted at `agents/`** **or** files in `.claude/agents/`, **or** plugin `agents/`; separate.
+- **Memory**: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/rules`, `@path`. **If `CLAUDE.md` and `AGENTS.md` are both present in/above the working directory, Claude Code reads only `CLAUDE.md` by default; `AGENTS.md` references then may not load.** Load both via `@AGENTS.md` in `CLAUDE.md` **or** `Project instructions=claude-md-and-agents-md`; the setting comes from **user `~/.claude/settings.json`, `--settings`, or managed settings only — NOT committable for the team.**
 - `@path` references inside loaded files; `@`-reference a repo `prompts/` file to pull it in manually.
 
 **Claude Code does NOT load** `prompts/`, `prompts/*.md`, `*.prompt.md`, or a separate legacy entry file automatically. LightSpeed `prompts/*.md` is for repo tooling; **use `.claude/commands/` for Claude-Code-loaded prompts.** **Not assuming** `agents/<name>.agent.md` supports a native `prompts:` profile field; `prompts:` references are repo convention. `model`/`temperature` in a LightSpeed prompt file are documentation unless a runtime reads them; Claude Code custom-command `model` is separate.
@@ -125,7 +125,7 @@ This document governs `prompts/{name}.md`. **`prompts/*.md` here is NOT automati
 file_type: prompt
 name: prompt-name
 description: One-line description of what this prompt does
-version: 'v1.0'
+version: '1.0.0'
 use_case: code-review
 model: claude-opus-4-8
 temperature: 0.3
@@ -252,7 +252,7 @@ Provide a realistic example with input + output.
 
 ### Versioning
 
-Follow semantic versioning: **MAJOR** output-format change; **MINOR** new optional variables; **PATCH** clarity/typo. (LightSpeed convention; not a Claude-Code-native requirement.)
+Follow semantic versioning: **MAJOR** output-format change; **MINOR** new optional variables; **PATCH** clarity/typo. **Full SemVer `major.minor.patch`.** (LightSpeed convention; not a Claude-Code-native requirement.)
 
 ---
 
@@ -327,7 +327,7 @@ prompts:
 file_type: prompt
 name: code-review-security-focus
 description: Review code for security vulnerabilities and best practices
-version: 'v1.0'
+version: '1.0.0'
 use_case: code-review
 model: claude-opus-4-8
 temperature: 0.3
@@ -345,7 +345,9 @@ Code:
 Provide findings as {{output_format}}.
 
 ## Variables
-- `{{language}}`, `{{code}}`, `{{output_format}}`
+- `{{language}}` — Programming language (JavaScript, Python, Go, ...); example: `TypeScript`
+- `{{code}}` — Complete source code to review/document; example: `const x = 1`
+- `{{output_format}}` — Output format; example: `structured JSON` or `markdown`
 ```
 
 ### Example 2: Documentation Generator Prompt
@@ -355,7 +357,7 @@ Provide findings as {{output_format}}.
 file_type: prompt
 name: documentation-generator-api
 description: Generate API documentation from code
-version: 'v1.1'
+version: '1.1.0'
 use_case: documentation
 model: claude-sonnet-5
 temperature: 0.2
@@ -371,7 +373,10 @@ Code:
 API style: {{style}}
 
 ## Variables
-- `{{format}}`, `{{language}}`, `{{code}}`, `{{style}}`
+- `{{format}}` — Doc format; example: `markdown` or `JSDoc`
+- `{{language}}` — Language; example: `TypeScript`
+- `{{code}}` — Source code; example: `function add(a,b){return a+b}`
+- `{{style}}` — Doc style; example: `JSDoc`, `OpenAPI`
 ```
 
 ---
@@ -393,7 +398,7 @@ Repository reference prompts in `prompts/` (repo tooling; not Claude-Code-auto-l
 
 - [Prompt Engineering Guide](https://www.anthropic.com/engineering/building-effective-agents)
 - [Claude Documentation](https://platform.claude.com/docs/)
-- [Claude Code custom commands](https://code.claude.com/docs/en/memory)
+- [Claude Code custom commands](https://code.claude.com/docs/en/skills) and [memory](https://code.claude.com/docs/en/memory)
 
 ---
 

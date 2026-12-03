@@ -103,7 +103,7 @@ This document governs LightSpeed `instructions/*.instructions.md`. **These `*.in
 - Managed policy `/etc/claude-code/CLAUDE.md`, `claudeMd` managed key, `claudeMdExcludes`
 - `.github/copilot-instructions.md` + `.claude/rules` migration via `/init`, `~/.claude/rules/`, `~/.claude/CLAUDE.md`, `--add-dir`, etc.
 
-**Claude Code does NOT load** `*.instructions.md`, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/`, or `.claude/skills` instruction bodies automatically as memory. LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@`, repo convention, or a `.claude/rules` pointer. **`*.agent.md` profiles are Claude Code subagents** (separate, canonical `agents/<name>.agent.md`, `name`+`description`, working instructions in `AGENTS.md`, adopted GIT-2302/GIT-3041). Instructions are **not** the same as agent profiles, skills, or hooks.
+**Claude Code does NOT load** `*.instructions.md`, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/`, or `.claude/skills` instruction bodies automatically as memory. LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@`, repo convention, or a `.claude/rules` pointer. **`*.agent.md` profiles are Claude Code subagents** when exposed: canonical repository `agents/<name>.agent.md`, `name`+`description`, working instructions in `AGENTS.md`; **Claude Code does NOT discover a root `agents/<name>.agent.md` alone — it needs a plugin adapter rooted at `agents/`** (or `.claude/agents/`, or plugin `agents/`); adopted GIT-2302/GIT-3041. Instructions are **not** the same as agent profiles, skills, or hooks.
 
 ### Scope Selection
 
@@ -282,7 +282,7 @@ Link to related documents (use inline links, not a frontmatter `references` fiel
 | `version`      | string | ✅       | e.g. `v1.0` (LightSpeed convention; not a required platform field) |
 | `last_updated` | string | ✅       | ISO `YYYY-MM-DD`                                                   |
 | `audience`     | string | optional | Target audience (e.g. developers, agents)                          |
-| `status`       | string | optional | `active`, `deprecated`, `archived`                                 |
+| `status`       | string | optional | `active`, `deprecated`, `draft`, `experimental`                                 |
 | `title`        | string | repo     | repository frontmatter                                             |
 
 **IMPORTANT:** Do NOT include a `references` frontmatter field. Use inline links in the References section instead.
@@ -425,7 +425,7 @@ WCAG 2.2 Level AA for all user-facing content.
 - [Agent Standards](./AGENT_STANDARDS.md)
 - [Skills Standards](./SKILLS_STANDARDS.md)
 - [Hooks Standards](./HOOKS_STANDARDS.md)
-- [Documentation Formats](./documentation-formats.instructions.md)
+- [Documentation Formats](../instructions/documentation-formats.instructions.md)
 
 ## Related Documentation
 
