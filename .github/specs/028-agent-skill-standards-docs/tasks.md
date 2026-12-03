@@ -37,7 +37,7 @@ domain: "governance"
 
 ## Phase 3: User Story 1 - Agents (P1)
 
-- [ ] T008 [US1] Rewrite `docs/AGENT_STANDARDS.md` for `agents/*.agent.md`, the platform fields (`name`, `description`, `tools`, `model`), the repository governance fields (`file_type`, `title`, `last_updated` as `YYYY-MM-DD`) and `AGENTS.md`, saying which come from the platform and which from the repository, and write the GitHub differences from FR-002 (optional `name`, `target`, `mcp-servers`, retired `infer`, the 30,000-character prompt limit, same-name override order)
+- [X] T008 [US1] Rewrite `docs/AGENT_STANDARDS.md` for `agents/*.agent.md`, the platform fields (`name`, `description`, `tools`, `model`), the repository governance fields (`file_type`, `title`, `last_updated` as `YYYY-MM-DD`) and `AGENTS.md`, saying which come from the platform and which from the repository, and write the GitHub differences from FR-002 (optional `name`, `target`, `mcp-servers`, retired `infer`, the 30,000-character prompt limit, same-name override order)
 - [ ] T009 [US1] Build a sample agent in a throwaway tree outside the repository (layout in plan step 4), run `validate-skills.js` with that tree as the working directory, run copies of `validate-agent-frontmatter.js` and `validate-agents.js` inside it, and record each failure, `Skipped` result or schema disagreement as a gap without changing the validators
 - [ ] T010 [US1] Add the enforcement table and record rules that nothing checks
 
