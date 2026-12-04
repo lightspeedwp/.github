@@ -222,5 +222,5 @@ By contributing to this project, you agree that your contributions will be licen
 
 Thank you for helping us make LightSpeed better!
 
-_Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_
+*Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team*
 [Org Profile](https://github.com/lightspeedwp/.github/tree/main/profile)
