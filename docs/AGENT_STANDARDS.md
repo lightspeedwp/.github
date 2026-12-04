@@ -154,3 +154,14 @@ The following are retained in this document as a clearly marked history note onl
 - [Instructions Standards](./INSTRUCTIONS_STANDARDS.md)
 - [Plugins Standards](./PLUGINS_STANDARDS.md)
 - [AGENTS.md](../AGENTS.md)
+
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- canonical `agents/<name>.agent.md` + `name`+`description` — `npm run validate:agents` (`validate-agent-frontmatter.js`)
+- repo `file_type`/`title`/`last_updated` + schema — `npm run validate:frontmatter`
+- `tools` YAML list + `file_type: agent` — `validate-agent-frontmatter.js` + `.schemas/frontmatter.schema.json`
+- `AGENTS.md` for working instructions; legacy bespoke entry file retired; canonical `agents/<name>.agent.md`. **Enforced**: `validate-skills.js` reads `AGENTS.md`; `validate-structure.js`. **Guidance-only**: `AGENTS.md`-vs-`CLAUDE.md` Claude Code loading + instruction hierarchy + `@AGENTS.md`.
+
+

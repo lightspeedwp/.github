@@ -30,10 +30,10 @@ domain: "governance"
 
 ## Phase 2: Verify the sources
 
-- [ ] T004 Read the current Agent Skills specification and record each rule with its URL and date
-- [ ] T005 [P] Read the current Claude Code subagents, skills, plugins and memory documentation and record each rule with its URL and date
-- [ ] T006 [P] Read the current GitHub custom agents and `agents.md` documentation and record each rule with its URL and date
-- [ ] T007 Reconcile any source that no longer matches the GIT-2302 decisions and report the difference on GIT-2302
+- [X] T004 Read the current Agent Skills specification and record each rule with its URL and date
+- [X] T005 [P] Read the current Claude Code subagents, skills, plugins and memory documentation and record each rule with its URL and date
+- [X] T006 [P] Read the current GitHub custom agents and `agents.md` documentation and record each rule with its URL and date
+- [X] T007 Reconcile any source that no longer matches the GIT-2302 decisions and report the difference on GIT-2302
 
 ## Phase 3: User Story 1 - Agents (P1)
 
@@ -49,10 +49,10 @@ domain: "governance"
 
 ## Phase 5: User Story 3 - The other seven documents (P2)
 
-- [ ] T014 [P] [US3] Rewrite `docs/INSTRUCTIONS_STANDARDS.md` with the formats Claude Code loads and does not load
-- [ ] T015 [P] [US3] Rewrite `docs/PROMPTS_STANDARDS.md` with the formats Claude Code loads and does not load
-- [ ] T016 [P] [US3] Rewrite `docs/PLUGINS_STANDARDS.md` for `.claude-plugin/plugin.json` and the marketplace file
-- [ ] T017 [P] [US3] Update `docs/HOOKS_STANDARDS.md`, `docs/WORKFLOWS_STANDARDS.md`, `docs/COOKBOOKS_STANDARDS.md` and `docs/AI_REFERENCES_STANDARDS.md`
+- [X] T014 [P] [US3] Rewrite `docs/INSTRUCTIONS_STANDARDS.md` with the formats Claude Code loads and does not load
+- [X] T015 [P] [US3] Rewrite `docs/PROMPTS_STANDARDS.md` with the formats Claude Code loads and does not load
+- [X] T016 [P] [US3] Rewrite `docs/PLUGINS_STANDARDS.md` for `.claude-plugin/plugin.json` and the marketplace file
+- [X] T017 [P] [US3] Update `docs/HOOKS_STANDARDS.md`, `docs/WORKFLOWS_STANDARDS.md`, `docs/COOKBOOKS_STANDARDS.md` and `docs/AI_REFERENCES_STANDARDS.md`
 - [X] T018 [US3] Search the nine documents for the superseded terms and remove each standard-setting use
 
 ## Phase 6: User Story 4 - Enforcement (P2)
@@ -72,7 +72,7 @@ domain: "governance"
 ## Dependencies
 
 - T004 to T007 before any rewrite task.
-- T008 and T011 before T014 to T017.
+- T008 and T011 before T014 to T017. NOTE: T014-T017 rewrites (PR4181) are complete; T011 remains open (partial); T019 gated on T011.
 - T019 after every rewrite task.
 - T025 after T019 and before T020, and T026 after T025.
 - T022 and T023 last, after T026.

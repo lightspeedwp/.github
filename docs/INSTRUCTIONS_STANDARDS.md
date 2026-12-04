@@ -441,6 +441,16 @@ WCAG 2.2 Level AA for all user-facing content.
 - [CLAUDE.md](../CLAUDE.md)
 - [AGENTS.md](../AGENTS.md)
 
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- `file_type: instructions` + repo frontmatter schema — `npm run validate:frontmatter`
+- `status` `active/deprecated/draft`, no `archived` — `validate-frontmatter.js`
+- `language` content `en-GB`, no `references` field — repo convention; **`validate-frontmatter.js` schema + per-file-type checks, NOT every `en-GB`/`owners`/`tags`/`stability`/`domain` value; unenforced = guidance**
+- links `validate-links`; markdownlint; **Claude Code NOT auto-loading `*.instructions.md` outside `.claude/rules/` — guidance (no validator)**
+
+
 ---
 
 **Last Updated:** 2026-12-03
