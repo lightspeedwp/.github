@@ -152,15 +152,22 @@ function detectWordPressTheme(repoRoot) {
  * @returns {string|null}
  */
 function findPluginFile(repoRoot) {
-  const phpFiles = fs.readdirSync(repoRoot).filter((file) => file.endsWith('.php'));
+  let phpFiles;
+  try {
+    phpFiles = fs.readdirSync(repoRoot).filter((file) => file.endsWith('.php'));
+  } catch {
+    return null;
+  }
 
   for (const file of phpFiles) {
-    const filePath = path.join(repoRoot, file);
-    const content = fs.readFileSync(filePath, 'utf8').slice(0, 8192);
-
-    // Look for plugin header (case-insensitive)
-    if (/Plugin\s*Name\s*:/i.test(content)) {
-      return filePath;
+    try {
+      const filePath = path.join(repoRoot, file);
+      const content = fs.readFileSync(filePath, 'utf8').slice(0, 8192);
+      if (/Plugin\s*Name\s*:/i.test(content)) {
+        return filePath;
+      }
+    } catch {
+      continue;
     }
   }
 

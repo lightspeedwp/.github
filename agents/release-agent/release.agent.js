@@ -126,18 +126,13 @@ async function releaseWorkflow(options = {}) {
     }
     completeLastStep(result.steps);
 
-    // Step 8: Push branch and create PR
+    // Step 8: Resolve base, push branch, create PR
     result.steps.push({
       step: 'Push branch and create PR',
       status: 'in-progress',
     });
 
     const currentBranch = gitOps.getCurrentBranch(repoRoot);
-    const pushed = gitOps.push(currentBranch, 'origin', repoRoot);
-    if (!pushed) {
-      throw new Error(`Failed to push branch '${currentBranch}' to origin before creating PR`);
-    }
-
     let baseBranch = 'develop';
     try {
       const repoInfo = githubOps.executeGhSafe(
@@ -149,36 +144,45 @@ async function releaseWorkflow(options = {}) {
       baseBranch = 'develop';
     }
 
-    if (currentBranch !== baseBranch) {
-      const prTitle = `chore: Release v${result.newVersion}`;
-      const prBody = message
-        ? `${message}\n\nVersion: ${result.currentVersion} → ${result.newVersion}`
-        : `Version: ${result.currentVersion} → ${result.newVersion}`;
-
-      result.prDevelop = githubOps.createPullRequest(
-        {
-          title: prTitle,
-          body: prBody,
-          base: baseBranch,
-          head: currentBranch,
-        },
-        { cwd: repoRoot }
+    if (currentBranch === baseBranch) {
+      throw new Error(
+        `Refusing to push release commit from the base branch '${baseBranch}'. Create a release branch first.`
       );
+    }
 
-      if (!result.prDevelop) {
-        throw new Error(`Failed to create PR to ${baseBranch}`);
-      }
+    const pushed = gitOps.push(currentBranch, 'origin', repoRoot);
+    if (!pushed) {
+      throw new Error(`Failed to push branch '${currentBranch}' to origin before creating PR`);
+    }
+
+    const prTitle = `chore: Release v${result.newVersion}`;
+    const prBody = message
+      ? `${message}\n\nVersion: ${result.currentVersion} → ${result.newVersion}`
+      : `Version: ${result.currentVersion} → ${result.newVersion}`;
+
+    result.prDevelop = githubOps.createPullRequest(
+      {
+        title: prTitle,
+        body: prBody,
+        base: baseBranch,
+        head: currentBranch,
+      },
+      { cwd: repoRoot }
+    );
+
+    if (!result.prDevelop) {
+      throw new Error(`Failed to create PR to ${baseBranch}`);
     }
     completeLastStep(result.steps);
 
-    // Step 9: (Manual) User merges PR, then creates main PR
+    // Step 9: (Manual) User merges PR
     result.steps.push({
       step: 'PR created - manual merge required',
       status: 'pending',
     });
 
     result.status = 'success';
-    result.message = `Release v${result.newVersion} ready. PR: ${result.prDevelop?.url || 'on develop'}`;
+    result.message = `Release v${result.newVersion} ready. PR: ${result.prDevelop?.url || `from ${currentBranch} to ${baseBranch}`}`;
 
     return result;
   } catch (error) {

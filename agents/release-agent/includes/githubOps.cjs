@@ -33,7 +33,18 @@ function executeGhSafe(args, options = {}) {
  */
 function createPullRequest(options = {}, execOptions = {}) {
   try {
-    const { title = '', body = '', base = 'develop', head = '', draft = false } = options;
+    let base = options.base;
+    if (!base) {
+      try {
+        base = executeGhSafe(
+          ['repo', 'view', '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'],
+          execOptions
+        ).trim();
+      } catch {
+        base = 'develop';
+      }
+    }
+    const { title = '', body = '', head = '', draft = false } = options;
 
     const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
 
@@ -56,6 +67,9 @@ function createPullRequest(options = {}, execOptions = {}) {
       id: number,
     };
   } catch (error) {
+    try {
+      console.error('createPullRequest failed:', error && error.message ? error.message : error);
+    } catch (_) {}
     return null;
   }
 }
