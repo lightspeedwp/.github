@@ -3,7 +3,7 @@
  * Handles GitHub API interactions: PRs, releases, etc.
  */
 
-const { execSync, execFileSync } = require('child_process');
+const { execFileSync } = require('child_process');
 
 /**
  * Execute gh (GitHub CLI) command with arguments array
@@ -22,22 +22,6 @@ function executeGhSafe(args, options = {}) {
     throw new Error(`GitHub CLI command failed: ${args.join(' ')}\n${error.message}`, {
       cause: error,
     });
-  }
-}
-
-/**
- * Execute gh (GitHub CLI) command (legacy, deprecated)
- * @param {string} command
- * @returns {string} Command output
- * @throws {Error} If command fails
- */
-function executeGh(command) {
-  try {
-    return execSync(`gh ${command}`, {
-      encoding: 'utf8',
-    }).trim();
-  } catch (error) {
-    throw new Error(`GitHub CLI command failed: ${command}\n${error.message}`, { cause: error });
   }
 }
 
@@ -160,9 +144,9 @@ function deleteGitHubRelease(releaseId) {
  */
 function getGitHubUser() {
   try {
-    const login = executeGh('api user -q .login');
-    const name = executeGh('api user -q .name');
-    const email = executeGh('api user -q .email');
+    const login = executeGhSafe(['api', 'user', '-q', '.login']);
+    const name = executeGhSafe(['api', 'user', '-q', '.name']);
+    const email = executeGhSafe(['api', 'user', '-q', '.email']);
 
     return { login, name, email };
   } catch {
@@ -245,7 +229,7 @@ function addPRComment(prNumber, comment) {
  */
 function isAuthenticated() {
   try {
-    executeGh('auth status');
+    executeGhSafe(['auth', 'status']);
     return true;
   } catch {
     return false;
@@ -254,7 +238,6 @@ function isAuthenticated() {
 
 module.exports = {
   executeGhSafe,
-  executeGh,
   createPullRequest,
   mergePullRequest,
   createGitHubRelease,
