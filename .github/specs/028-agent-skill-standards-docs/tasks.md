@@ -1,14 +1,14 @@
 ---
-file_type: "documentation"
-title: "Tasks: Agent and Skill Standards Documentation"
-description: "Lists the tasks for rewriting the nine agent and skill standards documents."
-version: "v1.0"
-last_updated: "2026-12-02"
-owners: ["LightSpeed Team"]
-tags: ["agents", "skills", "standards", "documentation", "spec-kit"]
-status: "draft"
-stability: "experimental"
-domain: "governance"
+file_type: 'documentation'
+title: 'Tasks: Agent and Skill Standards Documentation'
+description: 'Lists the tasks for rewriting the nine agent and skill standards documents.'
+version: 'v1.0'
+last_updated: '2026-12-02'
+owners: ['LightSpeed Team']
+tags: ['agents', 'skills', 'standards', 'documentation', 'spec-kit']
+status: 'draft'
+stability: 'experimental'
+domain: 'governance'
 ---
 
 # Tasks: Agent and Skill Standards Documentation
@@ -24,20 +24,20 @@ domain: "governance"
 
 ## Phase 1: Setup
 
-- [X] T001 Measure the nine documents on `develop` (lines, last change, superseded terms)
-- [X] T002 Confirm from `docs/AGENT_STANDARDS.md` that it describes `agent.md`, `version`, `providers` and `.js` skills
-- [X] T003 Allocate specification 028 with the helper and add its ledger row and catalogue entry
+- [x] T001 Measure the nine documents on `develop` (lines, last change, superseded terms)
+- [x] T002 Confirm from `docs/AGENT_STANDARDS.md` that it describes `agent.md`, `version`, `providers` and `.js` skills
+- [x] T003 Allocate specification 028 with the helper and add its ledger row and catalogue entry
 
 ## Phase 2: Verify the sources
 
-- [X] T004 Read the current Agent Skills specification and record each rule with its URL and date
-- [X] T005 [P] Read the current Claude Code subagents, skills, plugins and memory documentation and record each rule with its URL and date
-- [X] T006 [P] Read the current GitHub custom agents and `agents.md` documentation and record each rule with its URL and date
-- [X] T007 Reconcile any source that no longer matches the GIT-2302 decisions and report the difference on GIT-2302
+- [x] T004 Read the current Agent Skills specification and record each rule with its URL and date
+- [x] T005 [P] Read the current Claude Code subagents, skills, plugins and memory documentation and record each rule with its URL and date
+- [x] T006 [P] Read the current GitHub custom agents and `agents.md` documentation and record each rule with its URL and date
+- [x] T007 Reconcile any source that no longer matches the GIT-2302 decisions and report the difference on GIT-2302
 
 ## Phase 3: User Story 1 - Agents (P1)
 
-- [X] T008 [US1] Rewrite `docs/AGENT_STANDARDS.md` for `agents/*.agent.md`, the platform fields (`name`, `description`, `tools`, `model`), the repository governance fields (`file_type`, `title`, `last_updated` as `YYYY-MM-DD`) and `AGENTS.md`, saying which come from the platform and which from the repository, and write the GitHub differences from FR-002 (optional `name`, `target`, `mcp-servers`, retired `infer`, the 30,000-character prompt limit, same-name override order)
+- [x] T008 [US1] Rewrite `docs/AGENT_STANDARDS.md` for `agents/*.agent.md`, the platform fields (`name`, `description`, `tools`, `model`), the repository governance fields (`file_type`, `title`, `last_updated` as `YYYY-MM-DD`) and `AGENTS.md`, saying which come from the platform and which from the repository, and write the GitHub differences from FR-002 (optional `name`, `target`, `mcp-servers`, retired `infer`, the 30,000-character prompt limit, same-name override order)
 - [ ] T009 [US1] Build a sample agent in a throwaway tree outside the repository (layout in plan step 4), run `validate-skills.js` with that tree as the working directory, run copies of `validate-agent-frontmatter.js` and `validate-agents.js` inside it, and record each failure, `Skipped` result or schema disagreement as a gap without changing the validators
 - [ ] T010 [US1] Add the enforcement table and record rules that nothing checks
 
@@ -49,11 +49,11 @@ domain: "governance"
 
 ## Phase 5: User Story 3 - The other seven documents (P2)
 
-- [X] T014 [P] [US3] Rewrite `docs/INSTRUCTIONS_STANDARDS.md` with the formats Claude Code loads and does not load
-- [X] T015 [P] [US3] Rewrite `docs/PROMPTS_STANDARDS.md` with the formats Claude Code loads and does not load
-- [X] T016 [P] [US3] Rewrite `docs/PLUGINS_STANDARDS.md` for `.claude-plugin/plugin.json` and the marketplace file
-- [X] T017 [P] [US3] Update `docs/HOOKS_STANDARDS.md`, `docs/WORKFLOWS_STANDARDS.md`, `docs/COOKBOOKS_STANDARDS.md` and `docs/AI_REFERENCES_STANDARDS.md`
-- [X] T018 [US3] Search the nine documents for the superseded terms and remove each standard-setting use
+- [x] T014 [P] [US3] Rewrite `docs/INSTRUCTIONS_STANDARDS.md` with the formats Claude Code loads and does not load
+- [x] T015 [P] [US3] Rewrite `docs/PROMPTS_STANDARDS.md` with the formats Claude Code loads and does not load
+- [x] T016 [P] [US3] Rewrite `docs/PLUGINS_STANDARDS.md` for `.claude-plugin/plugin.json` and the marketplace file
+- [x] T017 [P] [US3] Update `docs/HOOKS_STANDARDS.md`, `docs/WORKFLOWS_STANDARDS.md`, `docs/COOKBOOKS_STANDARDS.md` and `docs/AI_REFERENCES_STANDARDS.md`
+- [x] T018 [US3] Search the nine documents for the superseded terms and remove each standard-setting use
 
 ## Phase 6: User Story 4 - Enforcement (P2)
 
@@ -67,7 +67,7 @@ domain: "governance"
 - [ ] T021 Update `.github/specs/CATALOG.md`, add a standards section to `docs/index.md`, check `docs/README.md` and `docs/AGENT-INDEX.md`, and update each document's cross-references
 - [ ] T022 Run `markdownlint`, link checking, frontmatter validation and the specification audit
 - [ ] T023 Record the outcome and the open gaps on GIT-2302
-- [ ] T024 Record on GIT-2626 that specification 014 FR-002 requires `AGENT.md` and conflicts with the adopted structure
+- [ ] T024 Record on GIT-2626 the verified result (checked latest official + `origin/develop`): specification 014 FR-002 does NOT require `AGENT.md`; FR-002 mandates one canonical root `agents/<name>.agent.md` with `name` + `description` (+ governance fields), optional `agents/<name>/`, `package.json`/`CHANGELOG.md`/`config/` only where executable code exists, `tests/` or `__tests__/`; the bespoke `AGENT.md` is retired; working instructions are root `AGENTS.md` + optional nested; skills use `SKILL.md`; spec 014 structure authority is superseded by GIT-2302 + GIT-3041 and is NOT a contradiction with the adopted structure. Residuals NOT ignored: legacy `agents/agent.md`; `.coderabbit.yml` stale `agents/agent.md` / `agents/AGENTS.md` / `agents/*.agent.js|py|sh`; `validate:agents` 30/32 pre-existing; `.claude-plugin/marketplace.json` MISSING (LS-4233); provider layout NOT assumed (Claude Code `.claude/agents/*.md` vs Copilot `.github/agents/*.agent.md|.md`; verify discovery); full verified inventory not asserted. No Linear write performed; NOT claiming GIT-2626 / GIT-2304; NOT regressing GIT-2302
 
 ## Dependencies
 
@@ -94,6 +94,6 @@ T004 to T026 remain open:
 - T020 and T025: no `claude plugin validate` run and no gap list.
 - T026: no pinned Claude Code CI step; `documentation.yml` lacks the `.claude-plugin/**` path filter.
 - T021: CATALOG has the 028 row; `docs/index.md` has no links to the nine documents.
-- T022 to T024: no audit record; spec 014 FR-002 still mandates `AGENT.md`, `CHANGELOG.md`, `package.json` and `config/`.
+- T022 to T023: no audit record. T024 premise corrected: spec 014 FR-002 does NOT require `AGENT.md` / `CHANGELOG.md` / `package.json` / `config/`; it mandates canonical `agents/<name>.agent.md`, retires `AGENT.md`, optional impl + `AGENTS.md`, `package.json`/`CHANGELOG.md`/`config/` only where executable code exists; spec 014 superseded by GIT-2302 + GIT-3041; NOT regressing; no Linear write; not claiming.
 
 `.claude-plugin/marketplace.json` was added in `4cbb6e4266`, included in PR #4141, deleted by the revert `463b699cda`, and is absent on `develop`: Week 5 needs restoring, not starting. Weeks 3 to 4 span 1,062 `SKILL.md` and 74 `plugin.json` files tracked on `develop`; the 24 November defect counts are not re-verified.
