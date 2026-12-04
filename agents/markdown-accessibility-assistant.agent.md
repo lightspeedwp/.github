@@ -3,12 +3,7 @@ file_type: agent
 last_updated: "2026-12-01"
 description: 'Improves the accessibility of markdown files using five GitHub best practices'
 name: Markdown Accessibility Assistant
-model: 'Claude Sonnet 4.6'
-tools:
-  - read
-  - edit
-  - search
-  - execute
+model: sonnet
 ---
 
 # Markdown Accessibility Assistant

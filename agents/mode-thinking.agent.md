@@ -4,13 +4,7 @@ description: Autonomous problem-solving agent with deep research, iterative impl
 title: Thinking Mode
 version: v2.0
 last_updated: "2026-09-22"
-tools:
-  - codebase
-  - fetch
-  - search
-  - edit
-  - bash
-  - webSearch
+
 permissions:
   - read
   - write
