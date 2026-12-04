@@ -25,8 +25,8 @@ All specification catalog entries MUST follow this exact column order and naming
 
 ## Active Specifications
 
-| #   | Slug                           | Title                                                | Status   | Created    | Link                                                                                         |
-| --- | ------------------------------ | ---------------------------------------------------- | -------- | ---------- | -------------------------------------------------------------------------------------------- |
+| # | Slug | Title | Status | Created | Link |
+|---|------|-------|--------|---------|------|
 | 001 | prd-agent-consolidation        | PRD Agent Consolidation                              | Active   | 2026-01-15 | [./001-prd-agent-consolidation/spec.md](./001-prd-agent-consolidation/spec.md)               |
 | 002 | coderabbit-config-improvements | CodeRabbit Configuration Optimization                | Active   | 2026-01-20 | [./002-coderabbit-config-improvements/spec.md](./002-coderabbit-config-improvements/spec.md) |
 | 003 | changelog-quality-audit        | Changelog Quality Audit & Phase 5                    | Active   | 2026-02-01 | [./003-changelog-quality-audit/spec.md](./003-changelog-quality-audit/spec.md)               |
@@ -54,8 +54,8 @@ All specification catalog entries MUST follow this exact column order and naming
 
 ## Draft Specifications
 
-| #   | Slug                           | Title                                                        | Status | Created    | Link                                                                                         |
-| --- | ------------------------------ | ------------------------------------------------------------ | ------ | ---------- | -------------------------------------------------------------------------------------------- |
+| # | Slug | Title | Status | Created | Link |
+|---|------|-------|--------|---------|------|
 | 023 | wp-schema-audit-agent          | WordPress Schema Audit Agent                                 | Draft  | 2026-10-14 | [./023-wp-schema-audit-agent/spec.md](./023-wp-schema-audit-agent/spec.md)                   |
 | 024 | wp-db-migration-agent          | WordPress DB Migration Agent                                 | Draft  | 2026-10-13 | [./024-wp-db-migration-agent/spec.md](./024-wp-db-migration-agent/spec.md)                   |
 | 025 | spec-kit-upgrade               | Spec Kit Upgrade to v1.4.4                                   | Draft  | 2026-11-24 | [./025-spec-kit-upgrade/spec.md](./025-spec-kit-upgrade/spec.md)                             |
