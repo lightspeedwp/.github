@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-01"
+last_updated: "2026-12-04"
 name: 'ai-team-dev'
 tools:
   - Read

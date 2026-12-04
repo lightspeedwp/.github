@@ -153,10 +153,13 @@ main:
 
    ```bash
    # Compare staging vs production (metadata/names only; never print Secret values)
-   kubectl get configmap
-   kubectl get secrets
-   kubectl get configmap <configmap-name> -o wide
-   kubectl get secret <secret-name> -o wide
+   for ctx in staging production; do
+     echo "== $ctx"
+     kubectl --context "$ctx" get configmap
+     kubectl --context "$ctx" get secrets
+     kubectl --context "$ctx" get configmap <configmap-name> -o wide
+     kubectl --context "$ctx" get secret <secret-name> -o wide
+   done
 
    # Compare selected, verified non-secret ConfigMap values (replace KEY; never do this for Secrets)
    for ctx in staging production; do

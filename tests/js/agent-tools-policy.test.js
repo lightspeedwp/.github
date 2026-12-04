@@ -29,14 +29,26 @@ const repoRoot = path.resolve(__dirname, '../..');
 const agentsDir = path.join(repoRoot, 'agents');
 
 const RETIRED_GITHUB_TOOLS = ['create_issue', 'update_issue', 'get_issue'];
-const MUTATING_TOOLS = ['Edit', 'Write', 'Bash', 'NotebookEdit'];
+// File-editing identifiers for Claude Code and for GitHub Copilot / VS Code.
+const FILE_EDIT_TOOLS = [
+  'Edit',
+  'Write',
+  'NotebookEdit',
+  'edit',
+  'edit/editFiles',
+  'editFiles',
+  'new',
+  'runNotebooks',
+];
+// Anything that can change files, including running commands.
+const MUTATING_TOOLS = [...FILE_EDIT_TOOLS, 'Bash', 'runCommands', 'runTasks', 'runTests'];
 
 // Profiles whose own text says they never change files; they must not hold a mutating tool.
 const READ_ONLY_PROFILES = {
   'tech-debt-remediation-plan.agent.md': MUTATING_TOOLS,
   // Producer and QA may run commands (git, gh, tests) but must not edit files.
-  'ai-team-producer.agent.md': ['Edit', 'Write', 'NotebookEdit'],
-  'ai-team-qa.agent.md': ['Edit', 'Write', 'NotebookEdit'],
+  'ai-team-producer.agent.md': FILE_EDIT_TOOLS,
+  'ai-team-qa.agent.md': FILE_EDIT_TOOLS,
 };
 
 function frontmatterOf(file) {
@@ -76,6 +88,14 @@ describe('tool list parsing', () => {
   it('still flags a forbidden tool written with a comment', () => {
     const tools = toolsOf('name: x\ntools:\n  - Edit # explanation\n') || [];
     expect(tools.filter((tool) => MUTATING_TOOLS.includes(tool))).toEqual(['Edit']);
+  });
+
+  it('flags Copilot file-editing identifiers as well as Claude Code names', () => {
+    const tools = toolsOf('name: x\ntools:\n  - edit/editFiles\n  - new\n  - Bash\n') || [];
+    expect(tools.filter((tool) => FILE_EDIT_TOOLS.includes(tool))).toEqual([
+      'edit/editFiles',
+      'new',
+    ]);
   });
 });
 

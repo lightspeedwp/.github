@@ -12,7 +12,7 @@ language: en
 status: active
 category: mode
 created_date: '2026-08-29'
-last_updated: '2026-08-29'
+last_updated: '2026-12-04'
 tools:
   - Read
   - Grep
