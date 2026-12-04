@@ -341,7 +341,7 @@ LightSpeedWP plugins under `plugins/`; `.claude-plugin/`, multi-platform adapter
 **Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
 
 - `.claude-plugin/plugin.json` + `name`, `claude plugin validate [--strict]`, `.claude-plugin/`, `experimental` vs `components`, paths `./` contained+existing, `strict`, hooks merge, marketplace `name`/`owner`/`plugins` — **`claude plugin validate` authoritative**
-- FOUR repo provider manifests + `PLUGIN_MANIFEST.json` + pilot `plugins/lightspeed-github-ops/` — `npm run validate:plugins` (`validate-plugins.js`) + `hooks/plugin-integrity-checker`
+- FOUR repo provider manifests checked + pilot `plugins/lightspeed-github-ops/` — `npm run validate:plugins` + `hooks/plugin-integrity-checker`. **`PLUGIN_MANIFEST.json` required repo-wide registry but NOT separately checked by `validate:plugins`/`plugin-integrity-checker`.**
 - `.claude-plugin/marketplace.json` — `claude plugin validate` **(MISSING; T026)**
 - NOT legacy schema — guidance
 

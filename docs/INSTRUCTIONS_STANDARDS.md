@@ -447,7 +447,7 @@ WCAG 2.2 Level AA for all user-facing content.
 
 - `file_type: instructions` + repo frontmatter schema — `npm run validate:frontmatter`
 - `status` `active/deprecated/draft`, no `archived` — `validate-frontmatter.js`
-- `language` content `en-GB`, `title`/`owners`/`tags`/`stability`/`domain`, no `references` field — `validate-frontmatter.js`
+- `language` content `en-GB`, no `references` field — repo convention; **`validate-frontmatter.js` schema + per-file-type checks, NOT every `en-GB`/`owners`/`tags`/`stability`/`domain` value; unenforced = guidance**
 - links `validate-links`; markdownlint; **Claude Code NOT auto-loading `*.instructions.md` outside `.claude/rules/` — guidance (no validator)**
 
 

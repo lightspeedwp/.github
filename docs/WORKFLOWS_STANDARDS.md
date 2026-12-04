@@ -3,7 +3,7 @@ file_type: documentation
 title: Workflows Standards
 description: Standards for creating reusable agentic workflows
 version: 1.0.1
-last_updated: '2026-12-03'
+last_updated: '2026-12-04'
 ---
 
 # Workflows Standards
@@ -405,12 +405,12 @@ return report
 
 **Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
 
-- frontmatter; `validate-workflows.js`; `npm run validate:workflow-npm-scripts`; `actionlint`; `shellcheck`; `validate-mermaid-*`; links; markdownlint
+- **Enforced**: `validate-frontmatter`,`validate-workflows.js`,`validate-workflow-npm-scripts`,`actionlint`,`shellcheck`,`validate-mermaid-*`,`validate-links`,markdownlint. **Guidance**: 
 
 
 ---
 
-**Last Updated:** 2026-07-24  
+**Last Updated:** 2026-12-04  
 **Version:** 1.0.0
 
 ---

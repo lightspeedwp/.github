@@ -162,6 +162,6 @@ The following are retained in this document as a clearly marked history note onl
 - canonical `agents/<name>.agent.md` + `name`+`description` — `npm run validate:agents` (`validate-agent-frontmatter.js`)
 - repo `file_type`/`title`/`last_updated` + schema — `npm run validate:frontmatter`
 - `tools` YAML list + `file_type: agent` — `validate-agent-frontmatter.js` + `.schemas/frontmatter.schema.json`
-- `AGENTS.md` for working instructions; legacy bespoke entry file retired; canonical `agents/<name>.agent.md` profile — `npm run validate:structure` + `validate:skills`
+- `AGENTS.md` for working instructions; legacy bespoke entry file retired; canonical `agents/<name>.agent.md`. **Enforced**: `validate-skills.js` reads `AGENTS.md`; `validate-structure.js`. **Guidance-only**: `AGENTS.md`-vs-`CLAUDE.md` Claude Code loading + instruction hierarchy + `@AGENTS.md`.
 
 

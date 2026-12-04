@@ -513,7 +513,7 @@ See all references: [`ai/`](../../ai/)
 **Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
 
 - frontmatter; `validate-links`; markdownlint; **latest Claude/Anthropic model facts sourced + dated — guidance (no automated model-version validator; verify current official docs; always bump latest)**
-- no `claude-opus-4-8`/`claude-sonnet-5` stale
+- dated observation + recommendation to use latest; `claude-opus-4-8`/`claude-sonnet-5` recorded as **legacy/not-latest, not a prohibition on pre-existing files**; no automated staleness validator
 
 
 ---
