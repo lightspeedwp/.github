@@ -499,3 +499,10 @@ See all hooks: [`hooks/`](../../hooks/)
 
 _This page brought to you by the 🦄 Magic Automation Unicorns of LightSpeedWP._
 [Automation Docs](https://github.com/lightspeedwp/.github/tree/main/instructions)
+
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- hooks shape `{"hooks":{...}}`, events/handlers, agent `hooks` — `npm run validate:agent-hooks` (`validate-agent-hooks.cjs`)
+- frontmatter schema; links; markdownlint

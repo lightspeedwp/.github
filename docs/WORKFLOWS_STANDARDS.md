@@ -412,3 +412,9 @@ return report
 
 _Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_
 [Org Profile](https://github.com/lightspeedwp/.github/tree/main/profile)
+
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- frontmatter; `validate-workflows.js`; `npm run validate:workflow-npm-scripts`; `actionlint`; `shellcheck`; `validate-mermaid-*`; links; markdownlint

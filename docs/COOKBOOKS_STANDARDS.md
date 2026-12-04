@@ -474,3 +474,9 @@ See all cookbooks: [`cookbook/README.md`](../../cookbook/README.md)
 
 _This page brought to you by the 🦄 Magic Automation Unicorns of LightSpeedWP._
 [Automation Docs](https://github.com/lightspeedwp/.github/tree/main/instructions)
+
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- frontmatter; `validate-links`; `markdownlint`; canonical `agents/<name>.agent.md`; `SKILL.md`; **recipes guidance (no per-rule validator)**

@@ -584,3 +584,11 @@ Provides comprehensive code analysis including complexity metrics, code smells, 
 ---
 
 _Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_
+
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- six-field `SKILL.md`, `name`↔dir/1-64, `description` 1-1024 — `npm run validate:skills` (`validate-skills.js`)
+- two-layer `CLAUDE_CODE_SKILL_FIELDS`, `claude-code-skill`, adapters outside `SKILL.md` — `validate-skills.js`
+- marketplace `.claude-plugin/marketplace.json` + `claude plugin validate` — **(not repo-enforced; `.claude-plugin/marketplace.json` MISSING; T026)**
