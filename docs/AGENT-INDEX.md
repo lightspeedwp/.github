@@ -76,9 +76,9 @@ unknown
 | [Task Planner Instructions](../agents/task-planner.agent.md) | ✅ Active | 1.0.0 | — |
 | [Task Researcher Instructions](../agents/task-researcher.agent.md) | ✅ Active | 1.0.0 | — |
 | [TDD Green Phase - Make Tests Pass Quickly](../agents/tdd-green.agent.md) | ✅ Active | 1.0.0 | — |
-| [TDD Red Phase - Write Failing Tests First](../agents/tdd-red.agent.md) | ✅ Active | 1.0.0 | 2026-12-04 |
-| [TDD Refactor Phase - Improve Quality & Security](../agents/tdd-refactor.agent.md) | ✅ Active | 1.0.0 | 2026-12-04 |
-| [Technical Debt Remediation Plan](../agents/tech-debt-remediation-plan.agent.md) | ✅ Active | 1.0.0 | 2026-12-01 |
+| [TDD Red Phase - Write Failing Tests First](../agents/tdd-red.agent.md) | ✅ Active | 1.0.0 | — |
+| [TDD Refactor Phase - Improve Quality & Security](../agents/tdd-refactor.agent.md) | ✅ Active | 1.0.0 | — |
+| [Technical Debt Remediation Plan](../agents/tech-debt-remediation-plan.agent.md) | ✅ Active | 1.0.0 | — |
 | [Thinking Beast Mode](../agents/Thinking-Beast-Mode.agent.md) | ✅ Active | 1.0.0 | — |
 | [Universal PR Comment Addresser](../agents/address-comments.agent.md) | ✅ Active | 1.0.0 | — |
 | [wordpress-governance-reviewer](../plugins/lightspeed-wordpress-governance/agents/wordpress-governance-reviewer.agent.md) | ✅ Active | 1.0.0 | — |
@@ -382,10 +382,10 @@ support
 | [Task Researcher Agent](../agents/task-researcher-agent/task-researcher.agent.md) | 🛠️ tooling | ✅ active | v1.0 | 2026-10-06 |
 | [Task Researcher Instructions](../agents/task-researcher.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [TDD Green Phase - Make Tests Pass Quickly](../agents/tdd-green.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [TDD Red Phase - Write Failing Tests First](../agents/tdd-red.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
-| [TDD Refactor Phase - Improve Quality & Security](../agents/tdd-refactor.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
+| [TDD Red Phase - Write Failing Tests First](../agents/tdd-red.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [TDD Refactor Phase - Improve Quality & Security](../agents/tdd-refactor.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Technical Content Evaluator](../agents/document-reviewer-agent/document-reviewer.agent.md) | 🎯 mode | ✅ active | v1.0 | 2026-08-29 |
-| [Technical Debt Remediation Plan](../agents/tech-debt-remediation-plan.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-01 |
+| [Technical Debt Remediation Plan](../agents/tech-debt-remediation-plan.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Template](../agents/_template-agent/template.agent.md) | 🛠️ tooling | 📝 draft | v1.1 | 2026-10-06 |
 | [Testing](../agents/testing-agent/testing.agent.md) | 📦 quality-assurance | ✅ active | v0.1.0 | 2026-08-29 |
 | [Thinking Beast Mode](../agents/Thinking-Beast-Mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |

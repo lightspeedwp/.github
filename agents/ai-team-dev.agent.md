@@ -2,6 +2,14 @@
 file_type: agent
 last_updated: "2026-12-01"
 name: 'ai-team-dev'
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - WebFetch
 description: 'AI development team (Nova, Sage, Milo). Use when implementing features, fixing bugs, writing tests, improving user experience, or preparing a pull request across the project''s actual stack.'
 ---
 

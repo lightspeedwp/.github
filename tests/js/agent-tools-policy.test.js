@@ -1,0 +1,69 @@
+/**
+ * Agent tool-permission policy (GIT-2878, PR #4193).
+ *
+ * Claude Code gives a subagent every available tool when `tools` is omitted, so a profile
+ * that says it only plans, tests or coordinates must list its tools explicitly. The GitHub MCP
+ * server also retired `create_issue`, `update_issue` and `get_issue` in favour of
+ * `issue_write` and `issue_read`; an allowlist naming the old tools silently loses access.
+ * Both mistakes were found one profile at a time in review, so they are checked for every
+ * profile here.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const repoRoot = path.resolve(__dirname, '../..');
+const agentsDir = path.join(repoRoot, 'agents');
+
+const RETIRED_GITHUB_TOOLS = ['create_issue', 'update_issue', 'get_issue'];
+const MUTATING_TOOLS = ['Edit', 'Write', 'Bash', 'NotebookEdit'];
+
+// Profiles whose own text says they never change files; they must not hold a mutating tool.
+const READ_ONLY_PROFILES = {
+  'tech-debt-remediation-plan.agent.md': MUTATING_TOOLS,
+  // Producer and QA may run commands (git, gh, tests) but must not edit files.
+  'ai-team-producer.agent.md': ['Edit', 'Write', 'NotebookEdit'],
+  'ai-team-qa.agent.md': ['Edit', 'Write', 'NotebookEdit'],
+};
+
+function frontmatterOf(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  return match ? match[1] : '';
+}
+
+function toolsOf(frontmatter) {
+  const block = frontmatter.match(/^tools:\s*\r?\n((?:[ \t]+-[^\r\n]*\r?\n?)+)/m);
+  if (!block) return null;
+  return block[1]
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[ \t]+-[ \t]*/, '').trim())
+    .filter(Boolean);
+}
+
+const agentFiles = fs
+  .readdirSync(agentsDir)
+  .filter((name) => name.endsWith('.agent.md'))
+  .map((name) => ({ name, file: path.join(agentsDir, name) }));
+
+describe('agent tool permissions', () => {
+  it.each(agentFiles)('$name declares an explicit tools list', ({ file }) => {
+    expect(toolsOf(frontmatterOf(file))).not.toBeNull();
+  });
+
+  it.each(agentFiles)('$name does not allow retired GitHub MCP tools', ({ file }) => {
+    const tools = toolsOf(frontmatterOf(file)) || [];
+    const retired = tools.filter((tool) =>
+      RETIRED_GITHUB_TOOLS.some((name) => tool === `mcp__github__${name}`)
+    );
+    expect(retired).toEqual([]);
+  });
+
+  it.each(Object.entries(READ_ONLY_PROFILES))(
+    '%s holds no file-mutating tool',
+    (name, forbidden) => {
+      const tools = toolsOf(frontmatterOf(path.join(agentsDir, name))) || [];
+      expect(tools.filter((tool) => forbidden.includes(tool))).toEqual([]);
+    }
+  );
+});

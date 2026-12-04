@@ -10,7 +10,7 @@ tools:
   - Edit
   - Write
   - Bash
-  - mcp__github__get_issue
+  - mcp__github__issue_read
   - mcp__github__list_issues
   - mcp__github__search_issues
   - github/*
