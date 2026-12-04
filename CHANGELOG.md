@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Release agent** — Improves WordPress theme and plugin release updates and uses the repository default branch for release pull requests. (#4194)
+- **Release agent** — Themes and plugins no longer need a separate version file, version bumps change only the version line, invalid versions name the file and format, and release pull requests target the default branch. (#4194)
 
 - **specification 028** — rule-enforcement across nine standards documents. (#4189)
 

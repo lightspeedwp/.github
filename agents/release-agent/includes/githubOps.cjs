@@ -26,54 +26,57 @@ function executeGhSafe(args, options = {}) {
 }
 
 /**
+ * Resolve the branch a release PR should target.
+ *
+ * Order: explicit `base` option → the repository's default branch from GitHub.
+ * There is deliberately no silent fallback to a hard-coded branch name: a repo
+ * with only `master` or `main` must not be sent to a non-existent `develop`.
+ * @param {Object} options - { base, cwd }
+ * @returns {string} Base branch name
+ * @throws {Error} If no base can be determined
+ */
+function resolveBaseBranch(options = {}) {
+  if (options.base && String(options.base).trim()) return String(options.base).trim();
+  let name;
+  try {
+    name = executeGhSafe(
+      ['repo', 'view', '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'],
+      options.cwd ? { cwd: options.cwd } : {}
+    ).trim();
+  } catch (error) {
+    throw new Error(
+      `Could not determine the PR base branch (${error.message.split('\n')[0]}). ` +
+        'Pass `baseBranch` explicitly or run `gh auth login`.',
+      { cause: error }
+    );
+  }
+  if (!name) {
+    throw new Error(
+      'Could not determine the PR base branch: GitHub returned no default branch. Pass `baseBranch` explicitly.'
+    );
+  }
+  return name;
+}
+
+/**
  * Create a pull request
  * @param {Object} options - { title, body, base, head, draft }
  * @param {Object} execOptions - Optional { cwd }
- * @returns {Object} { number, url, id } or null
+ * @returns {Object} { number, url, id }
+ * @throws {Error} With the underlying reason if the base cannot be resolved or `gh pr create` fails
  */
 function createPullRequest(options = {}, execOptions = {}) {
-  try {
-    let base = options.base;
-    if (!base) {
-      try {
-        base = executeGhSafe(
-          ['repo', 'view', '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'],
-          execOptions
-        ).trim();
-      } catch {
-        base = 'develop';
-      }
-    }
-    const { title = '', body = '', head = '', draft = false } = options;
+  const base = resolveBaseBranch({ base: options.base, cwd: execOptions.cwd });
+  const { title = '', body = '', head = '', draft = false } = options;
 
-    const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
+  const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
+  if (body) args.push('--body', body);
+  if (draft) args.push('--draft');
 
-    if (body) {
-      args.push('--body', body);
-    }
-
-    if (draft) {
-      args.push('--draft');
-    }
-
-    const output = executeGhSafe(args, execOptions);
-
-    const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
-    const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
-
-    return {
-      number,
-      url: output,
-      id: number,
-    };
-  } catch (error) {
-    try {
-      console.error('createPullRequest failed:', error && error.message ? error.message : error);
-    } catch {
-      /* ignore logging failures */
-    }
-    return null;
-  }
+  const output = executeGhSafe(args, execOptions);
+  const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
+  const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
+  return { number, url: output, id: number };
 }
 
 /**
@@ -254,6 +257,7 @@ function isAuthenticated() {
 
 module.exports = {
   executeGhSafe,
+  resolveBaseBranch,
   createPullRequest,
   mergePullRequest,
   createGitHubRelease,

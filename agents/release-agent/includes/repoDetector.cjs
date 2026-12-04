@@ -152,6 +152,9 @@ function detectWordPressTheme(repoRoot) {
  * @returns {string|null}
  */
 function findPluginFile(repoRoot) {
+  if (!repoRoot || typeof repoRoot !== 'string') {
+    throw new TypeError('findPluginFile requires the repository root path');
+  }
   let phpFiles;
   try {
     phpFiles = fs.readdirSync(repoRoot).filter((file) => file.endsWith('.php'));

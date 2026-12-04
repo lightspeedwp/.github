@@ -6,6 +6,64 @@
 const fs = require('fs');
 const path = require('path');
 
+// Anchored to the start of a line so only the real header field matches, and the
+// prefix (comment markers, indentation) is captured so it is preserved on write.
+const HEADER_VERSION_RE = /^([ \t]*(?:\/\*+|\*|\/\/|#)?[ \t]*Version[ \t]*:[ \t]*)([^\r\n]*)/im;
+const README_TAG_RE = /^([ \t]*Stable[ \t]+tag[ \t]*:[ \t]*)([^\r\n]*)/im;
+
+/**
+ * Return the value when it is valid SemVer, otherwise null
+ * @param {string|null} value
+ * @returns {string|null}
+ */
+function readValidOrNull(value) {
+  return value && isValidSemVer(value) ? value : null;
+}
+
+/**
+ * Raw (unvalidated) version from package.json, or null
+ * @param {string} filePath
+ * @returns {string|null}
+ */
+function readRawPackageJsonVersion(filePath) {
+  try {
+    const json = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return json.version === undefined || json.version === null ? null : String(json.version);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Raw (unvalidated) "Version:" value from a plugin or theme header
+ * @param {string} filePath
+ * @param {number} bytes - How much of the file to scan
+ * @returns {string|null}
+ */
+function readRawHeaderVersion(filePath, bytes) {
+  try {
+    const content = fs.readFileSync(filePath, 'utf8').slice(0, bytes);
+    const match = content.match(HEADER_VERSION_RE);
+    return match ? match[2].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Raw (unvalidated) "Stable tag:" value from readme.txt
+ * @param {string} filePath
+ * @returns {string|null}
+ */
+function readRawReadmeStableTag(filePath) {
+  try {
+    const match = fs.readFileSync(filePath, 'utf8').match(README_TAG_RE);
+    return match ? match[2].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Detect all version files in the repository
  * @param {Object} repoConfig - Config from repoDetector
@@ -14,53 +72,53 @@ const path = require('path');
 function detectAllVersionFiles(repoConfig) {
   const detected = {};
   const root = repoConfig.root;
+  const withRaw = (entry, raw) => ({ ...entry, raw });
 
   // Check VERSION file (all repo types)
   const versionFile = path.join(root, 'VERSION');
   if (fs.existsSync(versionFile)) {
-    detected.VERSION = {
-      path: 'VERSION',
-      fullPath: versionFile,
-      current: readVersionFile(versionFile),
-    };
+    detected.VERSION = withRaw(
+      { path: 'VERSION', fullPath: versionFile, current: readValidOrNull(readVersionFile(versionFile)) },
+      readVersionFile(versionFile)
+    );
   }
 
   // Check package.json
   const packageJsonFile = path.join(root, 'package.json');
   if (fs.existsSync(packageJsonFile)) {
-    detected.packageJson = {
-      path: 'package.json',
-      fullPath: packageJsonFile,
-      current: readVersionFromPackageJson(packageJsonFile),
-    };
+    const rawPkg = readRawPackageJsonVersion(packageJsonFile);
+    detected.packageJson = withRaw(
+      { path: 'package.json', fullPath: packageJsonFile, current: readValidOrNull(rawPkg) },
+      rawPkg
+    );
   }
 
   // Check plugin file (for plugins)
   if (repoConfig.type === 'plugin' && repoConfig.mainFile) {
     const pluginName = path.basename(repoConfig.mainFile);
-    detected.plugin = {
-      path: pluginName,
-      fullPath: repoConfig.mainFile,
-      current: readVersionFromPluginFile(repoConfig.mainFile),
-    };
+    const rawPlugin = readRawHeaderVersion(repoConfig.mainFile, 8192);
+    detected.plugin = withRaw(
+      { path: pluginName, fullPath: repoConfig.mainFile, current: readValidOrNull(rawPlugin) },
+      rawPlugin
+    );
   }
 
   // Check theme style.css (for themes)
   if (repoConfig.type === 'theme' && repoConfig.mainFile) {
-    detected.theme = {
-      path: 'style.css',
-      fullPath: repoConfig.mainFile,
-      current: readVersionFromThemeFile(repoConfig.mainFile),
-    };
+    const rawTheme = readRawHeaderVersion(repoConfig.mainFile, 2048);
+    detected.theme = withRaw(
+      { path: 'style.css', fullPath: repoConfig.mainFile, current: readValidOrNull(rawTheme) },
+      rawTheme
+    );
   }
 
   // Check readme.txt (for plugins)
   if (repoConfig.readmeFile && fs.existsSync(repoConfig.readmeFile)) {
-    detected.readme = {
-      path: 'readme.txt',
-      fullPath: repoConfig.readmeFile,
-      current: readVersionFromReadme(repoConfig.readmeFile),
-    };
+    const rawReadme = readRawReadmeStableTag(repoConfig.readmeFile);
+    detected.readme = withRaw(
+      { path: 'readme.txt', fullPath: repoConfig.readmeFile, current: readValidOrNull(rawReadme) },
+      rawReadme
+    );
   }
 
   return detected;
@@ -72,28 +130,52 @@ function detectAllVersionFiles(repoConfig) {
  * @returns {Object} { isConsistent: boolean, mismatches: [...] }
  */
 function validateVersionConsistency(versionMap) {
-  const versions = Object.entries(versionMap).map(([key, info]) => ({
-    file: info.path,
-    version: info.current,
-  }));
+  const entries = Object.values(versionMap);
 
-  if (versions.length === 0) {
+  if (entries.length === 0) {
     return {
       isConsistent: false,
       mismatches: ['No version files detected'],
     };
   }
 
-  const baseVersion = versions[0].version;
-  const mismatches = versions
-    .filter((v) => v.version !== baseVersion)
-    .map((v) => `${v.file}: ${v.version} (expected ${baseVersion})`);
+  const problems = entries.filter((info) => !info.current).map(describeVersionProblem);
+  const valid = entries.filter((info) => info.current);
+  const baseVersion = valid.length > 0 ? valid[0].current : null;
+  const mismatches = [
+    ...problems,
+    ...valid
+      .filter((info) => info.current !== baseVersion)
+      .map((info) => `${info.path}: ${info.current} (expected ${baseVersion})`),
+  ];
 
   return {
     isConsistent: mismatches.length === 0,
     mismatches,
     baseVersion,
   };
+}
+
+const VERSION_HINTS = {
+  VERSION: 'put a single version such as 1.2.3 on the first line',
+  'package.json': 'set "version" to MAJOR.MINOR.PATCH, e.g. "version": "1.2.3"',
+  'readme.txt': 'set "Stable tag: MAJOR.MINOR.PATCH" in the header',
+  'style.css': 'set "Version: MAJOR.MINOR.PATCH" in the theme header comment',
+};
+
+/**
+ * Explain why a version file cannot be used, naming the file, the value found
+ * and the expected format.
+ * @param {Object} info - Entry from detectAllVersionFiles()
+ * @returns {string}
+ */
+function describeVersionProblem(info) {
+  const hint =
+    VERSION_HINTS[info.path] || 'set "Version: MAJOR.MINOR.PATCH" in the plugin header comment';
+  if (info.raw === null || info.raw === undefined || info.raw === '') {
+    return `${info.path}: no version found — expected MAJOR.MINOR.PATCH (SemVer); ${hint}`;
+  }
+  return `${info.path}: "${info.raw}" is not valid SemVer — expected MAJOR.MINOR.PATCH, e.g. 1.2.3; ${hint}`;
 }
 
 /**
@@ -168,11 +250,7 @@ function applyVersionBump(versionMap, newVersion) {
         writeVersionToPackageJson(info.fullPath, newVersion);
       } else if (key === 'plugin') {
         writeVersionToPluginFile(info.fullPath, newVersion);
-        try {
-          writeVersionConstantsInFile(info.fullPath, newVersion);
-        } catch (constErr) {
-          failed.push(`${info.path}: failed to update version constants: ${constErr.message}`);
-        }
+        writeVersionConstantsInFile(info.fullPath, newVersion, info.current);
       } else if (key === 'theme') {
         writeVersionToThemeFile(info.fullPath, newVersion);
       } else if (key === 'readme') {
@@ -229,34 +307,57 @@ function readVersionFromPackageJson(filePath) {
 }
 
 /**
- * Write version to package.json, preserving indentation and EOL
+ * Locate the string value of the top-level "version" key in JSON text.
+ * Tracks object/array depth and string state, so nested "version" keys are ignored.
+ * @param {string} raw - JSON text
+ * @returns {{start: number, end: number}|null} Span of the quoted value
+ */
+function findTopLevelVersionSpan(raw) {
+  let depth = 0;
+  let i = 0;
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < raw.length && raw[j] !== '"') j += raw[j] === '\\' ? 2 : 1;
+      const key = raw.slice(i + 1, j);
+      const after = raw.slice(j + 1).match(/^\s*:\s*"/);
+      if (depth === 1 && key === 'version' && after) {
+        const start = j + 1 + after[0].length - 1;
+        let k = start + 1;
+        while (k < raw.length && raw[k] !== '"') k += raw[k] === '\\' ? 2 : 1;
+        return { start, end: k + 1 };
+      }
+      i = j + 1;
+      continue;
+    }
+    if (ch === '{' || ch === '[') depth += 1;
+    else if (ch === '}' || ch === ']') depth -= 1;
+    i += 1;
+  }
+  return null;
+}
+
+/**
+ * Write version to package.json by replacing only the top-level "version" value,
+ * so indentation, EOL, key order and the rest of the file stay byte-identical.
  * @param {string} filePath
  * @param {string} version
+ * @throws {Error} If the file has no top-level string "version" field
  */
 function writeVersionToPackageJson(filePath, version) {
   const raw = fs.readFileSync(filePath, 'utf8');
-  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
-  const hasTrailingNewline = raw.endsWith('\n') || raw.endsWith('\r\n');
-
-  // Detect indent from first indented property line
-  let indent = '  ';
-  const tabMatch = raw.match(/\n(\t+)"/);
-  if (tabMatch) {
-    indent = tabMatch[1];
-  } else {
-    const spaceMatch = raw.match(/\n( +)"/);
-    if (spaceMatch) {
-      indent = spaceMatch[1];
-    }
+  const span = findTopLevelVersionSpan(raw);
+  if (!span) {
+    throw new Error(
+      'package.json has no top-level "version" string — add "version": "MAJOR.MINOR.PATCH" and re-run'
+    );
   }
-
-  const json = JSON.parse(raw);
-  json.version = version;
-  let out = JSON.stringify(json, null, indent);
-  if (hasTrailingNewline) out += eol;
-  // Normalize line endings to original
-  if (eol === '\r\n') out = out.replace(/\n/g, '\r\n');
-  fs.writeFileSync(filePath, out, 'utf8');
+  fs.writeFileSync(
+    filePath,
+    `${raw.slice(0, span.start)}"${version}"${raw.slice(span.end)}`,
+    'utf8'
+  );
 }
 
 /**
@@ -284,7 +385,7 @@ function readVersionFromPluginFile(filePath) {
  */
 function writeVersionToPluginFile(filePath, version) {
   const content = fs.readFileSync(filePath, 'utf8');
-  const updated = content.replace(/Version\s*:\s*[^\r\n]+/i, `Version: ${version}`);
+  const updated = content.replace(HEADER_VERSION_RE, (m, prefix) => `${prefix}${version}`);
   fs.writeFileSync(filePath, updated, 'utf8');
 }
 
@@ -312,39 +413,36 @@ function readVersionFromThemeFile(filePath) {
  */
 function writeVersionToThemeFile(filePath, version) {
   const content = fs.readFileSync(filePath, 'utf8');
-  const updated = content.replace(/Version\s*:\s*[^\r\n]+/i, `Version: ${version}`);
+  const updated = content.replace(HEADER_VERSION_RE, (m, prefix) => `${prefix}${version}`);
   fs.writeFileSync(filePath, updated, 'utf8');
 }
 
 /**
- * Best-effort update of PHP version constants like MYPLUGIN_VERSION
+ * Update PHP version constants such as MYPLUGIN_VERSION.
+ *
+ * Only `define('NAME_VERSION', '<previousVersion>')` is rewritten: the constant
+ * must end in _VERSION and hold the plugin's previous version, so unrelated
+ * constants (DB_VERSION = '2', MIN_PHP_VERSION = '8.1', vendored versions) are
+ * never touched. Existing line endings are left as they are.
+ * @param {string} filePath
+ * @param {string} version - New version
+ * @param {string|null} previousVersion - Version being replaced
+ * @returns {number} Number of constants updated
  */
-function writeVersionConstantsInFile(filePath, version) {
-  let content = fs.readFileSync(filePath, 'utf8');
-  const eol = content.includes('\r\n') ? '\r\n' : '\n';
-  const skipNames = new Set([
-    'DB_VERSION',
-    'API_VERSION',
-    'MIN_PHP_VERSION',
-    'SCHEMA_VERSION',
-    'WP_VERSION',
-    'MYSQL_VERSION',
-  ]);
-  // Match define('NAME_VERSION', '...') or define("NAME_VERSION", "...")
+function writeVersionConstantsInFile(filePath, version, previousVersion) {
+  if (!previousVersion) return 0;
+  const content = fs.readFileSync(filePath, 'utf8');
+  let count = 0;
   const replaced = content.replace(
-    /define\s*\(\s*(['"])([A-Z0-9_]*VERSION[A-Z0-9_]*)\1\s*,\s*(['"])([^'"]*)(['"])\s*\)/g,
-    (m, q1, name, q3, oldV, q5) => {
-      if (skipNames.has(name)) return m;
-      // Only touch names that end with _VERSION to reduce false positives
-      if (!/_VERSION$/.test(name) && name !== 'VERSION') return m;
-      return `define(${q1}${name}${q1}, ${q3}${version}${q5})`;
+    /(define\s*\(\s*(['"])[A-Z0-9_]*_VERSION\2\s*,\s*(['"]))([^'"]*)(\3\s*\))/g,
+    (m, head, q, q3, oldV, tail) => {
+      if (oldV !== previousVersion) return m;
+      count += 1;
+      return `${head}${version}${tail}`;
     }
   );
-  if (replaced !== content) {
-    let out = replaced;
-    if (eol === '\r\n') out = out.replace(/\r?\n/g, '\r\n');
-    fs.writeFileSync(filePath, out, 'utf8');
-  }
+  if (count > 0) fs.writeFileSync(filePath, replaced, 'utf8');
+  return count;
 }
 
 /**
@@ -371,21 +469,22 @@ function readVersionFromReadme(filePath) {
  */
 function writeVersionToReadme(filePath, version) {
   const content = fs.readFileSync(filePath, 'utf8');
-  const updated = content.replace(/Stable\s+tag\s*:\s*[^\r\n]+/i, `Stable tag: ${version}`);
+  const updated = content.replace(README_TAG_RE, (m, prefix) => `${prefix}${version}`);
   fs.writeFileSync(filePath, updated, 'utf8');
 }
 
 /**
- * Get current version (from VERSION file or package.json)
+ * Get current version: the first valid version among VERSION, package.json,
+ * the plugin header, the theme header and readme.txt. A theme or plugin does
+ * not need a VERSION file.
  * @param {Object} versionMap
  * @returns {string|null}
  */
 function getCurrentVersion(versionMap) {
-  if (versionMap.VERSION) {
-    return versionMap.VERSION.current;
-  }
-  if (versionMap.packageJson) {
-    return versionMap.packageJson.current;
+  for (const key of ['VERSION', 'packageJson', 'plugin', 'theme', 'readme']) {
+    if (versionMap[key] && versionMap[key].current) {
+      return versionMap[key].current;
+    }
   }
   return null;
 }
@@ -408,4 +507,6 @@ module.exports = {
   readVersionFromReadme,
   writeVersionToReadme,
   getCurrentVersion,
+  describeVersionProblem,
+  writeVersionConstantsInFile,
 };

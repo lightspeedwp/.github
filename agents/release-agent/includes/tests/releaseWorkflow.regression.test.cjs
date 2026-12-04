@@ -1,0 +1,217 @@
+/**
+ * Regression tests for GIT-3060 / #4194.
+ * Each test reproduces a defect reported while cutting the KWV releases, using real
+ * git repositories, a local bare remote and a stub `gh`. Nothing touches a real remote.
+ */
+const { describe, it, before, after } = require('node:test');
+const { strict: assert } = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+
+const agent = require('../../release.agent.js');
+const versionManager = require('../versionManager.cjs');
+
+const sh = (cmd, cwd) => cp.execSync(cmd, { cwd, stdio: 'pipe', encoding: 'utf8' });
+
+let tmp;
+let ghLog;
+const originalPath = process.env.PATH;
+
+before(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-agent-regression-'));
+  fs.mkdirSync(path.join(tmp, 'bin'));
+  ghLog = path.join(tmp, 'gh.log');
+  // Stub gh: answers the default branch, records `pr create`, and records whether the
+  // release branch already existed on the remote at that moment.
+  fs.writeFileSync(
+    path.join(tmp, 'bin', 'gh'),
+    `#!/bin/sh
+case "$1 $2" in
+  "repo view") echo "$SIM_DEFAULT_BRANCH" ;;
+  "pr create")
+    remote=$(git ls-remote --heads origin "$(git rev-parse --abbrev-ref HEAD)" | wc -l | tr -d ' ')
+    echo "pr-create base=$(echo "$*" | sed 's/.*--base \\([^ ]*\\).*/\\1/') remote_has_branch=$remote" >> "${ghLog}"
+    echo "https://github.com/x/y/pull/7" ;;
+esac
+`,
+    { mode: 0o755 }
+  );
+  process.env.PATH = `${path.join(tmp, 'bin')}${path.delimiter}${originalPath}`;
+});
+
+after(() => {
+  process.env.PATH = originalPath;
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+/** Create a repo with a bare origin, on `branch`, then switch to a release branch. */
+function makeRepo(name, files, branch = 'master', releaseBranch = 'release/x') {
+  const root = path.join(tmp, name);
+  const bare = path.join(tmp, `${name}.git`);
+  fs.mkdirSync(root);
+  sh(`git init -q --bare -b ${branch} "${bare}"`);
+  sh(`git init -q -b ${branch}`, root);
+  sh('git config user.email t@example.com && git config user.name T', root);
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), content);
+  }
+  sh(`git add -A && git commit -qm init && git remote add origin "${bare}"`, root);
+  sh(`git push -q origin ${branch}`, root);
+  if (releaseBranch) sh(`git checkout -q -b ${releaseBranch}`, root);
+  process.env.SIM_DEFAULT_BRANCH = branch;
+  return { root, bare };
+}
+
+const lastCommitDiff = (root, file) =>
+  sh(`git diff HEAD~1 HEAD -- ${file}`, root)
+    .split('\n')
+    .filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l));
+
+describe('release agent regressions (GIT-3060)', () => {
+  it('releases a theme with no VERSION file and bumps style.css, readme.txt and package.json', async () => {
+    const { root } = makeRepo('theme', {
+      'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
+      'readme.txt': '=== T ===\nStable tag: 1.0.0\n',
+      'package.json': '{\n\t"name": "t",\n\t"version": "1.0.0"\n}\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'minor', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.steps.map((s) => s.step).join('|'), /Detected: theme/);
+    assert.match(fs.readFileSync(path.join(root, 'style.css'), 'utf8'), /Version: 1\.1\.0/);
+    assert.match(fs.readFileSync(path.join(root, 'readme.txt'), 'utf8'), /Stable tag: 1\.1\.0/);
+    assert.equal(fs.existsSync(path.join(root, 'VERSION')), false);
+  });
+
+  it('releases a plugin: header, readme Stable tag and the matching *_VERSION constant only', async () => {
+    const { root } = makeRepo('plugin', {
+      'p.php':
+        "<?php\n/**\n * Plugin Name: P\n * Version: 1.2.0\n */\ndefine( 'P_VERSION', '1.2.0' );\ndefine( 'P_DB_VERSION', '2' );\n",
+      'readme.txt': '=== P ===\nStable tag: 1.2.0\n',
+      'package.json': '{\n\t"name": "p",\n\t"version": "1.2.0"\n}\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'minor', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    const php = fs.readFileSync(path.join(root, 'p.php'), 'utf8');
+    assert.match(php, / \* Version: 1\.3\.0/);
+    assert.ok(php.includes("define( 'P_VERSION', '1.3.0' );"), 'constant updated, spacing kept');
+    assert.ok(php.includes("define( 'P_DB_VERSION', '2' );"), 'unrelated constant untouched');
+  });
+
+  it('prefers a theme or plugin over the control-plane check even when VERSION and package.json exist', async () => {
+    const { root } = makeRepo('mixed', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+      'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.steps.map((s) => s.step).join('|'), /Detected: theme/);
+    assert.match(fs.readFileSync(path.join(root, 'style.css'), 'utf8'), /Version: 1\.0\.1/);
+  });
+
+  it('changes only the version line of package.json (tabs, CRLF, no trailing newline, nested version keys)', () => {
+    const cases = {
+      tabs: '{\n\t"name": "x",\n\t"version": "1.0.0",\n\t"deps": {"version": "9.9.9"}\n}\n',
+      crlf: '{\r\n  "name": "x",\r\n  "version": "1.0.0"\r\n}\r\n',
+      noTrailingNewline: '{\n    "name": "x",\n    "version": "1.0.0"\n}',
+      minified: '{"name":"x","nested":{"version":"9.9.9"},"version":"1.0.0"}',
+    };
+    for (const [label, original] of Object.entries(cases)) {
+      const file = path.join(tmp, `pkg-${label}.json`);
+      fs.writeFileSync(file, original);
+      versionManager.writeVersionToPackageJson(file, '2.0.0');
+      const expected = original.replace(/"version"(\s*:\s*)"1\.0\.0"/, '"version"$1"2.0.0"');
+      assert.equal(fs.readFileSync(file, 'utf8'), expected, label);
+    }
+  });
+
+  it('names the file, the value found and the expected format for bad versions', async () => {
+    const bad = makeRepo('bad', {
+      'style.css': '/*\nTheme Name: T\nVersion: 1.0\n*/\n',
+      'package.json': '{\n\t"version": "1.0"\n}\n',
+    });
+    const r1 = await agent.releaseWorkflow({ scope: 'minor', repoRoot: bad.root });
+    assert.equal(r1.status, 'failed');
+    assert.match(
+      r1.message,
+      /package\.json: "1\.0" is not valid SemVer — expected MAJOR\.MINOR\.PATCH/
+    );
+    assert.match(r1.message, /style\.css: "1\.0" is not valid SemVer/);
+
+    const missing = makeRepo('missing', {
+      'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.2.0\n */\n',
+      'package.json': '{\n\t"name": "p"\n}\n',
+    });
+    const r2 = await agent.releaseWorkflow({ scope: 'minor', repoRoot: missing.root });
+    assert.equal(r2.status, 'failed');
+    assert.match(r2.message, /package\.json: no version found — expected MAJOR\.MINOR\.PATCH/);
+    assert.ok(!/null/.test(r2.message), 'no bare "null" in the message');
+  });
+
+  it('pushes the branch before opening the PR and targets the default branch (master-only repo)', async () => {
+    fs.rmSync(ghLog, { force: true });
+    const { root, bare } = makeRepo('master-only', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"name": "m",\n\t"version": "1.0.0"\n}\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(fs.readFileSync(ghLog, 'utf8'), /pr-create base=master remote_has_branch=1/);
+    assert.match(sh('git branch --list release/x', bare), /release\/x/);
+  });
+
+  it('honours an explicit baseBranch override', async () => {
+    fs.rmSync(ghLog, { force: true });
+    const { root } = makeRepo('override', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    const result = await agent.releaseWorkflow({
+      scope: 'patch',
+      repoRoot: root,
+      baseBranch: 'trunk',
+    });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(fs.readFileSync(ghLog, 'utf8'), /base=trunk/);
+  });
+
+  it('refuses to release from the base branch before changing or committing anything', async () => {
+    const { root } = makeRepo(
+      'on-base',
+      { '.github/.keep': '', VERSION: '1.0.0\n', 'package.json': '{\n\t"version": "1.0.0"\n}\n' },
+      'master',
+      null
+    );
+    const before = sh('git rev-parse HEAD', root);
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /Refusing to release from the base branch 'master'/);
+    assert.equal(sh('git rev-parse HEAD', root), before, 'no commit was made');
+    assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8'), '1.0.0\n');
+  });
+
+  it('release gates do not run shell-interpolated commands', () => {
+    const src = fs.readFileSync(
+      path.join(__dirname, '..', '..', 'gates', 'release-gates.cjs'),
+      'utf8'
+    );
+    assert.ok(!/\bexecSync\b/.test(src), 'release-gates must use execFileSync with arguments');
+  });
+
+  it('keeps commit authorship as the release bot (documented behaviour)', async () => {
+    const { root } = makeRepo('author', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(sh('git log -1 --format=%an', root).trim(), 'Release Bot');
+    assert.deepEqual(lastCommitDiff(root, 'VERSION'), ['-1.0.0', '+1.0.1']);
+  });
+});

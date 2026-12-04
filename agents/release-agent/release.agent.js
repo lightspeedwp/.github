@@ -27,10 +27,17 @@ function completeLastStep(steps) {
  * @param {boolean} options.dryRun - Don't create PRs or commits (default: false)
  * @param {string} options.message - Release message (optional)
  * @param {string} options.repoRoot - Repository root (default: cwd)
+ * @param {string} options.baseBranch - PR base branch (default: the repo's default branch on GitHub)
  * @returns {Promise<Object>} Release result with versions, PRs, tag, release
  */
 async function releaseWorkflow(options = {}) {
-  const { scope = 'patch', dryRun = false, message = '', repoRoot = process.cwd() } = options;
+  const {
+    scope = 'patch',
+    dryRun = false,
+    message = '',
+    repoRoot = process.cwd(),
+    baseBranch: requestedBase = '',
+  } = options;
 
   const result = {
     currentVersion: null,
@@ -67,7 +74,7 @@ async function releaseWorkflow(options = {}) {
     const consistency = versionManager.validateVersionConsistency(versionMap);
 
     if (!consistency.isConsistent) {
-      throw new Error(`Version mismatch: ${consistency.mismatches.join(', ')}`);
+      throw new Error(`Version check failed: ${consistency.mismatches.join('; ')}`);
     }
     completeLastStep(result.steps);
 
@@ -90,6 +97,17 @@ async function releaseWorkflow(options = {}) {
     result.steps.push({ step: 'Check working tree', status: 'in-progress' });
     if (!gitOps.isWorkingTreeClean(repoRoot)) {
       throw new Error('Working tree has uncommitted changes');
+    }
+    completeLastStep(result.steps);
+
+    // Step 5b: Resolve the PR base and refuse to release from it, before anything is changed
+    result.steps.push({ step: 'Resolve PR base branch', status: 'in-progress' });
+    const baseBranch = githubOps.resolveBaseBranch({ base: requestedBase, cwd: repoRoot });
+    const currentBranch = gitOps.getCurrentBranch(repoRoot);
+    if (currentBranch === baseBranch) {
+      throw new Error(
+        `Refusing to release from the base branch '${baseBranch}': create a release branch first (nothing was changed).`
+      );
     }
     completeLastStep(result.steps);
 
@@ -132,24 +150,6 @@ async function releaseWorkflow(options = {}) {
       status: 'in-progress',
     });
 
-    const currentBranch = gitOps.getCurrentBranch(repoRoot);
-    let baseBranch = 'develop';
-    try {
-      const repoInfo = githubOps.executeGhSafe(
-        ['repo', 'view', '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'],
-        { cwd: repoRoot }
-      );
-      if (repoInfo && repoInfo.trim()) baseBranch = repoInfo.trim();
-    } catch {
-      baseBranch = 'develop';
-    }
-
-    if (currentBranch === baseBranch) {
-      throw new Error(
-        `Refusing to push release commit from the base branch '${baseBranch}'. Create a release branch first.`
-      );
-    }
-
     const pushed = gitOps.push(currentBranch, 'origin', repoRoot);
     if (!pushed) {
       throw new Error(`Failed to push branch '${currentBranch}' to origin before creating PR`);
@@ -170,9 +170,6 @@ async function releaseWorkflow(options = {}) {
       { cwd: repoRoot }
     );
 
-    if (!result.prDevelop) {
-      throw new Error(`Failed to create PR to ${baseBranch}`);
-    }
     completeLastStep(result.steps);
 
     // Step 9: (Manual) User merges PR
@@ -231,7 +228,7 @@ async function validateRelease(options = {}) {
     const consistency = versionManager.validateVersionConsistency(versionMap);
     if (!consistency.isConsistent) {
       validation.isValid = false;
-      validation.errors.push(`Version mismatch: ${consistency.mismatches.join(', ')}`);
+      validation.errors.push(`Version check failed: ${consistency.mismatches.join('; ')}`);
     }
 
     // Check working tree
