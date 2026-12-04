@@ -1,4 +1,6 @@
 ---
+file_type: agent
+last_updated: "2026-12-01"
 name: 'ai-team-qa'
 description: 'Optional AI QA engineer (Ivy). Use when testing behavior, running automated or exploratory checks, filing reproducible bugs, verifying fixes, or providing release confidence for changes that warrant dedicated QA.'
 ---

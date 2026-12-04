@@ -1,4 +1,6 @@
 ---
+file_type: agent
+last_updated: "2026-12-01"
 description: "Executes structured workflows (Debug, Express, Main, Loop) with strict correctness and maintainability. Enforces an improved tool usage policy, never assumes facts, prioritizes reproducible solutions, self-correction, and edge-case handling."
 name: "Blueprint Mode"
 ---
