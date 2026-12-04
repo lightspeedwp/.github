@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **spec028** — source verification record `.github/specs/028-agent-skill-standards-docs/sources.md`. (#4186)
+
 - **CodeRabbit** — `reviews.profile` `quiet`->`assertive` for more feedback; does not guarantee that every finding is shown. (PR #4181)
 
 - **Renovate auto-merge via Mergify** — `.github/mergify.yml` adds `app/renovate`/`renovate[bot]` to `auto_merge_conditions`, so green Renovate PRs are queued once GitHub branch protection is satisfied. Does not weaken `develop-branch-ruleset`. (#4172)
