@@ -37,7 +37,12 @@ function toolsOf(frontmatter) {
   if (!block) return null;
   return block[1]
     .split(/\r?\n/)
-    .map((line) => line.replace(/^[ \t]+-[ \t]*/, '').trim())
+    .map((line) =>
+      line
+        .replace(/^[ \t]+-[ \t]*/, '')
+        .trim()
+        .replace(/^(['"])(.*)\1$/, '$2')
+    )
     .filter(Boolean);
 }
 
@@ -45,6 +50,15 @@ const agentFiles = fs
   .readdirSync(agentsDir)
   .filter((name) => name.endsWith('.agent.md'))
   .map((name) => ({ name, file: path.join(agentsDir, name) }));
+
+describe('tool list parsing', () => {
+  it('strips YAML quotes so quoted names are still checked', () => {
+    const tools = toolsOf(
+      'name: x\ntools:\n  - \'Edit\'\n  - "mcp__github__get_issue"\n  - Read\n'
+    );
+    expect(tools).toEqual(['Edit', 'mcp__github__get_issue', 'Read']);
+  });
+});
 
 describe('agent tool permissions', () => {
   it.each(agentFiles)('$name declares an explicit tools list', ({ file }) => {
