@@ -312,6 +312,31 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.match(result.steps.map((st) => st.step).join('|'), /Detected: plugin/);
   });
 
+  it('keeps supporting a concatenated constant, and refuses a partial file-name match', () => {
+    fs.mkdirSync(path.join(tmp, 'concat'), { recursive: true });
+    const concat = path.join(tmp, 'concat', 'my-plugin.php');
+    fs.writeFileSync(concat, "<?php\ndefine( 'MYPLUGIN_VERSION', '1.0.0' );\n");
+    versionManager.writeVersionConstantsInFile(concat, '1.0.1', '1.0.0');
+    assert.ok(fs.readFileSync(concat, 'utf8').includes("'MYPLUGIN_VERSION', '1.0.1'"));
+
+    const partial = path.join(tmp, 'concat', 'redis-cache.php');
+    fs.writeFileSync(partial, "<?php\ndefine( 'REDIS_VERSION', '1.0.0' );\n");
+    assert.throws(
+      () => versionManager.writeVersionConstantsInFile(partial, '1.0.1', '1.0.0'),
+      /cannot tell which of REDIS_VERSION is the plugin version/
+    );
+    assert.ok(fs.readFileSync(partial, 'utf8').includes("'REDIS_VERSION', '1.0.0'"));
+  });
+
+  it('accepts WordPress header prefixes (repeated markers, PHP open tag on the same line)', async () => {
+    const { root } = makeRepo('prefixes', {
+      'p.php': '<?php /* Plugin Name: P\n ** Version: 1.0.0 */\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    assert.ok(fs.readFileSync(path.join(root, 'p.php'), 'utf8').includes('** Version: 1.0.1 */'));
+  });
+
   it('does not block a release when readme.txt has no usable Stable tag (theme readme, "trunk")', async () => {
     const theme = makeRepo('theme-readme-no-tag', {
       'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',

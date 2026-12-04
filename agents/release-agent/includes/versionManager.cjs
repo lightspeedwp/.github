@@ -9,7 +9,7 @@ const path = require('path');
 // Anchored to the start of a line so only the real header field matches, and the
 // prefix (comment markers, indentation) is captured so it is preserved on write.
 const HEADER_VERSION_RE =
-  /^([ \t]*(?:\/\*+|\*|\/\/|#)?[ \t]*Version[ \t]*:[ \t]*)([^\r\n]*?)(?=[ \t]*(?:\*\/|\r?$))/im;
+  /^([ \t]*(?:<\?php[ \t]*)?(?:\/\*+|\*+|\/\/|#)*[ \t]*Version[ \t]*:[ \t]*)([^\r\n]*?)(?=[ \t]*(?:\*\/|\r?$))/im;
 // Version constants that describe something other than the plugin release.
 const NON_PLUGIN_CONSTANT_RE = /(^|_)(DB|API|SCHEMA|MIN|MAX|PHP|WP|MYSQL|REST)(_|$)/;
 const README_TAG_RE = /^([ \t]*Stable[ \t]+tag[ \t]*:[ \t]*)([^\r\n]*)/im;
@@ -81,7 +81,11 @@ function detectAllVersionFiles(repoConfig) {
   const versionFile = path.join(root, 'VERSION');
   if (fs.existsSync(versionFile)) {
     detected.VERSION = withRaw(
-      { path: 'VERSION', fullPath: versionFile, current: readValidOrNull(readVersionFile(versionFile)) },
+      {
+        path: 'VERSION',
+        fullPath: versionFile,
+        current: readValidOrNull(readVersionFile(versionFile)),
+      },
       readVersionFile(versionFile)
     );
   }
@@ -469,9 +473,20 @@ function findPluginVersionConstant(filePath, previousVersion) {
     .toUpperCase()
     .split(/[^A-Z0-9]+/)
     .filter(Boolean);
+  const collapsedSlug = slugParts.join('');
   const owned = candidates.filter((name) => {
-    const parts = name.replace(/_VERSION$/, '').split('_').filter(Boolean);
-    return parts.length > 0 && parts.every((part, i) => slugParts[i] && slugParts[i].startsWith(part));
+    const parts = name
+      .replace(/_VERSION$/, '')
+      .split('_')
+      .filter(Boolean);
+    if (parts.length === 0) return false;
+    // my-plugin.php -> MYPLUGIN_VERSION (whole file name run together)
+    if (parts.join('') === collapsedSlug) return true;
+    // kwv-enhancements.php -> KWV_ENH_VERSION: one prefix per file-name segment, none left over,
+    // so a constant for only part of the name (REDIS_VERSION in redis-cache.php) is not accepted.
+    return (
+      parts.length === slugParts.length && parts.every((part, i) => slugParts[i].startsWith(part))
+    );
   });
   if (owned.length === 1) return owned[0];
   throw new Error(
