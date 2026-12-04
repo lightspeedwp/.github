@@ -140,7 +140,7 @@ async function releaseWorkflow(options = {}) {
         { cwd: repoRoot }
       );
       if (repoInfo && repoInfo.trim()) baseBranch = repoInfo.trim();
-    } catch (e) {
+    } catch {
       baseBranch = 'develop';
     }
 

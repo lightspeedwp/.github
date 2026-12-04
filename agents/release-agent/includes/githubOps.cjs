@@ -69,7 +69,9 @@ function createPullRequest(options = {}, execOptions = {}) {
   } catch (error) {
     try {
       console.error('createPullRequest failed:', error && error.message ? error.message : error);
-    } catch (_) {}
+    } catch {
+      /* ignore logging failures */
+    }
     return null;
   }
 }
