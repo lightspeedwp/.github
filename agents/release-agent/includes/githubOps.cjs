@@ -9,16 +9,19 @@ const { execSync, execFileSync } = require('child_process');
  * Execute gh (GitHub CLI) command with arguments array
  * Prevents command injection by using execFileSync with array args
  * @param {string[]} args - Array of arguments to pass to gh
+ * @param {Object} options - Optional { cwd }
  * @returns {string} Command output
  * @throws {Error} If command fails
  */
-function executeGhSafe(args) {
+function executeGhSafe(args, options = {}) {
   try {
-    return execFileSync('gh', args, {
-      encoding: 'utf8',
-    }).trim();
+    const execOpts = { encoding: 'utf8' };
+    if (options.cwd) execOpts.cwd = options.cwd;
+    return execFileSync('gh', args, execOpts).trim();
   } catch (error) {
-    throw new Error(`GitHub CLI command failed: ${args.join(' ')}\n${error.message}`, { cause: error });
+    throw new Error(`GitHub CLI command failed: ${args.join(' ')}\n${error.message}`, {
+      cause: error,
+    });
   }
 }
 
@@ -41,17 +44,12 @@ function executeGh(command) {
 /**
  * Create a pull request
  * @param {Object} options - { title, body, base, head, draft }
+ * @param {Object} execOptions - Optional { cwd }
  * @returns {Object} { number, url, id } or null
  */
-function createPullRequest(options = {}) {
+function createPullRequest(options = {}, execOptions = {}) {
   try {
-    const {
-      title = '',
-      body = '',
-      base = 'develop',
-      head = '',
-      draft = false,
-    } = options;
+    const { title = '', body = '', base = 'develop', head = '', draft = false } = options;
 
     const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
 
@@ -63,10 +61,8 @@ function createPullRequest(options = {}) {
       args.push('--draft');
     }
 
-    const output = executeGhSafe(args);
+    const output = executeGhSafe(args, execOptions);
 
-    // Parse output to extract PR number and URL
-    // GitHub CLI outputs the PR URL
     const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
     const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
 
@@ -110,13 +106,7 @@ function mergePullRequest(prNumber, options = {}) {
  */
 function createGitHubRelease(options = {}) {
   try {
-    const {
-      tag = '',
-      title = '',
-      body = '',
-      draft = false,
-      prerelease = false,
-    } = options;
+    const { tag = '', title = '', body = '', draft = false, prerelease = false } = options;
 
     const args = ['release', 'create', tag];
 
@@ -139,9 +129,7 @@ function createGitHubRelease(options = {}) {
     const output = executeGhSafe(args);
 
     // Parse release URL from output
-    const urlMatch = output.match(
-      /https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\/[^\s]+/
-    );
+    const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\/[^\s]+/);
 
     return {
       id: tag,

@@ -3,10 +3,10 @@
  * Portable agent for multi-repo release management and version automation
  */
 
-const repoDetector = require("./includes/repoDetector.cjs");
-const versionManager = require("./includes/versionManager.cjs");
-const gitOps = require("./includes/gitOps.cjs");
-const githubOps = require("./includes/githubOps.cjs");
+const repoDetector = require('./includes/repoDetector.cjs');
+const versionManager = require('./includes/versionManager.cjs');
+const gitOps = require('./includes/gitOps.cjs');
+const githubOps = require('./includes/githubOps.cjs');
 
 /**
  * Mark the most recent step as complete
@@ -14,7 +14,7 @@ const githubOps = require("./includes/githubOps.cjs");
  */
 function completeLastStep(steps) {
   if (steps.length > 0) {
-    steps[steps.length - 1].status = "complete";
+    steps[steps.length - 1].status = 'complete';
   }
 }
 
@@ -30,12 +30,7 @@ function completeLastStep(steps) {
  * @returns {Promise<Object>} Release result with versions, PRs, tag, release
  */
 async function releaseWorkflow(options = {}) {
-  const {
-    scope = "patch",
-    dryRun = false,
-    message = "",
-    repoRoot = process.cwd(),
-  } = options;
+  const { scope = 'patch', dryRun = false, message = '', repoRoot = process.cwd() } = options;
 
   const result = {
     currentVersion: null,
@@ -44,142 +39,154 @@ async function releaseWorkflow(options = {}) {
     prMain: null,
     tag: null,
     release: null,
-    status: "pending",
-    message: "",
+    status: 'pending',
+    message: '',
     steps: [],
   };
 
   try {
     // Step 1: Detect repository type
-    result.steps.push({ step: "Detect repo type", status: "in-progress" });
+    result.steps.push({ step: 'Detect repo type', status: 'in-progress' });
     const repoConfig = repoDetector.detectRepoType(repoRoot);
     completeLastStep(result.steps);
     result.steps.push({
       step: `Detected: ${repoConfig.type}`,
-      status: "complete",
+      status: 'complete',
     });
 
     // Step 2: Get all version files
-    result.steps.push({ step: "Detect version files", status: "in-progress" });
+    result.steps.push({ step: 'Detect version files', status: 'in-progress' });
     const versionMap = versionManager.detectAllVersionFiles(repoConfig);
     completeLastStep(result.steps);
 
     // Step 3: Validate version consistency
     result.steps.push({
-      step: "Validate version consistency",
-      status: "in-progress",
+      step: 'Validate version consistency',
+      status: 'in-progress',
     });
     const consistency = versionManager.validateVersionConsistency(versionMap);
 
     if (!consistency.isConsistent) {
-      throw new Error(`Version mismatch: ${consistency.mismatches.join(", ")}`);
+      throw new Error(`Version mismatch: ${consistency.mismatches.join(', ')}`);
     }
     completeLastStep(result.steps);
 
     // Step 4: Get current and new versions
     result.currentVersion = versionManager.getCurrentVersion(versionMap);
-    result.newVersion = versionManager.getNextVersion(
-      result.currentVersion,
-      scope,
-    );
+    result.newVersion = versionManager.getNextVersion(result.currentVersion, scope);
 
     result.steps.push({
       step: `Version: ${result.currentVersion} → ${result.newVersion}`,
-      status: "complete",
+      status: 'complete',
     });
 
     if (dryRun) {
-      result.message = "Dry run: No commits or PRs created";
-      result.status = "success";
+      result.message = 'Dry run: No commits or PRs created';
+      result.status = 'success';
       return result;
     }
 
     // Step 5: Check working tree is clean
-    result.steps.push({ step: "Check working tree", status: "in-progress" });
-    if (!gitOps.isWorkingTreeClean()) {
-      throw new Error("Working tree has uncommitted changes");
+    result.steps.push({ step: 'Check working tree', status: 'in-progress' });
+    if (!gitOps.isWorkingTreeClean(repoRoot)) {
+      throw new Error('Working tree has uncommitted changes');
     }
     completeLastStep(result.steps);
 
     // Step 6: Apply version bump
     result.steps.push({
-      step: "Apply version bump",
-      status: "in-progress",
+      step: 'Apply version bump',
+      status: 'in-progress',
     });
-    const bumpResult = versionManager.applyVersionBump(
-      versionMap,
-      result.newVersion,
-    );
+    const bumpResult = versionManager.applyVersionBump(versionMap, result.newVersion);
 
     if (!bumpResult.success) {
-      throw new Error(
-        `Failed to bump versions: ${bumpResult.failed.join(", ")}`,
-      );
+      throw new Error(`Failed to bump versions: ${bumpResult.failed.join(', ')}`);
     }
     completeLastStep(result.steps);
 
     // Step 7: Stage and commit version bump
     result.steps.push({
-      step: "Commit version bump",
-      status: "in-progress",
+      step: 'Commit version bump',
+      status: 'in-progress',
     });
 
     const versionFiles = Object.values(versionMap).map((v) => v.path);
-    gitOps.stageFiles(versionFiles);
+    gitOps.stageFiles(versionFiles, repoRoot);
 
     const commitMsg = `chore: Bump version to ${result.newVersion}`;
     const commitResult = gitOps.commitChanges(commitMsg, {
-      name: "Release Bot",
-      email: "bot@lightspeedwp.agency",
+      name: 'Release Bot',
+      email: 'bot@lightspeedwp.agency',
+      workDir: repoRoot,
     });
 
     if (!commitResult) {
-      throw new Error("Failed to commit version bump");
+      throw new Error('Failed to commit version bump');
     }
     completeLastStep(result.steps);
 
-    // Step 8: Create PR to develop (if not on develop)
+    // Step 8: Push branch and create PR
     result.steps.push({
-      step: "Create PR to develop",
-      status: "in-progress",
+      step: 'Push branch and create PR',
+      status: 'in-progress',
     });
 
-    const currentBranch = gitOps.getCurrentBranch();
-    if (currentBranch !== "develop") {
+    const currentBranch = gitOps.getCurrentBranch(repoRoot);
+    const pushed = gitOps.push(currentBranch, 'origin', repoRoot);
+    if (!pushed) {
+      throw new Error(`Failed to push branch '${currentBranch}' to origin before creating PR`);
+    }
+
+    let baseBranch = 'develop';
+    try {
+      const repoInfo = githubOps.executeGhSafe(
+        ['repo', 'view', '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'],
+        { cwd: repoRoot }
+      );
+      if (repoInfo && repoInfo.trim()) baseBranch = repoInfo.trim();
+    } catch (e) {
+      baseBranch = 'develop';
+    }
+
+    if (currentBranch !== baseBranch) {
       const prTitle = `chore: Release v${result.newVersion}`;
       const prBody = message
         ? `${message}\n\nVersion: ${result.currentVersion} → ${result.newVersion}`
         : `Version: ${result.currentVersion} → ${result.newVersion}`;
 
-      result.prDevelop = githubOps.createPullRequest({
-        title: prTitle,
-        body: prBody,
-        base: "develop",
-        head: currentBranch,
-      });
+      result.prDevelop = githubOps.createPullRequest(
+        {
+          title: prTitle,
+          body: prBody,
+          base: baseBranch,
+          head: currentBranch,
+        },
+        { cwd: repoRoot }
+      );
 
       if (!result.prDevelop) {
-        throw new Error("Failed to create PR to develop");
+        throw new Error(`Failed to create PR to ${baseBranch}`);
       }
     }
     completeLastStep(result.steps);
 
     // Step 9: (Manual) User merges PR, then creates main PR
     result.steps.push({
-      step: "PR created - manual merge required",
-      status: "pending",
+      step: 'PR created - manual merge required',
+      status: 'pending',
     });
 
-    result.status = "success";
-    result.message = `Release v${result.newVersion} ready. PR: ${result.prDevelop?.url || "on develop"}`;
+    result.status = 'success';
+    result.message = `Release v${result.newVersion} ready. PR: ${result.prDevelop?.url || 'on develop'}`;
 
     return result;
   } catch (error) {
-    result.status = "failed";
+    result.status = 'failed';
     result.message = error.message;
     result.steps.push({
       step: `Error: ${error.message}`,
-      status: "failed",
+      status: 'failed',
     });
     return result;
   }
@@ -208,7 +215,7 @@ async function validateRelease(options = {}) {
     // Check structure
     if (!repoDetector.isValidRepoStructure(validation.repo)) {
       validation.isValid = false;
-      validation.errors.push("Repository structure is invalid");
+      validation.errors.push('Repository structure is invalid');
       return validation;
     }
 
@@ -220,19 +227,17 @@ async function validateRelease(options = {}) {
     const consistency = versionManager.validateVersionConsistency(versionMap);
     if (!consistency.isConsistent) {
       validation.isValid = false;
-      validation.errors.push(
-        `Version mismatch: ${consistency.mismatches.join(", ")}`,
-      );
+      validation.errors.push(`Version mismatch: ${consistency.mismatches.join(', ')}`);
     }
 
     // Check working tree
-    if (!gitOps.isWorkingTreeClean()) {
-      validation.warnings.push("Working tree has uncommitted changes");
+    if (!gitOps.isWorkingTreeClean(repoRoot)) {
+      validation.warnings.push('Working tree has uncommitted changes');
     }
 
     // Check GitHub auth
     if (!githubOps.isAuthenticated()) {
-      validation.warnings.push("Not authenticated with GitHub");
+      validation.warnings.push('Not authenticated with GitHub');
     }
   } catch (error) {
     validation.isValid = false;

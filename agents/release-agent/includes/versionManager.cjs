@@ -168,6 +168,12 @@ function applyVersionBump(versionMap, newVersion) {
         writeVersionToPackageJson(info.fullPath, newVersion);
       } else if (key === 'plugin') {
         writeVersionToPluginFile(info.fullPath, newVersion);
+        // Best-effort: update common *_VERSION constants in the main plugin file
+        try {
+          writeVersionConstantsInFile(info.fullPath, newVersion);
+        } catch (_) {
+          /* ignore */
+        }
       } else if (key === 'theme') {
         writeVersionToThemeFile(info.fullPath, newVersion);
       } else if (key === 'readme') {
@@ -224,15 +230,34 @@ function readVersionFromPackageJson(filePath) {
 }
 
 /**
- * Write version to package.json
+ * Write version to package.json, preserving indentation and EOL
  * @param {string} filePath
  * @param {string} version
  */
 function writeVersionToPackageJson(filePath, version) {
-  const content = fs.readFileSync(filePath, 'utf8');
-  const json = JSON.parse(content);
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const hasTrailingNewline = raw.endsWith('\n') || raw.endsWith('\r\n');
+
+  // Detect indent from first indented property line
+  let indent = '  ';
+  const tabMatch = raw.match(/\n(\t+)"/);
+  if (tabMatch) {
+    indent = tabMatch[1];
+  } else {
+    const spaceMatch = raw.match(/\n( +)"/);
+    if (spaceMatch) {
+      indent = spaceMatch[1];
+    }
+  }
+
+  const json = JSON.parse(raw);
   json.version = version;
-  fs.writeFileSync(filePath, JSON.stringify(json, null, 2) + '\n', 'utf8');
+  let out = JSON.stringify(json, null, indent);
+  if (hasTrailingNewline) out += eol;
+  // Normalize line endings to original
+  if (eol === '\r\n') out = out.replace(/\n/g, '\r\n');
+  fs.writeFileSync(filePath, out, 'utf8');
 }
 
 /**
@@ -244,7 +269,7 @@ function writeVersionToPackageJson(filePath, version) {
 function readVersionFromPluginFile(filePath) {
   try {
     const content = fs.readFileSync(filePath, 'utf8').slice(0, 8192);
-    const match = content.match(/Version\s*:\s*([\d.]+)/i);
+    const match = content.match(/Version\s*:\s*([^\s\r\n*]+)/i);
     return match ? match[1] : null;
   } catch {
     return null;
@@ -259,10 +284,9 @@ function readVersionFromPluginFile(filePath) {
  */
 function writeVersionToPluginFile(filePath, version) {
   let content = fs.readFileSync(filePath, 'utf8');
-  content = content.replace(
-    /Version\s*:\s*[\d.]+/i,
-    `Version: ${version}`
-  );
+  const eol = content.includes('\r\n') ? '\r\n' : '\n';
+  content = content.replace(/Version\s*:\s*[^\r\n]+/i, `Version: ${version}`);
+  if (eol === '\r\n') content = content.replace(/\r?\n/g, '\r\n');
   fs.writeFileSync(filePath, content, 'utf8');
 }
 
@@ -275,7 +299,7 @@ function writeVersionToPluginFile(filePath, version) {
 function readVersionFromThemeFile(filePath) {
   try {
     const content = fs.readFileSync(filePath, 'utf8').slice(0, 2048);
-    const match = content.match(/Version\s*:\s*([\d.]+)/i);
+    const match = content.match(/Version\s*:\s*([^\s\r\n*]+)/i);
     return match ? match[1] : null;
   } catch {
     return null;
@@ -289,11 +313,28 @@ function readVersionFromThemeFile(filePath) {
  */
 function writeVersionToThemeFile(filePath, version) {
   let content = fs.readFileSync(filePath, 'utf8');
-  content = content.replace(
-    /Version\s*:\s*[\d.]+/i,
-    `Version: ${version}`
-  );
+  const eol = content.includes('\r\n') ? '\r\n' : '\n';
+  content = content.replace(/Version\s*:\s*[^\r\n]+/i, `Version: ${version}`);
+  if (eol === '\r\n') content = content.replace(/\r?\n/g, '\r\n');
   fs.writeFileSync(filePath, content, 'utf8');
+}
+
+/**
+ * Best-effort update of PHP version constants like MYPLUGIN_VERSION
+ */
+function writeVersionConstantsInFile(filePath, version) {
+  let content = fs.readFileSync(filePath, 'utf8');
+  const eol = content.includes('\r\n') ? '\r\n' : '\n';
+  // Match define('NAME_VERSION', '...') or define("NAME_VERSION", "...")
+  const replaced = content.replace(
+    /define\s*\(\s*(['"])([A-Z0-9_]*VERSION[A-Z0-9_]*)\1\s*,\s*(['"])([^'"]*)(['"])\s*\)/g,
+    (m, q1, name, q3, oldV, q5) => `define(${q1}${name}${q1}, ${q3}${version}${q5})`
+  );
+  if (replaced !== content) {
+    let out = replaced;
+    if (eol === '\r\n') out = out.replace(/\r?\n/g, '\r\n');
+    fs.writeFileSync(filePath, out, 'utf8');
+  }
 }
 
 /**
@@ -305,7 +346,7 @@ function writeVersionToThemeFile(filePath, version) {
 function readVersionFromReadme(filePath) {
   try {
     const content = fs.readFileSync(filePath, 'utf8');
-    const match = content.match(/Stable\s+tag\s*:\s*([\d.]+)/i);
+    const match = content.match(/Stable\s+tag\s*:\s*([^\s\r\n]+)/i);
     return match ? match[1] : null;
   } catch {
     return null;
@@ -319,10 +360,9 @@ function readVersionFromReadme(filePath) {
  */
 function writeVersionToReadme(filePath, version) {
   let content = fs.readFileSync(filePath, 'utf8');
-  content = content.replace(
-    /Stable\s+tag\s*:\s*[\d.]+/i,
-    `Stable tag: ${version}`
-  );
+  const eol = content.includes('\r\n') ? '\r\n' : '\n';
+  content = content.replace(/Stable\s+tag\s*:\s*[^\r\n]+/i, `Stable tag: ${version}`);
+  if (eol === '\r\n') content = content.replace(/\r?\n/g, '\r\n');
   fs.writeFileSync(filePath, content, 'utf8');
 }
 
