@@ -155,8 +155,8 @@ main:
    # Compare staging vs production (metadata/names only; never print Secret values)
    kubectl get configmap
    kubectl get secrets
-   kubectl describe configmap <configmap-name>
-   kubectl describe secret <secret-name>
+   kubectl get configmap <configmap-name> -o wide
+   kubectl get secret <secret-name> -o wide
    ```
 
 4. **Test locally using production methods**
