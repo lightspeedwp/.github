@@ -3,7 +3,7 @@ file_type: documentation
 title: AI References Standards
 description: Standards for maintaining canonical AI model and runner references
 version: 1.0.1
-last_updated: '2026-12-03'
+last_updated: '2026-12-04'
 ---
 
 # AI References Standards
@@ -508,9 +508,17 @@ See all references: [`ai/`](../../ai/)
 - [Google Gemini Documentation](https://geminicli.com/docs/)
 - [OpenAI API Documentation](https://platform.openai.com/docs/)
 
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- **frontmatter schema** `validate-frontmatter.js` (+`validate-frontmatter-changed`); `validate-links`; markdownlint. **Latest Claude/Anthropic model facts sourced + dated — guidance (no automated model-version validator; verify current official docs; always bump latest).**
+- dated observation + recommendation to use latest; `claude-opus-4-8`/`claude-sonnet-5` recorded as **legacy/not-latest, not a prohibition on pre-existing files**; no automated staleness validator
+
+
 ---
 
-**Last Updated:** 2026-12-03  
+**Last Updated:** 2026-12-04  
 **Version:** 1.0.0
 
 ---
