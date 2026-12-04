@@ -258,7 +258,7 @@ claude plugin validate ./.claude-plugin/marketplace.json
 
 ## Settings & Configuration
 
-**Claude Code `userConfig`** (not legacy `settings[]`): strict; `type` `string`/`number`/`boolean`/`directory`/`file`; `title`,`description` required; `required`,`default`,`options`,`multiple`,`sensitive`,`min`,`max`; `${user_config.KEY}`; `CLAUDE_PLUGIN_OPTION_<KEY>`; shell-form hook/monitor/`headersHelper` can't take `${user_config.*}`; sensitive secure storage; **not** `mcpServers` secrets inlined (no hardcoded secrets).
+**Claude Code `userConfig`** (not legacy `settings[]`): strict; `type` `string`/`number`/`boolean`/`directory`/`file`; `title`,`description` required; `required`,`default`,`options`,`multiple`,`sensitive`,`min`,`max`; `${user_config.KEY}`; `CLAUDE_PLUGIN_OPTION_<KEY>` (exported to **hooks only**; **not** monitors, **not** MCP `headersHelper`); shell-form hook/monitor/`headersHelper` can't take `${user_config.*}`; sensitive secure storage; **not** `mcpServers` secrets inlined (no hardcoded secrets).
 
 ---
 
