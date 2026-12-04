@@ -38,14 +38,14 @@ Source: **Claude Code 2.1.335** (`claude --version`, 2026-12-04); <https://code.
 - **Subagents** `agents/*.agent.md`, `.claude/agents/`, plugin `agents/`; `name`+`description`; working instructions in `AGENTS.md`; **not discovered alone; needs plugin adapter rooted at repo root or `.claude/agents/` or plugin `agents/`+manifest list; plugin rooted at `agents/` scans `agents/agents/`.** **`agent.md`/`AGENT.md` retired.** `*.agent.md`.
 - **Skills** Agent Skills + Claude Code extension (`CLAUDE_CODE_SKILL_FIELDS` in `scripts/validation/lib/skills-spec.js`); `.claude/skills`, `.claude/commands`, plugin `skills`, marketplace; custom commands merged into skills; `$ARGUMENTS`,`$ARGUMENTS[N]`,`$N`,`$name`,`${CLAUDE_*}`.
 - **Plugins** `.claude-plugin/plugin.json` optional + `claude plugin validate [--strict]`; `.claude-plugin/marketplace.json`; **`.claude-plugin/` only Claude metadata; components at root.** org `.claude-plugin/marketplace.json`.
-- **Memory** `CLAUDE.md`,`CLAUDE.local.md`,`.claude/CLAUDE.md`,`AGENTS.md`,`.claude/rules`,`@`,managed; only `CLAUDE.md` default + `@AGENTS.md` + `claude-md-and-agents-md`.
+- **Memory** `CLAUDE.md`,`CLAUDE.local.md`,`.claude/CLAUDE.md`,`AGENTS.md`,`.claude/rules`,`@`,managed. **`AGENTS.md` loads by default when no `CLAUDE.md`/`CLAUDE.local.md`/`.claude/CLAUDE.md`.** With `CLAUDE.md`, only `CLAUDE.md`-family; add `@AGENTS.md` or `claude-md-and-agents-md`.
 - `claude-opus-5-5`/`claude-sonnet-5-5` latest (see AI_REFERENCES); `claude-opus-4-8`/`claude-sonnet-5` legacy not latest.
 
 **GIT-2302 check:** consistent; nothing contradicting adopted decisions. Pre-existing repo `agents/` frontmatter not counted here.
 
 ## T006 — GitHub custom agents + agents.md
 
-Source: <https://docs.github.com/en/copilot/reference/custom-agents-configuration>; /copilot/.../create-custom-agents; <https://agents.md> (checked 2026-12-04).
+Source: <https://docs.github.com/en/copilot/reference/custom-agents-configuration>; <https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/create-custom-agents>; <https://agents.md> (checked 2026-12-04).
 
 - `agents/*.agent.md`; `name` optional; `description` only required; `target`; `mcp-servers`; `metadata`; `infer` retired→`disable-model-invocation`+`user-invocable`; 30,000-char prompt; lowest-level-wins.
 - Copilot org agents root `agents/`.
