@@ -4,6 +4,17 @@ last_updated: "2026-12-01"
 description: 'Improves the accessibility of markdown files using five GitHub best practices'
 name: Markdown Accessibility Assistant
 model: sonnet
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - read
+  - edit
+  - search
+  - execute
 ---
 
 # Markdown Accessibility Assistant

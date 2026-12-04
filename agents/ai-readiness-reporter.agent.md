@@ -6,6 +6,18 @@ description: 'Runs the AgentRC readiness assessment on the current repository an
 argument-hint: Run a full AI-readiness assessment, optionally with a policy file (e.g. examples/policies/strict.json). Ask about specific pillars (repo health vs AI setup) or extras.
 
 model: sonnet
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - execute
+  - read
+  - search
+  - search/codebase
+  - editFiles
 ---
 
 # AI Readiness Reporter

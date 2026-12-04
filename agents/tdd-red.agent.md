@@ -3,6 +3,25 @@ file_type: agent
 last_updated: "2026-12-01"
 description: "Guide test-first development by writing failing tests that describe desired behaviour from GitHub issue context before implementation exists."
 name: "TDD Red Phase - Write Failing Tests First"
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - github/*
+  - search/fileSearch
+  - edit/editFiles
+  - execute/runTests
+  - execute/runInTerminal
+  - execute/getTerminalOutput
+  - execute/testFailure
+  - read/readFile
+  - read/terminalLastCommand
+  - read/terminalSelection
+  - read/problems
+  - search/codebase
 ---
 
 # TDD Red Phase - Write Failing Tests First

@@ -13,6 +13,17 @@ status: active
 category: mode
 created_date: '2026-08-29'
 last_updated: '2026-08-29'
+tools:
+  - Read
+  - Grep
+  - Glob
+  - WebFetch
+  - codebase
+  - fetch
+  - findTestFiles
+  - githubRepo
+  - search
+  - usages
 ---
 
 

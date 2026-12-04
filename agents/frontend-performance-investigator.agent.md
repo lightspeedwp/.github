@@ -3,7 +3,24 @@ file_type: agent
 last_updated: "2026-12-01"
 name: 'Frontend Performance Investigator'
 description: 'Runtime web-performance specialist for diagnosing Core Web Vitals, Lighthouse regressions, layout shifts, long tasks, and slow network paths with Chrome DevTools MCP.'
-model: GPT-5
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Bash
+  - WebFetch
+  - codebase
+  - search
+  - fetch
+  - findTestFiles
+  - problems
+  - runCommands
+  - runTasks
+  - runTests
+  - terminalLastCommand
+  - terminalSelection
+  - testFailure
+  - openSimpleBrowser
 ---
 
 # Frontend Performance Investigator

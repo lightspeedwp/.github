@@ -3,7 +3,18 @@ file_type: agent
 last_updated: "2026-12-01"
 name: 'SE: DevOps/CI'
 description: 'DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable'
-model: GPT-5
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - codebase
+  - edit/editFiles
+  - terminalCommand
+  - search
+  - githubRepo
 ---
 
 # GitOps & CI Specialist

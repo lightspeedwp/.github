@@ -17,6 +17,20 @@ file_type: agent
 maintainer: LightSpeed Team
 category: mode
 created_date: '2026-08-29'
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - WebFetch
+  - WebSearch
+  - codebase
+  - fetch
+  - search
+  - edit
+  - bash
+  - webSearch
 ---
 
 
