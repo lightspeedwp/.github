@@ -177,6 +177,9 @@ async function releaseWorkflow(options = {}) {
       );
     }
 
+    if (!result.prDevelop) {
+      throw new Error(`PR creation returned no result for ${baseBranch}`);
+    }
     completeLastStep(result.steps);
 
     // Step 9: (Manual) User merges PR

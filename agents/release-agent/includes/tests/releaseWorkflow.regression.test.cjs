@@ -253,6 +253,62 @@ describe('release agent regressions (GIT-3060)', () => {
     }
   });
 
+  it('does not rewrite a bundled library constant, and refuses an ambiguous one loudly', () => {
+    const owned = path.join(tmp, 'my-plugin.php');
+    fs.writeFileSync(
+      owned,
+      "<?php\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\ndefine( 'VENDOR_VERSION', '1.0.0' );\n"
+    );
+    versionManager.writeVersionConstantsInFile(owned, '1.0.1', '1.0.0');
+    const out = fs.readFileSync(owned, 'utf8');
+    assert.ok(
+      out.includes("'MY_PLUGIN_VERSION', '1.0.1'") && out.includes("'VENDOR_VERSION', '1.0.0'")
+    );
+
+    const ambiguous = path.join(tmp, 'other.php');
+    fs.writeFileSync(
+      ambiguous,
+      "<?php\ndefine( 'A_VERSION', '1.0.0' );\ndefine( 'B_VERSION', '1.0.0' );\n"
+    );
+    assert.throws(
+      () => versionManager.writeVersionConstantsInFile(ambiguous, '1.0.1', '1.0.0'),
+      /cannot tell which is the plugin version/
+    );
+  });
+
+  it('does not block a release when readme.txt has no usable Stable tag (theme readme, "trunk")', async () => {
+    const theme = makeRepo('theme-readme-no-tag', {
+      'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
+      'readme.txt': '=== T ===\nContributors: x\n',
+    });
+    const r1 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: theme.root });
+    assert.equal(r1.status, 'success', r1.message);
+    assert.equal(
+      fs.readFileSync(path.join(theme.root, 'readme.txt'), 'utf8'),
+      '=== T ===\nContributors: x\n'
+    );
+
+    const plugin = makeRepo('plugin-trunk', {
+      'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\n',
+      'readme.txt': '=== P ===\nStable tag: trunk\n',
+    });
+    const r2 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: plugin.root });
+    assert.equal(r2.status, 'success', r2.message);
+    assert.match(
+      fs.readFileSync(path.join(plugin.root, 'readme.txt'), 'utf8'),
+      /Stable tag: trunk/
+    );
+  });
+
+  it('rejects SemVer with empty identifiers or leading zeros', () => {
+    for (const bad of ['1.2.3-alpha..1', '01.2.3', '1.2', '1.2.3-', 'v1.2.3']) {
+      assert.equal(versionManager.isValidSemVer(bad), false, bad);
+    }
+    for (const good of ['1.2.3', '1.2.3-alpha.1', '1.2.3+build.5', '0.0.0-rc.1+x']) {
+      assert.equal(versionManager.isValidSemVer(good), true, good);
+    }
+  });
+
   it('release gates do not run shell-interpolated commands', () => {
     const src = fs.readFileSync(
       path.join(__dirname, '..', '..', 'gates', 'release-gates.cjs'),

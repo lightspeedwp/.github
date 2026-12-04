@@ -115,13 +115,16 @@ function detectAllVersionFiles(repoConfig) {
     );
   }
 
-  // Check readme.txt (for plugins)
+  // readme.txt is optional: only a valid SemVer "Stable tag" is bumped. A readme without one
+  // (themes usually have none) or with a non-version tag such as "trunk" is left alone.
   if (repoConfig.readmeFile && fs.existsSync(repoConfig.readmeFile)) {
     const rawReadme = readRawReadmeStableTag(repoConfig.readmeFile);
-    detected.readme = withRaw(
-      { path: 'readme.txt', fullPath: repoConfig.readmeFile, current: readValidOrNull(rawReadme) },
-      rawReadme
-    );
+    if (readValidOrNull(rawReadme)) {
+      detected.readme = withRaw(
+        { path: 'readme.txt', fullPath: repoConfig.readmeFile, current: rawReadme },
+        rawReadme
+      );
+    }
   }
 
   return detected;
@@ -187,7 +190,10 @@ function describeVersionProblem(info) {
  * @returns {boolean}
  */
 function isValidSemVer(version) {
-  const semverRegex = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?(?:\+[a-zA-Z0-9.-]+)?$/;
+  if (typeof version !== 'string') return false;
+  // Official SemVer 2.0.0 expression (https://semver.org): no leading zeros, no empty identifiers.
+  const semverRegex =
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
   return semverRegex.test(version);
 }
 
@@ -440,17 +446,28 @@ function writeVersionToThemeFile(filePath, version) {
 function writeVersionConstantsInFile(filePath, version, previousVersion) {
   if (!previousVersion) return 0;
   const content = fs.readFileSync(filePath, 'utf8');
-  let count = 0;
-  const replaced = content.replace(
-    /(define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\2\s*,\s*(['"]))([^'"]*)(\4\s*\))/g,
-    (m, head, q, name, q4, oldV, tail) => {
-      if (oldV !== previousVersion || NON_PLUGIN_CONSTANT_RE.test(name)) return m;
-      count += 1;
-      return `${head}${version}${tail}`;
-    }
+  const re = /(define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\2\s*,\s*(['"]))([^'"]*)(\4\s*\))/g;
+  const candidates = [...content.matchAll(re)]
+    .filter((m) => m[5] === previousVersion && !NON_PLUGIN_CONSTANT_RE.test(m[3]))
+    .map((m) => m[3]);
+  if (candidates.length === 0) return 0;
+
+  // Prefer the constant named after the plugin file (my-plugin.php -> MY_PLUGIN_VERSION).
+  const slugPrefix = `${path.basename(filePath, '.php').toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_`;
+  const named = candidates.filter((name) => name.startsWith(slugPrefix));
+  const owned = named.length > 0 ? named : candidates;
+  if (owned.length > 1) {
+    throw new Error(
+      `${path.basename(filePath)}: ${owned.join(', ')} all hold ${previousVersion}; cannot tell which is the plugin version. Rename or remove the others and re-run`
+    );
+  }
+
+  const target = owned[0];
+  const replaced = content.replace(re, (m, head, q, name, q4, oldV, tail) =>
+    name === target && oldV === previousVersion ? `${head}${version}${tail}` : m
   );
-  if (count > 0) fs.writeFileSync(filePath, replaced, 'utf8');
-  return count;
+  fs.writeFileSync(filePath, replaced, 'utf8');
+  return 1;
 }
 
 /**
