@@ -8,7 +8,10 @@ const path = require('path');
 
 // Anchored to the start of a line so only the real header field matches, and the
 // prefix (comment markers, indentation) is captured so it is preserved on write.
-const HEADER_VERSION_RE = /^([ \t]*(?:\/\*+|\*|\/\/|#)?[ \t]*Version[ \t]*:[ \t]*)([^\r\n]*)/im;
+const HEADER_VERSION_RE =
+  /^([ \t]*(?:\/\*+|\*|\/\/|#)?[ \t]*Version[ \t]*:[ \t]*)([^\r\n]*?)(?=[ \t]*(?:\*\/|\r?$))/im;
+// Version constants that describe something other than the plugin release.
+const NON_PLUGIN_CONSTANT_RE = /(^|_)(DB|API|SCHEMA|MIN|MAX|PHP|WP|MYSQL|REST)(_|$)/;
 const README_TAG_RE = /^([ \t]*Stable[ \t]+tag[ \t]*:[ \t]*)([^\r\n]*)/im;
 
 /**
@@ -320,7 +323,12 @@ function findTopLevelVersionSpan(raw) {
     if (ch === '"') {
       let j = i + 1;
       while (j < raw.length && raw[j] !== '"') j += raw[j] === '\\' ? 2 : 1;
-      const key = raw.slice(i + 1, j);
+      let key = raw.slice(i + 1, j);
+      try {
+        key = JSON.parse(`"${key}"`);
+      } catch {
+        /* keep the raw key */
+      }
       const after = raw.slice(j + 1).match(/^\s*:\s*"/);
       if (depth === 1 && key === 'version' && after) {
         const start = j + 1 + after[0].length - 1;
@@ -434,9 +442,9 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
   const content = fs.readFileSync(filePath, 'utf8');
   let count = 0;
   const replaced = content.replace(
-    /(define\s*\(\s*(['"])[A-Z0-9_]*_VERSION\2\s*,\s*(['"]))([^'"]*)(\3\s*\))/g,
-    (m, head, q, q3, oldV, tail) => {
-      if (oldV !== previousVersion) return m;
+    /(define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\2\s*,\s*(['"]))([^'"]*)(\4\s*\))/g,
+    (m, head, q, name, q4, oldV, tail) => {
+      if (oldV !== previousVersion || NON_PLUGIN_CONSTANT_RE.test(name)) return m;
       count += 1;
       return `${head}${version}${tail}`;
     }

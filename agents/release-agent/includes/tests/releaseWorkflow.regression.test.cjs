@@ -31,6 +31,7 @@ before(() => {
 case "$1 $2" in
   "repo view") echo "$SIM_DEFAULT_BRANCH" ;;
   "pr create")
+    [ -n "$SIM_FAIL_PR" ] && { echo "boom: gh pr create failed" >&2; exit 1; }
     remote=$(git ls-remote --heads origin "$(git rev-parse --abbrev-ref HEAD)" | wc -l | tr -d ' ')
     echo "pr-create base=$(echo "$*" | sed 's/.*--base \\([^ ]*\\).*/\\1/') remote_has_branch=$remote" >> "${ghLog}"
     echo "https://github.com/x/y/pull/7" ;;
@@ -53,7 +54,10 @@ function makeRepo(name, files, branch = 'master', releaseBranch = 'release/x') {
   fs.mkdirSync(root);
   sh(`git init -q --bare -b ${branch} "${bare}"`);
   sh(`git init -q -b ${branch}`, root);
-  sh('git config user.email t@example.com && git config user.name T', root);
+  sh(
+    'git config user.email t@example.com && git config user.name T && git config commit.gpgsign false',
+    root
+  );
   for (const [file, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), content);
@@ -194,6 +198,59 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.match(result.message, /Refusing to release from the base branch 'master'/);
     assert.equal(sh('git rev-parse HEAD', root), before, 'no commit was made');
     assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8'), '1.0.0\n');
+  });
+
+  it('releases a repo whose only version file is style.css or the plugin header, including a closing comment on the Version line', async () => {
+    const theme = makeRepo('theme-only', {
+      'style.css': '/*\nTheme Name: T\nVersion: 2.0.0\n*/\n',
+    });
+    const r1 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: theme.root });
+    assert.equal(r1.status, 'success', r1.message);
+    assert.match(fs.readFileSync(path.join(theme.root, 'style.css'), 'utf8'), /Version: 2\.0\.1/);
+
+    const plugin = makeRepo('plugin-only', {
+      'p.php': '<?php\n/* Plugin Name: P\n * Version: 3.1.0 */\n',
+    });
+    const r2 = await agent.releaseWorkflow({ scope: 'minor', repoRoot: plugin.root });
+    assert.equal(r2.status, 'success', r2.message);
+    assert.ok(
+      fs.readFileSync(path.join(plugin.root, 'p.php'), 'utf8').includes(' * Version: 3.2.0 */')
+    );
+  });
+
+  it('does not rewrite DB/API/schema constants that happen to equal the plugin version', () => {
+    const file = path.join(tmp, 'consts.php');
+    fs.writeFileSync(
+      file,
+      "<?php\ndefine( 'P_VERSION', '1.0.0' );\ndefine( 'P_DB_VERSION', '1.0.0' );\ndefine( 'P_API_VERSION', '1.0.0' );\n"
+    );
+    versionManager.writeVersionConstantsInFile(file, '1.0.1', '1.0.0');
+    const out = fs.readFileSync(file, 'utf8');
+    assert.ok(out.includes("'P_VERSION', '1.0.1'"));
+    assert.ok(out.includes("'P_DB_VERSION', '1.0.0'") && out.includes("'P_API_VERSION', '1.0.0'"));
+  });
+
+  it('finds a top-level "version" key written with JSON escapes', () => {
+    const file = path.join(tmp, 'pkg-escaped.json');
+    fs.writeFileSync(file, '{"name":"x","ver\\u0073ion":"1.0.0"}');
+    versionManager.writeVersionToPackageJson(file, '1.0.1');
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"name":"x","ver\\u0073ion":"1.0.1"}');
+  });
+
+  it('reports a pushed branch when the PR cannot be created', async () => {
+    const { root } = makeRepo('pr-fails', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    process.env.SIM_FAIL_PR = '1';
+    try {
+      const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /was pushed to origin but the PR could not be created/);
+    } finally {
+      delete process.env.SIM_FAIL_PR;
+    }
   });
 
   it('release gates do not run shell-interpolated commands', () => {

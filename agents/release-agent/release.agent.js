@@ -160,15 +160,22 @@ async function releaseWorkflow(options = {}) {
       ? `${message}\n\nVersion: ${result.currentVersion} → ${result.newVersion}`
       : `Version: ${result.currentVersion} → ${result.newVersion}`;
 
-    result.prDevelop = githubOps.createPullRequest(
-      {
-        title: prTitle,
-        body: prBody,
-        base: baseBranch,
-        head: currentBranch,
-      },
-      { cwd: repoRoot }
-    );
+    try {
+      result.prDevelop = githubOps.createPullRequest(
+        {
+          title: prTitle,
+          body: prBody,
+          base: baseBranch,
+          head: currentBranch,
+        },
+        { cwd: repoRoot }
+      );
+    } catch (error) {
+      throw new Error(
+        `Branch '${currentBranch}' was pushed to origin but the PR could not be created: ${error.message}`,
+        { cause: error }
+      );
+    }
 
     completeLastStep(result.steps);
 
