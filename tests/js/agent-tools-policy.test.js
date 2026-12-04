@@ -7,6 +7,18 @@
  * `issue_write` and `issue_read`; an allowlist naming the old tools silently loses access.
  * Both mistakes were found one profile at a time in review, so they are checked for every
  * profile here.
+ *
+ * Why Producer and QA hold no Edit/Write (Claude Code docs, checked 2026-12-04):
+ * - `tools` cannot limit Edit to a path or Bash to a command; only whole tools are listed.
+ * - A subagent-scoped PreToolUse hook could enforce a path rule, but plugin-distributed
+ *   subagents ignore `hooks`, `mcpServers` and `permissionMode`, and these profiles ship in
+ *   the `lightspeed-agents` marketplace plugin, so a hook would not be enforced there.
+ * - Path-scoped `Edit(docs/**)` permission rules live in settings.json and apply to the whole
+ *   session, not to one agent.
+ * - The documented read-only reviewer pattern is an explicit list without Edit/Write; Bash
+ *   can still change files, so these profiles state that file changes go through Dev.
+ * - `Agent(a, b)` in `tools` is documented, but only takes effect when the profile runs as
+ *   the main thread (`claude --agent`); a subagent definition ignores the type list.
  */
 
 import fs from 'node:fs';
