@@ -157,6 +157,11 @@ main:
    kubectl get secrets
    kubectl get configmap <configmap-name> -o wide
    kubectl get secret <secret-name> -o wide
+
+   # Compare selected, verified non-secret ConfigMap values (replace KEY; never do this for Secrets)
+   for ctx in staging production; do
+     printf '%s: ' "$ctx"; kubectl --context "$ctx" get configmap <configmap-name> -o jsonpath='{.data.KEY}'; echo
+   done
    ```
 
 4. **Test locally using production methods**

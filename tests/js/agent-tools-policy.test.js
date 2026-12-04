@@ -23,6 +23,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import yaml from 'js-yaml';
 
 const repoRoot = path.resolve(__dirname, '../..');
 const agentsDir = path.join(repoRoot, 'agents');
@@ -44,18 +45,14 @@ function frontmatterOf(file) {
   return match ? match[1] : '';
 }
 
+/**
+ * Top-level `tools` array of a profile's frontmatter, parsed as YAML so quotes, trailing
+ * comments and flow lists are handled as the loader sees them. Null when absent.
+ */
 function toolsOf(frontmatter) {
-  const block = frontmatter.match(/^tools:\s*\r?\n((?:[ \t]+-[^\r\n]*\r?\n?)+)/m);
-  if (!block) return null;
-  return block[1]
-    .split(/\r?\n/)
-    .map((line) =>
-      line
-        .replace(/^[ \t]+-[ \t]*/, '')
-        .trim()
-        .replace(/^(['"])(.*)\1$/, '$2')
-    )
-    .filter(Boolean);
+  const data = yaml.load(frontmatter);
+  if (!data || !Array.isArray(data.tools)) return null;
+  return data.tools.map((tool) => String(tool).trim());
 }
 
 const agentFiles = fs
@@ -64,11 +61,21 @@ const agentFiles = fs
   .map((name) => ({ name, file: path.join(agentsDir, name) }));
 
 describe('tool list parsing', () => {
-  it('strips YAML quotes so quoted names are still checked', () => {
-    const tools = toolsOf(
-      'name: x\ntools:\n  - \'Edit\'\n  - "mcp__github__get_issue"\n  - Read\n'
-    );
-    expect(tools).toEqual(['Edit', 'mcp__github__get_issue', 'Read']);
+  it('reads quoted names, trailing comments and flow lists as YAML does', () => {
+    expect(
+      toolsOf('name: x\ntools:\n  - \'Edit\'\n  - "mcp__github__get_issue"\n  - Read\n')
+    ).toEqual(['Edit', 'mcp__github__get_issue', 'Read']);
+    expect(toolsOf('name: x\ntools:\n  - Edit # may change files\n  - Read\n')).toEqual([
+      'Edit',
+      'Read',
+    ]);
+    expect(toolsOf("name: x\ntools: ['Write', Bash]\n")).toEqual(['Write', 'Bash']);
+    expect(toolsOf('name: x\n')).toBeNull();
+  });
+
+  it('still flags a forbidden tool written with a comment', () => {
+    const tools = toolsOf('name: x\ntools:\n  - Edit # explanation\n') || [];
+    expect(tools.filter((tool) => MUTATING_TOOLS.includes(tool))).toEqual(['Edit']);
   });
 });
 

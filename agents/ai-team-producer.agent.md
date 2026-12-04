@@ -9,6 +9,7 @@ tools:
   - Bash
   - WebFetch
   - Agent(ai-team-dev, ai-team-qa)
+  - agent
 description: 'AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing and merging pull requests. Never writes application code.'
 ---
 
