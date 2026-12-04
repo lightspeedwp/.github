@@ -1,23 +1,32 @@
 ---
 file_type: documentation
 title: Instructions Standards
-description: Standards for creating portable instruction files for agents and tools
-version: 1.0.1
-last_updated: '2026-08-21'
+description: Portable instruction-file standards and how Claude Code loads them
+version: 'v2.0'
+last_updated: '2026-12-03'
+author: LightSpeed Team
+maintainer: LightSpeed Team
+tags: ['instructions', 'standards', 'documentation', 'agents']
+status: active
+owners: ['LightSpeed Team']
+stability: stable
+domain: governance
+language: 'en-GB'
 ---
 
 # Instructions Standards
 
-Guidelines for creating high-quality, reusable instruction files that guide agent behaviour and system interactions.
+Guidelines for creating high-quality, reusable instruction files that guide agent behaviour and system interactions. Rule marks: **Enforced** by a named validator, or **Guidance only**. Nothing pre-existing is ignored; current repo-wide baseline is recorded as gaps, not hidden.
 
 ## Overview
 
-Instructions are structured documents that define rules, guidelines, and procedures for AI agents and tools. Well-written instructions improve consistency, reduce errors, and make systems easier to maintain and extend.
+Instructions are structured documents that define rules, guidelines, and procedures for AI agents and tools. Well-written instructions improve consistency, reduce errors, and make systems easier to maintain and extend. **Not every instruction file is loaded by Claude Code** (see below).
 
 ## Quick Links
 
 - [Instruction File Purpose](#instruction-file-purpose)
 - [File Format & Structure](#file-format--structure)
+- [What Claude Code loads (and does not load)](#what-claude-code-loads-and-does-not-load)
 - [Mandatory Sections](#mandatory-sections)
 - [Frontmatter Reference](#frontmatter-reference)
 - [Best Practices](#best-practices)
@@ -54,14 +63,16 @@ graph LR
 %%{init: { 'accessibility': { 'diagWithoutTitle':true } }}%%
     accTitle: Instruction development lifecycle
     accDescr: Process flow from drafting instructions through adding sections and examples to publishing and maintaining active instruction files.
-    A["Draft<br/>instructions.md"] --> B["Add<br/>Frontmatter"]
+    A["Draft<br/>instruction"] --> B["Add<br/>Frontmatter"]
     B --> C["Write<br/>Sections"]
     C --> D["Add Real<br/>Examples"]
-    D --> E["Link from<br/>Agents"]
+    D --> E["Load<br/>appropriately"]
     E --> F["Review &<br/>Validate"]
     F --> G["Publish<br/>active"]
     G --> H["Maintain &<br/>Iterate"]
 ```
+
+*Plain-text lifecycle:* Draft instruction -> Add frontmatter -> Write sections -> Add real examples -> Load appropriately -> Review & validate -> Publish active -> Maintain & iterate.
 
 ---
 
@@ -69,7 +80,7 @@ graph LR
 
 ### Filename Convention
 
-```
+```text
 instructions/{scope}.instructions.md
 ```
 
@@ -77,17 +88,24 @@ Where `{scope}` describes the instruction's domain (kebab-case).
 
 **Examples:**
 
-- `instructions/coding-standards.instructions.md`
+- [coding-standards.instructions.md](../instructions/coding-standards.instructions.md)
 - `instructions/pr-review-guidelines.instructions.md`
 - `instructions/accessibility-wcag22.instructions.md`
 
 ### What Claude Code loads (and does not load)
 
-This document governs LightSpeed `instructions/*.instructions.md`. **These `*.instructions.md` files are NOT automatically loaded by Claude Code.** Verified against current Claude Code docs:
+This document governs LightSpeed `instructions/*.instructions.md`. **These `*.instructions.md` files are NOT automatically loaded by Claude Code.** Verified against current Claude Code docs (Claude Code 2.1.335, `code.claude.com/docs/en/memory`, checked 2026-12-03):
 
-**Claude Code DOES load** (memory): `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`, `AGENTS.md` (root `AGENTS.md` when no `CLAUDE.md`, or `@AGENTS.md` import; not `AGENTS.local.md`/`AGENTS.override.md`/`.agents/`), `.claude/rules/*.md` (recursive, optional `paths`), `@path` imports, org/managed `/etc/claude-code`, `.github/copilot-instructions.md` via migration, `~/.claude/rules/`, etc. **It is context, not enforced config.**
+**Claude Code DOES load** (as _context_, not enforced configuration):
 
-**Claude Code does NOT load** `*.instructions.md`, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/` automatically. LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@` or repo convention. **`*.agent.md` profiles are Claude Code subagents** (separate, `name`+`description`).
+- `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`
+- `AGENTS.md` (root `AGENTS.md` when no `CLAUDE.md` **or `CLAUDE.local.md`**, or `@AGENTS.md` import; not `AGENTS.local.md`, `AGENTS.override.md`, or anything under `.agents/`); `CLAUDE.md` imports `AGENTS.md`
+- `.claude/rules/*.md` (recursive; optional `paths` frontmatter; loaded at launch or on matching file read/write/edit)
+- `@path` imports (recursive, max 4 hops; not inside backticks; external-path approval; `@~`; skipped in code spans/fences)
+- Managed policy `/etc/claude-code/CLAUDE.md`, `claudeMd` managed key, `claudeMdExcludes`
+- `.github/copilot-instructions.md` + `.claude/rules` migration via `/init`, `~/.claude/rules/`, `~/.claude/CLAUDE.md`. `--add-dir` + `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` for extra dirs; `--add-dir` alone does NOT load memory; **added-dir rules with `paths` frontmatter are still excluded** (load via `.claude/rules`/`@` another way).
+
+**Claude Code does NOT load** `*.instructions.md` **outside Claude Code rule-loading locations (`.claude/rules/`; matching `.claude/rules` files can load for subagents too)**, legacy bespoke entry files, `agents/<name>.agent.md`, `instructions/`, `docs/`, or `.claude/skills` instruction bodies automatically as memory. **`.claude/rules/*.md` is recursive, so `*.instructions.md` inside `.claude/rules/` WOULD load** (including custom-subagent path-scoped rules; `@`/rules-loading nuances apply; repo `*.instructions.md` outside `.claude/rules/` still NOT auto-loaded). LightSpeed `instructions/*.instructions.md` are read by repo tooling/agents, not Claude Code; reference via `@`, repo convention, or a `.claude/rules` pointer. **`*.agent.md` profiles are Claude Code subagents** when exposed: canonical repository `agents/<name>.agent.md`, `name`+`description`, working instructions in `AGENTS.md`; **Claude Code does NOT discover a root `agents/<name>.agent.md` alone — it needs a plugin adapter rooted at `agents/`** (or `.claude/agents/`, or plugin `agents/`); adopted GIT-2302/GIT-3041. Instructions are **not** the same as agent profiles, skills, or hooks.
 
 ### Scope Selection
 
@@ -108,19 +126,24 @@ graph TD
 
 ### File Format
 
-Instructions use Markdown with YAML frontmatter.
+Instructions use Markdown with YAML frontmatter. LightSpeed documentation frontmatter requires `file_type`, `title`, `last_updated` (ISO `YYYY-MM-DD`), etc.; the repo frontmatter schema validates. The instruction-specific fields below are LightSpeed conventions; **do not assert `*.instructions.md` is Claude-Code-loaded.** `type`/`file_type` distinction: repo `file_type`, not assume `type`. **Guidance only** unless a validator marks it.
 
 ```yaml
 ---
-name: instruction-name
-description: One-line description of instruction scope
 file_type: instructions
-language: markdown
+name: instruction-name
+title: Instruction title
+owners: ['LightSpeed Team']
+tags: ['instructions']
+stability: stable
+domain: governance
+description: One-line description of instruction scope
+language: en-GB
 scope: organisation  # or team, repository, process
-version: 1.0.0
-last_updated: 2026-07-24
+version: 'v1.0'
+last_updated: '2026-12-03'
 audience: developers  # or agents, teams, reviewers
-status: active  # or deprecated, archived
+status: active  # active, deprecated, draft
 ---
 
 # Instruction Title
@@ -161,6 +184,7 @@ Explicitly state who the instructions are for:
 ## Role Declaration
 
 These instructions are for:
+
 - Developers contributing to this repository
 - Agents reviewing pull requests
 - Automated systems validating code submissions
@@ -175,6 +199,7 @@ Summarise the scope and purpose:
 
 This document establishes coding standards for JavaScript/TypeScript
 across all LightSpeedWP repositories. It covers:
+
 - Code style and formatting
 - Naming conventions
 - Error handling patterns
@@ -202,16 +227,19 @@ Provide specific, actionable procedures with subsections:
 ## Detailed Guidance
 
 ### Code Style
+
 - Use Prettier for formatting
 - Line length: 100 characters
 - Semicolons: required
 
 ### Naming Conventions
-- Functions: camelCase (e.g., analyzeCode)
+
+- Functions: camelCase (e.g., analyseCode)
 - Classes: PascalCase (e.g., CodeAnalyser)
 - Constants: UPPER_SNAKE_CASE (e.g., MAX_RETRIES)
 
 ### Error Handling
+
 - Catch specific error types
 - Provide context in error messages
 - Log errors appropriately
@@ -219,13 +247,7 @@ Provide specific, actionable procedures with subsections:
 
 ### 5. Examples (H2)
 
-Include real-world scenarios demonstrating compliance:
-
-```markdown
-## Examples
-
-### Good: Clear error message with context
-```
+Include real-world scenarios demonstrating compliance.
 
 ### 6. Validation (H2)
 
@@ -235,6 +257,7 @@ Explain how to verify compliance:
 ## Validation
 
 Compliance is checked by:
+
 - Linting: `npm run lint:js`
 - Type checking: `npm run typecheck`
 - Code review checklist
@@ -242,7 +265,7 @@ Compliance is checked by:
 
 ### 7. References (H2)
 
-Link to related documents (use inline links, not frontmatter `references` field):
+Link to related documents (use inline links, not a frontmatter `references` field):
 
 ```markdown
 ## References
@@ -256,17 +279,18 @@ Link to related documents (use inline links, not frontmatter `references` field)
 
 ## Frontmatter Reference
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `name` | string | ✅ | Unique identifier (kebab-case) |
-| `description` | string | ✅ | One-line summary |
-| `type` | string | ✅ | Always `instructions` |
-| `language` | string | ✅ | Always `markdown` |
-| `scope` | string | ✅ | `organisation`, `team`, `repository`, `process` |
-| `version` | string | ✅ | Semantic version (e.g., 1.0.0) |
-| `last_updated` | string | ✅ | ISO date (e.g., 2026-07-24) |
-| `audience` | string | ⏳ | Target audience (e.g., developers, agents) |
-| `status` | string | ⏳ | `active`, `deprecated`, `archived` |
+| Field          | Type   | Required | Description                                                        |
+| -------------- | ------ | -------- | ------------------------------------------------------------------ |
+| `file_type`    | string | repo     | `instructions` (repository frontmatter schema validates)           |
+| `name`         | string | ✅       | Unique identifier (kebab-case)                                     |
+| `description`  | string | ✅       | One-line summary                                                   |
+| `language`     | string | ✅       | **content language `en-GB`**                                                         |
+| `scope`        | string | ✅       | `organisation`, `team`, `repository`, `process`                    |
+| `version`      | string | ✅       | e.g. `v1.0` (LightSpeed convention; not a required platform field) |
+| `last_updated` | string | ✅       | ISO `YYYY-MM-DD`                                                   |
+| `audience`     | string | optional | Target audience (e.g. developers, agents)                          |
+| `status`       | string | optional | `active`, `deprecated`, `draft`                                 |
+| `title`        | string | repo     | repository frontmatter                                             |
 
 **IMPORTANT:** Do NOT include a `references` frontmatter field. Use inline links in the References section instead.
 
@@ -276,38 +300,27 @@ Link to related documents (use inline links, not frontmatter `references` field)
 
 ### Clarity and Conciseness
 
-- Use clear, direct language
-- Avoid jargon; explain domain-specific terms
-- Keep sentences short and focused
-- Use active voice
+- Use clear, direct language; avoid jargon; explain domain-specific terms; short sentences; active voice.
 
 ### Actionability
 
-- Provide specific, step-by-step guidance
-- Include examples for each rule
-- Explain the WHY behind rules
-- Document edge cases
+- Provide specific, step-by-step guidance; include examples; explain WHY; document edge cases.
 
 ### Consistency
 
-- Use consistent formatting and terminology
-- Follow the same section structure
-- Keep formatting concise but scannable
-- Use tables, lists, and code blocks effectively
+- Consistent formatting/terminology; same section structure; scannable; tables/lists/code blocks.
 
 ### Maintainability
 
-- Update last_updated date when modified
-- Track breaking changes in version number
-- Include deprecation notices for obsolete rules
-- Link to related instructions for context
+- Update `last_updated`; track breaking changes in version; deprecation notices; link related instructions.
 
 ### Scope Clarity
 
-- Make audience explicit in Role Declaration
-- Keep instructions focused on their scope
-- Avoid mixing multiple domains in one file
-- Cross-reference related instructions
+- Explicit audience in Role Declaration; focused scope; no mixed domains; cross-reference.
+
+### Claude Code honesty
+
+- Do not claim `*.instructions.md` is loaded by Claude Code. Say what loads (`CLAUDE.md`/`AGENTS.md`/`.claude/rules`/`@`/managed) and what doesn't, and which format Claude Code does load. Reference `claude plugin validate`/`/context` only where accurate. **Guidance only.**
 
 ---
 
@@ -315,47 +328,34 @@ Link to related documents (use inline links, not frontmatter `references` field)
 
 ### Marking as Deprecated
 
-When an instruction is no longer current:
-
 ```markdown
 ## Status: Deprecated
 
-This instruction is deprecated as of 2026-08-01. Use [New Instruction](./new-instruction.instructions.md) instead.
+This instruction is deprecated as of 2026-12-03. Use [New Instruction](./new-instruction.instructions.md) instead.
 ```
 
-Update frontmatter:
-
-```yaml
-status: deprecated
-```
+Update frontmatter `status: deprecated`.
 
 ### Migration Process
 
-1. **Announcement phase** — Add deprecation notice
-2. **Maintenance phase** — Fix critical issues only
-3. **Archive phase** — Move to `instructions/archive/` folder
-4. **Removal phase** — Remove from repository after 6 months
+1. **Announcement phase** — deprecation notice.
+2. **Maintenance phase** — fix critical issues only.
+3. **Archive phase** — move to `instructions/archive/`.
+4. **Removal phase** — remove after a **defined period** recorded in frontmatter/comments + policy (e.g. 6 months from archive; set explicitly per instruction; not unbounded).
 
 ---
 
 ## Integration with Agents
 
-Instructions can be referenced by agents to guide their behaviour:
+Canonical profile `agents/<name>.agent.md`; working instructions `AGENTS.md`; optional `.claude/rules`. **Claude Code does NOT load `*.instructions.md` as agent memory.** Reference instruction content from `AGENTS.md`/`CLAUDE.md`/`.claude/rules` via `@` or repo convention. LightSpeed `instructions:` references, where used, are repo convention, not a Claude Code-native subagent field. **Not assuming** `agents/<name>.agent.md` supports `instructions:`.
 
 ```yaml
-# In agents/<name>.agent.md
+# In agents/<name>.agent.md  (repo convention; NOT Claude-Code-native `instructions` field assumed)
 instructions:
   - coding-standards
   - pr-review-guidelines
   - accessibility-wcag22
 ```
-
-Agents use instructions to understand:
-
-- Policies and constraints
-- Expected output format
-- Decision-making frameworks
-- Error handling procedures
 
 ---
 
@@ -363,25 +363,20 @@ Agents use instructions to understand:
 
 ### Real-World Repository Examples
 
-**Existing instruction files in this repository:**
-
-- [coding-standards.instructions.md](../instructions/coding-standards.instructions.md) — Organisation-wide coding standards (kebab-case, scope: organisation)
-- [a11y.instructions.md](../instructions/a11y.instructions.md) — WCAG 2.2 AA accessibility guidelines
-- [documentation-formats.instructions.md](../instructions/documentation-formats.instructions.md) — Markdown and YAML standards
-- [issues.instructions.md](../instructions/issues.instructions.md) — Issue creation and triage workflow
-- [pull-requests.instructions.md](../instructions/pull-requests.instructions.md) — PR creation and review standards
+- [coding-standards](../instructions/coding-standards.instructions.md), [a11y](../instructions/a11y.instructions.md), [documentation-formats](../instructions/documentation-formats.instructions.md), [issues](../instructions/issues.instructions.md), [pull-requests](../instructions/pull-requests.instructions.md)
 
 ### Example 1: Code Review Guidelines
 
 ```yaml
 ---
+file_type: instructions
 name: pr-review-guidelines
+title: Pull Request Review Guidelines
 description: Standards for reviewing pull requests
-type: instructions
-language: markdown
+language: en-GB
 scope: organisation
-version: 1.2.0
-last_updated: 2026-07-24
+version: 'v1.2'
+last_updated: '2026-12-03'
 audience: developers, agents
 status: active
 ---
@@ -389,14 +384,10 @@ status: active
 # Pull Request Review Guidelines
 
 ## Role Declaration
-These guidelines apply to:
-- Human reviewers of GitHub pull requests
-- Automated code review agents
-- CI/CD validation systems
+These guidelines apply to human reviewers, automated code review agents, CI/CD validation systems.
 
 ## Overview
-This document establishes standards for reviewing pull requests,
-ensuring code quality, consistency, and security.
+Standards for reviewing pull requests, ensuring quality, consistency, security.
 
 ## General Rules
 1. All PRs require at least one approval
@@ -409,13 +400,14 @@ ensuring code quality, consistency, and security.
 
 ```yaml
 ---
+file_type: instructions
 name: accessibility-wcag22
+title: Accessibility Standards (WCAG 2.2 AA)
 description: WCAG 2.2 AA accessibility standards for all projects
-type: instructions
-language: markdown
+language: en-GB
 scope: organisation
-version: 2.0.0
-last_updated: 2026-07-24
+version: 'v2.0'
+last_updated: '2026-12-03'
 audience: developers, designers
 status: active
 ---
@@ -423,45 +415,33 @@ status: active
 # Accessibility Standards (WCAG 2.2 AA)
 
 ## Role Declaration
-All developers and designers contributing to LightSpeedWP projects
-must follow these accessibility standards.
+All developers and designers contributing to LightSpeedWP projects must follow these accessibility standards.
 
 ## Overview
-LightSpeedWP commits to WCAG 2.2 Level AA accessibility
-for all user-facing content.
+WCAG 2.2 Level AA for all user-facing content.
 
 ## General Rules
-1. Semantic HTML: Use correct elements for their meaning
+1. Semantic HTML: use elements for their meaning (e.g. `<button>`/`<nav>`/`<h1>`, not styled `<div>`/`<span>`)
 2. Color contrast: 4.5:1 minimum for normal text
-3. Keyboard navigation: Full functionality without mouse
-4. Alt text: All images must have descriptive alt text
+3. Keyboard navigation: full functionality without mouse
+4. Alt text on all images (descriptive alt for informative; **empty `alt=""` for decorative**);
 ```
 
 ---
 
 ## See Also
 
-- [Agent Standards](./AGENT_STANDARDS.md) — How agents reference and use instructions
-- [Skills Standards](./SKILLS_STANDARDS.md) — Skills as reusable capabilities
-- [Hooks Standards](./HOOKS_STANDARDS.md) — Event-driven handlers that follow instruction patterns
-- [Documentation Formats](./documentation-formats.instructions.md) — Markdown and YAML standards for instruction files
-
----
+- [Agent Standards](./AGENT_STANDARDS.md)
+- [Skills Standards](./SKILLS_STANDARDS.md)
+- [Hooks Standards](./HOOKS_STANDARDS.md)
+- [Documentation Formats](../instructions/documentation-formats.instructions.md)
 
 ## Related Documentation
 
-- [CLAUDE.md](../CLAUDE.md) — Project-specific instructions
-- [Coding Standards](./coding-standards.instructions.md)
-- [AGENTS.md](../AGENTS.md) — Organisation-wide AI governance rules
+- [CLAUDE.md](../CLAUDE.md)
+- [AGENTS.md](../AGENTS.md)
 
 ---
 
-**Last Updated:** 2026-07-24  
-**Version:** 1.0.0
-
----
-
-*Maintained by the 🤖 LightSpeedWP Automation Team*
-
-_Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_
-[Org Profile](https://github.com/lightspeedwp/.github/tree/main/profile)
+**Last Updated:** 2026-12-03
+**Version:** v2.0
