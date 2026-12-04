@@ -24,7 +24,7 @@ reviews:
   auto_approvals:
     enabled: true
     min_blocking_severity: critical
-  profile: quiet # Inline comments only for high-impact critical/major findings
+  profile: assertive # not `quiet`: surface all valid findings among REVIEWED files; `path_filters` excludes build/**,node_modules,docs/drafts/**,locks,..., so excluded paths are NOT reviewed
   high_level_summary: true # Provide high-level summary in reviews
   poem: false # Disable poem output in reviews
   review_status: true # Show review status in output
