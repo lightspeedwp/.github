@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **spec028** — `docs/*_STANDARDS.md` T019 rule-enforcement across nine docs. (#4189)
+
 - **spec028** — source verification record `.github/specs/028-agent-skill-standards-docs/sources.md`. (#4186)
 
 - **CodeRabbit** — `reviews.profile` `quiet`->`assertive` for more feedback; does not guarantee that every finding is shown. (PR #4181)
