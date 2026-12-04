@@ -3,7 +3,7 @@ name: Thinking Mode
 description: Autonomous problem-solving agent with deep research, iterative implementation, and rigorous validation for complex coding tasks.
 title: Thinking Mode
 version: v2.0
-last_updated: "2026-09-22"
+last_updated: "2026-12-04"
 
 permissions:
   - read
@@ -29,6 +29,7 @@ tools:
   - fetch
   - search
   - edit
+  - Bash
   - bash
   - webSearch
 ---

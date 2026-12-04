@@ -1,9 +1,10 @@
 ---
 file_type: agent
-last_updated: "2026-12-01"
+last_updated: '2026-12-04'
 description: "Generate a comprehensive Product Requirements Document (PRD) in Markdown, detailing user stories, acceptance criteria, technical considerations, and metrics. Optionally create GitHub issues upon user confirmation."
 name: "Create PRD Chat Mode"
 tools:
+  - mcp__github__*
   - Read
   - Grep
   - Glob

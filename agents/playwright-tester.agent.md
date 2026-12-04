@@ -1,11 +1,12 @@
 ---
 file_type: agent
-last_updated: "2026-12-01"
+last_updated: '2026-12-04'
 description: "Testing mode for Playwright tests"
 name: "Playwright Tester Mode"
 
 model: sonnet
 tools:
+  - mcp__playwright__*
   - Read
   - Grep
   - Glob

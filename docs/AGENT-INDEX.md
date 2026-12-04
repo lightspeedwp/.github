@@ -71,7 +71,7 @@ unknown
 | [release-ops-orchestrator](../plugins/lightspeed-release-ops/agents/release-ops-orchestrator.agent.md) | ✅ Active | v0.1.1 | — |
 | [Repo Architect Agent](../agents/repo-architect.agent.md) | ✅ Active | 1.0.0 | — |
 | [reviewer](../plugins/lightspeed-github-ops/agents/reviewer.agent.md) | ✅ Active | 1.0.0 | — |
-| [SE: DevOps/CI](../agents/se-gitops-ci-specialist.agent.md) | ✅ Active | 1.0.0 | — |
+| [SE DevOps CI Specialist](../agents/se-gitops-ci-specialist.agent.md) | ✅ Active | 1.0.0 | — |
 | [Specification](../agents/specification.agent.md) | ✅ Active | 1.0.0 | — |
 | [Task Planner Instructions](../agents/task-planner.agent.md) | ✅ Active | 1.0.0 | — |
 | [Task Researcher Instructions](../agents/task-researcher.agent.md) | ✅ Active | 1.0.0 | — |
@@ -376,7 +376,7 @@ support
 | [Reporting](../agents/reporting-agent/reporting.agent.md) | 🛠️ tooling | ✅ active | v1.1 | 2026-10-06 |
 | [reviewer](../plugins/lightspeed-github-ops/agents/reviewer.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Reviewer](../agents/reviewer-agent/reviewer.agent.md) | ⚡ automation | ✅ active | v1.0 | 2026-10-06 |
-| [SE: DevOps/CI](../agents/se-gitops-ci-specialist.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [SE DevOps CI Specialist](../agents/se-gitops-ci-specialist.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Specification](../agents/specification.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Task Planner Instructions](../agents/task-planner.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Task Researcher Agent](../agents/task-researcher-agent/task-researcher.agent.md) | 🛠️ tooling | ✅ active | v1.0 | 2026-10-06 |
@@ -485,7 +485,7 @@ support
 - [Reporting](../agents/reporting-agent/reporting.agent.md) — Interactive agent for creating, organising, and maintaining reports and progress updates following LightSpeed standards. Guides users through report creation with proper structure and categorisation.
 - [reviewer](../plugins/lightspeed-github-ops/agents/reviewer.agent.md) — Packaged governance reviewer agent for plugin pilot.
 - [Reviewer](../agents/reviewer-agent/reviewer.agent.md) — Automated PR review agent that posts review summaries, CI status checks, and actionable recommendations for pull requests.
-- [SE: DevOps/CI](../agents/se-gitops-ci-specialist.agent.md) — DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable
+- [SE DevOps CI Specialist](../agents/se-gitops-ci-specialist.agent.md) — DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable
 - [Specification](../agents/specification.agent.md) — Generate or update specification documents for new or existing functionality.
 - [Task Planner Instructions](../agents/task-planner.agent.md) — Task planner for creating actionable implementation plans - Brought to you by microsoft/edge-ai
 - [Task Researcher Instructions](../agents/task-researcher.agent.md) — Task research specialist for comprehensive project analysis - Brought to you by microsoft/edge-ai
@@ -1338,7 +1338,7 @@ support
 - [release-ops-orchestrator](../plugins/lightspeed-release-ops/agents/release-ops-orchestrator.agent.md) — Coordinates release readiness validation, changelog checks, and deployment handoff tasks.
 - [Repo Architect Agent](../agents/repo-architect.agent.md) — Bootstraps and validates agentic project structures for GitHub Copilot (VS Code) and OpenCode CLI workflows. Run after `opencode /init` or VS Code Copilot initialization to scaffold proper folder hierarchies, instructions, agents, skills, and prompts.
 - [reviewer](../plugins/lightspeed-github-ops/agents/reviewer.agent.md) — Packaged governance reviewer agent for plugin pilot.
-- [SE: DevOps/CI](../agents/se-gitops-ci-specialist.agent.md) — DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable
+- [SE DevOps CI Specialist](../agents/se-gitops-ci-specialist.agent.md) — DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable
 - [Specification](../agents/specification.agent.md) — Generate or update specification documents for new or existing functionality.
 - [Task Planner Instructions](../agents/task-planner.agent.md) — Task planner for creating actionable implementation plans - Brought to you by microsoft/edge-ai
 - [Task Researcher Instructions](../agents/task-researcher.agent.md) — Task research specialist for comprehensive project analysis - Brought to you by microsoft/edge-ai
