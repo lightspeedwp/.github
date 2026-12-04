@@ -116,7 +116,7 @@ plugins/{plugin-name}/
 └── package.json                     # only where executable code needs it
 ```
 
-**Only `.claude-plugin/` holds plugin metadata; put every other plugin file at the plugin root, not inside `.claude-plugin/`.** A plugin with no manifest loads components from standard layout; `name` then comes from marketplace entry or directory. `CLAUDE.md` at plugin root is NOT loaded as context (put instructions in a skill). `.claude/skills`, `agents/`, etc. are separate from repo-canonical `agents/<name>.agent.md`.
+**Only `.claude-plugin/` holds Claude Code metadata (`plugin.json`); put every other plugin file at plugin root, not inside `.claude-plugin/`.** Separately, this repo requires other provider manifests at plugin root (`.codex-plugin/`,`.gemini-plugin/`,`copilot-plugin.json`,`PLUGIN_MANIFEST.json`). A plugin with no manifest loads components from standard layout; `name` then comes from marketplace entry or directory. `CLAUDE.md` at plugin root is NOT loaded as context (put instructions in a skill). `.claude/skills`, `agents/`, etc. are separate from repo-canonical `agents/<name>.agent.md`.
 
 ---
 
