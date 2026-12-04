@@ -27,7 +27,7 @@ The release-agent (`agents/release-agent`) is used to bump versions and open rel
 
 Phase 1 reproduction (this worktree, temp fixtures) confirmed the reported symptoms and additional defects (e.g. `gitOps` using `process.cwd()` instead of `repoRoot`, theme repos with `readme.txt` not bumped, plugin PHP constants like `*_VERSION` not bumped).
 
-## User Scenarios & Testing _(mandatory)_
+## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Correct detection for WordPress themes/plugins (Priority: P1)
 
@@ -72,7 +72,7 @@ Automated tests and CI guardrails prevent regressions for the above behaviours.
 1. **Given** the test suite, **When** run in CI, **Then** fixture-driven tests cover detection order, per-repo version targets, formatting preservation, push-before-PR behaviour, and base-branch resolution.
 2. **Given** changes under `agents/release-agent/**`, **When** CI runs, **Then** the release-agent test suite is executed (and a guard exists to keep adapter/version-target manifests in sync).
 
-## Requirements _(mandatory)_
+## Requirements *(mandatory)*
 
 ### Functional Requirements
 
@@ -93,7 +93,7 @@ Automated tests and CI guardrails prevent regressions for the above behaviours.
 - **Version target**: A file + locator strategy (regex/field path) + update rule, including formatting constraints.
 - **Release workflow run**: Inputs (scope, repoRoot, dry-run), state (detected type, versions, git/PR outcomes), and emitted errors.
 
-## Success Criteria _(mandatory)_
+## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
