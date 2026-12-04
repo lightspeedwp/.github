@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-01"
+last_updated: '2026-12-04'
 description: 'Implement minimal code to satisfy GitHub issue requirements and make failing tests pass without over-engineering.'
 name: 'TDD Green Phase - Make Tests Pass Quickly'
 tools:
@@ -10,6 +10,9 @@ tools:
   - Edit
   - Write
   - Bash
+  - mcp__github__get_issue
+  - mcp__github__list_issues
+  - mcp__github__search_issues
   - github/*
   - search/fileSearch
   - edit/editFiles

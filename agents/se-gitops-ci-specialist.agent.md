@@ -152,9 +152,11 @@ main:
 3. **Verify environment configuration**
 
    ```bash
-   # Compare staging vs production
-   kubectl get configmap -o yaml
-   kubectl get secrets -o yaml
+   # Compare staging vs production (metadata/names only; never print Secret values)
+   kubectl get configmap
+   kubectl get secrets
+   kubectl describe configmap <configmap-name>
+   kubectl describe secret <secret-name>
    ```
 
 4. **Test locally using production methods**
