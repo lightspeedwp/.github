@@ -72,7 +72,7 @@ domain: "governance"
 ## Dependencies
 
 - T004 to T007 before any rewrite task.
-- T008 and T011 before T014 to T017.
+- T008 and T011 before T014 to T017. NOTE: T014-T017 rewrites (PR4181) are complete; T011 remains open (partial); T019 gated on T011.
 - T019 after every rewrite task.
 - T025 after T019 and before T020, and T026 after T025.
 - T022 and T023 last, after T026.
