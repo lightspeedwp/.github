@@ -248,6 +248,16 @@ function applyVersionBump(versionMap, newVersion) {
     };
   }
 
+  // Pre-flight: resolve anything that can be ambiguous before a single file is written,
+  // so a refusal never leaves a half-bumped working tree.
+  if (versionMap.plugin) {
+    try {
+      findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current);
+    } catch (error) {
+      return { updated: [], failed: [error.message], success: false };
+    }
+  }
+
   const updated = [];
   const failed = [];
 
@@ -432,37 +442,57 @@ function writeVersionToThemeFile(filePath, version) {
 }
 
 /**
- * Update PHP version constants such as MYPLUGIN_VERSION.
+ * Decide which `define('NAME_VERSION', '<previousVersion>')` constant belongs to the plugin.
  *
- * Only `define('NAME_VERSION', '<previousVersion>')` is rewritten: the constant
- * must end in _VERSION and hold the plugin's previous version, so unrelated
- * constants (DB_VERSION = '2', MIN_PHP_VERSION = '8.1', vendored versions) are
- * never touched. Existing line endings are left as they are.
+ * A constant qualifies when it ends in _VERSION, holds the previous version, is not a
+ * DB/API/schema/PHP-style constant, and its name is built from the plugin file name: every
+ * `_` segment must be a prefix of the matching file-name segment (kwv-enhancements.php ->
+ * KWV_ENH_VERSION). Bundled-library constants therefore never match. Two or more matches, or
+ * qualifying constants none of which match the file name, throw so nothing is guessed.
+ * @param {string} filePath - Plugin main file
+ * @param {string|null} previousVersion
+ * @returns {string|null} Constant name, or null when the plugin declares none
+ * @throws {Error} If the owner cannot be determined
+ */
+function findPluginVersionConstant(filePath, previousVersion) {
+  if (!previousVersion) return null;
+  const content = fs.readFileSync(filePath, 'utf8');
+  const candidates = [
+    ...content.matchAll(/define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*\)/g),
+  ]
+    .filter((m) => m[4] === previousVersion && !NON_PLUGIN_CONSTANT_RE.test(m[2]))
+    .map((m) => m[2]);
+  if (candidates.length === 0) return null;
+
+  const slugParts = path
+    .basename(filePath, '.php')
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter(Boolean);
+  const owned = candidates.filter((name) => {
+    const parts = name.replace(/_VERSION$/, '').split('_').filter(Boolean);
+    return parts.length > 0 && parts.every((part, i) => slugParts[i] && slugParts[i].startsWith(part));
+  });
+  if (owned.length === 1) return owned[0];
+  throw new Error(
+    `${path.basename(filePath)}: cannot tell which of ${candidates.join(', ')} is the plugin version ` +
+      `(it should be named after the plugin file, e.g. ${slugParts.join('_')}_VERSION). Rename the others and re-run`
+  );
+}
+
+/**
+ * Update the plugin's own version constant (see findPluginVersionConstant).
+ * Spacing and line endings are preserved.
  * @param {string} filePath
  * @param {string} version - New version
  * @param {string|null} previousVersion - Version being replaced
- * @returns {number} Number of constants updated
+ * @returns {number} Number of constants updated (0 or 1)
  */
 function writeVersionConstantsInFile(filePath, version, previousVersion) {
-  if (!previousVersion) return 0;
+  const target = findPluginVersionConstant(filePath, previousVersion);
+  if (!target) return 0;
   const content = fs.readFileSync(filePath, 'utf8');
   const re = /(define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\2\s*,\s*(['"]))([^'"]*)(\4\s*\))/g;
-  const candidates = [...content.matchAll(re)]
-    .filter((m) => m[5] === previousVersion && !NON_PLUGIN_CONSTANT_RE.test(m[3]))
-    .map((m) => m[3]);
-  if (candidates.length === 0) return 0;
-
-  // Prefer the constant named after the plugin file (my-plugin.php -> MY_PLUGIN_VERSION).
-  const slugPrefix = `${path.basename(filePath, '.php').toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_`;
-  const named = candidates.filter((name) => name.startsWith(slugPrefix));
-  const owned = named.length > 0 ? named : candidates;
-  if (owned.length > 1) {
-    throw new Error(
-      `${path.basename(filePath)}: ${owned.join(', ')} all hold ${previousVersion}; cannot tell which is the plugin version. Rename or remove the others and re-run`
-    );
-  }
-
-  const target = owned[0];
   const replaced = content.replace(re, (m, head, q, name, q4, oldV, tail) =>
     name === target && oldV === previousVersion ? `${head}${version}${tail}` : m
   );
@@ -533,5 +563,6 @@ module.exports = {
   writeVersionToReadme,
   getCurrentVersion,
   describeVersionProblem,
+  findPluginVersionConstant,
   writeVersionConstantsInFile,
 };

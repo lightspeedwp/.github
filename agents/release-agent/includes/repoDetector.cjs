@@ -113,7 +113,7 @@ function detectWordPressTheme(repoRoot) {
   // Optionally validate Theme Name header exists
   try {
     const css = fs.readFileSync(styleFile, 'utf8').slice(0, 8192);
-    if (!/Theme\s*Name\s*:/i.test(css)) {
+    if (!/^[ \t]*(?:\/\*+|\*|\/\/|#)?[ \t]*Theme[ \t]+Name[ \t]*:/im.test(css)) {
       return null;
     }
   } catch {
@@ -166,7 +166,7 @@ function findPluginFile(repoRoot) {
     try {
       const filePath = path.join(repoRoot, file);
       const content = fs.readFileSync(filePath, 'utf8').slice(0, 8192);
-      if (/Plugin\s*Name\s*:/i.test(content)) {
+      if (/^[ \t]*(?:\/\*+|\*|\/\/|#)?[ \t]*Plugin[ \t]+Name[ \t]*:/im.test(content)) {
         return filePath;
       }
     } catch {

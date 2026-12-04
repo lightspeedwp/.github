@@ -122,11 +122,11 @@ repository/
 
 **Required files:**
 
-- `VERSION` — Plain text version file
-- `{plugin}.php` — PHP file with plugin header
+- `{plugin}.php` — PHP file with plugin header (`Plugin Name`, `Version`)
 
 **Optional files:**
 
+- `VERSION` — Plain text version file (kept in step when present)
 - `readme.txt` — Plugin readme with "Stable tag: X.Y.Z"
 - `package.json` — npm package manifest
 
@@ -146,11 +146,12 @@ my-plugin/
 
 **Required files:**
 
-- `VERSION` — Plain text version file
-- `style.css` — CSS file with theme header
+- `style.css` — CSS file with theme header (`Theme Name`, `Version`)
 
 **Optional files:**
 
+- `VERSION` — Plain text version file (kept in step when present)
+- `readme.txt` — bumped only when it has a valid `Stable tag`
 - `package.json` — npm package manifest
 
 **Example:**

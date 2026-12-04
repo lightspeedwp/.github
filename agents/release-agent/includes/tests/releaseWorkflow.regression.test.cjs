@@ -219,7 +219,8 @@ describe('release agent regressions (GIT-3060)', () => {
   });
 
   it('does not rewrite DB/API/schema constants that happen to equal the plugin version', () => {
-    const file = path.join(tmp, 'consts.php');
+    fs.mkdirSync(path.join(tmp, 'consts'), { recursive: true });
+    const file = path.join(tmp, 'consts', 'p.php');
     fs.writeFileSync(
       file,
       "<?php\ndefine( 'P_VERSION', '1.0.0' );\ndefine( 'P_DB_VERSION', '1.0.0' );\ndefine( 'P_API_VERSION', '1.0.0' );\n"
@@ -268,12 +269,47 @@ describe('release agent regressions (GIT-3060)', () => {
     const ambiguous = path.join(tmp, 'other.php');
     fs.writeFileSync(
       ambiguous,
-      "<?php\ndefine( 'A_VERSION', '1.0.0' );\ndefine( 'B_VERSION', '1.0.0' );\n"
+      "<?php\ndefine( 'OTHER_VERSION', '1.0.0' );\ndefine( 'OTH_VERSION', '1.0.0' );\n"
     );
     assert.throws(
       () => versionManager.writeVersionConstantsInFile(ambiguous, '1.0.1', '1.0.0'),
-      /cannot tell which is the plugin version/
+      /cannot tell which of OTHER_VERSION, OTH_VERSION is the plugin version/
     );
+  });
+
+  it('matches an abbreviated plugin constant (kwv-enhancements.php -> KWV_ENH_VERSION)', () => {
+    const file = path.join(tmp, 'kwv-enhancements.php');
+    fs.writeFileSync(
+      file,
+      "<?php\ndefine( 'KWV_ENH_VERSION', '1.1.0' );\ndefine( 'THIRD_PARTY_VERSION', '1.1.0' );\n"
+    );
+    versionManager.writeVersionConstantsInFile(file, '1.2.0', '1.1.0');
+    const out = fs.readFileSync(file, 'utf8');
+    assert.ok(
+      out.includes("'KWV_ENH_VERSION', '1.2.0'") && out.includes("'THIRD_PARTY_VERSION', '1.1.0'")
+    );
+  });
+
+  it('leaves the working tree untouched when the plugin constant is ambiguous', async () => {
+    const { root } = makeRepo('ambiguous-plugin', {
+      'p.php':
+        "<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\ndefine( 'X_VERSION', '1.0.0' );\ndefine( 'Y_VERSION', '1.0.0' );\n",
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /cannot tell which of X_VERSION, Y_VERSION is the plugin version/);
+    assert.equal(sh('git status --porcelain', root).trim(), '', 'no file was changed');
+  });
+
+  it('does not treat a plugin that ships a style.css with "Theme Name" in prose as a theme', async () => {
+    const { root } = makeRepo('plugin-with-css', {
+      'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\n',
+      'style.css': '/* Preview Theme Name: Example */\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.steps.map((st) => st.step).join('|'), /Detected: plugin/);
   });
 
   it('does not block a release when readme.txt has no usable Stable tag (theme readme, "trunk")', async () => {
