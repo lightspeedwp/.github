@@ -163,3 +163,5 @@ The following are retained in this document as a clearly marked history note onl
 - repo `file_type`/`title`/`last_updated` + schema — `npm run validate:frontmatter`
 - `tools` YAML list + `file_type: agent` — `validate-agent-frontmatter.js` + `.schemas/frontmatter.schema.json`
 - `AGENTS.md` for working instructions; legacy bespoke entry file retired; canonical `agents/<name>.agent.md` profile — `npm run validate:structure` + `validate:skills`
+
+

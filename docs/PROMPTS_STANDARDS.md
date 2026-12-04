@@ -409,11 +409,6 @@ Repository reference prompts in `prompts/` (repo tooling; not Claude-Code-auto-l
 - [Claude Documentation](https://platform.claude.com/docs/)
 - [Claude Code custom commands](https://code.claude.com/docs/en/skills) and [memory](https://code.claude.com/docs/en/memory)
 
----
-
-**Last Updated:** 2026-12-03
-**Version:** v2.0
-
 ## Rule enforcement (T019)
 
 **Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
@@ -421,3 +416,9 @@ Repository reference prompts in `prompts/` (repo tooling; not Claude-Code-auto-l
 - `file_type: prompt` + repo frontmatter schema — `npm run validate:frontmatter`
 - `language`,`title`,`owners`,`tags`,`status`,`stability`,`domain`, no `references` — `validate-frontmatter.js`
 - markdownlint/prettier; **Claude Code `.claude/commands`/skills `$0`/named-args/sampling-API accuracy — guidance (no validator; `claude plugin validate` for commands)**
+
+
+---
+
+**Last Updated:** 2026-12-03
+**Version:** v2.0

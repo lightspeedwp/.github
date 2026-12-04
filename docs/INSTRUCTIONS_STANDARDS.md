@@ -441,11 +441,6 @@ WCAG 2.2 Level AA for all user-facing content.
 - [CLAUDE.md](../CLAUDE.md)
 - [AGENTS.md](../AGENTS.md)
 
----
-
-**Last Updated:** 2026-12-03
-**Version:** v2.0
-
 ## Rule enforcement (T019)
 
 **Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
@@ -454,3 +449,9 @@ WCAG 2.2 Level AA for all user-facing content.
 - `status` `active/deprecated/draft`, no `archived` — `validate-frontmatter.js`
 - `language` content `en-GB`, `title`/`owners`/`tags`/`stability`/`domain`, no `references` field — `validate-frontmatter.js`
 - links `validate-links`; markdownlint; **Claude Code NOT auto-loading `*.instructions.md` outside `.claude/rules/` — guidance (no validator)**
+
+
+---
+
+**Last Updated:** 2026-12-03
+**Version:** v2.0

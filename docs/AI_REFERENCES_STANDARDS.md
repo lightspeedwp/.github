@@ -508,6 +508,14 @@ See all references: [`ai/`](../../ai/)
 - [Google Gemini Documentation](https://geminicli.com/docs/)
 - [OpenAI API Documentation](https://platform.openai.com/docs/)
 
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- frontmatter; `validate-links`; markdownlint; **latest Claude/Anthropic model facts sourced + dated — guidance (no automated model-version validator; verify current official docs; always bump latest)**
+- no `claude-opus-4-8`/`claude-sonnet-5` stale
+
+
 ---
 
 **Last Updated:** 2026-12-03  
@@ -534,10 +542,3 @@ _Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_
 
 _Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_
 [Org Profile](https://github.com/lightspeedwp/.github/tree/main/profile)
-
-## Rule enforcement (T019)
-
-**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
-
-- frontmatter; `validate-links`; markdownlint; **latest Claude/Anthropic model facts sourced + dated — guidance (no automated model-version validator; verify current official docs; always bump latest)**
-- no `claude-opus-4-8`/`claude-sonnet-5` stale
