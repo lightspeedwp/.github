@@ -3,7 +3,7 @@ file_type: "instructions"
 title: "Automation Standards"
 description: "Comprehensive standards for GitHub automation agents, workflows, and repository health management"
 version: "v1.0"
-last_updated: "2026-09-22""
+last_updated: "2026-12-05"
 owners: ["GitHub Community Health Team"]
 tags:
   ["automation", "agents", "workflows", "github-actions", "release", "labeling"]
@@ -124,7 +124,7 @@ in the matching top-level source folders described in
 
 ### Agent Specification Format
 
-All agents must have both a specification file (`.agent.md`) and implementation (`.agent.js`).
+Every agent must have a canonical specification file, `agents/<name>.agent.md`. An implementation file (`.agent.js`) is required only where the agent has executable code; a documentation-only agent is valid with the specification alone.
 
 **Agent Specification Template:**
 

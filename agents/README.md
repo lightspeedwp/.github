@@ -3,7 +3,7 @@ file_type: index
 title: Agent Specifications Library
 description: Centralized repository of portable agent specification and implementation files
 created_date: "2026-08-29"
-last_updated: "2026-08-29"
+last_updated: "2026-12-05"
 status: active
 domain: governance
 stability: stable
@@ -13,7 +13,7 @@ owners: ["lightspeedwp/maintainers"]
 
 # Agent Specifications Library
 
-This directory contains portable agent specifications (`.agent.md` files) and their corresponding implementation folders. Each agent has both a specification file documenting its purpose and behavior, and an implementation folder containing code, configuration, and templates.
+This directory contains portable agent specifications (`.agent.md` files) and their corresponding implementation folders. Each agent has a specification file (`agents/<name>.agent.md`) documenting its purpose and behavior; an implementation folder exists only where the agent has executable code.
 
 ## Overview
 

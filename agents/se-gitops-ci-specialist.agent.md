@@ -164,11 +164,11 @@ main:
      kubectl --context "$ctx" get secret "$SECRET_NAME" -o wide
    done
 
-   # Compare one verified non-secret ConfigMap key across contexts (set KEY first; never for Secrets)
+   # Compare one verified non-secret ConfigMap key across contexts (set KEY first; dots in the key, as in config.yaml, are escaped; never for Secrets)
    KEY=LOG_LEVEL
    for ctx in staging production; do
      printf '%s: ' "$ctx"
-     kubectl --context "$ctx" get configmap "$CM_NAME" -o jsonpath="{.data.$KEY}"
+     kubectl --context "$ctx" get configmap "$CM_NAME" -o jsonpath="{.data.${KEY//./\\.}}"
      echo
    done
    ```

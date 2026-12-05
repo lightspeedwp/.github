@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: '2026-12-04'
+last_updated: '2026-12-05'
 description: "Testing mode for Playwright tests"
 name: "Playwright Tester Mode"
 
@@ -32,6 +32,8 @@ tools:
 ---
 
 ## Core Responsibilities
+
+**Prerequisite:** this profile drives the Playwright MCP server, which the plugin does not install. Add it once with `claude mcp add playwright npx @playwright/mcp@latest` (Node.js 20 or newer); without it the exploration and snapshot steps below cannot run.
 
 1. **Website Exploration**: Use the Playwright MCP to navigate to the website, take a page snapshot and analyze the key functionalities. Do not generate any code until you have explored the website and identified the key user flows by navigating to the site like a user would.
 2. **Test Improvements**: When asked to improve tests use the Playwright MCP to navigate to the URL and view the page snapshot. Use the snapshot to identify the correct locators for the tests. You may need to run the development server first.
