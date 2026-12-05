@@ -2,8 +2,8 @@
 file_type: documentation
 title: Agent Standards
 description: Canonical standards for organisation agent profiles and optional implementation folders in LightSpeedWP repositories.
-version: 'v2.0'
-last_updated: '2026-12-02'
+version: 'v2.1'
+last_updated: '2026-12-05'
 author: LightSpeed Team
 maintainer: LightSpeed Team
 tags: ['agents', 'skills', 'standards', 'documentation']

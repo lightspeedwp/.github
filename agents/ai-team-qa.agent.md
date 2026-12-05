@@ -12,6 +12,14 @@ tools:
   - search
   - execute
   - web
+  - mcp__github__issue_read
+  - github/issue_read
+  - mcp__github__issue_write
+  - github/issue_write
+  - mcp__github__add_issue_comment
+  - github/add_issue_comment
+  - mcp__github__search_issues
+  - github/search_issues
 description: 'Optional AI QA engineer (Ivy). Use when testing behavior, running automated or exploratory checks, filing reproducible bugs, verifying fixes, or providing release confidence for changes that warrant dedicated QA.'
 ---
 

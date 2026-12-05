@@ -153,10 +153,12 @@ main:
 
    ```bash
    # Compare staging vs production (metadata/names only; never print Secret values)
-   # Set these first: the names of the ConfigMap and Secret to compare
+   # Set these first: your kubeconfig context names and the ConfigMap and Secret to compare
+   CTX_STAGING=staging
+   CTX_PROD=production
    CM_NAME=my-configmap
    SECRET_NAME=my-secret
-   for ctx in staging production; do
+   for ctx in "$CTX_STAGING" "$CTX_PROD"; do
      echo "== $ctx"
      kubectl --context "$ctx" get configmap
      kubectl --context "$ctx" get secrets
@@ -164,9 +166,12 @@ main:
      kubectl --context "$ctx" get secret "$SECRET_NAME" -o wide
    done
 
-   # Compare one verified non-secret ConfigMap key across contexts (set KEY first; dots in the key, as in config.yaml, are escaped; a missing key is an error, not an empty value; never for Secrets)
+   # Compare one verified non-secret ConfigMap key across contexts (set KEY first; dots in the key,
+   # as in config.yaml, are escaped; a missing key is an error, not an empty value; never for
+   # Secrets). This reads `data` only: keys stored under `binaryData` are out of scope, so an
+   # error for such a key does not mean the key is missing.
    KEY=LOG_LEVEL
-   for ctx in staging production; do
+   for ctx in "$CTX_STAGING" "$CTX_PROD"; do
      printf '%s: ' "$ctx"
      kubectl --context "$ctx" get configmap "$CM_NAME" --allow-missing-template-keys=false -o jsonpath="{.data.${KEY//./\\.}}"
      echo

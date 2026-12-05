@@ -14,6 +14,20 @@ tools:
   - search
   - execute
   - web
+  - mcp__github__issue_read
+  - github/issue_read
+  - mcp__github__list_issues
+  - github/list_issues
+  - mcp__github__search_issues
+  - github/search_issues
+  - mcp__github__add_issue_comment
+  - github/add_issue_comment
+  - mcp__github__pull_request_read
+  - github/pull_request_read
+  - mcp__github__list_pull_requests
+  - github/list_pull_requests
+  - mcp__github__merge_pull_request
+  - github/merge_pull_request
 description: 'AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing and merging pull requests. Never writes application code.'
 ---
 

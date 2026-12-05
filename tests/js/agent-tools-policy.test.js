@@ -119,6 +119,11 @@ describe('tool list parsing', () => {
     expect(retired).toEqual(['create_issue', 'mcp__github__get_issue']);
   });
 
+  it('treats the all-tools wildcard as a violation for restricted profiles', () => {
+    expect(toolsOf("name: x\ntools: ['*']\n")).toContain('*');
+    expect(toolsOf('name: x\ntools:\n  - "*"\n')).toContain('*');
+  });
+
   it('flags Copilot file-editing identifiers as well as Claude Code names', () => {
     const tools = toolsOf('name: x\ntools:\n  - edit/editFiles\n  - new\n  - Bash\n') || [];
     expect(tools.filter((tool) => FILE_EDIT_TOOLS.includes(tool))).toEqual([
@@ -145,6 +150,7 @@ describe('agent tool permissions', () => {
     '%s holds no file-mutating tool',
     (name, forbidden) => {
       const tools = toolsOf(frontmatterOf(path.join(agentsDir, name))) || [];
+      expect(tools).not.toContain('*');
       expect(tools.filter((tool) => forbidden.includes(tool))).toEqual([]);
     }
   );

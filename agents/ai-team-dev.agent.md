@@ -15,6 +15,14 @@ tools:
   - search
   - execute
   - web
+  - mcp__github__issue_read
+  - github/issue_read
+  - mcp__github__pull_request_read
+  - github/pull_request_read
+  - mcp__github__create_pull_request
+  - github/create_pull_request
+  - mcp__github__update_pull_request
+  - github/update_pull_request
 description: 'AI development team (Nova, Sage, Milo). Use when implementing features, fixing bugs, writing tests, improving user experience, or preparing a pull request across the project''s actual stack.'
 ---
 

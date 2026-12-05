@@ -19,6 +19,8 @@ tools:
   - web
   - playwright
   - mcp__playwright__*
+  - context7
+  - mcp__context7__*
 ---
 
 # Blueprint Mode v39
