@@ -13,7 +13,7 @@ owners: ["lightspeedwp/maintainers"]
 
 # Agent Specifications Library
 
-This directory contains portable agent specifications (`.agent.md` files) and their corresponding implementation folders. Each agent has a specification file (`agents/<name>.agent.md`) documenting its purpose and behavior; an implementation folder exists only where the agent has executable code.
+This directory contains portable agent specifications (`.agent.md` files) and their corresponding implementation folders. Each agent has a specification file (`agents/<name>.agent.md`) documenting its purpose and behavior; an implementation folder (`agents/<name>/`) is optional and is required only where the agent has executable code; a profile-only agent may still keep supporting assets there.
 
 ## Overview
 

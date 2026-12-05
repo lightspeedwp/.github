@@ -66,7 +66,7 @@ These come from the platform (GitHub Copilot / Claude Code), not from this repos
 | `name`        | Claude Code: yes; GitHub: optional | Unique; at most 256 characters; cannot contain `:`.                                                                         |
 | `description` | Yes on both                        | The only field GitHub requires. Claude Code warns when combined subagent descriptions exceed 15,000 tokens.                 |
 | `tools`       | No                                 | Write as a **YAML list**. Both platforms accept a comma-separated string, but repository validators reject the string form. |
-| `model`       | No                                 | Omit to inherit the default.                                                                                                |
+| `model`       | No                                 | Omit to inherit the default. Names differ per host (`sonnet` is a Claude Code alias; Copilot lists identifiers such as `claude-sonnet-5`), so profiles here omit it. |
 
 Claude Code supports further optional fields (`disallowedTools`, `permissionMode`, `mcpServers`, `hooks`, `skills`, `memory`, `maxTurns`, `isolation`, `background`, and others); GitHub supports `target`, `disable-model-invocation`, `user-invocable`, `mcp-servers`, `metadata`. Use only fields both platforms can read unless a platform-specific field is intentional. `tools` as a list is **Enforced** by `scripts/validation/validate-agent-frontmatter.js` against `.schemas/frontmatter.schema.json`; the rest are **Guidance only** (gap for T020). On GitHub, tool aliases are `execute`, `read`, `edit`, `search`, `agent`, `web`, `todo`; all unrecognized tool names are ignored, and repository validators check list form, not alias values.
 

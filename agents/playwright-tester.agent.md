@@ -4,7 +4,6 @@ last_updated: '2026-12-05'
 description: "Testing mode for Playwright tests"
 name: "Playwright Tester Mode"
 
-model: sonnet
 tools:
   - mcp__playwright__*
   - Read

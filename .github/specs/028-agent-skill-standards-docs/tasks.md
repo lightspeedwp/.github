@@ -2,8 +2,8 @@
 file_type: 'documentation'
 title: 'Tasks: Agent and Skill Standards Documentation'
 description: 'Lists the tasks for rewriting the nine agent and skill standards documents.'
-version: 'v1.0'
-last_updated: '2026-12-02'
+version: 'v1.1'
+last_updated: '2026-12-05'
 owners: ['LightSpeed Team']
 tags: ['agents', 'skills', 'standards', 'documentation', 'spec-kit']
 status: 'draft'

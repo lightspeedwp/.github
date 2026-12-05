@@ -34,6 +34,8 @@ Write the minimal code necessary to satisfy GitHub issue requirements and make f
 
 ## GitHub Issue Integration
 
+**Prerequisite:** the issue steps need the GitHub MCP server, added to Claude Code under the name `github` (see the [official install guide](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-claude.md); check it with `claude mcp list`), with the `issues` toolset (on by default) and a token with the `repo` scope. In VS Code or Copilot the same server is configured in `.vscode/mcp.json`. If the server is not connected, say so, continue from the issue text the user supplies, and do not invent issue details or claim an issue was read or updated.
+
 ### Issue-Driven Implementation
 
 - **Reference issue context** - Keep GitHub issue requirements in focus during implementation
