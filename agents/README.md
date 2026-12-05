@@ -218,11 +218,9 @@ Each implementation folder includes a link back to its specification file.
 
 When creating a new agent:
 
-1. **Create implementation folder:** `agents/{name}-agent/` or `agents/{name}/`
-2. **Create agent definition:** `{name}-agent/AGENT.md` or `SKILL.md`
-3. **Create spec file:** `agents/{name}.agent.md`
-4. **Add cross-references:** Link spec to implementation and vice versa
-5. **Run validation:** `npm run validate:agents`
+1. **Create spec file:** `agents/{name}.agent.md` (always; this is the canonical agent definition)
+2. **If the agent has executable code:** create the implementation folder `agents/{name}-agent/` or `agents/{name}/`, add its `SKILL.md` where it exposes a skill, and link the spec and the implementation to each other
+3. **Run validation:** `npm run validate:agents`
 
 ## Related Documentation
 

@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-04"
+last_updated: "2026-12-05"
 description: "Expert assistant for PHP MCP server development using the official PHP SDK with attribute-based discovery"
 name: "PHP MCP Expert"
 tools:
@@ -11,6 +11,11 @@ tools:
   - Write
   - Bash
   - WebFetch
+  - read
+  - edit
+  - search
+  - execute
+  - web
 
 ---
 

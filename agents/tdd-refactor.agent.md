@@ -12,6 +12,7 @@ tools:
   - Bash
   - mcp__github__issue_read
   - mcp__github__issue_write
+  - mcp__github__add_issue_comment
   - mcp__github__list_issues
   - mcp__github__search_issues
   - github/*

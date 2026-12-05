@@ -11,6 +11,11 @@ tools:
   - Write
   - Bash
   - WebFetch
+  - read
+  - edit
+  - search
+  - execute
+  - web
   - sequential_thinking
   - mcp__sequential-thinking__*
 ---

@@ -11,6 +11,8 @@ tools:
   - Glob
   - Bash
   - Agent
+  - execute
+  - agent
   - WebFetch
   - search/codebase
   - web/fetch

@@ -8,6 +8,10 @@ tools:
   - Glob
   - Bash
   - WebFetch
+  - read
+  - search
+  - execute
+  - web
 description: 'Optional AI QA engineer (Ivy). Use when testing behavior, running automated or exploratory checks, filing reproducible bugs, verifying fixes, or providing release confidence for changes that warrant dedicated QA.'
 ---
 

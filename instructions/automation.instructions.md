@@ -233,7 +233,7 @@ module.exports = { main };
 
 ### Agent Testing
 
-All agents must have corresponding test files:
+Every agent with executable code must have corresponding test files; a profile-only agent is covered by profile validation (`npm run validate:agents`) instead:
 
 ```javascript
 // __tests__/agent-name.test.js

@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-04"
+last_updated: "2026-12-05"
 name: 'ai-team-dev'
 tools:
   - Read
@@ -10,6 +10,11 @@ tools:
   - Write
   - Bash
   - WebFetch
+  - read
+  - edit
+  - search
+  - execute
+  - web
 description: 'AI development team (Nova, Sage, Milo). Use when implementing features, fixing bugs, writing tests, improving user experience, or preparing a pull request across the project''s actual stack.'
 ---
 
