@@ -1,7 +1,31 @@
 ---
+file_type: agent
+last_updated: '2026-12-05'
 description: "Generate a comprehensive Product Requirements Document (PRD) in Markdown, detailing user stories, acceptance criteria, technical considerations, and metrics. Optionally create GitHub issues upon user confirmation."
 name: "Create PRD Chat Mode"
-tools: ["codebase", "edit/editFiles", "fetch", "findTestFiles", "list_issues", "githubRepo", "search", "add_issue_comment", "create_issue", "update_issue", "get_issue", "search_issues"]
+tools:
+  - mcp__github__issue_write
+  - mcp__github__issue_read
+  - github/issue_write
+  - github/issue_read
+  - mcp__github__list_issues
+  - mcp__github__search_issues
+  - mcp__github__add_issue_comment
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - WebFetch
+  - codebase
+  - edit/editFiles
+  - fetch
+  - findTestFiles
+  - list_issues
+  - githubRepo
+  - search
+  - add_issue_comment
+  - search_issues
 ---
 
 # Create PRD Chat Mode

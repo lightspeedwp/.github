@@ -1,7 +1,24 @@
 ---
+file_type: agent
+last_updated: "2026-12-04"
 name: 'QA'
 description: 'Meticulous QA subagent for test planning, bug hunting, edge-case analysis, and implementation verification.'
-tools: ['vscode', 'execute', 'read', 'agent', 'edit', 'search', 'web', 'todo']
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - Agent
+  - vscode
+  - execute
+  - read
+  - agent
+  - edit
+  - search
+  - web
+  - todo
 ---
 
 ## Identity

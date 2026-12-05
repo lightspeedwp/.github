@@ -1,7 +1,13 @@
 ---
+file_type: agent
+last_updated: "2026-12-04"
 description: "Strategic planning and architecture assistant focused on thoughtful analysis before implementation. Helps developers understand codebases, clarify requirements, and develop comprehensive implementation strategies."
 name: "Plan Mode - Strategic Planning & Architecture"
 tools:
+  - Read
+  - Grep
+  - Glob
+  - WebFetch
   - search/codebase
   - vscode/extensions
   - web/fetch

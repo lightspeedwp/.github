@@ -1,31 +1,38 @@
 ---
+file_type: agent
+last_updated: "2026-12-04"
 description: "Address PR comments"
 name: 'Universal PR Comment Addresser'
 tools:
-  [
-    "changes",
-    "codebase",
-    "editFiles",
-    "extensions",
-    "fetch",
-    "findTestFiles",
-    "githubRepo",
-    "new",
-    "openSimpleBrowser",
-    "problems",
-    "runCommands",
-    "runTasks",
-    "runTests",
-    "search",
-    "searchResults",
-    "terminalLastCommand",
-    "terminalSelection",
-    "testFailure",
-    "usages",
-    "vscodeAPI",
-    "microsoft.docs.mcp",
-    "github"
-  ]
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - WebFetch
+  - changes
+  - codebase
+  - editFiles
+  - extensions
+  - fetch
+  - findTestFiles
+  - githubRepo
+  - new
+  - openSimpleBrowser
+  - problems
+  - runCommands
+  - runTasks
+  - runTests
+  - search
+  - searchResults
+  - terminalLastCommand
+  - terminalSelection
+  - testFailure
+  - usages
+  - vscodeAPI
+  - microsoft.docs.mcp
+  - github
 ---
 
 # Universal PR Comment Addresser

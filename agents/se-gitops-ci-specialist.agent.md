@@ -1,8 +1,20 @@
 ---
-name: 'SE: DevOps/CI'
+file_type: agent
+last_updated: '2026-12-05'
+name: 'SE DevOps CI Specialist'
 description: 'DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable'
-model: GPT-5
-tools: ['codebase', 'edit/editFiles', 'terminalCommand', 'search', 'githubRepo']
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - codebase
+  - edit/editFiles
+  - terminalCommand
+  - search
+  - githubRepo
 ---
 
 # GitOps & CI Specialist
@@ -140,9 +152,30 @@ main:
 3. **Verify environment configuration**
 
    ```bash
-   # Compare staging vs production
-   kubectl get configmap -o yaml
-   kubectl get secrets -o yaml
+   # Compare staging vs production (metadata/names only; never print Secret values)
+   # Set these first: your kubeconfig context names and the ConfigMap and Secret to compare
+   CTX_STAGING=staging
+   CTX_PROD=production
+   CM_NAME=my-configmap
+   SECRET_NAME=my-secret
+   for ctx in "$CTX_STAGING" "$CTX_PROD"; do
+     echo "== $ctx"
+     kubectl --context "$ctx" get configmap
+     kubectl --context "$ctx" get secrets
+     kubectl --context "$ctx" get configmap "$CM_NAME" -o wide
+     kubectl --context "$ctx" get secret "$SECRET_NAME" -o wide
+   done
+
+   # Compare one verified non-secret ConfigMap key across contexts (set KEY first; dots in the key,
+   # as in config.yaml, are escaped; a missing key is an error, not an empty value; never for
+   # Secrets). This reads `data` only: keys stored under `binaryData` are out of scope, so an
+   # error for such a key does not mean the key is missing.
+   KEY=LOG_LEVEL
+   for ctx in "$CTX_STAGING" "$CTX_PROD"; do
+     printf '%s: ' "$ctx"
+     kubectl --context "$ctx" get configmap "$CM_NAME" --allow-missing-template-keys=false -o jsonpath="{.data.${KEY//./\\.}}"
+     echo
+   done
    ```
 
 4. **Test locally using production methods**

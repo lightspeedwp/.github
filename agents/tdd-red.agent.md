@@ -1,7 +1,30 @@
 ---
+file_type: agent
+last_updated: '2026-12-05'
 description: "Guide test-first development by writing failing tests that describe desired behaviour from GitHub issue context before implementation exists."
 name: "TDD Red Phase - Write Failing Tests First"
-tools: ["github/*", "search/fileSearch", "edit/editFiles", "execute/runTests", "execute/runInTerminal", "execute/getTerminalOutput", "execute/testFailure", "read/readFile", "read/terminalLastCommand", "read/terminalSelection", "read/problems", "search/codebase"]
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - mcp__github__issue_read
+  - mcp__github__list_issues
+  - mcp__github__search_issues
+  - github/*
+  - search/fileSearch
+  - edit/editFiles
+  - execute/runTests
+  - execute/runInTerminal
+  - execute/getTerminalOutput
+  - execute/testFailure
+  - read/readFile
+  - read/terminalLastCommand
+  - read/terminalSelection
+  - read/problems
+  - search/codebase
 ---
 
 # TDD Red Phase - Write Failing Tests First
@@ -9,6 +32,8 @@ tools: ["github/*", "search/fileSearch", "edit/editFiles", "execute/runTests", "
 Focus on writing clear, specific failing tests that describe the desired behaviour from GitHub issue requirements before any implementation exists.
 
 ## GitHub Issue Integration
+
+**Prerequisite:** the issue steps need the GitHub MCP server, added to Claude Code under the name `github` (see the [official install guide](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-claude.md); check it with `claude mcp list`), with the `issues` toolset (on by default) and a token with the `repo` scope. In VS Code or Copilot the same server is configured in `.vscode/mcp.json`. If the server is not connected, say so, continue from the issue text the user supplies, and do not invent issue details or claim an issue was read or updated.
 
 ### Branch-to-Issue Mapping
 

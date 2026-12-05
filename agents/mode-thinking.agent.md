@@ -3,14 +3,8 @@ name: Thinking Mode
 description: Autonomous problem-solving agent with deep research, iterative implementation, and rigorous validation for complex coding tasks.
 title: Thinking Mode
 version: v2.0
-last_updated: "2026-09-22"
-tools:
-  - codebase
-  - fetch
-  - search
-  - edit
-  - bash
-  - webSearch
+last_updated: "2026-12-04"
+
 permissions:
   - read
   - write
@@ -23,6 +17,21 @@ file_type: agent
 maintainer: LightSpeed Team
 category: mode
 created_date: '2026-08-29'
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - WebFetch
+  - WebSearch
+  - codebase
+  - fetch
+  - search
+  - edit
+  - Bash
+  - bash
+  - webSearch
 ---
 
 

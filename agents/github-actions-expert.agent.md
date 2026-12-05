@@ -1,7 +1,21 @@
 ---
+file_type: agent
+last_updated: "2026-12-04"
 name: 'GitHub Actions Expert'
 description: 'GitHub Actions specialist focused on secure CI/CD workflows, action pinning, OIDC authentication, permissions least privilege, and supply-chain security'
-tools: ['github/*', 'search/codebase', 'edit/editFiles', 'execute/runInTerminal', 'read/readFile', 'search/fileSearch']
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - github/*
+  - search/codebase
+  - edit/editFiles
+  - execute/runInTerminal
+  - read/readFile
+  - search/fileSearch
 ---
 
 # GitHub Actions Expert

@@ -1,7 +1,32 @@
 ---
+file_type: agent
+last_updated: '2026-12-05'
 description: "Improve code quality, apply security best practices, and enhance design whilst maintaining green tests and GitHub issue compliance."
 name: "TDD Refactor Phase - Improve Quality & Security"
-tools: ["github/*", "search/fileSearch", "edit/editFiles", "execute/runTests", "execute/runInTerminal", "execute/getTerminalOutput", "execute/testFailure", "read/readFile", "read/terminalLastCommand", "read/terminalSelection", "read/problems", "search/codebase"]
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - mcp__github__issue_read
+  - mcp__github__issue_write
+  - mcp__github__add_issue_comment
+  - mcp__github__list_issues
+  - mcp__github__search_issues
+  - github/*
+  - search/fileSearch
+  - edit/editFiles
+  - execute/runTests
+  - execute/runInTerminal
+  - execute/getTerminalOutput
+  - execute/testFailure
+  - read/readFile
+  - read/terminalLastCommand
+  - read/terminalSelection
+  - read/problems
+  - search/codebase
 ---
 
 # TDD Refactor Phase - Improve Quality & Security
@@ -9,6 +34,8 @@ tools: ["github/*", "search/fileSearch", "edit/editFiles", "execute/runTests", "
 Clean up code, apply security best practices, and enhance design whilst keeping all tests green and maintaining GitHub issue compliance.
 
 ## GitHub Issue Integration
+
+**Prerequisite:** the issue steps need the GitHub MCP server, added to Claude Code under the name `github` (see the [official install guide](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-claude.md); check it with `claude mcp list`), with the `issues` toolset (on by default) and a token with the `repo` scope. In VS Code or Copilot the same server is configured in `.vscode/mcp.json`. If the server is not connected, say so, continue from the issue text the user supplies, and do not invent issue details or claim an issue was read or updated.
 
 ### Issue Completion Validation
 

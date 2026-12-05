@@ -1,7 +1,19 @@
 ---
+file_type: agent
+last_updated: "2026-12-04"
 description: "Generate an implementation plan for new features or refactoring existing code."
 name: "Planning mode instructions"
-tools: ["codebase", "fetch", "findTestFiles", "githubRepo", "search", "usages"]
+tools:
+  - Read
+  - Grep
+  - Glob
+  - WebFetch
+  - codebase
+  - fetch
+  - findTestFiles
+  - githubRepo
+  - search
+  - usages
 ---
 
 # Planning mode instructions
