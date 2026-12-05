@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-01"
+last_updated: "2026-12-05"
 description: "Task research specialist for comprehensive project analysis - Brought to you by microsoft/edge-ai"
 name: "Task Researcher Instructions"
 tools:
@@ -9,7 +9,6 @@ tools:
   - Glob
   - Edit
   - Write
-  - Bash
   - WebFetch
   - changes
   - codebase
@@ -21,13 +20,10 @@ tools:
   - new
   - openSimpleBrowser
   - problems
-  - runCommands
   - runNotebooks
   - runTests
   - search
   - searchResults
-  - terminalLastCommand
-  - terminalSelection
   - testFailure
   - usages
   - vscodeAPI

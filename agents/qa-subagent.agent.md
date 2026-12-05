@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-01"
+last_updated: "2026-12-04"
 name: 'QA'
 description: 'Meticulous QA subagent for test planning, bug hunting, edge-case analysis, and implementation verification.'
 tools:

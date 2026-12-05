@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: '2026-12-04'
+last_updated: '2026-12-05'
 name: 'SE DevOps CI Specialist'
 description: 'DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable'
 tools:
@@ -153,17 +153,23 @@ main:
 
    ```bash
    # Compare staging vs production (metadata/names only; never print Secret values)
+   # Set these first: the names of the ConfigMap and Secret to compare
+   CM_NAME=my-configmap
+   SECRET_NAME=my-secret
    for ctx in staging production; do
      echo "== $ctx"
      kubectl --context "$ctx" get configmap
      kubectl --context "$ctx" get secrets
-     kubectl --context "$ctx" get configmap <configmap-name> -o wide
-     kubectl --context "$ctx" get secret <secret-name> -o wide
+     kubectl --context "$ctx" get configmap "$CM_NAME" -o wide
+     kubectl --context "$ctx" get secret "$SECRET_NAME" -o wide
    done
 
-   # Compare selected, verified non-secret ConfigMap values (replace KEY; never do this for Secrets)
+   # Compare one verified non-secret ConfigMap key across contexts (set KEY first; never for Secrets)
+   KEY=LOG_LEVEL
    for ctx in staging production; do
-     printf '%s: ' "$ctx"; kubectl --context "$ctx" get configmap <configmap-name> -o jsonpath='{.data.KEY}'; echo
+     printf '%s: ' "$ctx"
+     kubectl --context "$ctx" get configmap "$CM_NAME" -o jsonpath="{.data.$KEY}"
+     echo
    done
    ```
 

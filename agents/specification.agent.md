@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-01"
+last_updated: "2026-12-04"
 description: 'Generate or update specification documents for new or existing functionality.'
 name: 'Specification'
 tools:

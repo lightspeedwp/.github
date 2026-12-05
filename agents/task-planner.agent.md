@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-01"
+last_updated: "2026-12-05"
 description: "Task planner for creating actionable implementation plans - Brought to you by microsoft/edge-ai"
 name: "Task Planner Instructions"
 tools:
@@ -9,7 +9,6 @@ tools:
   - Glob
   - Edit
   - Write
-  - Bash
   - WebFetch
   - changes
   - search/codebase
@@ -21,13 +20,10 @@ tools:
   - new
   - openSimpleBrowser
   - problems
-  - runCommands
   - runNotebooks
   - runTests
   - search
   - search/searchResults
-  - runCommands/terminalLastCommand
-  - runCommands/terminalSelection
   - testFailure
   - usages
   - vscodeAPI

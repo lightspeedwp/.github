@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-01"
+last_updated: "2026-12-04"
 description: "Address PR comments"
 name: 'Universal PR Comment Addresser'
 tools:

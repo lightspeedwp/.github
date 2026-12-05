@@ -41,7 +41,16 @@ const FILE_EDIT_TOOLS = [
   'runNotebooks',
 ];
 // Anything that can change files, including running commands.
-const MUTATING_TOOLS = [...FILE_EDIT_TOOLS, 'Bash', 'runCommands', 'runTasks', 'runTests'];
+const COMMAND_TOOLS = [
+  'Bash',
+  'execute',
+  'execute/runInTerminal',
+  'execute/runTask',
+  'runCommands',
+  'runTasks',
+  'runTests',
+];
+const MUTATING_TOOLS = [...FILE_EDIT_TOOLS, ...COMMAND_TOOLS];
 
 // Profiles whose own text says they never change files; they must not hold a mutating tool.
 const READ_ONLY_PROFILES = {
@@ -90,6 +99,26 @@ describe('tool list parsing', () => {
     expect(tools.filter((tool) => MUTATING_TOOLS.includes(tool))).toEqual(['Edit']);
   });
 
+  it('flags command-execution identifiers from both providers', () => {
+    const tools =
+      toolsOf('name: x\ntools:\n  - execute\n  - execute/runInTerminal\n  - Read\n') || [];
+    expect(tools.filter((tool) => MUTATING_TOOLS.includes(tool))).toEqual([
+      'execute',
+      'execute/runInTerminal',
+    ]);
+  });
+
+  it('flags retired GitHub tool names written bare or with the mcp prefix', () => {
+    const tools =
+      toolsOf(
+        'name: x\ntools:\n  - create_issue\n  - mcp__github__get_issue\n  - issue_write\n  - issue_read\n'
+      ) || [];
+    const retired = tools.filter((tool) =>
+      RETIRED_GITHUB_TOOLS.some((name) => tool === name || tool === `mcp__github__${name}`)
+    );
+    expect(retired).toEqual(['create_issue', 'mcp__github__get_issue']);
+  });
+
   it('flags Copilot file-editing identifiers as well as Claude Code names', () => {
     const tools = toolsOf('name: x\ntools:\n  - edit/editFiles\n  - new\n  - Bash\n') || [];
     expect(tools.filter((tool) => FILE_EDIT_TOOLS.includes(tool))).toEqual([
@@ -107,7 +136,7 @@ describe('agent tool permissions', () => {
   it.each(agentFiles)('$name does not allow retired GitHub MCP tools', ({ file }) => {
     const tools = toolsOf(frontmatterOf(file)) || [];
     const retired = tools.filter((tool) =>
-      RETIRED_GITHUB_TOOLS.some((name) => tool === `mcp__github__${name}`)
+      RETIRED_GITHUB_TOOLS.some((name) => tool === name || tool === `mcp__github__${name}`)
     );
     expect(retired).toEqual([]);
   });
