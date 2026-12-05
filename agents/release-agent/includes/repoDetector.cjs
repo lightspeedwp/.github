@@ -13,18 +13,20 @@ const path = require('path');
  * @throws {Error} If repo type cannot be determined
  */
 function detectRepoType(repoRoot = process.cwd()) {
-  const controlPlaneConfig = detectControlPlane(repoRoot);
-  if (controlPlaneConfig) return controlPlaneConfig;
+  // Prefer WordPress theme/plugin detection before control-plane to avoid
+  // .github + VERSION + package.json repos being misclassified (GIT-3060).
+  const themeConfig = detectWordPressTheme(repoRoot);
+  if (themeConfig) return themeConfig;
 
   const pluginConfig = detectWordPressPlugin(repoRoot);
   if (pluginConfig) return pluginConfig;
 
-  const themeConfig = detectWordPressTheme(repoRoot);
-  if (themeConfig) return themeConfig;
+  const controlPlaneConfig = detectControlPlane(repoRoot);
+  if (controlPlaneConfig) return controlPlaneConfig;
 
   throw new Error(
     `Unable to detect repository type at ${repoRoot}. ` +
-    'Expected control-plane (.github), WordPress plugin, or WordPress theme.'
+      'Expected WordPress theme, WordPress plugin, or control-plane (.github).'
   );
 }
 
@@ -65,19 +67,18 @@ function detectWordPressPlugin(repoRoot) {
   const readmeFile = path.join(repoRoot, 'readme.txt');
   const packageJsonFile = path.join(repoRoot, 'package.json');
 
-  // Must have VERSION file
-  if (!fs.existsSync(versionFile)) return null;
-
   // Look for plugin file (*.php with plugin header)
   const pluginFile = findPluginFile(repoRoot);
   if (!pluginFile) return null;
 
-  const versionFiles = ['VERSION'];
+  const versionFiles = [];
+  if (fs.existsSync(versionFile)) {
+    versionFiles.push('VERSION');
+  }
 
-  // Only add plugin file
+  // Add plugin file
   versionFiles.push(path.basename(pluginFile));
 
-  // Only add optional files if they exist
   if (fs.existsSync(packageJsonFile)) {
     versionFiles.push('package.json');
   }
@@ -105,16 +106,33 @@ function detectWordPressTheme(repoRoot) {
   const versionFile = path.join(repoRoot, 'VERSION');
   const styleFile = path.join(repoRoot, 'style.css');
 
-  // Must have VERSION and style.css
-  if (!fs.existsSync(versionFile) || !fs.existsSync(styleFile)) {
+  // Must have style.css (Theme Name checked by presence + later validation; keep simple)
+  if (!fs.existsSync(styleFile)) {
+    return null;
+  }
+  // Optionally validate Theme Name header exists
+  try {
+    const css = fs.readFileSync(styleFile, 'utf8').slice(0, 8192);
+    if (!/^[ \t]*(?:<\?php[ \t]*)?(?:\/\*+|\*+|\/\/|#)*[ \t]*Theme[ \t]+Name[ \t]*:/im.test(css)) {
+      return null;
+    }
+  } catch {
     return null;
   }
 
-  const versionFiles = ['VERSION', 'style.css'];
+  const versionFiles = ['style.css'];
+  if (fs.existsSync(versionFile)) {
+    versionFiles.unshift('VERSION');
+  }
 
   const packageJsonFile = path.join(repoRoot, 'package.json');
   if (fs.existsSync(packageJsonFile)) {
     versionFiles.push('package.json');
+  }
+
+  const readmeFile = path.join(repoRoot, 'readme.txt');
+  if (fs.existsSync(readmeFile)) {
+    versionFiles.push('readme.txt');
   }
 
   return {
@@ -122,7 +140,7 @@ function detectWordPressTheme(repoRoot) {
     root: repoRoot,
     versionFiles,
     mainFile: styleFile,
-    readmeFile: null,
+    readmeFile: fs.existsSync(readmeFile) ? readmeFile : null,
     workspace: null,
   };
 }
@@ -134,17 +152,27 @@ function detectWordPressTheme(repoRoot) {
  * @returns {string|null}
  */
 function findPluginFile(repoRoot) {
-  const phpFiles = fs
-    .readdirSync(repoRoot)
-    .filter((file) => file.endsWith('.php'));
+  if (!repoRoot || typeof repoRoot !== 'string') {
+    throw new TypeError('findPluginFile requires the repository root path');
+  }
+  let phpFiles;
+  try {
+    phpFiles = fs.readdirSync(repoRoot).filter((file) => file.endsWith('.php'));
+  } catch {
+    return null;
+  }
 
   for (const file of phpFiles) {
-    const filePath = path.join(repoRoot, file);
-    const content = fs.readFileSync(filePath, 'utf8').slice(0, 8192);
-
-    // Look for plugin header (case-insensitive)
-    if (/Plugin\s*Name\s*:/i.test(content)) {
-      return filePath;
+    try {
+      const filePath = path.join(repoRoot, file);
+      const content = fs.readFileSync(filePath, 'utf8').slice(0, 8192);
+      if (
+        /^[ \t]*(?:<\?php[ \t]*)?(?:\/\*+|\*+|\/\/|#)*[ \t]*Plugin[ \t]+Name[ \t]*:/im.test(content)
+      ) {
+        return filePath;
+      }
+    } catch {
+      continue;
     }
   }
 
@@ -157,9 +185,7 @@ function findPluginFile(repoRoot) {
  * @returns {string[]} Array of version file paths
  */
 function getVersionFiles(repoConfig) {
-  return repoConfig.versionFiles.map((file) =>
-    path.join(repoConfig.root, file)
-  );
+  return repoConfig.versionFiles.map((file) => path.join(repoConfig.root, file));
 }
 
 /**

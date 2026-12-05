@@ -149,10 +149,7 @@ describe('versionManager', () => {
     });
 
     it('should throw error for invalid scope', () => {
-      assert.throws(
-        () => versionManager.bumpVersion('1.2.3', 'invalid'),
-        /Invalid scope/
-      );
+      assert.throws(() => versionManager.bumpVersion('1.2.3', 'invalid'), /Invalid scope/);
     });
   });
 
@@ -190,6 +187,17 @@ describe('versionManager', () => {
       const version = versionManager.readVersionFromPackageJson(filePath);
 
       assert.strictEqual(version, '2.0.0');
+    });
+
+    it('should preserve tab indentation in package.json (GIT-3060)', () => {
+      const dir = path.join(testDir, 'package-tabs');
+      fs.mkdirSync(dir, { recursive: true });
+      const filePath = path.join(dir, 'package.json');
+      fs.writeFileSync(filePath, '{\n\t"name": "test",\n\t"version": "1.0.0"\n}\n');
+      versionManager.writeVersionToPackageJson(filePath, '2.0.0');
+      const raw = fs.readFileSync(filePath, 'utf8');
+      assert.ok(raw.includes('\t"version": "2.0.0"'), 'should keep tabs');
+      assert.ok(!raw.includes('  "version"'), 'should not convert to spaces');
     });
 
     it('should read and write plugin file version', () => {
@@ -261,14 +269,8 @@ describe('versionManager', () => {
 
       assert.strictEqual(result.success, true);
       assert.strictEqual(result.updated.length, 2);
-      assert.strictEqual(
-        versionManager.readVersionFile(versionFile),
-        '1.0.1'
-      );
-      assert.strictEqual(
-        versionManager.readVersionFromPackageJson(packageFile),
-        '1.0.1'
-      );
+      assert.strictEqual(versionManager.readVersionFile(versionFile), '1.0.1');
+      assert.strictEqual(versionManager.readVersionFromPackageJson(packageFile), '1.0.1');
     });
 
     it('should reject invalid SemVer', () => {

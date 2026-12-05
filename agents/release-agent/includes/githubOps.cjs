@@ -3,81 +3,80 @@
  * Handles GitHub API interactions: PRs, releases, etc.
  */
 
-const { execSync, execFileSync } = require('child_process');
+const { execFileSync } = require('child_process');
 
 /**
  * Execute gh (GitHub CLI) command with arguments array
  * Prevents command injection by using execFileSync with array args
  * @param {string[]} args - Array of arguments to pass to gh
+ * @param {Object} options - Optional { cwd }
  * @returns {string} Command output
  * @throws {Error} If command fails
  */
-function executeGhSafe(args) {
+function executeGhSafe(args, options = {}) {
   try {
-    return execFileSync('gh', args, {
-      encoding: 'utf8',
-    }).trim();
+    const execOpts = { encoding: 'utf8' };
+    if (options.cwd) execOpts.cwd = options.cwd;
+    return execFileSync('gh', args, execOpts).trim();
   } catch (error) {
-    throw new Error(`GitHub CLI command failed: ${args.join(' ')}\n${error.message}`, { cause: error });
+    throw new Error(`GitHub CLI command failed: ${args.join(' ')}\n${error.message}`, {
+      cause: error,
+    });
   }
 }
 
 /**
- * Execute gh (GitHub CLI) command (legacy, deprecated)
- * @param {string} command
- * @returns {string} Command output
- * @throws {Error} If command fails
+ * Resolve the branch a release PR should target.
+ *
+ * Order: explicit `base` option → the repository's default branch from GitHub.
+ * There is deliberately no silent fallback to a hard-coded branch name: a repo
+ * with only `master` or `main` must not be sent to a non-existent `develop`.
+ * @param {Object} options - { base, cwd }
+ * @returns {string} Base branch name
+ * @throws {Error} If no base can be determined
  */
-function executeGh(command) {
+function resolveBaseBranch(options = {}) {
+  if (options.base && String(options.base).trim()) return String(options.base).trim();
+  let name;
   try {
-    return execSync(`gh ${command}`, {
-      encoding: 'utf8',
-    }).trim();
+    name = executeGhSafe(
+      ['repo', 'view', '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'],
+      options.cwd ? { cwd: options.cwd } : {}
+    ).trim();
   } catch (error) {
-    throw new Error(`GitHub CLI command failed: ${command}\n${error.message}`, { cause: error });
+    throw new Error(
+      `Could not determine the PR base branch (${error.message.split('\n')[0]}). ` +
+        'Pass `baseBranch` explicitly or run `gh auth login`.',
+      { cause: error }
+    );
   }
+  if (!name) {
+    throw new Error(
+      'Could not determine the PR base branch: GitHub returned no default branch. Pass `baseBranch` explicitly.'
+    );
+  }
+  return name;
 }
 
 /**
  * Create a pull request
  * @param {Object} options - { title, body, base, head, draft }
- * @returns {Object} { number, url, id } or null
+ * @param {Object} execOptions - Optional { cwd }
+ * @returns {Object} { number, url, id }
+ * @throws {Error} With the underlying reason if the base cannot be resolved or `gh pr create` fails
  */
-function createPullRequest(options = {}) {
-  try {
-    const {
-      title = '',
-      body = '',
-      base = 'develop',
-      head = '',
-      draft = false,
-    } = options;
+function createPullRequest(options = {}, execOptions = {}) {
+  const base = resolveBaseBranch({ base: options.base, cwd: execOptions.cwd });
+  const { title = '', body = '', head = '', draft = false } = options;
 
-    const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
+  const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
+  if (body) args.push('--body', body);
+  if (draft) args.push('--draft');
 
-    if (body) {
-      args.push('--body', body);
-    }
-
-    if (draft) {
-      args.push('--draft');
-    }
-
-    const output = executeGhSafe(args);
-
-    // Parse output to extract PR number and URL
-    // GitHub CLI outputs the PR URL
-    const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
-    const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
-
-    return {
-      number,
-      url: output,
-      id: number,
-    };
-  } catch (error) {
-    return null;
-  }
+  const output = executeGhSafe(args, execOptions);
+  const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
+  const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
+  return { number, url: output, id: number };
 }
 
 /**
@@ -110,13 +109,7 @@ function mergePullRequest(prNumber, options = {}) {
  */
 function createGitHubRelease(options = {}) {
   try {
-    const {
-      tag = '',
-      title = '',
-      body = '',
-      draft = false,
-      prerelease = false,
-    } = options;
+    const { tag = '', title = '', body = '', draft = false, prerelease = false } = options;
 
     const args = ['release', 'create', tag];
 
@@ -139,9 +132,7 @@ function createGitHubRelease(options = {}) {
     const output = executeGhSafe(args);
 
     // Parse release URL from output
-    const urlMatch = output.match(
-      /https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\/[^\s]+/
-    );
+    const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\/[^\s]+/);
 
     return {
       id: tag,
@@ -172,9 +163,9 @@ function deleteGitHubRelease(releaseId) {
  */
 function getGitHubUser() {
   try {
-    const login = executeGh('api user -q .login');
-    const name = executeGh('api user -q .name');
-    const email = executeGh('api user -q .email');
+    const login = executeGhSafe(['api', 'user', '-q', '.login']);
+    const name = executeGhSafe(['api', 'user', '-q', '.name']);
+    const email = executeGhSafe(['api', 'user', '-q', '.email']);
 
     return { login, name, email };
   } catch {
@@ -257,7 +248,7 @@ function addPRComment(prNumber, comment) {
  */
 function isAuthenticated() {
   try {
-    executeGh('auth status');
+    executeGhSafe(['auth', 'status']);
     return true;
   } catch {
     return false;
@@ -266,7 +257,7 @@ function isAuthenticated() {
 
 module.exports = {
   executeGhSafe,
-  executeGh,
+  resolveBaseBranch,
   createPullRequest,
   mergePullRequest,
   createGitHubRelease,

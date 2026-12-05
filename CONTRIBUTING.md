@@ -1,11 +1,11 @@
 ---
-file_type: "documentation"
-title: "Contributing Guidelines"
-description: "Comprehensive contribution guidelines for LightSpeed community health repository including setup, standards, and workflow"
-version: "1.2"
-last_updated: "2026-05-27"
-owners: ["LightSpeed Team"]
-tags: ["contributing", "guidelines", "workflow", "standards", "pull-requests"]
+file_type: 'documentation'
+title: 'Contributing Guidelines'
+description: 'Comprehensive contribution guidelines for LightSpeed community health repository including setup, standards, and workflow'
+version: '1.2'
+last_updated: '2026-05-27'
+owners: ['LightSpeed Team']
+tags: ['contributing', 'guidelines', 'workflow', 'standards', 'pull-requests']
 ---
 
 # Contributing
@@ -30,7 +30,8 @@ Semgrep is a local tool in this repository, not a CI step: nothing here invokes 
 Semgrep keeps a settings file holding a per-installation `anonymous_user_id`, plus a log. By default it writes both to `~/.semgrep/`, which is already outside the repository. It writes into your checkout only when `XDG_CONFIG_HOME` points at it, because it then resolves the state directory as `$XDG_CONFIG_HOME/.semgrep`:
 
 ```bash
-XDG_CONFIG_HOME="$PWD" semgrep scan --config p/secrets --metrics=off some-file.js
+# Use -j 4 (or lower) on memory-constrained hosts to avoid io_uring allocation failures.
+XDG_CONFIG_HOME="$PWD" semgrep scan -j 4 --config p/secrets --metrics=off some-file.js
 # ?? .semgrep/
 ```
 
@@ -221,5 +222,5 @@ By contributing to this project, you agree that your contributions will be licen
 
 Thank you for helping us make LightSpeed better!
 
-_Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_
+*Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team*
 [Org Profile](https://github.com/lightspeedwp/.github/tree/main/profile)

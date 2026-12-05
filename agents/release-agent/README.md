@@ -122,11 +122,11 @@ repository/
 
 **Required files:**
 
-- `VERSION` — Plain text version file
-- `{plugin}.php` — PHP file with plugin header
+- `{plugin}.php` — PHP file with plugin header (`Plugin Name`, `Version`)
 
 **Optional files:**
 
+- `VERSION` — Plain text version file (kept in step when present)
 - `readme.txt` — Plugin readme with "Stable tag: X.Y.Z"
 - `package.json` — npm package manifest
 
@@ -146,11 +146,12 @@ my-plugin/
 
 **Required files:**
 
-- `VERSION` — Plain text version file
-- `style.css` — CSS file with theme header
+- `style.css` — CSS file with theme header (`Theme Name`, `Version`)
 
 **Optional files:**
 
+- `VERSION` — Plain text version file (kept in step when present)
+- `readme.txt` — bumped only when it has a valid `Stable tag`
 - `package.json` — npm package manifest
 
 **Example:**
@@ -359,7 +360,8 @@ GitHub API operations: PRs, releases.
 
 **Key functions:**
 
-- `createPullRequest(options)` — Create PR
+- `resolveBaseBranch({ base, cwd })` — PR base: explicit `base`, else the repo's default branch from GitHub; throws if neither is available (no hard-coded fallback)
+- `createPullRequest(options)` — Create PR; throws with the underlying reason on failure
 - `mergePullRequest(prNumber)` — Merge PR
 - `createGitHubRelease(options)` — Create release
 - `getGitHubUser()` — Get authenticated user
@@ -473,12 +475,16 @@ if (result.status === 'failed') {
 Ensure your repo has the required version files:
 
 - Control-plane: `VERSION` + `.github/` directory
-- Plugin: `VERSION` + `{plugin}.php` with plugin header
-- Theme: `VERSION` + `style.css` with theme header
+- Plugin: `{plugin}.php` with a `Plugin Name` header (a `VERSION` file is optional)
+- Theme: `style.css` with a `Theme Name` header (a `VERSION` file is optional)
 
-### "Version mismatch"
+### "Version check failed"
 
-All version files must contain the same version. Run `validateRelease()` to see which files are inconsistent.
+Every version file must hold the same valid SemVer (`MAJOR.MINOR.PATCH`). The message names each file, the value found and the expected format, for example `package.json: "1.0" is not valid SemVer` or `package.json: no version found`. Fix the named file, or run `validateRelease()` to list all of them.
+
+### "Refusing to release from the base branch"
+
+Create a release branch first. The agent resolves the PR base (`baseBranch` option, else the repository's default branch) and stops before changing or committing anything if you are on it.
 
 ### "Working tree has uncommitted changes"
 

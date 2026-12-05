@@ -1,0 +1,391 @@
+/**
+ * Regression tests for GIT-3060 / #4194.
+ * Each test reproduces a defect reported while cutting the KWV releases, using real
+ * git repositories, a local bare remote and a stub `gh`. Nothing touches a real remote.
+ */
+const { describe, it, before, after } = require('node:test');
+const { strict: assert } = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+
+const agent = require('../../release.agent.js');
+const versionManager = require('../versionManager.cjs');
+
+const sh = (cmd, cwd) => cp.execSync(cmd, { cwd, stdio: 'pipe', encoding: 'utf8' });
+
+let tmp;
+let ghLog;
+const originalPath = process.env.PATH;
+
+before(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-agent-regression-'));
+  fs.mkdirSync(path.join(tmp, 'bin'));
+  ghLog = path.join(tmp, 'gh.log');
+  // Stub gh: answers the default branch, records `pr create`, and records whether the
+  // release branch already existed on the remote at that moment.
+  fs.writeFileSync(
+    path.join(tmp, 'bin', 'gh'),
+    `#!/bin/sh
+case "$1 $2" in
+  "repo view") echo "$SIM_DEFAULT_BRANCH" ;;
+  "pr create")
+    [ -n "$SIM_FAIL_PR" ] && { echo "boom: gh pr create failed" >&2; exit 1; }
+    remote=$(git ls-remote --heads origin "$(git rev-parse --abbrev-ref HEAD)" | wc -l | tr -d ' ')
+    echo "pr-create base=$(echo "$*" | sed 's/.*--base \\([^ ]*\\).*/\\1/') remote_has_branch=$remote" >> "${ghLog}"
+    echo "https://github.com/x/y/pull/7" ;;
+esac
+`,
+    { mode: 0o755 }
+  );
+  process.env.PATH = `${path.join(tmp, 'bin')}${path.delimiter}${originalPath}`;
+});
+
+after(() => {
+  process.env.PATH = originalPath;
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+/** Create a repo with a bare origin, on `branch`, then switch to a release branch. */
+function makeRepo(name, files, branch = 'master', releaseBranch = 'release/x') {
+  const root = path.join(tmp, name);
+  const bare = path.join(tmp, `${name}.git`);
+  fs.mkdirSync(root);
+  sh(`git init -q --bare -b ${branch} "${bare}"`);
+  sh(`git init -q -b ${branch}`, root);
+  sh(
+    'git config user.email t@example.com && git config user.name T && git config commit.gpgsign false',
+    root
+  );
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), content);
+  }
+  sh(`git add -A && git commit -qm init && git remote add origin "${bare}"`, root);
+  sh(`git push -q origin ${branch}`, root);
+  if (releaseBranch) sh(`git checkout -q -b ${releaseBranch}`, root);
+  process.env.SIM_DEFAULT_BRANCH = branch;
+  return { root, bare };
+}
+
+const lastCommitDiff = (root, file) =>
+  sh(`git diff HEAD~1 HEAD -- ${file}`, root)
+    .split('\n')
+    .filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l));
+
+describe('release agent regressions (GIT-3060)', () => {
+  it('releases a theme with no VERSION file and bumps style.css, readme.txt and package.json', async () => {
+    const { root } = makeRepo('theme', {
+      'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
+      'readme.txt': '=== T ===\nStable tag: 1.0.0\n',
+      'package.json': '{\n\t"name": "t",\n\t"version": "1.0.0"\n}\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'minor', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.steps.map((s) => s.step).join('|'), /Detected: theme/);
+    assert.match(fs.readFileSync(path.join(root, 'style.css'), 'utf8'), /Version: 1\.1\.0/);
+    assert.match(fs.readFileSync(path.join(root, 'readme.txt'), 'utf8'), /Stable tag: 1\.1\.0/);
+    assert.equal(fs.existsSync(path.join(root, 'VERSION')), false);
+  });
+
+  it('releases a plugin: header, readme Stable tag and the matching *_VERSION constant only', async () => {
+    const { root } = makeRepo('plugin', {
+      'p.php':
+        "<?php\n/**\n * Plugin Name: P\n * Version: 1.2.0\n */\ndefine( 'P_VERSION', '1.2.0' );\ndefine( 'P_DB_VERSION', '2' );\n",
+      'readme.txt': '=== P ===\nStable tag: 1.2.0\n',
+      'package.json': '{\n\t"name": "p",\n\t"version": "1.2.0"\n}\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'minor', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    const php = fs.readFileSync(path.join(root, 'p.php'), 'utf8');
+    assert.match(php, / \* Version: 1\.3\.0/);
+    assert.ok(php.includes("define( 'P_VERSION', '1.3.0' );"), 'constant updated, spacing kept');
+    assert.ok(php.includes("define( 'P_DB_VERSION', '2' );"), 'unrelated constant untouched');
+  });
+
+  it('prefers a theme or plugin over the control-plane check even when VERSION and package.json exist', async () => {
+    const { root } = makeRepo('mixed', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+      'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.steps.map((s) => s.step).join('|'), /Detected: theme/);
+    assert.match(fs.readFileSync(path.join(root, 'style.css'), 'utf8'), /Version: 1\.0\.1/);
+  });
+
+  it('changes only the version line of package.json (tabs, CRLF, no trailing newline, nested version keys)', () => {
+    const cases = {
+      tabs: '{\n\t"name": "x",\n\t"version": "1.0.0",\n\t"deps": {"version": "9.9.9"}\n}\n',
+      crlf: '{\r\n  "name": "x",\r\n  "version": "1.0.0"\r\n}\r\n',
+      noTrailingNewline: '{\n    "name": "x",\n    "version": "1.0.0"\n}',
+      minified: '{"name":"x","nested":{"version":"9.9.9"},"version":"1.0.0"}',
+    };
+    for (const [label, original] of Object.entries(cases)) {
+      const file = path.join(tmp, `pkg-${label}.json`);
+      fs.writeFileSync(file, original);
+      versionManager.writeVersionToPackageJson(file, '2.0.0');
+      const expected = original.replace(/"version"(\s*:\s*)"1\.0\.0"/, '"version"$1"2.0.0"');
+      assert.equal(fs.readFileSync(file, 'utf8'), expected, label);
+    }
+  });
+
+  it('names the file, the value found and the expected format for bad versions', async () => {
+    const bad = makeRepo('bad', {
+      'style.css': '/*\nTheme Name: T\nVersion: 1.0\n*/\n',
+      'package.json': '{\n\t"version": "1.0"\n}\n',
+    });
+    const r1 = await agent.releaseWorkflow({ scope: 'minor', repoRoot: bad.root });
+    assert.equal(r1.status, 'failed');
+    assert.match(
+      r1.message,
+      /package\.json: "1\.0" is not valid SemVer — expected MAJOR\.MINOR\.PATCH/
+    );
+    assert.match(r1.message, /style\.css: "1\.0" is not valid SemVer/);
+
+    const missing = makeRepo('missing', {
+      'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.2.0\n */\n',
+      'package.json': '{\n\t"name": "p"\n}\n',
+    });
+    const r2 = await agent.releaseWorkflow({ scope: 'minor', repoRoot: missing.root });
+    assert.equal(r2.status, 'failed');
+    assert.match(r2.message, /package\.json: no version found — expected MAJOR\.MINOR\.PATCH/);
+    assert.ok(!/null/.test(r2.message), 'no bare "null" in the message');
+  });
+
+  it('pushes the branch before opening the PR and targets the default branch (master-only repo)', async () => {
+    fs.rmSync(ghLog, { force: true });
+    const { root, bare } = makeRepo('master-only', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"name": "m",\n\t"version": "1.0.0"\n}\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(fs.readFileSync(ghLog, 'utf8'), /pr-create base=master remote_has_branch=1/);
+    assert.match(sh('git branch --list release/x', bare), /release\/x/);
+  });
+
+  it('honours an explicit baseBranch override', async () => {
+    fs.rmSync(ghLog, { force: true });
+    const { root } = makeRepo('override', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    const result = await agent.releaseWorkflow({
+      scope: 'patch',
+      repoRoot: root,
+      baseBranch: 'trunk',
+    });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(fs.readFileSync(ghLog, 'utf8'), /base=trunk/);
+  });
+
+  it('refuses to release from the base branch before changing or committing anything', async () => {
+    const { root } = makeRepo(
+      'on-base',
+      { '.github/.keep': '', VERSION: '1.0.0\n', 'package.json': '{\n\t"version": "1.0.0"\n}\n' },
+      'master',
+      null
+    );
+    const before = sh('git rev-parse HEAD', root);
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /Refusing to release from the base branch 'master'/);
+    assert.equal(sh('git rev-parse HEAD', root), before, 'no commit was made');
+    assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8'), '1.0.0\n');
+  });
+
+  it('releases a repo whose only version file is style.css or the plugin header, including a closing comment on the Version line', async () => {
+    const theme = makeRepo('theme-only', {
+      'style.css': '/*\nTheme Name: T\nVersion: 2.0.0\n*/\n',
+    });
+    const r1 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: theme.root });
+    assert.equal(r1.status, 'success', r1.message);
+    assert.match(fs.readFileSync(path.join(theme.root, 'style.css'), 'utf8'), /Version: 2\.0\.1/);
+
+    const plugin = makeRepo('plugin-only', {
+      'p.php': '<?php\n/* Plugin Name: P\n * Version: 3.1.0 */\n',
+    });
+    const r2 = await agent.releaseWorkflow({ scope: 'minor', repoRoot: plugin.root });
+    assert.equal(r2.status, 'success', r2.message);
+    assert.ok(
+      fs.readFileSync(path.join(plugin.root, 'p.php'), 'utf8').includes(' * Version: 3.2.0 */')
+    );
+  });
+
+  it('does not rewrite DB/API/schema constants that happen to equal the plugin version', () => {
+    fs.mkdirSync(path.join(tmp, 'consts'), { recursive: true });
+    const file = path.join(tmp, 'consts', 'p.php');
+    fs.writeFileSync(
+      file,
+      "<?php\ndefine( 'P_VERSION', '1.0.0' );\ndefine( 'P_DB_VERSION', '1.0.0' );\ndefine( 'P_API_VERSION', '1.0.0' );\n"
+    );
+    versionManager.writeVersionConstantsInFile(file, '1.0.1', '1.0.0');
+    const out = fs.readFileSync(file, 'utf8');
+    assert.ok(out.includes("'P_VERSION', '1.0.1'"));
+    assert.ok(out.includes("'P_DB_VERSION', '1.0.0'") && out.includes("'P_API_VERSION', '1.0.0'"));
+  });
+
+  it('finds a top-level "version" key written with JSON escapes', () => {
+    const file = path.join(tmp, 'pkg-escaped.json');
+    fs.writeFileSync(file, '{"name":"x","ver\\u0073ion":"1.0.0"}');
+    versionManager.writeVersionToPackageJson(file, '1.0.1');
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"name":"x","ver\\u0073ion":"1.0.1"}');
+  });
+
+  it('reports a pushed branch when the PR cannot be created', async () => {
+    const { root } = makeRepo('pr-fails', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    process.env.SIM_FAIL_PR = '1';
+    try {
+      const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /was pushed to origin but the PR could not be created/);
+    } finally {
+      delete process.env.SIM_FAIL_PR;
+    }
+  });
+
+  it('does not rewrite a bundled library constant, and refuses an ambiguous one loudly', () => {
+    const owned = path.join(tmp, 'my-plugin.php');
+    fs.writeFileSync(
+      owned,
+      "<?php\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\ndefine( 'VENDOR_VERSION', '1.0.0' );\n"
+    );
+    versionManager.writeVersionConstantsInFile(owned, '1.0.1', '1.0.0');
+    const out = fs.readFileSync(owned, 'utf8');
+    assert.ok(
+      out.includes("'MY_PLUGIN_VERSION', '1.0.1'") && out.includes("'VENDOR_VERSION', '1.0.0'")
+    );
+
+    const ambiguous = path.join(tmp, 'other.php');
+    fs.writeFileSync(
+      ambiguous,
+      "<?php\ndefine( 'OTHER_VERSION', '1.0.0' );\ndefine( 'OTH_VERSION', '1.0.0' );\n"
+    );
+    assert.throws(
+      () => versionManager.writeVersionConstantsInFile(ambiguous, '1.0.1', '1.0.0'),
+      /cannot tell which of OTHER_VERSION, OTH_VERSION is the plugin version/
+    );
+  });
+
+  it('matches an abbreviated plugin constant (kwv-enhancements.php -> KWV_ENH_VERSION)', () => {
+    const file = path.join(tmp, 'kwv-enhancements.php');
+    fs.writeFileSync(
+      file,
+      "<?php\ndefine( 'KWV_ENH_VERSION', '1.1.0' );\ndefine( 'THIRD_PARTY_VERSION', '1.1.0' );\n"
+    );
+    versionManager.writeVersionConstantsInFile(file, '1.2.0', '1.1.0');
+    const out = fs.readFileSync(file, 'utf8');
+    assert.ok(
+      out.includes("'KWV_ENH_VERSION', '1.2.0'") && out.includes("'THIRD_PARTY_VERSION', '1.1.0'")
+    );
+  });
+
+  it('leaves the working tree untouched when the plugin constant is ambiguous', async () => {
+    const { root } = makeRepo('ambiguous-plugin', {
+      'p.php':
+        "<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\ndefine( 'X_VERSION', '1.0.0' );\ndefine( 'Y_VERSION', '1.0.0' );\n",
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /cannot tell which of X_VERSION, Y_VERSION is the plugin version/);
+    assert.equal(sh('git status --porcelain', root).trim(), '', 'no file was changed');
+  });
+
+  it('does not treat a plugin that ships a style.css with "Theme Name" in prose as a theme', async () => {
+    const { root } = makeRepo('plugin-with-css', {
+      'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\n',
+      'style.css': '/* Preview Theme Name: Example */\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.steps.map((st) => st.step).join('|'), /Detected: plugin/);
+  });
+
+  it('keeps supporting a concatenated constant, and refuses a partial file-name match', () => {
+    fs.mkdirSync(path.join(tmp, 'concat'), { recursive: true });
+    const concat = path.join(tmp, 'concat', 'my-plugin.php');
+    fs.writeFileSync(concat, "<?php\ndefine( 'MYPLUGIN_VERSION', '1.0.0' );\n");
+    versionManager.writeVersionConstantsInFile(concat, '1.0.1', '1.0.0');
+    assert.ok(fs.readFileSync(concat, 'utf8').includes("'MYPLUGIN_VERSION', '1.0.1'"));
+
+    const partial = path.join(tmp, 'concat', 'redis-cache.php');
+    fs.writeFileSync(partial, "<?php\ndefine( 'REDIS_VERSION', '1.0.0' );\n");
+    assert.throws(
+      () => versionManager.writeVersionConstantsInFile(partial, '1.0.1', '1.0.0'),
+      /cannot tell which of REDIS_VERSION is the plugin version/
+    );
+    assert.ok(fs.readFileSync(partial, 'utf8').includes("'REDIS_VERSION', '1.0.0'"));
+  });
+
+  it('accepts WordPress header prefixes (repeated markers, PHP open tag on the same line)', async () => {
+    const { root } = makeRepo('prefixes', {
+      'p.php': '<?php /* Plugin Name: P\n ** Version: 1.0.0 */\n',
+    });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
+    assert.ok(fs.readFileSync(path.join(root, 'p.php'), 'utf8').includes('** Version: 1.0.1 */'));
+  });
+
+  it('does not block a release when readme.txt has no usable Stable tag (theme readme, "trunk")', async () => {
+    const theme = makeRepo('theme-readme-no-tag', {
+      'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
+      'readme.txt': '=== T ===\nContributors: x\n',
+    });
+    const r1 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: theme.root });
+    assert.equal(r1.status, 'success', r1.message);
+    assert.equal(
+      fs.readFileSync(path.join(theme.root, 'readme.txt'), 'utf8'),
+      '=== T ===\nContributors: x\n'
+    );
+
+    const plugin = makeRepo('plugin-trunk', {
+      'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\n',
+      'readme.txt': '=== P ===\nStable tag: trunk\n',
+    });
+    const r2 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: plugin.root });
+    assert.equal(r2.status, 'success', r2.message);
+    assert.match(
+      fs.readFileSync(path.join(plugin.root, 'readme.txt'), 'utf8'),
+      /Stable tag: trunk/
+    );
+  });
+
+  it('rejects SemVer with empty identifiers or leading zeros', () => {
+    for (const bad of ['1.2.3-alpha..1', '01.2.3', '1.2', '1.2.3-', 'v1.2.3']) {
+      assert.equal(versionManager.isValidSemVer(bad), false, bad);
+    }
+    for (const good of ['1.2.3', '1.2.3-alpha.1', '1.2.3+build.5', '0.0.0-rc.1+x']) {
+      assert.equal(versionManager.isValidSemVer(good), true, good);
+    }
+  });
+
+  it('release gates do not run shell-interpolated commands', () => {
+    const src = fs.readFileSync(
+      path.join(__dirname, '..', '..', 'gates', 'release-gates.cjs'),
+      'utf8'
+    );
+    assert.ok(!/\bexecSync\b/.test(src), 'release-gates must use execFileSync with arguments');
+  });
+
+  it('keeps commit authorship as the release bot (documented behaviour)', async () => {
+    const { root } = makeRepo('author', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(sh('git log -1 --format=%an', root).trim(), 'Release Bot');
+    assert.deepEqual(lastCommitDiff(root, 'VERSION'), ['-1.0.0', '+1.0.1']);
+  });
+});
