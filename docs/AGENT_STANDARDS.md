@@ -2,7 +2,7 @@
 file_type: documentation
 title: Agent Standards
 description: Canonical standards for organisation agent profiles and optional implementation folders in LightSpeedWP repositories.
-version: 'v2.5'
+version: 'v2.6'
 last_updated: '2026-12-06'
 author: LightSpeed Team
 maintainer: LightSpeed Team
@@ -105,6 +105,10 @@ No profile holds a merge tool (`merge_pull_request`, bare, `mcp__github__` or `g
 Branch protection with a required human review is a human **approval** gate, not a human-only merge: once the review is given and the checks pass, any credential that may merge can merge. So also keep the credentials an agent session runs with free of merge rights on the protected branches. For a local control in Claude Code, add a `Bash(gh pr merge *)` deny rule to the user's settings; deny rules apply to subagents, but they match command text only and are not a security boundary.
 
 Sources: Claude Code permissions documentation and the GitHub MCP server configuration documentation, checked 2026-12-06. **Guidance only**, as no repository validator inspects branch protection or token rights.
+
+### Write scope for Task Researcher and Task Planner
+
+Both profiles need a file-writing tool to produce their documents, and `tools` cannot limit `Edit` or `Write` to a path. `.claude/hooks/restrict-agent-writes.mjs`, registered as a PreToolUse hook in `.claude/settings.json`, supplies the boundary: when the calling subagent is one of them, an edit tool is refused (exit 2) unless the path lies inside `.copilot-tracking/`. It keys on the hook input `agent_type`, which a run on 2026-12-06 showed to be the profile's `name` ("Task Researcher Instructions"); `tests/js/restrict-agent-writes-hook.test.js` covers traversal, absolute paths and the name variants. **Limits:** it protects sessions in this repository only (a plugin consumer does not receive repository settings), it does not constrain a shell, and it fails open if Node is missing.
 
 ## Working instructions
 
