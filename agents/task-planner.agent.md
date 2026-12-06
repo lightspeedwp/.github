@@ -30,7 +30,10 @@ tools:
   - terraform
   - Microsoft Docs
   - azure_get_schema_for_Bicep
-  - context7
+  - mcp__context7__resolve-library-id
+  - context7/resolve-library-id
+  - mcp__context7__query-docs
+  - context7/query-docs
 ---
 
 # Task Planner Instructions

@@ -77,7 +77,12 @@ const isRetiredTool = (tool) => RETIRED_GITHUB_TOOLS.includes(githubToolName(too
 // Wildcards that grant every tool of the GitHub server (or every tool), merge included.
 const GITHUB_WILDCARDS = ['*', 'mcp__github', 'mcp__github__*', 'github/*'];
 // Any wildcard widens a profile when a pinned server later adds a tool, so tools are named.
-const hasWildcard = (tool) => tool.includes('*');
+// MCP servers whose tools profiles use. A bare server entry grants every tool the server exposes:
+// `mcp__github` in Claude Code, and the server's own name in Copilot, just as a `*` does.
+const MCP_SERVERS = ['github', 'playwright', 'context7', 'chrome-devtools', 'sequential-thinking'];
+const grantsWholeServer = (tool) =>
+  /^mcp__[a-z0-9-]+$/i.test(tool) || MCP_SERVERS.includes(tool.toLowerCase());
+const hasWildcard = (tool) => tool.includes('*') || grantsWholeServer(tool);
 
 // Profiles whose own text says they never change files; they must not hold a mutating tool.
 const READ_ONLY_PROFILES = {
@@ -202,6 +207,14 @@ describe('tool list parsing', () => {
     ]);
   });
 
+  it('treats a bare MCP server entry as a wildcard in either provider form', () => {
+    const tools =
+      toolsOf(
+        'name: x\ntools:\n  - mcp__github\n  - GitHub\n  - mcp__playwright__browser_click\n  - playwright/browser_click\n  - Read\n'
+      ) || [];
+    expect(tools.filter(hasWildcard)).toEqual(['mcp__github', 'GitHub']);
+  });
+
   it('flags the shell and powershell aliases of execute', () => {
     const tools = toolsOf('name: x\ntools:\n  - shell\n  - powershell\n  - Read\n') || [];
     expect(tools.filter((tool) => inList(MUTATING_TOOLS, tool))).toEqual(['shell', 'powershell']);
@@ -244,7 +257,7 @@ describe('agent tool permissions', () => {
   });
 
   it.each(agentFiles)(
-    '$name names every tool: no wildcard, so a server upgrade cannot widen it',
+    '$name names every tool: no wildcard or whole-server entry, so a server upgrade cannot widen it',
     ({ file }) => {
       const tools = requireTools(file);
       expect(tools.filter(hasWildcard)).toEqual([]);

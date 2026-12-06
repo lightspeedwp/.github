@@ -26,7 +26,6 @@ tools:
   - terminalLastCommand
   - terminalSelection
   - testFailure
-  - playwright
   - mcp__playwright__browser_navigate
   - playwright/browser_navigate
   - mcp__playwright__browser_navigate_back
@@ -57,6 +56,10 @@ tools:
   - playwright/browser_tabs
   - mcp__playwright__browser_close
   - playwright/browser_close
+  - mcp__playwright__browser_file_upload
+  - playwright/browser_file_upload
+  - mcp__playwright__browser_handle_dialog
+  - playwright/browser_handle_dialog
 ---
 
 ## Core Responsibilities

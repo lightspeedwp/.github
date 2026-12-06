@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-05"
+last_updated: "2026-12-06"
 description: "Task research specialist for comprehensive project analysis - Brought to you by microsoft/edge-ai"
 name: "Task Researcher Instructions"
 tools:
@@ -30,7 +30,10 @@ tools:
   - terraform
   - Microsoft Docs
   - azure_get_schema_for_Bicep
-  - context7
+  - mcp__context7__resolve-library-id
+  - context7/resolve-library-id
+  - mcp__context7__query-docs
+  - context7/query-docs
 ---
 
 # Task Researcher Instructions

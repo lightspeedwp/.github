@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-04"
+last_updated: "2026-12-06"
 description: "Address PR comments"
 name: 'Universal PR Comment Addresser'
 tools:
@@ -32,7 +32,14 @@ tools:
   - usages
   - vscodeAPI
   - microsoft.docs.mcp
-  - github
+  - mcp__github__pull_request_read
+  - github/pull_request_read
+  - mcp__github__add_reply_to_pull_request_comment
+  - github/add_reply_to_pull_request_comment
+  - mcp__github__add_issue_comment
+  - github/add_issue_comment
+  - mcp__github__issue_read
+  - github/issue_read
 ---
 
 # Universal PR Comment Addresser

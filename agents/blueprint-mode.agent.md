@@ -52,6 +52,10 @@ tools:
   - context7/resolve-library-id
   - mcp__context7__query-docs
   - context7/query-docs
+  - mcp__playwright__browser_file_upload
+  - playwright/browser_file_upload
+  - mcp__playwright__browser_handle_dialog
+  - playwright/browser_handle_dialog
 ---
 
 # Blueprint Mode v39

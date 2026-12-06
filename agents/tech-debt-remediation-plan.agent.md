@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-04"
+last_updated: "2026-12-06"
 description: 'Generate technical debt remediation plans for code, tests, and documentation.'
 name: 'Technical Debt Remediation Plan'
 tools:
@@ -23,7 +23,14 @@ tools:
   - testFailure
   - usages
   - vscodeAPI
-  - github
+  - mcp__github__issue_read
+  - github/issue_read
+  - mcp__github__list_issues
+  - github/list_issues
+  - mcp__github__search_issues
+  - github/search_issues
+  - mcp__github__issue_write
+  - github/issue_write
 ---
 # Technical Debt Remediation Plan
 

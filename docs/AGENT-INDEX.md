@@ -148,7 +148,7 @@ Operational modes and frameworks
 | --- | --- | --- | --- |
 | [Demonstrate Understanding](../agents/mode-demonstrate-understanding.agent.md) | ✅ Active | v1.0 | — |
 | [Technical Content Evaluator](../agents/document-reviewer-agent/document-reviewer.agent.md) | ✅ Active | v1.0 | — |
-| [Thinking Mode](../agents/mode-thinking.agent.md) | ✅ Active | v2.0 | — |
+| [Thinking Mode](../agents/mode-thinking.agent.md) | ✅ Active | v2.1 | — |
 
 
 ### 📦 Design
@@ -380,18 +380,18 @@ support
 | [Specification](../agents/specification.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Task Planner Instructions](../agents/task-planner.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Task Researcher Agent](../agents/task-researcher-agent/task-researcher.agent.md) | 🛠️ tooling | ✅ active | v1.0 | 2026-10-06 |
-| [Task Researcher Instructions](../agents/task-researcher.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
+| [Task Researcher Instructions](../agents/task-researcher.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [TDD Green Phase - Make Tests Pass Quickly](../agents/tdd-green.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [TDD Red Phase - Write Failing Tests First](../agents/tdd-red.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [TDD Refactor Phase - Improve Quality & Security](../agents/tdd-refactor.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Technical Content Evaluator](../agents/document-reviewer-agent/document-reviewer.agent.md) | 🎯 mode | ✅ active | v1.0 | 2026-08-29 |
-| [Technical Debt Remediation Plan](../agents/tech-debt-remediation-plan.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
+| [Technical Debt Remediation Plan](../agents/tech-debt-remediation-plan.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Template](../agents/_template-agent/template.agent.md) | 🛠️ tooling | 📝 draft | v1.1 | 2026-10-06 |
 | [Testing](../agents/testing-agent/testing.agent.md) | 📦 quality-assurance | ✅ active | v0.1.0 | 2026-08-29 |
 | [Thinking Beast Mode](../agents/Thinking-Beast-Mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
-| [Thinking Mode](../agents/mode-thinking.agent.md) | 🎯 mode | ✅ active | v2.0 | 2026-12-06 |
+| [Thinking Mode](../agents/mode-thinking.agent.md) | 🎯 mode | ✅ active | v2.1 | 2026-12-06 |
 | [Tour Operator Config Agent](../agents/tour-operator-config-agent/tour-operator-config.agent.md) | 📦 ecommerce | ✅ active | v2.0.1 | 2026-08-21 |
-| [Universal PR Comment Addresser](../agents/address-comments.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
+| [Universal PR Comment Addresser](../agents/address-comments.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Website Content Strategist](../agents/content-strategy-agent/website-content-strategist.agent.md) | 📦 content | ✅ active | v1.0.1 | 2026-08-25 |
 | [Website Content Strategist](../agents/website-content-strategist-agent/website-content-strategist.agent.md) | 📦 content | ✅ active | v1.0.1 | 2026-08-25 |
 | [Website Scope Estimator](../agents/estimator-agent/website-scope-estimator.agent.md) | 📦 estimation | ✅ active | v1.0.1 | 2026-08-25 |
@@ -1359,5 +1359,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-12-06T05:30:13.062Z
+**Generated**: 2026-12-06T05:46:18.907Z
 **Total Agents**: 86
