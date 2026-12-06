@@ -12,11 +12,13 @@ tools:
   - mcp__github__search_issues
   - mcp__github__add_issue_comment
   - Read
+  - read
   - Grep
   - Glob
   - Edit
   - Write
   - WebFetch
+  - web
   - codebase
   - edit/editFiles
   - fetch

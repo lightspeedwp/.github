@@ -6,9 +6,12 @@ description: 'AI agent governance expert that reviews code for safety issues, mi
 name: 'Agent Governance Reviewer'
 tools:
   - Read
+  - read
   - Grep
+  - search
   - Glob
   - Bash
+  - execute
   - codebase
   - terminalCommand
 ---

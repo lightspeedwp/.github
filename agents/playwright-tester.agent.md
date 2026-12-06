@@ -6,12 +6,15 @@ name: "Playwright Tester Mode"
 
 tools:
   - Read
+  - read
   - Grep
   - Glob
   - Edit
   - Write
   - Bash
+  - execute
   - WebFetch
+  - web
   - changes
   - codebase
   - edit/editFiles

@@ -5,11 +5,13 @@ description: "Task planner for creating actionable implementation plans - Brough
 name: "Task Planner Instructions"
 tools:
   - Read
+  - read
   - Grep
   - Glob
   - Edit
   - Write
   - WebFetch
+  - web
   - changes
   - search/codebase
   - edit/editFiles

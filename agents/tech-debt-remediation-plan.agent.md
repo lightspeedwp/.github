@@ -5,6 +5,7 @@ description: 'Generate technical debt remediation plans for code, tests, and doc
 name: 'Technical Debt Remediation Plan'
 tools:
   - Read
+  - read
   - Grep
   - Glob
   - WebFetch

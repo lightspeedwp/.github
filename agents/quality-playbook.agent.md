@@ -6,7 +6,9 @@ description: "Run a complete quality engineering audit on any codebase. Orchestr
 tools:
   - Write
   - Edit
+  - edit
   - Read
+  - read
   - Grep
   - Glob
   - Bash

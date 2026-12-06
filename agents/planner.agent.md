@@ -5,9 +5,11 @@ description: "Generate an implementation plan for new features or refactoring ex
 name: "Planning mode instructions"
 tools:
   - Read
+  - read
   - Grep
   - Glob
   - WebFetch
+  - web
   - codebase
   - fetch
   - findTestFiles

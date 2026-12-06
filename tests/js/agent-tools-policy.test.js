@@ -52,6 +52,7 @@ const COMMAND_TOOLS = [
   'execute',
   'execute/runInTerminal',
   'execute/runTask',
+  'execute/runTests',
   'shell',
   'powershell',
   'runCommands',
@@ -113,6 +114,46 @@ function toolsOf(frontmatter) {
 // `shell`, `powershell` and `edit`. Compare in lower case so a different spelling cannot slip past.
 const inList = (list, tool) => list.some((entry) => entry.toLowerCase() === tool.toLowerCase());
 
+// Claude Code built-in tools and the Copilot alias each one is paired with. Repository policy, so a
+// profile reads the same on both platforms (FR-002). Copilot lists most Claude names as compatible
+// aliases already, so only `Agent` is a platform gap: Copilot lists `Task`, not `Agent`, and ignores
+// a name it does not recognise.
+const COPILOT_ALIAS = {
+  Read: 'read',
+  Grep: 'search',
+  Glob: 'search',
+  Edit: 'edit',
+  Write: 'edit',
+  Bash: 'execute',
+  WebFetch: 'web',
+  Agent: 'agent',
+};
+
+// Copilot matches tool names without case, so `Read` and `read` are the same word to it, but they
+// are two different entries to Claude Code. The alias must therefore be a separate entry: the
+// Claude Code spelling itself never counts, or `Read` would satisfy its own check.
+const isClaudeTool = (tool) => Boolean(COPILOT_ALIAS[tool.replace(/\(.*$/, '')]);
+
+// The alias, or a member of its tool set (`edit/editFiles`), counts; names compare without case.
+const hasAlias = (tools, alias) =>
+  tools
+    .filter((tool) => !isClaudeTool(tool))
+    .some((tool) => {
+      const name = tool.toLowerCase();
+      return name === alias || name.startsWith(`${alias}/`);
+    });
+
+// Claude Code tools in the list whose Copilot alias is absent. `Agent(a, b)` is `Agent` with a
+// type list, so a trailing parenthesis is ignored.
+const missingCopilotAliases = (tools) =>
+  [
+    ...new Set(
+      tools
+        .map((tool) => tool.replace(/\(.*$/, ''))
+        .filter((name) => COPILOT_ALIAS[name] && !hasAlias(tools, COPILOT_ALIAS[name]))
+    ),
+  ].sort();
+
 // A root profile must declare `tools`: with the property absent the host grants every tool.
 function requireTools(file) {
   const tools = toolsOf(frontmatterOf(file));
@@ -124,6 +165,35 @@ const agentFiles = fs
   .readdirSync(agentsDir)
   .filter((name) => name.endsWith('.agent.md'))
   .map((name) => ({ name, file: path.join(agentsDir, name) }));
+
+describe('Copilot alias check', () => {
+  it('reports a Claude Code tool with no alias, once, sorted', () => {
+    expect(missingCopilotAliases(['Read', 'Grep', 'Glob', 'Bash', 'WebFetch', 'Agent'])).toEqual([
+      'Agent',
+      'Bash',
+      'Glob',
+      'Grep',
+      'Read',
+      'WebFetch',
+    ]);
+  });
+
+  it('accepts the alias or a member of its tool set, in any case', () => {
+    expect(
+      missingCopilotAliases(['Read', 'READ', 'Grep', 'search', 'Edit', 'Write', 'edit/editFiles'])
+    ).toEqual([]);
+  });
+
+  it('shares one alias between Grep and Glob, and between Edit and Write', () => {
+    expect(missingCopilotAliases(['Grep', 'Glob', 'search'])).toEqual([]);
+    expect(missingCopilotAliases(['Edit', 'Write'])).toEqual(['Edit', 'Write']);
+  });
+
+  it('ignores an Agent type list and tools that have no Claude Code built-in name', () => {
+    expect(missingCopilotAliases(['Agent(a, b)', 'agent', 'mcp__github__issue_read'])).toEqual([]);
+    expect(missingCopilotAliases(['Agent(a, b)'])).toEqual(['Agent']);
+  });
+});
 
 describe('whole-server grants', () => {
   test.each([
@@ -170,6 +240,11 @@ describe('tool list parsing', () => {
       'execute',
       'execute/runInTerminal',
     ]);
+  });
+
+  it('flags the qualified execute/runTests identifier as a command tool', () => {
+    const tools = toolsOf('name: x\ntools:\n  - execute/runTests\n  - Read\n') || [];
+    expect(tools.filter((tool) => inList(MUTATING_TOOLS, tool))).toEqual(['execute/runTests']);
   });
 
   it('flags retired GitHub tool names written bare or with the mcp prefix', () => {
@@ -270,6 +345,13 @@ describe('agent tool permissions', () => {
   it.each(agentFiles)('$name declares an explicit tools list', ({ file }) => {
     expect(toolsOf(frontmatterOf(file))).not.toBeNull();
   });
+
+  it.each(agentFiles)(
+    '$name gives every Claude Code tool its Copilot alias (portable across both)',
+    ({ file }) => {
+      expect(missingCopilotAliases(requireTools(file))).toEqual([]);
+    }
+  );
 
   it.each(agentFiles)('$name holds no merge tool (a human merges)', ({ file }) => {
     const tools = requireTools(file);

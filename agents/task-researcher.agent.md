@@ -5,11 +5,13 @@ description: "Task research specialist for comprehensive project analysis - Brou
 name: "Task Researcher Instructions"
 tools:
   - Read
+  - read
   - Grep
   - Glob
   - Edit
   - Write
   - WebFetch
+  - web
   - changes
   - codebase
   - edit/editFiles

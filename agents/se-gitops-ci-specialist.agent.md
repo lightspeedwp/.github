@@ -5,11 +5,13 @@ name: 'SE DevOps CI Specialist'
 description: 'DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable'
 tools:
   - Read
+  - read
   - Grep
   - Glob
   - Edit
   - Write
   - Bash
+  - execute
   - codebase
   - edit/editFiles
   - terminalCommand
@@ -173,12 +175,21 @@ main:
    # `jq` indexes by exact name, so dots in the key (config.yaml) need no escaping, and a missing
    # key is a generic error, not an empty value. This reads `data` only: keys stored under
    # `binaryData` are out of scope, so the error for such a key does not mean it is missing.
+   # Both contexts are always read; the loop fails if either lookup fails, so a missing key in one
+   # context is not hidden by the other context succeeding.
    KEY=LOG_LEVEL
+   status=0
    for ctx in "$CTX_STAGING" "$CTX_PROD"; do
      printf '%s: ' "$ctx"
-     kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap "$CM_NAME" -o json \
-       | jq -er --arg key "$KEY" '(.data // {}) | if has($key) then .[$key] else error("key not found in data") end'
+     # pipefail, in a subshell so it does not change your shell: a failed kubectl gives jq empty
+     # input, which jq 1.6 accepts with exit status 0, so the failure must come from the pipeline.
+     (
+       set -o pipefail
+       kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap "$CM_NAME" -o json \
+         | jq -er --arg key "$KEY" '(.data // {}) | if has($key) then .[$key] else error("key not found in data") end'
+     ) || status=1
    done
+   test "$status" -eq 0
    ```
 
 4. **Test locally using production methods**

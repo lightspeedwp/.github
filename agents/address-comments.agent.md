@@ -5,12 +5,16 @@ description: "Address PR comments"
 name: 'Universal PR Comment Addresser'
 tools:
   - Read
+  - read
   - Grep
   - Glob
   - Edit
+  - edit
   - Write
   - Bash
+  - execute
   - WebFetch
+  - web
   - changes
   - codebase
   - editFiles

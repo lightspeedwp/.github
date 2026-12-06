@@ -10,6 +10,7 @@ tools:
   - Grep
   - Glob
   - Edit
+  - edit
   - Write
   - Bash
   - execute

@@ -5,12 +5,16 @@ description: 'Bootstraps and validates agentic project structures for GitHub Cop
 name: 'Repo Architect Agent'
 tools:
   - Read
+  - read
   - Grep
   - Glob
   - Edit
+  - edit
   - Write
   - Bash
+  - execute
   - WebFetch
+  - web
   - changes
   - codebase
   - editFiles

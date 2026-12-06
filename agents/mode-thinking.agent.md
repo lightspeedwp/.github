@@ -19,17 +19,20 @@ category: mode
 created_date: '2026-08-29'
 tools:
   - Read
+  - read
   - Grep
   - Glob
   - Edit
   - Write
   - WebFetch
+  - web
   - WebSearch
   - codebase
   - fetch
   - search
   - edit
   - Bash
+  - execute
   - bash
   - webSearch
 ---
