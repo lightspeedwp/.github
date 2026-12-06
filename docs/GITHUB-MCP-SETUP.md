@@ -41,10 +41,11 @@ Toolset ids and tool membership are from the server's README (checked 2026-12-06
   and register it under the name `github`; check it with `claude mcp list`.
 - **VS Code:** add it in your own project's `.vscode/mcp.json` (under `servers`) or your user MCP
   configuration. The plugin does not ship this repository's `.vscode/mcp.json`.
-- **GitHub Copilot CLI:** it does not read `.vscode/mcp.json`. Run `/mcp add` in an interactive
-  session and enter the remote (HTTP) server `https://api.githubcopilot.com/mcp/` under the name
-  `github` with the header `Authorization: Bearer <token>`, or add it to `.github/mcp.json` under
-  `mcpServers`.
+- **GitHub Copilot CLI:** it does not read `.vscode/mcp.json`. Add the remote (HTTP) server
+  `https://api.githubcopilot.com/mcp/` under the name `github` in `.github/mcp.json` under
+  `mcpServers`, with `"headers": { "Authorization": "Bearer ${GITHUB_MCP_TOKEN}" }`, and export the
+  token as `GITHUB_MCP_TOKEN` from your secret store. The CLI reads `${VAR}` references. Avoid typing
+  the token into `/mcp add` or `--header`: the CLI saves what you enter in its configuration file.
 - Supply the token from your secret store. Never commit it.
 
 ## Enable the toolsets
