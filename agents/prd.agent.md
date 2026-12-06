@@ -11,6 +11,9 @@ tools:
   - mcp__github__list_issues
   - mcp__github__search_issues
   - mcp__github__add_issue_comment
+  - github/list_issues
+  - github/search_issues
+  - github/add_issue_comment
   - Read
   - read
   - Grep

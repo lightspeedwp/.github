@@ -146,7 +146,7 @@ A maintainer can tell which rules in the documents are enforced by a validator a
 
 - **NFR-001**: Every change MUST pass `markdownlint`, link checking and frontmatter validation.
 - **NFR-002**: The change MUST NOT touch files the constitution locks.
-- **NFR-003**: The change MUST be Markdown only, so CI runs the scoped checks.
+- **NFR-003**: The change MUST be Markdown only, so CI runs the scoped checks, except the Phase 8 write-scope hook, its `.claude/settings.json` registration, the generator date fix and their tests (T027, T039 to T044), which the owner approved on 2026-12-06 and which carry their own tests.
 
 ### Key Entities
 
@@ -172,7 +172,7 @@ A maintainer can tell which rules in the documents are enforced by a validator a
 ## Out of Scope
 
 - Moving, renaming or deleting agents, skills, instructions or prompts.
-- Changing validators, CI or hooks. A CI check that runs `claude plugin validate` is recorded as a requirement for the validation work (GIT-2309) and the marketplace work, because it would fail today on all eight plugins and needs a baseline of known findings first.
+- Changing validators, CI or hooks, apart from the Phase 8 write-scope hook and its registration (see NFR-003). A CI check that runs `claude plugin validate` is recorded as a requirement for the validation work (GIT-2309) and the marketplace work, because it would fail today on all eight plugins and needs a baseline of known findings first.
 - Creating the plugin marketplace file. The documents describe it (T013, T016); the marketplace work builds it.
 - Revising specification 014 (GIT-2626 does that).
 - Amending the constitution.

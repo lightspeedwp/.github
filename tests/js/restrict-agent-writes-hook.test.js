@@ -77,6 +77,11 @@ describe('restrict-agent-writes hook', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  test('a missing component directly below the filesystem root keeps its whole name', () => {
+    // /zz-missing-root-dir/x.md must resolve to itself, not a truncated name, and be refused.
+    expect(call(RESEARCHER, 'Write', { file_path: '/zz-missing-root-dir/x.md' }).status).toBe(2);
+  });
+
   test('the path a tool really edits is the one checked', () => {
     const ok = `${ROOT}/.copilot-tracking/research/a.md`;
     const bad = `${ROOT}/README.md`;
@@ -142,5 +147,9 @@ describe('restrict-agent-writes hook', () => {
     );
     expect(entry).toBeDefined();
     expect(entry.matcher.split('|').sort()).toEqual(['Edit', 'MultiEdit', 'NotebookEdit', 'Write']);
+    // A hook that cannot start must refuse the edit, not let it through unchecked.
+    expect(entry.hooks.find((h) => h.command.includes('restrict-agent-writes.mjs')).onFailure).toBe(
+      'block'
+    );
   });
 });

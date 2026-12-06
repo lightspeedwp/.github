@@ -15,7 +15,7 @@
  * Instructions"), verified against a live Claude Code run on 2026-12-06, so the
  * match is on a normalised name and tolerates the file-name form too.
  */
-import { resolve, relative, isAbsolute, sep } from 'node:path';
+import { resolve, relative, isAbsolute, sep, basename } from 'node:path';
 import { readFileSync, realpathSync, lstatSync } from 'node:fs';
 
 const RESTRICTED = ['taskresearcher', 'taskplanner'];
@@ -88,7 +88,7 @@ function real(p) {
       if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) return null;
       const parent = resolve(current, '..');
       if (parent === current) return resolve(projectDir, p);
-      tail.push(current.slice(parent.length + 1));
+      tail.push(basename(current));
       current = parent;
     }
   }

@@ -57,9 +57,11 @@ table above (`default,actions` keeps the defaults and adds Actions):
   `/x/{toolset}` from the server's configuration guide).
 - **Local server:** pass `--toolsets=issues,pull_requests` or set `GITHUB_TOOLSETS`.
 
-After connecting, confirm the tools are listed (`claude mcp list`, or the tools picker in your
-editor) and that every tool the profile names is present. If one is missing, the toolset is not
-enabled. See the server's
+After connecting, confirm the tools are listed: in Claude Code run `/mcp` in a session and select the
+server to see its tools; in an editor use the tools picker. If a tool a profile names is missing, check three
+causes before concluding anything: the toolset is not enabled, read-only mode is on (it removes every write
+tool, and enabling the toolset does not bring them back), or a tool filter excludes it. Do not turn off a
+read-only restriction that was set on purpose. See the server's
 [configuration guide](https://github.com/github/github-mcp-server/blob/main/docs/server-configuration.md).
 
 ## Token
