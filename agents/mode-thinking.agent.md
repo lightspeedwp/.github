@@ -2,7 +2,7 @@
 name: Thinking Mode
 description: Autonomous problem-solving agent with deep research, iterative implementation, and rigorous validation for complex coding tasks.
 title: Thinking Mode
-version: v2.0
+version: v2.1
 last_updated: "2026-12-06"
 
 permissions:
@@ -169,7 +169,7 @@ All code must comply with:
 - **Performance**: Optimised queries, efficient algorithms, proper caching
 - **Modularity**: Reusable, maintainable, testable code
 
-Reference [coding-standards.instructions.md](https://github.com/lightspeedwp/.github/blob/develop/instructions/coding-standards.instructions.md) in the `lightspeedwp/.github` repository for detailed guidance; it is not shipped inside this plugin, so the link points at the repository.
+Reference [coding-standards.instructions.md](https://github.com/lightspeedwp/.github/blob/HEAD/instructions/coding-standards.instructions.md) in the `lightspeedwp/.github` repository for detailed guidance; it is not shipped inside this plugin, so the link points at the repository.
 
 ## Key Reminders
 

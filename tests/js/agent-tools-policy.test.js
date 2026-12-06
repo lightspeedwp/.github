@@ -66,10 +66,11 @@ const MERGE_TOOL = 'merge_pull_request';
 // A GitHub MCP tool reduced to its bare name from any provider form: `name`,
 // `mcp__github__name` (Claude Code) or `github/name` (Copilot / VS Code).
 function githubToolName(tool) {
+  const lower = tool.toLowerCase();
   for (const prefix of ['mcp__github__', 'github/']) {
-    if (tool.startsWith(prefix)) return tool.slice(prefix.length);
+    if (lower.startsWith(prefix)) return lower.slice(prefix.length);
   }
-  return tool;
+  return lower;
 }
 const isMergeTool = (tool) => githubToolName(tool) === MERGE_TOOL;
 const isRetiredTool = (tool) => RETIRED_GITHUB_TOOLS.includes(githubToolName(tool));
@@ -103,6 +104,17 @@ function toolsOf(frontmatter) {
   return data.tools.map((tool) => String(tool).trim());
 }
 
+// Copilot tool aliases are case-insensitive, so `Shell`, `POWERSHELL` and `EDIT` mean the same as
+// `shell`, `powershell` and `edit`. Compare in lower case so a different spelling cannot slip past.
+const inList = (list, tool) => list.some((entry) => entry.toLowerCase() === tool.toLowerCase());
+
+// A root profile must declare `tools`: with the property absent the host grants every tool.
+function requireTools(file) {
+  const tools = toolsOf(frontmatterOf(file));
+  expect(tools).not.toBeNull();
+  return tools;
+}
+
 const agentFiles = fs
   .readdirSync(agentsDir)
   .filter((name) => name.endsWith('.agent.md'))
@@ -123,13 +135,13 @@ describe('tool list parsing', () => {
 
   it('still flags a forbidden tool written with a comment', () => {
     const tools = toolsOf('name: x\ntools:\n  - Edit # explanation\n') || [];
-    expect(tools.filter((tool) => MUTATING_TOOLS.includes(tool))).toEqual(['Edit']);
+    expect(tools.filter((tool) => inList(MUTATING_TOOLS, tool))).toEqual(['Edit']);
   });
 
   it('flags command-execution identifiers from both providers', () => {
     const tools =
       toolsOf('name: x\ntools:\n  - execute\n  - execute/runInTerminal\n  - Read\n') || [];
-    expect(tools.filter((tool) => MUTATING_TOOLS.includes(tool))).toEqual([
+    expect(tools.filter((tool) => inList(MUTATING_TOOLS, tool))).toEqual([
       'execute',
       'execute/runInTerminal',
     ]);
@@ -169,9 +181,30 @@ describe('tool list parsing', () => {
     expect(tools.filter(hasWildcard)).toEqual(['mcp__playwright__*', 'chrome-devtools/*']);
   });
 
+  it('compares tool names without regard to case', () => {
+    const tools =
+      toolsOf('name: x\ntools:\n  - Shell\n  - POWERSHELL\n  - Execute\n  - EDIT\n  - Read\n') ||
+      [];
+    expect(tools.filter((tool) => inList(MUTATING_TOOLS, tool))).toEqual([
+      'Shell',
+      'POWERSHELL',
+      'Execute',
+      'EDIT',
+    ]);
+    expect(
+      ['GitHub/Merge_Pull_Request', 'MCP__GITHUB__GET_ISSUE'].map((t) => [
+        isMergeTool(t),
+        isRetiredTool(t),
+      ])
+    ).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+  });
+
   it('flags the shell and powershell aliases of execute', () => {
     const tools = toolsOf('name: x\ntools:\n  - shell\n  - powershell\n  - Read\n') || [];
-    expect(tools.filter((tool) => MUTATING_TOOLS.includes(tool))).toEqual(['shell', 'powershell']);
+    expect(tools.filter((tool) => inList(MUTATING_TOOLS, tool))).toEqual(['shell', 'powershell']);
   });
 
   it('treats a wildcard that reaches the GitHub server as a violation', () => {
@@ -193,7 +226,7 @@ describe('tool list parsing', () => {
 
   it('flags Copilot file-editing identifiers as well as Claude Code names', () => {
     const tools = toolsOf('name: x\ntools:\n  - edit/editFiles\n  - new\n  - Bash\n') || [];
-    expect(tools.filter((tool) => FILE_EDIT_TOOLS.includes(tool))).toEqual([
+    expect(tools.filter((tool) => inList(FILE_EDIT_TOOLS, tool))).toEqual([
       'edit/editFiles',
       'new',
     ]);
@@ -206,29 +239,29 @@ describe('agent tool permissions', () => {
   });
 
   it.each(agentFiles)('$name holds no merge tool (a human merges)', ({ file }) => {
-    const tools = toolsOf(frontmatterOf(file)) || [];
+    const tools = requireTools(file);
     expect(tools.filter(isMergeTool)).toEqual([]);
   });
 
   it.each(agentFiles)(
     '$name names every tool: no wildcard, so a server upgrade cannot widen it',
     ({ file }) => {
-      const tools = toolsOf(frontmatterOf(file)) || [];
+      const tools = requireTools(file);
       expect(tools.filter(hasWildcard)).toEqual([]);
     }
   );
 
   it.each(agentFiles)('$name does not allow retired GitHub MCP tools', ({ file }) => {
-    const tools = toolsOf(frontmatterOf(file)) || [];
+    const tools = requireTools(file);
     expect(tools.filter(isRetiredTool)).toEqual([]);
   });
 
   it.each(Object.entries(READ_ONLY_PROFILES))(
     '%s holds no file-mutating tool',
     (name, forbidden) => {
-      const tools = toolsOf(frontmatterOf(path.join(agentsDir, name))) || [];
+      const tools = requireTools(path.join(agentsDir, name));
       expect(tools).not.toContain('*');
-      expect(tools.filter((tool) => forbidden.includes(tool))).toEqual([]);
+      expect(tools.filter((tool) => inList(forbidden, tool))).toEqual([]);
     }
   );
 });
