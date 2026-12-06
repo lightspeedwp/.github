@@ -57,6 +57,14 @@ if (!target || typeof target !== 'string') {
   deny(`${input.agent_type} may only write inside ${ALLOWED_DIR}/, and this call named no path.`);
 }
 
+// Claude Code passes absolute paths. A relative one would resolve against the hook's own working
+// directory rather than the tool's, so it cannot be checked reliably: refuse it.
+if (!isAbsolute(target)) {
+  deny(
+    `${input.agent_type} may only write inside ${ALLOWED_DIR}/ (refused: ${target}, which is not an absolute path).`
+  );
+}
+
 // The write tool opens the path exactly as written, so `link/..` follows `link` before the `..`
 // applies, while resolve() would fold it away and hide the escape. A legitimate target never needs
 // a `..` segment, so refuse any.

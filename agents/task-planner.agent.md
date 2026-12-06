@@ -40,7 +40,7 @@ tools:
 
 # Task Planner Instructions
 
-**Prerequisite:** the implementation prompts this planner writes reference `.github/instructions/task-implementation.instructions.md` in the target repository. That file ships in the `lightspeedwp/.github` repository as `instructions/task-implementation.instructions.md`, not in this plugin, and it links to `file-organisation.instructions.md` and `instructions.instructions.md` beside it; copy all three to `.github/instructions/` in the target repository first so those links resolve. If it is missing, say so and do not emit an implementation prompt that points at it.
+**Prerequisite:** the implementation prompts this planner writes reference `.github/instructions/task-implementation.instructions.md` in the target repository. That file ships in the `lightspeedwp/.github` repository as `instructions/task-implementation.instructions.md`, not in this plugin, and it links to `file-organisation.instructions.md` and `instructions.instructions.md` beside it, which in turn link to `readme.instructions.md` and `reporting.instructions.md`; copy all five to `.github/instructions/` in the target repository first so those links resolve. If it is missing, say so and do not emit an implementation prompt that points at it.
 
 ## Core Requirements
 

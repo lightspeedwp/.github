@@ -19,7 +19,7 @@ const RESEARCHER = 'Task Researcher Instructions';
 describe('restrict-agent-writes hook', () => {
   test.each([
     ['inside .copilot-tracking', { file_path: `${ROOT}/.copilot-tracking/research/a.md` }, 0],
-    ['relative inside', { file_path: '.copilot-tracking/plans/p.md' }, 0],
+    ['relative path', { file_path: '.copilot-tracking/plans/p.md' }, 2],
     ['outside the directory', { file_path: `${ROOT}/README.md` }, 2],
     ['dot-dot traversal', { file_path: `${ROOT}/.copilot-tracking/../README.md` }, 2],
     ['absolute elsewhere', { file_path: '/etc/passwd' }, 2],
