@@ -22,6 +22,8 @@ or write GitHub only after you add the server yourself.
 
 ## Which profile needs which toolset
 
+The profiles are listed in the [agent index](AGENT-INDEX.md) and described in the [agents README](../agents/README.md); their operating requirements are in the [agent standards](AGENT_STANDARDS.md).
+
 Toolset ids and tool membership are from the server's README (checked 2026-12-06).
 
 | Profile                                       | Tools it calls                                                                                                | Toolsets to enable                              |

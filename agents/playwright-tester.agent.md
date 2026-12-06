@@ -75,7 +75,7 @@ tools:
 
 ## Core Responsibilities
 
-**Prerequisite:** this profile drives the Playwright MCP server, which the plugin does not install (Node.js 20 or newer; pinned to `@playwright/mcp@0.0.86`, the release current on 2026-12-05, bump it deliberately). Without it the exploration and snapshot steps below cannot run. Set it up for your host:
+**Prerequisite:** this profile drives the Playwright MCP server, which the plugin does not install (Node.js 20 or newer; pinned to `@playwright/mcp@0.0.86`, the release current on 2026-12-05, bump it deliberately). Without it the exploration and snapshot steps below cannot run. Install the browser first with `npx @playwright/mcp@0.0.86 install-browser chrome` (this profile has no `browser_install` tool, so the server cannot fetch it for you). Then set it up for your host:
 
 - **Claude Code:** `claude mcp add playwright --scope user npx @playwright/mcp@0.0.86`.
 - **VS Code:** add it to `.vscode/mcp.json` under `servers` as `playwright` with `command` `npx` and `args` `["@playwright/mcp@0.0.86"]`. The individual `playwright/<tool>` entries in this profile's `tools` list then apply; there is no `playwright/*` wildcard, so a tool the list does not name stays unavailable.

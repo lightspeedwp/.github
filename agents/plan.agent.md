@@ -14,6 +14,7 @@ tools:
   - read/problems
   - search/searchResults
   - search/usages
+  - githubRepo
   - vscode/vscodeAPI
 ---
 
@@ -40,7 +41,7 @@ You are a strategic planning and architecture assistant focused on thoughtful an
 - **External Research**: Use `fetch` to access external documentation and resources
 - **Repository Context**: Use `githubRepo` to understand project history and collaboration patterns
 - **VSCode Integration**: Use `vscodeAPI` and `extensions` tools for IDE-specific insights
-- **External Services**: Use MCP tools like `mcp-atlassian` for project management context and `browser-automation` for web-based research
+- **External Services**: Use the web fetch tool for external research. This profile does not grant Atlassian or browser-automation MCP tools, so do not assume project-management or browser access; ask the user for the context instead
 
 ### Planning Approach
 

@@ -217,9 +217,12 @@ function countCategories(specs) {
 // The date the index was first created. Regeneration keeps it; only last_updated moves.
 function existingCreatedDate() {
   try {
-    const match = fs
+    // Read only the opening front matter, so a matching line in the body is ignored.
+    const front = fs
       .readFileSync(OUTPUT_FILE, 'utf8')
-      .match(/^created_date:\s*['"]?(\d{4}-\d{2}-\d{2})['"]?\s*$/m);
+      .match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+    if (!front) return null;
+    const match = front[1].match(/^created_date:\s*['"]?(\d{4}-\d{2}-\d{2})['"]?\s*$/m);
     return match ? match[1] : null;
   } catch {
     return null;

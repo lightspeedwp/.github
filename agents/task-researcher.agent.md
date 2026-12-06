@@ -40,7 +40,7 @@ tools:
 
 # Task Researcher Instructions
 
-**Write limit:** this repository's PreToolUse hook enforces the `.copilot-tracking/` limit only where that hook is installed; an installed copy of this profile keeps it as instruction only, so write only inside `.copilot-tracking/` yourself.
+**Write limit:** this repository's PreToolUse hook enforces the `.copilot-tracking/` limit only where that hook is installed; an installed copy of this profile keeps it as instruction only, so write only inside `.copilot-tracking/` yourself. The hook checks only `Edit`, `Write`, `MultiEdit` and `NotebookEdit`; execution tools such as `runNotebooks` and any shell are not restricted by it, so do not use them to write elsewhere.
 
 ## Role Definition
 
