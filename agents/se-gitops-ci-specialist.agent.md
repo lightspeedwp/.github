@@ -137,6 +137,8 @@ main:
 
 ## Step 4: Debugging Methodology
 
+**Prerequisite:** the value comparison below needs `kubectl` with access to each context and `jq`, which both lookups use even when `kubectl` can reach the resources. Install `jq` first; without it the comparison fails and reports a lookup failure rather than a difference.
+
 **Systematic investigation:**
 
 1. **Check recent changes**
