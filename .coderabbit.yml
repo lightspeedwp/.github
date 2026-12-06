@@ -48,6 +48,19 @@ reviews:
     - '!agents/archived/**'
     - '!.github/workflows/archived/**'
     - '!.github/projects/archived/**'
+    # GitHub Spec Kit files written by `specify integration upgrade` are upstream's, and a finding in
+    # them cannot be fixed here: it would be overwritten by the next upgrade. Reviewed on purpose:
+    # our two customised scripts (common.sh, create-new-feature.sh), .specify/memory/ and .github/specs/.
+    - '!.claude/skills/speckit-*/**'
+    - '!.specify/templates/**'
+    - '!.specify/integrations/**'
+    - '!.specify/integration.json'
+    - '!.specify/init-options.json'
+    - '!.specify/scripts/bash/check-prerequisites.sh'
+    - '!.specify/scripts/bash/resolve-template.sh'
+    - '!.specify/scripts/bash/setup-plan.sh'
+    - '!.specify/scripts/bash/setup-tasks.sh'
+    - '!.specify/scripts/bash/markdown_sections.py'
 
   # === Auto Review Settings ===
   auto_review:

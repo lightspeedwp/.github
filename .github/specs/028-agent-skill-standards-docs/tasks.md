@@ -2,8 +2,8 @@
 file_type: 'documentation'
 title: 'Tasks: Agent and Skill Standards Documentation'
 description: 'Lists the tasks for rewriting the nine agent and skill standards documents.'
-version: 'v1.1'
-last_updated: '2026-12-05'
+version: 'v1.2'
+last_updated: '2026-12-06'
 owners: ['LightSpeed Team']
 tags: ['agents', 'skills', 'standards', 'documentation', 'spec-kit']
 status: 'draft'
@@ -97,3 +97,15 @@ T004 to T026 remain open:
 - T022 to T023: no audit record. T024 premise corrected: spec 014 FR-002 does NOT require `AGENT.md` / `CHANGELOG.md` / `package.json` / `config/`; it mandates canonical `agents/<name>.agent.md`, retires `AGENT.md`, optional impl + `AGENTS.md`, `package.json`/`CHANGELOG.md`/`config/` required only where executable code exists (not prohibited elsewhere); spec 014 superseded by GIT-2302 + GIT-3041. PR4193 resolved: marketplace restored, `validate:agents` 32/32, dead CodeRabbit impl/AGENTS.md blocks removed (not merge-base). Remaining: legacy `agents/agent.md` refs, provider discovery, verified inventory, Linear GIT-2626 record. NOT regressing; no Linear write; not claiming.
 
 `.claude-plugin/marketplace.json` was added in `4cbb6e4266`, included in PR #4141, deleted by the revert `463b699cda`, and is absent on `develop`: Week 5 needs restoring, not starting. Weeks 3 to 4 span 1,062 `SKILL.md` and 74 `plugin.json` files tracked on `develop`; the 24 November defect counts are not re-verified.
+
+## Phase 8: Convergence
+
+Appended by `/speckit-converge` on 2026-12-06 against PR #4193. Decisions come from Ash Shaw's 2027 agent PRDs in Linear (GIT-2704 peer review and QA gatekeeping, GIT-2689 tool budgets, GIT-2721 handoff governance) and the GIT-2642 standards decisions; official-doc findings were checked on 2026-12-06.
+
+- [ ] T027 Enforce the `task-researcher` and `task-planner` write scope (`./.copilot-tracking/` only) with a settings-level PreToolUse hook that denies Edit/Write outside it (exit 2), keyed on hook input `agent_type` and `tool_input.file_path`; needs the owner's approval because it registers a hook in the guarded `.claude/settings.json`; first confirm whether `agent_type` carries the file name or the `name` frontmatter, and whether hooks reach plugin consumers in other repos per GIT-2689 permission-change rule (missing)
+- [ ] T028 Migrate the 47 `*.agent.md` files in implementation folders (for example `agents/meta-agent/`) to root `agents/<name>.agent.md` and bring each under `tests/js/agent-tools-policy.test.js`, per the GIT-2642 decision that the root is canonical and org-wide; Claude Code scans a plugin's `agents/` recursively but Copilot's discovery of nested profiles is unverified (missing)
+- [ ] T029 Add a policy check that every Claude Code tool in a profile has its Copilot alias (Read to read, Grep and Glob to search, Edit and Write to edit, Bash to execute, WebFetch to web, Agent to agent), after confirming all 32 root profiles can pass it, per FR-002 portability (missing)
+- [ ] T030 Investigate the intermittent duplicate `Tests` workflow runs (two `pull_request` runs for one push, same actor, 0 to 3 seconds apart, on 2 of the last 4 pushes; `tests.yml` sets no `types`, so label events are not the cause; concurrency group `tests-<PR>` cancels one and leaves a red rollup until a manual re-run); reproduce before changing the required-check workflow (missing)
+- [x] T031 Remove `merge_pull_request` from `ai-team-producer`, rewrite its merge duty as preparing the merge for the maintainer, and fail `tests/js/agent-tools-policy.test.js` if any root profile lists a merge tool, per GIT-2704: an agent cannot give the human approval or merge (contradicts)
+- [x] T032 Upgrade Spec Kit to v1.4.8 with `specify integration upgrade --force`, then re-apply the two local customisations by three-way merge against upstream v1.4.4 and v1.4.8 (`read_specs_directory` in `common.sh`, the spec-allocation ledger call in `create-new-feature.sh`; upstream 1.4.8 has neither); a dry run resolves `.github/specs` and allocates 029, and the spec-allocation tests pass (partial)
+- [x] T033 Exclude upstream-managed Spec Kit files from CodeRabbit review in `.coderabbit.yml` (skills, templates, integration manifests, `init-options.json` and the five unmodified scripts) because a finding in them cannot be fixed here; keep `common.sh`, `create-new-feature.sh`, `.specify/memory/` and `.github/specs/` reviewed (unrequested)
