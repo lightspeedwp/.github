@@ -6,7 +6,13 @@
  * server also retired `create_issue`, `update_issue` and `get_issue` in favour of
  * `issue_write` and `issue_read`; an allowlist naming the old tools silently loses access.
  * Both mistakes were found one profile at a time in review, so they are checked for every
- * profile here.
+ * root profile here.
+ *
+ * Scope: root profiles only (`agents/<name>.agent.md`), the same set `npm run validate:agents`
+ * checks and the canonical location in spec 014 FR-002. The 47 `*.agent.md` files inside
+ * implementation folders (for example `agents/meta-agent/`) predate that contract and have no
+ * explicit tools lists yet, so including them would fail on existing content; bring them under
+ * this policy when each is migrated to a root profile.
  *
  * Why Producer and QA hold no Edit/Write (Claude Code docs, checked 2026-12-04):
  * - `tools` cannot limit Edit to a path or Bash to a command; only whole tools are listed.
