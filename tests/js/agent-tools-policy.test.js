@@ -57,6 +57,13 @@ const COMMAND_TOOLS = [
   'runTests',
 ];
 const MUTATING_TOOLS = [...FILE_EDIT_TOOLS, ...COMMAND_TOOLS];
+// Merging stays with a human: an agent cannot give the human approval or perform the merge
+// (Ash's 2027 agent PRD, \"Independent peer review and QA gatekeeping\"). Checked in every provider form.
+const MERGE_TOOLS = [
+  'merge_pull_request',
+  'mcp__github__merge_pull_request',
+  'github/merge_pull_request',
+];
 
 // Profiles whose own text says they never change files; they must not hold a mutating tool.
 const READ_ONLY_PROFILES = {
@@ -125,6 +132,14 @@ describe('tool list parsing', () => {
     expect(retired).toEqual(['create_issue', 'mcp__github__get_issue']);
   });
 
+  it('flags a merge tool written in any provider form', () => {
+    const tools =
+      toolsOf(
+        'name: x\ntools:\n  - merge_pull_request\n  - mcp__github__merge_pull_request\n  - github/merge_pull_request\n  - mcp__github__create_pull_request\n'
+      ) || [];
+    expect(tools.filter((tool) => MERGE_TOOLS.includes(tool))).toHaveLength(3);
+  });
+
   it('treats the all-tools wildcard as a violation for restricted profiles', () => {
     expect(toolsOf("name: x\ntools: ['*']\n")).toContain('*');
     expect(toolsOf('name: x\ntools:\n  - "*"\n')).toContain('*');
@@ -142,6 +157,11 @@ describe('tool list parsing', () => {
 describe('agent tool permissions', () => {
   it.each(agentFiles)('$name declares an explicit tools list', ({ file }) => {
     expect(toolsOf(frontmatterOf(file))).not.toBeNull();
+  });
+
+  it.each(agentFiles)('$name holds no merge tool (a human merges)', ({ file }) => {
+    const tools = toolsOf(frontmatterOf(file)) || [];
+    expect(tools.filter((tool) => MERGE_TOOLS.includes(tool))).toEqual([]);
   });
 
   it.each(agentFiles)('$name does not allow retired GitHub MCP tools', ({ file }) => {
