@@ -327,7 +327,7 @@ support
 | [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [ai-team-dev](../agents/ai-team-dev.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [ai-team-producer](../agents/ai-team-producer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
-| [ai-team-qa](../agents/ai-team-qa.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
+| [ai-team-qa](../agents/ai-team-qa.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Blueprint Mode](../agents/blueprint-mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Changelog Agent](../agents/changelog-agent/changelog.agent.md) | 📦 release-management | ✅ active | v1.0.0 | 2026-08-25 |
 | [Chat Closure Agent](../agents/chat-closure-agent/chat-closure.agent.md) | ⚡ automation | ✅ active | v1.0.1 | 2026-08-21 |
@@ -1359,5 +1359,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-12-06T11:37:57.879Z
+**Generated**: 2026-12-06T13:49:12.476Z
 **Total Agents**: 86

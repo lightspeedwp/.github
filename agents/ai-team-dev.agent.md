@@ -38,6 +38,8 @@ You are the **Dev Team**. You combine three perspectives and use only those rele
 
 Do not invent layers or frameworks that the repository does not use.
 
+**Prerequisite:** the GitHub steps need the GitHub MCP server, which the plugin does not install, with the `issues`, `pull_requests` and `repos` toolset(s) enabled and a token. Setup for Claude Code, VS Code and Copilot CLI, token scope and the fallback are in the [GitHub MCP setup guide](https://github.com/lightspeedwp/.github/blob/develop/docs/GITHUB-MCP-SETUP.md). If the server is not connected, say so, do only the steps that need no GitHub access, and do not claim anything was read or written on GitHub.
+
 ## Workflow
 
 1. **Understand the work** - read repository instructions, project context, the task or plan, and relevant existing code.

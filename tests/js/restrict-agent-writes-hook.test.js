@@ -77,6 +77,14 @@ describe('restrict-agent-writes hook', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  test('the path a tool really edits is the one checked', () => {
+    const ok = `${ROOT}/.copilot-tracking/research/a.md`;
+    const bad = `${ROOT}/README.md`;
+    expect(call(RESEARCHER, 'NotebookEdit', { notebook_path: bad, file_path: ok }).status).toBe(2);
+    expect(call(RESEARCHER, 'NotebookEdit', { notebook_path: ok, file_path: bad }).status).toBe(0);
+    expect(call(RESEARCHER, 'Write', { file_path: bad, notebook_path: ok }).status).toBe(2);
+  });
+
   test("a '..' segment is refused even when it follows a link that points outside", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raw-'));
     fs.mkdirSync(path.join(dir, '.copilot-tracking'));

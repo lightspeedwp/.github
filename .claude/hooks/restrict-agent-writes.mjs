@@ -51,7 +51,8 @@ if (!EDIT_TOOLS.has(input.tool_name)) process.exit(0);
 
 const projectDir = resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
 const toolInput = input.tool_input || {};
-const target = toolInput.file_path || toolInput.notebook_path;
+// Check the path the tool actually edits: NotebookEdit takes notebook_path, the rest take file_path.
+const target = input.tool_name === 'NotebookEdit' ? toolInput.notebook_path : toolInput.file_path;
 
 if (!target || typeof target !== 'string') {
   deny(`${input.agent_type} may only write inside ${ALLOWED_DIR}/, and this call named no path.`);

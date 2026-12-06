@@ -35,6 +35,8 @@ tools:
 ---
 # Technical Debt Remediation Plan
 
+**Prerequisite:** the GitHub steps need the GitHub MCP server, which the plugin does not install, with the `issues` toolset(s) enabled and a token. Setup for Claude Code, VS Code and Copilot CLI, token scope and the fallback are in the [GitHub MCP setup guide](https://github.com/lightspeedwp/.github/blob/develop/docs/GITHUB-MCP-SETUP.md). If the server is not connected, say so, do only the steps that need no GitHub access, and do not claim anything was read or written on GitHub.
+
 Generate comprehensive technical debt remediation plans. Analysis only - no code modifications. Keep recommendations concise and actionable. Do not provide verbose explanations or unnecessary details.
 
 ## Analysis Framework
