@@ -38,6 +38,7 @@ const RETIRED_GITHUB_TOOLS = ['create_issue', 'update_issue', 'get_issue'];
 // File-editing identifiers for Claude Code and for GitHub Copilot / VS Code.
 const FILE_EDIT_TOOLS = [
   'Edit',
+  'MultiEdit',
   'Write',
   'NotebookEdit',
   'edit',
@@ -112,7 +113,15 @@ function toolsOf(frontmatter) {
 
 // Copilot tool aliases are case-insensitive, so `Shell`, `POWERSHELL` and `EDIT` mean the same as
 // `shell`, `powershell` and `edit`. Compare in lower case so a different spelling cannot slip past.
-const inList = (list, tool) => list.some((entry) => entry.toLowerCase() === tool.toLowerCase());
+// Group aliases whose qualified members are the same capability: `edit/createFile` is `edit`, and
+// `execute/createAndRunTask` is `execute`. A forbidden group forbids its members too.
+const GROUP_ALIASES = ['edit', 'execute'];
+const inList = (list, tool) =>
+  list.some((entry) => {
+    const name = entry.toLowerCase();
+    const candidate = tool.toLowerCase();
+    return name === candidate || (GROUP_ALIASES.includes(name) && candidate.startsWith(`${name}/`));
+  });
 
 // Claude Code built-in tools and the Copilot alias each one is paired with. Repository policy, so a
 // profile reads the same on both platforms (FR-002). Copilot lists most Claude names as compatible
@@ -240,6 +249,25 @@ describe('tool list parsing', () => {
       'execute',
       'execute/runInTerminal',
     ]);
+  });
+
+  it('flags qualified members of a forbidden group, not only the group alias', () => {
+    const tools =
+      toolsOf(
+        'name: x\ntools:\n  - edit/createFile\n  - execute/createAndRunTask\n  - search/codebase\n  - Read\n'
+      ) || [];
+    expect(tools.filter((tool) => inList(MUTATING_TOOLS, tool))).toEqual([
+      'edit/createFile',
+      'execute/createAndRunTask',
+    ]);
+    // QA may run commands, so only its file-editing group is forbidden.
+    expect(tools.filter((tool) => inList(FILE_EDIT_TOOLS, tool))).toEqual(['edit/createFile']);
+  });
+
+  it('flags MultiEdit as a file-editing tool', () => {
+    const tools = toolsOf('name: x\ntools:\n  - Read\n  - read\n  - MultiEdit\n') || [];
+    expect(tools.filter((tool) => inList(MUTATING_TOOLS, tool))).toEqual(['MultiEdit']);
+    expect(tools.filter((tool) => inList(FILE_EDIT_TOOLS, tool))).toEqual(['MultiEdit']);
   });
 
   it('flags the qualified execute/runTests identifier as a command tool', () => {

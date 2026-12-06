@@ -2,7 +2,7 @@
 file_type: documentation
 title: Agent Standards
 description: Canonical standards for organisation agent profiles and optional implementation folders in LightSpeedWP repositories.
-version: 'v2.10'
+version: 'v2.11'
 last_updated: '2026-12-06'
 author: LightSpeed Team
 maintainer: LightSpeed Team
@@ -38,7 +38,7 @@ A profile-only agent needs no implementation folder and no supporting files. **G
 
 ## The canonical profile
 
-One Markdown file at the root of `agents/` with YAML frontmatter followed by the agent's working prompt. Real, verified example file: `agents/mode-thinking.agent.md`, which passes `npm run validate:agents`. `agents/specification.agent.md` is a real profile but does **not** yet pass, because it lacks `file_type`. The YAML below is a **simplified canonical shape**, not a verbatim copy.
+One Markdown file at the root of `agents/` with YAML frontmatter followed by the agent's working prompt. Real, verified example file: `agents/mode-thinking.agent.md`, which passes `npm run validate:agents`. All 32 root profiles pass `npm run validate:agents` (32 of 32, checked 2026-12-06 after this change set's metadata fixes); `agents/specification.agent.md` once failed because it lacked `file_type` and now carries it. The YAML below is a **simplified canonical shape**, not a verbatim copy.
 
 ```yaml
 ---
@@ -72,7 +72,7 @@ Claude Code supports further optional fields (`disallowedTools`, `permissionMode
 
 ### Repository governance fields
 
-This repository's documentation standards require `file_type`, `title`, and `last_updated` written as an ISO date (`YYYY-MM-DD`); set `file_type: agent`. These come from LightSpeedWP, not from either platform. `npm run validate:agents` (`validate-agent-frontmatter.js`) **enforces** `file_type: agent` plus the shared schema; `npm run validate:frontmatter` (`validate-frontmatter.js`) applies the shared schema and per-type required fields (the `agent` type requires `file_type`, `name`, `description`, and the schema lists `last_updated` in an agent branch). The precise required-field set differs by file type. Today **30 of 32 root profiles do not yet pass `npm run validate:agents`** (most lack `file_type`), and repo-wide frontmatter has baseline gaps; that mismatch is recorded (T020/T025), and this document describes the target, not a claim every file already conforms.
+This repository's documentation standards require `file_type`, `title`, and `last_updated` written as an ISO date (`YYYY-MM-DD`); set `file_type: agent`. These come from LightSpeedWP, not from either platform. `npm run validate:agents` (`validate-agent-frontmatter.js`) **enforces** `file_type: agent` plus the shared schema; `npm run validate:frontmatter` (`validate-frontmatter.js`) applies the shared schema and per-type required fields (the `agent` type requires `file_type`, `name`, `description`, and the schema lists `last_updated` in an agent branch). The precise required-field set differs by file type. All 32 root profiles now pass `npm run validate:agents` (32 of 32, checked 2026-12-06; at the merge base 30 failed, most for a missing `file_type`), but repo-wide frontmatter still has baseline gaps outside `agents/`; those are recorded (T020/T025), and this document does not claim every file in the repository conforms.
 
 ### GitHub differences
 
@@ -124,15 +124,15 @@ Source: [AGENTS.md](https://agents.md/), checked 2026-12-02.
 
 ## Rule enforcement
 
-| Rule                                                                     | Status                                                                                                                                                                                                           |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Canonical `agents/<name>.agent.md` profile, one per active agent         | Partly enforced — `validate-agent-frontmatter.js` scans and validates; "exactly one per active agent" tracked as a gap (T020)                                                                                    |
-| Profile frontmatter parses; `tools` is a YAML list; `file_type: agent`   | Enforced — `npm run validate:agents` / `npm run validate:frontmatter`                                                                                                                                            |
-| Repository `file_type`, `title`, `last_updated` (ISO `YYYY-MM-DD`)       | Partly enforced — `npm run validate:frontmatter` applies schema + per-type required; `npm run validate:agents` requires `file_type: agent`; repo-wide conformance gap (30/32 profiles don't yet pass; T020/T025) |
-| Implementation folders optional; supporting files only where code exists | Guidance only (gap for T020)                                                                                                                                                                                     |
-| Skills referenced by a profile exist and use `SKILL.md`                  | Enforced — `npm run validate:skills`                                                                                                                                                                             |
-| Working instructions in `AGENTS.md`; legacy entry file retired           | Guidance only (gap for T020)                                                                                                                                                                                     |
-| Platform-specific GitHub / Claude Code field differences                 | Guidance only (gap for T020/T025)                                                                                                                                                                                |
+| Rule                                                                     | Status                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Canonical `agents/<name>.agent.md` profile, one per active agent         | Partly enforced — `validate-agent-frontmatter.js` scans and validates; "exactly one per active agent" tracked as a gap (T020)                                                                                                                                                              |
+| Profile frontmatter parses; `tools` is a YAML list; `file_type: agent`   | Enforced — `npm run validate:agents` / `npm run validate:frontmatter`                                                                                                                                                                                                                      |
+| Repository `file_type`, `title`, `last_updated` (ISO `YYYY-MM-DD`)       | Partly enforced — `npm run validate:frontmatter` applies schema + per-type required; `npm run validate:agents` requires `file_type: agent`; all 32 root profiles pass `validate:agents` (30 failed at the merge base); the repo-wide conformance gap outside `agents/` remains (T020/T025) |
+| Implementation folders optional; supporting files only where code exists | Guidance only (gap for T020)                                                                                                                                                                                                                                                               |
+| Skills referenced by a profile exist and use `SKILL.md`                  | Enforced — `npm run validate:skills`                                                                                                                                                                                                                                                       |
+| Working instructions in `AGENTS.md`; legacy entry file retired           | Guidance only (gap for T020)                                                                                                                                                                                                                                                               |
+| Platform-specific GitHub / Claude Code field differences                 | Guidance only (gap for T020/T025)                                                                                                                                                                                                                                                          |
 
 Rules checked by nothing are recorded as gaps for the validation work (T020), not described as enforced. A CI check running `claude plugin validate --strict` against a pinned Claude Code version is a requirement of that work (T026), not of this document.
 

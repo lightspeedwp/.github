@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-05"
+last_updated: "2026-12-06"
 name: 'ai-team-dev'
 tools:
   - Read
@@ -19,6 +19,10 @@ tools:
   - github/issue_read
   - mcp__github__pull_request_read
   - github/pull_request_read
+  - mcp__github__create_branch
+  - github/create_branch
+  - mcp__github__push_files
+  - github/push_files
   - mcp__github__create_pull_request
   - github/create_pull_request
   - mcp__github__update_pull_request

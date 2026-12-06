@@ -26,6 +26,10 @@ tools:
   - playwright/browser_snapshot
   - mcp__playwright__browser_click
   - playwright/browser_click
+  - mcp__playwright__browser_drag
+  - playwright/browser_drag
+  - mcp__playwright__browser_resize
+  - playwright/browser_resize
   - mcp__playwright__browser_type
   - playwright/browser_type
   - mcp__playwright__browser_fill_form

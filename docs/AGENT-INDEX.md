@@ -321,11 +321,11 @@ support
 | [ADR Generator](../agents/ai-readiness-agent/adr-generator.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [AGENT](../agents/client-website-discovery-assistant-agent/client-website-discovery-assistant.agent.md) | 📋 governance | ✅ active | 1.0.0 |  |
 | [AGENT](../agents/discovery-agent/client-website-discovery-assistant.agent.md) | 📋 governance | ✅ active | 1.0.0 |  |
-| [Agent Governance Reviewer](../agents/agent-governance-reviewer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
+| [Agent Governance Reviewer](../agents/agent-governance-reviewer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [AI Readiness Estimator](../agents/ai-readiness-agent/ai-readiness-estimator.agent.md) | 📦 assessment | ✅ active | v1.0 | 2026-08-29 |
 | [AI Readiness Estimator](../agents/ai-readiness-estimator-agent/ai-readiness-estimator.agent.md) | 📦 assessment | ✅ active | v1.0 | 2026-08-29 |
-| [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
-| [ai-team-dev](../agents/ai-team-dev.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
+| [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [ai-team-dev](../agents/ai-team-dev.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [ai-team-producer](../agents/ai-team-producer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [ai-team-qa](../agents/ai-team-qa.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
 | [Blueprint Mode](../agents/blueprint-mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
@@ -333,18 +333,18 @@ support
 | [Chat Closure Agent](../agents/chat-closure-agent/chat-closure.agent.md) | ⚡ automation | ✅ active | v1.0.1 | 2026-08-21 |
 | [Client Website Discovery Assistant](../agents/client-website-discovery-assistant-agent/client-website-discovery.agent.md) | 📦 discovery | ✅ active | v1.0.1 | 2026-08-25 |
 | [Client Website Discovery Assistant](../agents/discovery-agent/client-website-discovery.agent.md) | 📦 discovery | ✅ active | v1.0.1 | 2026-08-25 |
-| [Create PRD Chat Mode](../agents/prd.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
-| [Demonstrate Understanding](../agents/mode-demonstrate-understanding.agent.md) | 🎯 mode | ✅ active | v1.0 | 2026-12-04 |
+| [Create PRD Chat Mode](../agents/prd.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [Demonstrate Understanding](../agents/mode-demonstrate-understanding.agent.md) | 🎯 mode | ✅ active | v1.0 | 2026-12-06 |
 | [Design Partner Agent](../agents/design-partner-agent/design-partner.agent.md) | 📦 design | ✅ active | v1.0.1 | 2026-08-21 |
 | [Frontend Performance Investigator](../agents/frontend-performance-investigator.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [GitHub Actions Expert](../agents/github-actions-expert.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
-| [GitHub Actions Node Runtime Upgrade](../agents/github-actions-node-upgrade.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
+| [GitHub Actions Node Runtime Upgrade](../agents/github-actions-node-upgrade.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Harvest Analytical Agent](../agents/archived/harvest-analytical-agent/harvest-analytical.agent.md) | 📦 analytics | ✅ active | v1.0.1 | 2026-08-25 |
 | [Harvest Analytical Agent](../agents/harvest-analytical-agent/harvest-analytical.agent.md) | 📦 analytics | ✅ active | v1.0.1 | 2026-08-25 |
 | [Issues](../agents/issue-agent/issues.agent.md) | ⚡ automation | ✅ active | v2.1 | 2026-08-27 |
 | [Labeling](../agents/labeling-agent/labeling.agent.md) | ⚡ automation | ✅ active | v2.0 | 2026-11-29 |
 | [Linear Advisor Agent](../agents/linear-advisor-agent/linear-advisor.agent.md) | 📦 project-management | ✅ active | v1.0.1 | 2026-08-25 |
-| [LinkedIn Post Writer](../agents/linkedin-post-writer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
+| [LinkedIn Post Writer](../agents/linkedin-post-writer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Linting](../agents/linting-agent/linting.agent.md) | 📦 code-quality | ✅ active | v0.1.0 | 2026-08-29 |
 | [Markdown Accessibility Assistant](../agents/markdown-accessibility-assistant.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
 | [Meta](../agents/meta-agent/meta.agent.md) | ⚡ automation | ✅ active | v1.1 | 2026-08-29 |
@@ -357,7 +357,7 @@ support
 | [PHP MCP Expert](../agents/php-mcp-expert.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
 | [Plan Mode - Strategic Planning & Architecture](../agents/plan.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
 | [Planner](../agents/task-planner-agent/task-planner.agent.md) | 📋 planning | ✅ active | v3.0 | 2026-08-29 |
-| [Planning mode instructions](../agents/planner.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
+| [Planning mode instructions](../agents/planner.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Playwright Tester Mode](../agents/playwright-tester.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [playwright-testing](../plugins/lightspeed-playwright-testing/agents/playwright-testing.agent.md) | 📦 unknown | ✅ active | 2.0.1 | 2026-08-21 |
 | [PRD Agent](../agents/prd-agent/prd.agent.md) | 📋 planning | ✅ active | v2.0.1 | 2026-08-21 |
@@ -368,11 +368,11 @@ support
 | [Proposal Desk Agent](../agents/proposal-desk-agent/proposal-desk.agent.md) | 📦 proposals | ✅ active | v1.0.1 | 2026-08-25 |
 | [QA](../agents/qa-subagent.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
 | [qa-orchestrator](../plugins/lightspeed-quality-assurance/agents/qa-orchestrator.agent.md) | 📦 unknown | ✅ active | v0.1.1 | 2026-08-21 |
-| [quality-playbook](../agents/quality-playbook.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
+| [quality-playbook](../agents/quality-playbook.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Refine Requirement or Issue](../agents/meta-agent/refine-issue.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Release Manager](../agents/release-agent/release.agent.md) | 📦 release-management | ✅ active | v2.2 | 2026-08-29 |
 | [release-ops-orchestrator](../plugins/lightspeed-release-ops/agents/release-ops-orchestrator.agent.md) | 📦 unknown | ✅ active | v0.1.1 | 2026-08-21 |
-| [Repo Architect Agent](../agents/repo-architect.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
+| [Repo Architect Agent](../agents/repo-architect.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Reporting](../agents/reporting-agent/reporting.agent.md) | 🛠️ tooling | ✅ active | v1.1 | 2026-10-06 |
 | [reviewer](../plugins/lightspeed-github-ops/agents/reviewer.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Reviewer](../agents/reviewer-agent/reviewer.agent.md) | ⚡ automation | ✅ active | v1.0 | 2026-10-06 |
@@ -1359,5 +1359,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-12-06T08:10:10.619Z
+**Generated**: 2026-12-06T09:33:23.454Z
 **Total Agents**: 86

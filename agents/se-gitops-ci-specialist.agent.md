@@ -161,12 +161,15 @@ main:
    NAMESPACE=my-namespace
    CM_NAME=my-configmap
    SECRET_NAME=my-secret
+   # Every command below adds to one status, so a failed listing in one context is not hidden by a
+   # later success; the snippet ends non-zero if any command failed.
+   status=0
    for ctx in "$CTX_STAGING" "$CTX_PROD"; do
      echo "== $ctx"
-     kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap
-     kubectl --context "$ctx" --namespace "$NAMESPACE" get secrets
-     kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap "$CM_NAME" -o wide
-     kubectl --context "$ctx" --namespace "$NAMESPACE" get secret "$SECRET_NAME" -o wide
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap || status=1
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get secrets || status=1
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap "$CM_NAME" -o wide || status=1
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get secret "$SECRET_NAME" -o wide || status=1
    done
 
    # Compare one verified non-secret ConfigMap key across contexts (set KEY first; never for
@@ -178,7 +181,6 @@ main:
    # Both contexts are always read; the loop fails if either lookup fails, so a missing key in one
    # context is not hidden by the other context succeeding.
    KEY=LOG_LEVEL
-   status=0
    for ctx in "$CTX_STAGING" "$CTX_PROD"; do
      printf '%s: ' "$ctx"
      # pipefail, in a subshell so it does not change your shell: a failed kubectl gives jq empty
