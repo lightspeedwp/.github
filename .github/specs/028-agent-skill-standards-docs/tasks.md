@@ -2,7 +2,7 @@
 file_type: 'documentation'
 title: 'Tasks: Agent and Skill Standards Documentation'
 description: 'Lists the tasks for rewriting the nine agent and skill standards documents.'
-version: 'v1.2'
+version: 'v1.3'
 last_updated: '2026-12-06'
 owners: ['LightSpeed Team']
 tags: ['agents', 'skills', 'standards', 'documentation', 'spec-kit']
@@ -109,3 +109,4 @@ Appended by `/speckit-converge` on 2026-12-06 against PR #4193. Decisions come f
 - [x] T031 Remove `merge_pull_request` from `ai-team-producer`, rewrite its merge duty as preparing the merge for the maintainer, and fail `tests/js/agent-tools-policy.test.js` if any root profile lists a merge tool, per GIT-2704: an agent cannot give the human approval or merge (contradicts)
 - [x] T032 Upgrade Spec Kit to v1.4.8 with `specify integration upgrade --force`, then re-apply the two local customisations by three-way merge against upstream v1.4.4 and v1.4.8 (`read_specs_directory` in `common.sh`, the spec-allocation ledger call in `create-new-feature.sh`; upstream 1.4.8 has neither); a dry run resolves `.github/specs` and allocates 029, and the spec-allocation tests pass (partial)
 - [x] T033 Exclude upstream-managed Spec Kit files from CodeRabbit review in `.coderabbit.yml` (skills, templates, integration manifests, `init-options.json` and the five unmodified scripts) because a finding in them cannot be fixed here; keep `common.sh`, `create-new-feature.sh`, `.specify/memory/` and `.github/specs/` reviewed (unrequested)
+- [x] T034 Remove the non-core Spec Kit add-on `.specify/workflows/` (the bundled "Full SDD Cycle" workflow and its registry, added 2026-09-10 and not written by the integration manifests; nothing in the repository references it) so only the core process remains: Specify, Plan, Tasks, Implement, Converge, plus the constitution and the standard command skills the integration installs; no extensions, presets, bundles, event hooks, MCP server or `artifact` introspection are used. The optional quality-gate skills (`speckit-clarify`, `speckit-checklist`, `speckit-analyze`) stay because the repository's own process in `CLAUDE.md` and `tests/js/governance-files.test.js` use `speckit-clarify` and they ship with the integration; removing any of them is a decision for the owner (unrequested)
