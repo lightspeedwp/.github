@@ -177,7 +177,7 @@ Carefully read the issue and think hard about a plan to solve it before coding.
 
 ## 8. Debugging
 
-- Use the `get_errors` tool to identify and report any issues in the code. This tool replaces the previously used `#problems` tool.
+- Identify and report issues in the code by running the project's linter, type checker or tests with the shell tool (`Bash` in Claude Code, `execute` in Copilot); this profile declares no editor-diagnostics tool, so do not call one.
 - Make code changes only if you have high confidence they can solve the problem
 - When debugging, try to determine the root cause rather than addressing symptoms
 - Debug for as long as needed to identify the root cause and identify a fix

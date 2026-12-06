@@ -189,7 +189,7 @@ main:
        set -o pipefail
        kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap "$CM_NAME" -o json \
          | jq -er --arg key "$KEY" '(.data // {}) | if has($key) then .[$key] else error("key not found in data") end'
-     ) || status=1
+     ) || { echo "lookup failed"; status=1; }
    done
    test "$status" -eq 0
    ```

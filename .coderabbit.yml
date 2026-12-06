@@ -214,7 +214,7 @@ reviews:
       instructions: |
         Review all agent specification files:
           - Each agent spec must include: purpose, inputs/outputs, dependencies, configuration, security, error handling, and logging practices.
-          - Reference to related implementation and test files.
+          - Reference to related implementation and test files, where the agent has executable code (a profile-only agent needs no implementation folder or supporting files).
           - Example usage and troubleshooting tips.
           - Ensure the spec is up to date and referenced from the agent index.
 
@@ -414,8 +414,8 @@ reviews:
           - Verify code quality, testing coverage, and error handling patterns.
           - Ensure agent specifications document purpose, inputs, outputs, dependencies, and error conditions.
           - Confirm agent implementations follow coding standards: documentation, linting, type safety.
-          - Check that test files exist and cover both success and failure scenarios.
-          - Validate cross-references between specs, implementations, and test files are up-to-date.
+          - Where the agent has executable code, check that test files exist and cover both success and failure scenarios; a profile-only agent needs none.
+          - Where implementation or test files exist, validate cross-references between specs, implementations, and test files are up-to-date.
 
     # === PRIORITY 88: CRITICAL CONFIGURATION FILES (Custom instructions) ===
     - path: '.github/custom-instructions.md'

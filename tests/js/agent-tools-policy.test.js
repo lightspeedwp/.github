@@ -123,10 +123,10 @@ const inList = (list, tool) =>
     return name === candidate || (GROUP_ALIASES.includes(name) && candidate.startsWith(`${name}/`));
   });
 
-// Claude Code built-in tools and the Copilot alias each one is paired with. Repository policy, so a
-// profile reads the same on both platforms (FR-002). Copilot lists most Claude names as compatible
-// aliases already, so only `Agent` is a platform gap: Copilot lists `Task`, not `Agent`, and ignores
-// a name it does not recognise.
+// Claude Code built-in tools and the Copilot alias each one is paired with. Repository policy for all
+// eight pairings, so a profile reads the same on both platforms (FR-002); it is not a platform
+// requirement, because Copilot lists these Claude names as compatible aliases and compares names
+// without case (`Agent` matches `agent`).
 const COPILOT_ALIAS = {
   Read: 'read',
   Grep: 'search',
