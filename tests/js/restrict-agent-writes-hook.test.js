@@ -77,6 +77,13 @@ describe('restrict-agent-writes hook', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  test('a file name that merely starts with two dots is allowed, a parent segment is not', () => {
+    expect(
+      call(RESEARCHER, 'Write', { file_path: `${ROOT}/.copilot-tracking/..notes.md` }).status
+    ).toBe(0);
+    expect(call(RESEARCHER, 'Write', { file_path: `${ROOT}/.copilot-tracking/..` }).status).toBe(2);
+  });
+
   test('a missing component directly below the filesystem root keeps its whole name', () => {
     // /zz-missing-root-dir/x.md must resolve to itself, not a truncated name, and be refused.
     expect(call(RESEARCHER, 'Write', { file_path: '/zz-missing-root-dir/x.md' }).status).toBe(2);

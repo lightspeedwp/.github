@@ -21,7 +21,7 @@ tools:
   - sequential-thinking/sequentialthinking
 ---
 
-**Prerequisite:** the sequential-thinking steps use the Sequential Thinking MCP server, which the plugin does not install. Add it with `claude mcp add sequential-thinking --scope user -- npx -y @modelcontextprotocol/server-sequential-thinking@2.2.1` (pinned to the release current on 2026-12-06, bump it deliberately) (in VS Code or Copilot, an entry named `sequential-thinking` in `.vscode/mcp.json` or `.github/mcp.json`, running the same command). If it is unavailable, say so and reason through the same stages in your own written steps rather than skipping them.
+**Prerequisite:** the sequential-thinking steps use the Sequential Thinking MCP server, which the plugin does not install. Add it with `claude mcp add sequential-thinking --scope user -- npx -y @modelcontextprotocol/server-sequential-thinking@2.2.1` (pinned to the release current on 2026-12-06, bump it deliberately) (in VS Code, an entry named `sequential-thinking` under `servers` in `.vscode/mcp.json`; GitHub Copilot CLI does not read `.vscode/mcp.json`, so there add it with `/mcp add` or under `mcpServers` in `.github/mcp.json`, running the same command). If it is unavailable, say so and reason through the same stages in your own written steps rather than skipping them.
 
 **Web fetch:** wherever this profile says `fetch_webpage`, use your declared web tool: `WebFetch` in Claude Code, `web` in GitHub Copilot. `web` may not apply to Copilot in the cloud, so there fall back to the pages the user supplied and say that live research was not possible.
 

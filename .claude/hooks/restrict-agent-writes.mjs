@@ -97,8 +97,7 @@ function real(p) {
 const base = real(ALLOWED_DIR);
 const resolved = real(target);
 const rel = base === null || resolved === null ? '..' : relative(base, resolved);
-const inside =
-  rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) && !rel.split(sep).includes('..');
+const inside = rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 
 if (!inside) {
   deny(

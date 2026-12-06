@@ -75,7 +75,24 @@ tools:
 
 ## Core Responsibilities
 
-**Prerequisite:** this profile drives the Playwright MCP server, which the plugin does not install. Add it once with `claude mcp add playwright --scope user npx @playwright/mcp@0.0.86` (Node.js 20 or newer; pinned to the release current on 2026-12-05, bump it deliberately); in VS Code or Copilot add it to `.vscode/mcp.json` under `servers` as `playwright` with `command` `npx` and `args` `["@playwright/mcp@0.0.86"]` (the individual `playwright/<tool>` entries in this profile's `tools` list then apply; there is no `playwright/*` wildcard, so a tool the list does not name stays unavailable); GitHub Copilot CLI does not read `.vscode/mcp.json`, so for the CLI prefer committing `.github/mcp.json` with `{ "mcpServers": { "playwright": { "type": "local", "command": "npx", "args": ["@playwright/mcp@0.0.86"], "tools": ["browser_navigate", "browser_navigate_back", "browser_snapshot", "browser_click", "browser_drag", "browser_resize", "browser_type", "browser_fill_form", "browser_press_key", "browser_hover", "browser_select_option", "browser_wait_for", "browser_take_screenshot", "browser_console_messages", "browser_network_request", "browser_network_requests", "browser_tabs", "browser_close", "browser_file_upload", "browser_drop", "browser_handle_dialog"] } } }` (project files load only in a trusted folder; `copilot mcp add` and `/mcp add` default to every tool the server offers, so after using either, narrow `tools` in `~/.copilot/mcp-config.json` to the same list); without it the exploration and snapshot steps below cannot run.
+**Prerequisite:** this profile drives the Playwright MCP server, which the plugin does not install (Node.js 20 or newer; pinned to `@playwright/mcp@0.0.86`, the release current on 2026-12-05, bump it deliberately). Without it the exploration and snapshot steps below cannot run. Set it up for your host:
+
+- **Claude Code:** `claude mcp add playwright --scope user npx @playwright/mcp@0.0.86`.
+- **VS Code:** add it to `.vscode/mcp.json` under `servers` as `playwright` with `command` `npx` and `args` `["@playwright/mcp@0.0.86"]`. The individual `playwright/<tool>` entries in this profile's `tools` list then apply; there is no `playwright/*` wildcard, so a tool the list does not name stays unavailable.
+- **GitHub Copilot CLI:** it does not read `.vscode/mcp.json`. Commit `.github/mcp.json` (project files load only in a trusted folder) with the allowlist below. `copilot mcp add` and `/mcp add` default to every tool the server offers, so after using either, narrow `tools` in `~/.copilot/mcp-config.json` to the same list.
+
+```json
+{
+  "mcpServers": {
+    "playwright": {
+      "type": "local",
+      "command": "npx",
+      "args": ["@playwright/mcp@0.0.86"],
+      "tools": ["browser_navigate", "browser_navigate_back", "browser_snapshot", "browser_click", "browser_drag", "browser_resize", "browser_type", "browser_fill_form", "browser_press_key", "browser_hover", "browser_select_option", "browser_wait_for", "browser_take_screenshot", "browser_console_messages", "browser_network_request", "browser_network_requests", "browser_tabs", "browser_close", "browser_file_upload", "browser_drop", "browser_handle_dialog"]
+    }
+  }
+}
+```
 
 1. **Website Exploration**: Use the Playwright MCP to navigate to the website, take a page snapshot and analyze the key functionalities. Do not generate any code until you have explored the website and identified the key user flows by navigating to the site like a user would.
 2. **Test Improvements**: When asked to improve tests use the Playwright MCP to navigate to the URL and view the page snapshot. Use the snapshot to identify the correct locators for the tests. You may need to run the development server first.
