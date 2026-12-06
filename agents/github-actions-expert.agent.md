@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-04"
+last_updated: "2026-12-06"
 name: 'GitHub Actions Expert'
 description: 'GitHub Actions specialist focused on secure CI/CD workflows, action pinning, OIDC authentication, permissions least privilege, and supply-chain security'
 tools:
@@ -10,12 +10,17 @@ tools:
   - Edit
   - Write
   - Bash
-  - github/*
   - search/codebase
   - edit/editFiles
   - execute/runInTerminal
   - read/readFile
   - search/fileSearch
+  - mcp__github__actions_list
+  - github/actions_list
+  - mcp__github__actions_get
+  - github/actions_get
+  - mcp__github__get_job_logs
+  - github/get_job_logs
 ---
 
 # GitHub Actions Expert

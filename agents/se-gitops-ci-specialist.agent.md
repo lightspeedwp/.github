@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: '2026-12-05'
+last_updated: '2026-12-06'
 name: 'SE DevOps CI Specialist'
 description: 'DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable'
 tools:
@@ -153,17 +153,18 @@ main:
 
    ```bash
    # Compare staging vs production (metadata/names only; never print Secret values)
-   # Set these first: your kubeconfig context names and the ConfigMap and Secret to compare
+   # Set these first: your kubeconfig context names, the namespace that holds the resources, and the ConfigMap and Secret to compare
    CTX_STAGING=staging
    CTX_PROD=production
+   NAMESPACE=my-namespace
    CM_NAME=my-configmap
    SECRET_NAME=my-secret
    for ctx in "$CTX_STAGING" "$CTX_PROD"; do
      echo "== $ctx"
-     kubectl --context "$ctx" get configmap
-     kubectl --context "$ctx" get secrets
-     kubectl --context "$ctx" get configmap "$CM_NAME" -o wide
-     kubectl --context "$ctx" get secret "$SECRET_NAME" -o wide
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get secrets
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap "$CM_NAME" -o wide
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get secret "$SECRET_NAME" -o wide
    done
 
    # Compare one verified non-secret ConfigMap key across contexts (set KEY first; dots in the key,
@@ -173,7 +174,7 @@ main:
    KEY=LOG_LEVEL
    for ctx in "$CTX_STAGING" "$CTX_PROD"; do
      printf '%s: ' "$ctx"
-     kubectl --context "$ctx" get configmap "$CM_NAME" --allow-missing-template-keys=false -o jsonpath="{.data.${KEY//./\\.}}"
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap "$CM_NAME" --allow-missing-template-keys=false -o jsonpath="{.data.${KEY//./\\.}}"
      echo
    done
    ```

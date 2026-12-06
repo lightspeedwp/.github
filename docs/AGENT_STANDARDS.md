@@ -2,8 +2,8 @@
 file_type: documentation
 title: Agent Standards
 description: Canonical standards for organisation agent profiles and optional implementation folders in LightSpeedWP repositories.
-version: 'v2.1'
-last_updated: '2026-12-05'
+version: 'v2.2'
+last_updated: '2026-12-06'
 author: LightSpeed Team
 maintainer: LightSpeed Team
 tags: ['agents', 'skills', 'standards', 'documentation']
@@ -93,6 +93,12 @@ Source: [Custom agents configuration](https://docs.github.com/en/copilot/referen
 - `claude plugin validate --strict` checks an agents directory or plugin; it complements `validate-agent-frontmatter.js` and does not replace it.
 
 Source: [Create custom subagents](https://code.claude.com/docs/en/sub-agents), checked 2026-12-02. **Guidance only** — recorded for the validation work (T025).
+
+### Merging stays with a human
+
+No profile holds a merge tool (`merge_pull_request`, bare, `mcp__github__` or `github/`) or a wildcard that reaches one (`*`, `mcp__github__*`, `github/*`); `tests/js/agent-tools-policy.test.js` enforces both for every root profile. A profile with a shell (Dev, QA and others) can still run `gh pr merge`, and `tools` cannot limit a shell to named commands, so the control that holds is server-side: branch protection with a required human review on the protected branches. For a local control in Claude Code, add a `Bash(gh pr merge *)` deny rule to the user's settings; deny rules apply to subagents, but they match command text only and are not a security boundary.
+
+Source: Claude Code permissions documentation, checked 2026-12-06. **Guidance only**, as no repository validator inspects branch protection.
 
 ## Working instructions
 

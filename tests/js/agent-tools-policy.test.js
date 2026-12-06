@@ -59,17 +59,27 @@ const COMMAND_TOOLS = [
 const MUTATING_TOOLS = [...FILE_EDIT_TOOLS, ...COMMAND_TOOLS];
 // Merging stays with a human: an agent cannot give the human approval or perform the merge
 // (Ash's 2027 agent PRD, \"Independent peer review and QA gatekeeping\"). Checked in every provider form.
-const MERGE_TOOLS = [
-  'merge_pull_request',
-  'mcp__github__merge_pull_request',
-  'github/merge_pull_request',
-];
+const MERGE_TOOL = 'merge_pull_request';
+
+// A GitHub MCP tool reduced to its bare name from any provider form: `name`,
+// `mcp__github__name` (Claude Code) or `github/name` (Copilot / VS Code).
+function githubToolName(tool) {
+  for (const prefix of ['mcp__github__', 'github/']) {
+    if (tool.startsWith(prefix)) return tool.slice(prefix.length);
+  }
+  return tool;
+}
+const isMergeTool = (tool) => githubToolName(tool) === MERGE_TOOL;
+const isRetiredTool = (tool) => RETIRED_GITHUB_TOOLS.includes(githubToolName(tool));
+// Wildcards that grant every tool of the GitHub server (or every tool), merge included.
+const GITHUB_WILDCARDS = ['*', 'mcp__github', 'mcp__github__*', 'github/*'];
 
 // Profiles whose own text says they never change files; they must not hold a mutating tool.
 const READ_ONLY_PROFILES = {
   'tech-debt-remediation-plan.agent.md': MUTATING_TOOLS,
-  // Producer and QA may run commands (git, gh, tests) but must not edit files.
-  'ai-team-producer.agent.md': FILE_EDIT_TOOLS,
+  // Producer has no file-editing tool and no shell, so "cannot merge" is true of the profile;
+  // QA may run tests through a shell but must not edit files.
+  'ai-team-producer.agent.md': MUTATING_TOOLS,
   'ai-team-qa.agent.md': FILE_EDIT_TOOLS,
 };
 
@@ -126,10 +136,19 @@ describe('tool list parsing', () => {
       toolsOf(
         'name: x\ntools:\n  - create_issue\n  - mcp__github__get_issue\n  - issue_write\n  - issue_read\n'
       ) || [];
-    const retired = tools.filter((tool) =>
-      RETIRED_GITHUB_TOOLS.some((name) => tool === name || tool === `mcp__github__${name}`)
-    );
-    expect(retired).toEqual(['create_issue', 'mcp__github__get_issue']);
+    expect(tools.filter(isRetiredTool)).toEqual(['create_issue', 'mcp__github__get_issue']);
+  });
+
+  it('flags retired GitHub tool names in the github/ namespace and keeps the current ones valid', () => {
+    const tools =
+      toolsOf(
+        'name: x\ntools:\n  - github/get_issue\n  - github/create_issue\n  - github/update_issue\n  - github/issue_read\n  - github/issue_write\n  - mcp__github__issue_read\n'
+      ) || [];
+    expect(tools.filter(isRetiredTool)).toEqual([
+      'github/get_issue',
+      'github/create_issue',
+      'github/update_issue',
+    ]);
   });
 
   it('flags a merge tool written in any provider form', () => {
@@ -137,7 +156,19 @@ describe('tool list parsing', () => {
       toolsOf(
         'name: x\ntools:\n  - merge_pull_request\n  - mcp__github__merge_pull_request\n  - github/merge_pull_request\n  - mcp__github__create_pull_request\n'
       ) || [];
-    expect(tools.filter((tool) => MERGE_TOOLS.includes(tool))).toHaveLength(3);
+    expect(tools.filter(isMergeTool)).toHaveLength(3);
+  });
+
+  it('treats a wildcard that reaches the GitHub server as a violation', () => {
+    const tools =
+      toolsOf(
+        'name: x\ntools:\n  - github/*\n  - mcp__github__*\n  - mcp__playwright__*\n  - chrome-devtools/*\n  - "*"\n'
+      ) || [];
+    expect(tools.filter((tool) => GITHUB_WILDCARDS.includes(tool))).toEqual([
+      'github/*',
+      'mcp__github__*',
+      '*',
+    ]);
   });
 
   it('treats the all-tools wildcard as a violation for restricted profiles', () => {
@@ -161,15 +192,20 @@ describe('agent tool permissions', () => {
 
   it.each(agentFiles)('$name holds no merge tool (a human merges)', ({ file }) => {
     const tools = toolsOf(frontmatterOf(file)) || [];
-    expect(tools.filter((tool) => MERGE_TOOLS.includes(tool))).toEqual([]);
+    expect(tools.filter(isMergeTool)).toEqual([]);
   });
+
+  it.each(agentFiles)(
+    '$name uses no wildcard that reaches the GitHub server (merge would be reachable)',
+    ({ file }) => {
+      const tools = toolsOf(frontmatterOf(file)) || [];
+      expect(tools.filter((tool) => GITHUB_WILDCARDS.includes(tool))).toEqual([]);
+    }
+  );
 
   it.each(agentFiles)('$name does not allow retired GitHub MCP tools', ({ file }) => {
     const tools = toolsOf(frontmatterOf(file)) || [];
-    const retired = tools.filter((tool) =>
-      RETIRED_GITHUB_TOOLS.some((name) => tool === name || tool === `mcp__github__${name}`)
-    );
-    expect(retired).toEqual([]);
+    expect(tools.filter(isRetiredTool)).toEqual([]);
   });
 
   it.each(Object.entries(READ_ONLY_PROFILES))(
@@ -180,4 +216,20 @@ describe('agent tool permissions', () => {
       expect(tools.filter((tool) => forbidden.includes(tool))).toEqual([]);
     }
   );
+});
+
+describe('.vscode/mcp.json', () => {
+  const text = fs.readFileSync(path.join(repoRoot, '.vscode', 'mcp.json'), 'utf8');
+  const config = JSON.parse(text);
+
+  it('uses the official GitHub MCP server, which exposes issue_read and issue_write', () => {
+    expect(config.servers.github.url).toBe('https://api.githubcopilot.com/mcp/');
+    expect(text).not.toContain('@modelcontextprotocol/server-github');
+  });
+
+  it('prompts for the token instead of storing one', () => {
+    expect(config.servers.github.headers.Authorization).toBe('Bearer ${input:github_mcp_pat}');
+    expect(config.inputs.find((input) => input.id === 'github_mcp_pat').password).toBe(true);
+    expect(text).not.toMatch(/gh[pousr]_[A-Za-z0-9]{20,}/);
+  });
 });

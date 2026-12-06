@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: '2026-12-05'
+last_updated: '2026-12-06'
 description: "Improve code quality, apply security best practices, and enhance design whilst maintaining green tests and GitHub issue compliance."
 name: "TDD Refactor Phase - Improve Quality & Security"
 tools:
@@ -15,7 +15,6 @@ tools:
   - mcp__github__add_issue_comment
   - mcp__github__list_issues
   - mcp__github__search_issues
-  - github/*
   - search/fileSearch
   - edit/editFiles
   - execute/runTests
@@ -27,6 +26,11 @@ tools:
   - read/terminalSelection
   - read/problems
   - search/codebase
+  - github/issue_read
+  - github/issue_write
+  - github/add_issue_comment
+  - github/list_issues
+  - github/search_issues
 ---
 
 # TDD Refactor Phase - Improve Quality & Security
