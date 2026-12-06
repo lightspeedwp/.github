@@ -47,6 +47,21 @@ Toolset ids and tool membership are from the server's README (checked 2026-12-06
   `mcpServers`.
 - Supply the token from your secret store. Never commit it.
 
+## Enable the toolsets
+
+A server added with no toolset setting uses its default toolsets, which do not include `actions`
+(and may not include every toolset a profile needs). Set them explicitly, using the names in the
+table above (`default,actions` keeps the defaults and adds Actions):
+
+- **Remote server:** send the header `X-MCP-Toolsets: issues,pull_requests` (or the URL form
+  `/x/{toolset}` from the server's configuration guide).
+- **Local server:** pass `--toolsets=issues,pull_requests` or set `GITHUB_TOOLSETS`.
+
+After connecting, confirm the tools are listed (`claude mcp list`, or the tools picker in your
+editor) and that every tool the profile names is present. If one is missing, the toolset is not
+enabled. See the server's
+[configuration guide](https://github.com/github/github-mcp-server/blob/main/docs/server-configuration.md).
+
 ## Token
 
 The server's documentation names the `repo` scope for a personal access token, and a classic token
