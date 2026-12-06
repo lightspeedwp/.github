@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-04"
+last_updated: "2026-12-06"
 description: 'Generate or update specification documents for new or existing functionality.'
 name: 'Specification'
 tools:
@@ -9,7 +9,6 @@ tools:
   - Glob
   - Edit
   - Write
-  - Bash
   - WebFetch
   - search/codebase
   - search/usages
@@ -18,10 +17,6 @@ tools:
   - web/fetch
   - vscode/openSimpleBrowser
   - read/problems
-  - execute/runTests
-  - read/terminalLastCommand
-  - read/terminalSelection
-  - execute/testFailure
   - vscode/vscodeAPI
 ---
 # Specification mode instructions

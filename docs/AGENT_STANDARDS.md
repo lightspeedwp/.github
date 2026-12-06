@@ -2,7 +2,7 @@
 file_type: documentation
 title: Agent Standards
 description: Canonical standards for organisation agent profiles and optional implementation folders in LightSpeedWP repositories.
-version: 'v2.3'
+version: 'v2.4'
 last_updated: '2026-12-06'
 author: LightSpeed Team
 maintainer: LightSpeed Team
@@ -93,6 +93,10 @@ Source: [Custom agents configuration](https://docs.github.com/en/copilot/referen
 - `claude plugin validate --strict` checks an agents directory or plugin; it complements `validate-agent-frontmatter.js` and does not replace it.
 
 Source: [Create custom subagents](https://code.claude.com/docs/en/sub-agents), checked 2026-12-02. **Guidance only** — recorded for the validation work (T025).
+
+### Name every tool
+
+A profile lists the tools it needs by name, in the Claude Code form (`mcp__server__tool`) and the Copilot form (`server/tool`); it uses no wildcard (`*`, `server/*`, `mcp__server__*`). A wildcard grants whatever a server exposes today and whatever a later release adds, so a pinned-version bump could widen a profile without a profile review, and `github/*` would reach the merge tool. `tests/js/agent-tools-policy.test.js` rejects any entry containing `*`. Tool names come from each server's own documentation at the version the profile pins; a name a server does not register is ignored, which silently removes that tool, so re-check the names when the pin changes.
 
 ### Merging stays with a human
 

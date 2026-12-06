@@ -18,10 +18,40 @@ tools:
   - search
   - execute
   - web
-  - playwright
-  - mcp__playwright__*
-  - context7
-  - mcp__context7__*
+  - mcp__playwright__browser_navigate
+  - playwright/browser_navigate
+  - mcp__playwright__browser_navigate_back
+  - playwright/browser_navigate_back
+  - mcp__playwright__browser_snapshot
+  - playwright/browser_snapshot
+  - mcp__playwright__browser_click
+  - playwright/browser_click
+  - mcp__playwright__browser_type
+  - playwright/browser_type
+  - mcp__playwright__browser_fill_form
+  - playwright/browser_fill_form
+  - mcp__playwright__browser_press_key
+  - playwright/browser_press_key
+  - mcp__playwright__browser_hover
+  - playwright/browser_hover
+  - mcp__playwright__browser_select_option
+  - playwright/browser_select_option
+  - mcp__playwright__browser_wait_for
+  - playwright/browser_wait_for
+  - mcp__playwright__browser_take_screenshot
+  - playwright/browser_take_screenshot
+  - mcp__playwright__browser_console_messages
+  - playwright/browser_console_messages
+  - mcp__playwright__browser_network_requests
+  - playwright/browser_network_requests
+  - mcp__playwright__browser_tabs
+  - playwright/browser_tabs
+  - mcp__playwright__browser_close
+  - playwright/browser_close
+  - mcp__context7__resolve-library-id
+  - context7/resolve-library-id
+  - mcp__context7__query-docs
+  - context7/query-docs
 ---
 
 # Blueprint Mode v39

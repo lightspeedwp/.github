@@ -52,6 +52,8 @@ const COMMAND_TOOLS = [
   'execute',
   'execute/runInTerminal',
   'execute/runTask',
+  'shell',
+  'powershell',
   'runCommands',
   'runTasks',
   'runTests',
@@ -73,6 +75,8 @@ const isMergeTool = (tool) => githubToolName(tool) === MERGE_TOOL;
 const isRetiredTool = (tool) => RETIRED_GITHUB_TOOLS.includes(githubToolName(tool));
 // Wildcards that grant every tool of the GitHub server (or every tool), merge included.
 const GITHUB_WILDCARDS = ['*', 'mcp__github', 'mcp__github__*', 'github/*'];
+// Any wildcard widens a profile when a pinned server later adds a tool, so tools are named.
+const hasWildcard = (tool) => tool.includes('*');
 
 // Profiles whose own text says they never change files; they must not hold a mutating tool.
 const READ_ONLY_PROFILES = {
@@ -159,6 +163,17 @@ describe('tool list parsing', () => {
     expect(tools.filter(isMergeTool)).toHaveLength(3);
   });
 
+  it('treats every wildcard as a violation, including those of non-GitHub servers', () => {
+    const tools =
+      toolsOf('name: x\ntools:\n  - mcp__playwright__*\n  - chrome-devtools/*\n  - Read\n') || [];
+    expect(tools.filter(hasWildcard)).toEqual(['mcp__playwright__*', 'chrome-devtools/*']);
+  });
+
+  it('flags the shell and powershell aliases of execute', () => {
+    const tools = toolsOf('name: x\ntools:\n  - shell\n  - powershell\n  - Read\n') || [];
+    expect(tools.filter((tool) => MUTATING_TOOLS.includes(tool))).toEqual(['shell', 'powershell']);
+  });
+
   it('treats a wildcard that reaches the GitHub server as a violation', () => {
     const tools =
       toolsOf(
@@ -196,10 +211,10 @@ describe('agent tool permissions', () => {
   });
 
   it.each(agentFiles)(
-    '$name uses no wildcard that reaches the GitHub server (merge would be reachable)',
+    '$name names every tool: no wildcard, so a server upgrade cannot widen it',
     ({ file }) => {
       const tools = toolsOf(frontmatterOf(file)) || [];
-      expect(tools.filter((tool) => GITHUB_WILDCARDS.includes(tool))).toEqual([]);
+      expect(tools.filter(hasWildcard)).toEqual([]);
     }
   );
 

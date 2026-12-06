@@ -377,7 +377,7 @@ support
 | [reviewer](../plugins/lightspeed-github-ops/agents/reviewer.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Reviewer](../agents/reviewer-agent/reviewer.agent.md) | ⚡ automation | ✅ active | v1.0 | 2026-10-06 |
 | [SE DevOps CI Specialist](../agents/se-gitops-ci-specialist.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
-| [Specification](../agents/specification.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
+| [Specification](../agents/specification.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Task Planner Instructions](../agents/task-planner.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Task Researcher Agent](../agents/task-researcher-agent/task-researcher.agent.md) | 🛠️ tooling | ✅ active | v1.0 | 2026-10-06 |
 | [Task Researcher Instructions](../agents/task-researcher.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
@@ -388,8 +388,8 @@ support
 | [Technical Debt Remediation Plan](../agents/tech-debt-remediation-plan.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
 | [Template](../agents/_template-agent/template.agent.md) | 🛠️ tooling | 📝 draft | v1.1 | 2026-10-06 |
 | [Testing](../agents/testing-agent/testing.agent.md) | 📦 quality-assurance | ✅ active | v0.1.0 | 2026-08-29 |
-| [Thinking Beast Mode](../agents/Thinking-Beast-Mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
-| [Thinking Mode](../agents/mode-thinking.agent.md) | 🎯 mode | ✅ active | v2.0 | 2026-12-04 |
+| [Thinking Beast Mode](../agents/Thinking-Beast-Mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [Thinking Mode](../agents/mode-thinking.agent.md) | 🎯 mode | ✅ active | v2.0 | 2026-12-06 |
 | [Tour Operator Config Agent](../agents/tour-operator-config-agent/tour-operator-config.agent.md) | 📦 ecommerce | ✅ active | v2.0.1 | 2026-08-21 |
 | [Universal PR Comment Addresser](../agents/address-comments.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
 | [Website Content Strategist](../agents/content-strategy-agent/website-content-strategist.agent.md) | 📦 content | ✅ active | v1.0.1 | 2026-08-25 |
@@ -453,7 +453,7 @@ support
 - [Agent Governance Reviewer](../agents/agent-governance-reviewer.agent.md) — AI agent governance expert that reviews code for safety issues, missing governance controls, and helps implement policy enforcement, trust scoring, and audit trails in agent systems.
 - [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) — Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at reports/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.
 - [ai-team-dev](../agents/ai-team-dev.agent.md) — AI development team (Nova, Sage, Milo). Use when implementing features, fixing bugs, writing tests, improving user experience, or preparing a pull request across the project's actual stack.
-- [ai-team-producer](../agents/ai-team-producer.agent.md) — AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing and merging pull requests. Never writes application code.
+- [ai-team-producer](../agents/ai-team-producer.agent.md) — AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing pull requests for the maintainer, who merges them. Never writes application code and does not merge.
 - [ai-team-qa](../agents/ai-team-qa.agent.md) — Optional AI QA engineer (Ivy). Use when testing behavior, running automated or exploratory checks, filing reproducible bugs, verifying fixes, or providing release confidence for changes that warrant dedicated QA.
 - [Blueprint Mode](../agents/blueprint-mode.agent.md) — Executes structured workflows (Debug, Express, Main, Loop) with strict correctness and maintainability. Enforces an improved tool usage policy, never assumes facts, prioritizes reproducible solutions, self-correction, and edge-case handling.
 - [Create PRD Chat Mode](../agents/prd.agent.md) — Generate a comprehensive Product Requirements Document (PRD) in Markdown, detailing user stories, acceptance criteria, technical considerations, and metrics. Optionally create GitHub issues upon user confirmation.
@@ -1313,7 +1313,7 @@ support
 - [Agent Governance Reviewer](../agents/agent-governance-reviewer.agent.md) — AI agent governance expert that reviews code for safety issues, missing governance controls, and helps implement policy enforcement, trust scoring, and audit trails in agent systems.
 - [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) — Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at reports/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.
 - [ai-team-dev](../agents/ai-team-dev.agent.md) — AI development team (Nova, Sage, Milo). Use when implementing features, fixing bugs, writing tests, improving user experience, or preparing a pull request across the project's actual stack.
-- [ai-team-producer](../agents/ai-team-producer.agent.md) — AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing and merging pull requests. Never writes application code.
+- [ai-team-producer](../agents/ai-team-producer.agent.md) — AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing pull requests for the maintainer, who merges them. Never writes application code and does not merge.
 - [ai-team-qa](../agents/ai-team-qa.agent.md) — Optional AI QA engineer (Ivy). Use when testing behavior, running automated or exploratory checks, filing reproducible bugs, verifying fixes, or providing release confidence for changes that warrant dedicated QA.
 - [Blueprint Mode](../agents/blueprint-mode.agent.md) — Executes structured workflows (Debug, Express, Main, Loop) with strict correctness and maintainability. Enforces an improved tool usage policy, never assumes facts, prioritizes reproducible solutions, self-correction, and edge-case handling.
 - [Create PRD Chat Mode](../agents/prd.agent.md) — Generate a comprehensive Product Requirements Document (PRD) in Markdown, detailing user stories, acceptance criteria, technical considerations, and metrics. Optionally create GitHub issues upon user confirmation.
@@ -1359,5 +1359,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-12-06T04:31:38.157Z
+**Generated**: 2026-12-06T05:30:13.062Z
 **Total Agents**: 86

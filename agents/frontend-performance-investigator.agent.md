@@ -4,7 +4,6 @@ last_updated: '2026-12-06'
 name: 'Frontend Performance Investigator'
 description: 'Runtime web-performance specialist for diagnosing Core Web Vitals, Lighthouse regressions, layout shifts, long tasks, and slow network paths with Chrome DevTools MCP.'
 tools:
-  - mcp__chrome-devtools__*
   - Read
   - Grep
   - Glob
@@ -22,7 +21,50 @@ tools:
   - terminalSelection
   - testFailure
   - openSimpleBrowser
-  - chrome-devtools/*
+  - mcp__chrome-devtools__navigate_page
+  - chrome-devtools/navigate_page
+  - mcp__chrome-devtools__new_page
+  - chrome-devtools/new_page
+  - mcp__chrome-devtools__select_page
+  - chrome-devtools/select_page
+  - mcp__chrome-devtools__list_pages
+  - chrome-devtools/list_pages
+  - mcp__chrome-devtools__close_page
+  - chrome-devtools/close_page
+  - mcp__chrome-devtools__wait_for
+  - chrome-devtools/wait_for
+  - mcp__chrome-devtools__take_snapshot
+  - chrome-devtools/take_snapshot
+  - mcp__chrome-devtools__take_screenshot
+  - chrome-devtools/take_screenshot
+  - mcp__chrome-devtools__list_network_requests
+  - chrome-devtools/list_network_requests
+  - mcp__chrome-devtools__get_network_request
+  - chrome-devtools/get_network_request
+  - mcp__chrome-devtools__list_console_messages
+  - chrome-devtools/list_console_messages
+  - mcp__chrome-devtools__get_console_message
+  - chrome-devtools/get_console_message
+  - mcp__chrome-devtools__performance_start_trace
+  - chrome-devtools/performance_start_trace
+  - mcp__chrome-devtools__performance_stop_trace
+  - chrome-devtools/performance_stop_trace
+  - mcp__chrome-devtools__performance_analyze_insight
+  - chrome-devtools/performance_analyze_insight
+  - mcp__chrome-devtools__lighthouse_audit
+  - chrome-devtools/lighthouse_audit
+  - mcp__chrome-devtools__emulate
+  - chrome-devtools/emulate
+  - mcp__chrome-devtools__resize_page
+  - chrome-devtools/resize_page
+  - mcp__chrome-devtools__click
+  - chrome-devtools/click
+  - mcp__chrome-devtools__fill
+  - chrome-devtools/fill
+  - mcp__chrome-devtools__evaluate_script
+  - chrome-devtools/evaluate_script
+  - mcp__chrome-devtools__get_css_styles
+  - chrome-devtools/get_css_styles
 ---
 
 # Frontend Performance Investigator
