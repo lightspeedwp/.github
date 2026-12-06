@@ -16,7 +16,7 @@
  * match is on a normalised name and tolerates the file-name form too.
  */
 import { resolve, relative, isAbsolute, sep } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 
 const RESTRICTED = ['taskresearcher', 'taskplanner'];
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -40,7 +40,12 @@ try {
   process.exit(0);
 }
 
-const agent = normalise(input.agent_type);
+// A plugin subagent reports a scoped identity such as `my-plugin:task-planner`.
+const agent = normalise(
+  String(input.agent_type ?? '')
+    .split(':')
+    .pop()
+);
 if (!RESTRICTED.some((name) => agent.startsWith(name))) process.exit(0);
 if (!EDIT_TOOLS.has(input.tool_name)) process.exit(0);
 
@@ -52,7 +57,24 @@ if (!target || typeof target !== 'string') {
   deny(`${input.agent_type} may only write inside ${ALLOWED_DIR}/, and this call named no path.`);
 }
 
-const rel = relative(resolve(projectDir, ALLOWED_DIR), resolve(projectDir, target));
+// Resolve symbolic links on the deepest existing ancestor so a link inside
+// .copilot-tracking/ cannot lead a write out of it.
+function real(p) {
+  let current = resolve(projectDir, p);
+  const tail = [];
+  for (;;) {
+    try {
+      return resolve(realpathSync(current), ...tail.reverse());
+    } catch {
+      const parent = resolve(current, '..');
+      if (parent === current) return resolve(projectDir, p);
+      tail.push(current.slice(parent.length + 1));
+      current = parent;
+    }
+  }
+}
+
+const rel = relative(real(ALLOWED_DIR), real(target));
 const inside =
   rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) && !rel.split(sep).includes('..');
 

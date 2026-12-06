@@ -1,5 +1,6 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -29,12 +30,16 @@ describe('restrict-agent-writes hook', () => {
     expect(call(RESEARCHER, 'Write', input).status).toBe(code);
   });
 
-  test.each(['Task Planner Instructions', 'task-planner', 'task-researcher', 'TASK PLANNER'])(
-    'restricts name form %s',
-    (name) => {
-      expect(call(name, 'Edit', { file_path: `${ROOT}/x.md` }).status).toBe(2);
-    }
-  );
+  test.each([
+    'Task Planner Instructions',
+    'my-plugin:task-planner',
+    'lightspeedwp:Task Researcher Instructions',
+    'task-planner',
+    'task-researcher',
+    'TASK PLANNER',
+  ])('restricts name form %s', (name) => {
+    expect(call(name, 'Edit', { file_path: `${ROOT}/x.md` }).status).toBe(2);
+  });
 
   test('NotebookEdit uses notebook_path', () => {
     expect(call(RESEARCHER, 'NotebookEdit', { notebook_path: `${ROOT}/n.ipynb` }).status).toBe(2);
@@ -50,6 +55,26 @@ describe('restrict-agent-writes hook', () => {
       0
     );
     expect(call(RESEARCHER, 'Read', { file_path: `${ROOT}/README.md` }).status).toBe(0);
+  });
+
+  test('a symbolic link inside .copilot-tracking cannot lead outside it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raw-'));
+    fs.mkdirSync(path.join(dir, '.copilot-tracking'));
+    fs.mkdirSync(path.join(dir, 'src'));
+    fs.symlinkSync(path.join(dir, 'src'), path.join(dir, '.copilot-tracking', 'link'));
+    const at = (file_path) =>
+      spawnSync('node', [HOOK], {
+        input: JSON.stringify({
+          agent_type: RESEARCHER,
+          tool_name: 'Write',
+          tool_input: { file_path },
+        }),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+        encoding: 'utf8',
+      }).status;
+    expect(at(path.join(dir, '.copilot-tracking', 'link', 'new.js'))).toBe(2);
+    expect(at(path.join(dir, '.copilot-tracking', 'deep', 'new.md'))).toBe(0);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   test('unreadable input does not block', () => {
