@@ -16,7 +16,7 @@
  * match is on a normalised name and tolerates the file-name form too.
  */
 import { resolve, relative, isAbsolute, sep } from 'node:path';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, lstatSync } from 'node:fs';
 
 const RESTRICTED = ['taskresearcher', 'taskplanner'];
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -66,6 +66,8 @@ function real(p) {
     try {
       return resolve(realpathSync(current), ...tail.reverse());
     } catch {
+      // A dangling link has no target to check, so refuse it instead of ascending past it.
+      if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) return null;
       const parent = resolve(current, '..');
       if (parent === current) return resolve(projectDir, p);
       tail.push(current.slice(parent.length + 1));
@@ -74,7 +76,9 @@ function real(p) {
   }
 }
 
-const rel = relative(real(ALLOWED_DIR), real(target));
+const base = real(ALLOWED_DIR);
+const resolved = real(target);
+const rel = base === null || resolved === null ? '..' : relative(base, resolved);
 const inside =
   rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) && !rel.split(sep).includes('..');
 

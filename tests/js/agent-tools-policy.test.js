@@ -81,7 +81,7 @@ const GITHUB_WILDCARDS = ['*', 'mcp__github', 'mcp__github__*', 'github/*'];
 // `mcp__github` in Claude Code, and the server's own name in Copilot, just as a `*` does.
 const MCP_SERVERS = ['github', 'playwright', 'context7', 'chrome-devtools', 'sequential-thinking'];
 const grantsWholeServer = (tool) =>
-  /^mcp__[a-z0-9-]+$/i.test(tool) || MCP_SERVERS.includes(tool.toLowerCase());
+  /^mcp__(?!.*__)[a-z0-9_-]+$/i.test(tool) || MCP_SERVERS.includes(tool.toLowerCase());
 const hasWildcard = (tool) => tool.includes('*') || grantsWholeServer(tool);
 
 // Profiles whose own text says they never change files; they must not hold a mutating tool.
@@ -124,6 +124,26 @@ const agentFiles = fs
   .readdirSync(agentsDir)
   .filter((name) => name.endsWith('.agent.md'))
   .map((name) => ({ name, file: path.join(agentsDir, name) }));
+
+describe('whole-server grants', () => {
+  test.each([
+    'mcp__github',
+    'mcp__chrome-devtools',
+    'mcp__chrome_devtools',
+    'mcp__my_server',
+    'github',
+    'playwright',
+  ])('treats %s as a grant of every tool', (entry) => expect(grantsWholeServer(entry)).toBe(true));
+
+  test.each([
+    'mcp__github__issue_read',
+    'mcp__chrome_devtools__browser_click',
+    'mcp__playwright__browser_navigate',
+    'github/issue_read',
+  ])('treats the named tool %s as specific', (entry) =>
+    expect(grantsWholeServer(entry)).toBe(false)
+  );
+});
 
 describe('tool list parsing', () => {
   it('reads quoted names, trailing comments and flow lists as YAML does', () => {

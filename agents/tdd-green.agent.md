@@ -11,6 +11,7 @@ tools:
   - Write
   - Bash
   - mcp__github__issue_read
+  - mcp__github__pull_request_read
   - mcp__github__issue_write
   - mcp__github__add_issue_comment
   - mcp__github__list_issues
@@ -27,6 +28,7 @@ tools:
   - read/problems
   - search/codebase
   - github/issue_read
+  - github/pull_request_read
   - github/issue_write
   - github/add_issue_comment
   - github/list_issues

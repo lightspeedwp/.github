@@ -77,6 +77,29 @@ describe('restrict-agent-writes hook', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  test('a dangling symbolic link is refused, leaf or intermediate', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raw-'));
+    fs.mkdirSync(path.join(dir, '.copilot-tracking'));
+    fs.symlinkSync(
+      path.join(dir, 'missing-outside'),
+      path.join(dir, '.copilot-tracking', 'dangling')
+    );
+    const at = (file_path) =>
+      spawnSync('node', [HOOK], {
+        input: JSON.stringify({
+          agent_type: RESEARCHER,
+          tool_name: 'Write',
+          tool_input: { file_path },
+        }),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+        encoding: 'utf8',
+      }).status;
+    expect(at(path.join(dir, '.copilot-tracking', 'dangling'))).toBe(2);
+    expect(at(path.join(dir, '.copilot-tracking', 'dangling', 'new.md'))).toBe(2);
+    expect(at(path.join(dir, '.copilot-tracking', 'plain.md'))).toBe(0);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   test('unreadable input does not block', () => {
     expect(run(null, 'not json').status).toBe(0);
   });
