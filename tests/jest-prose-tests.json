@@ -74,6 +74,7 @@
     "tests/js/label-consolidation-post-merge-docs.test.js",
     "tests/js/plugin-advisories-newsletter.test.js",
     "tests/js/pr-preflight.test.js",
-    "tests/js/prd-agent-consolidation-docs.test.js"
+    "tests/js/prd-agent-consolidation-docs.test.js",
+    "tests/js/restrict-agent-writes-hook.test.js"
   ]
 }
