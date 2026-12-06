@@ -57,6 +57,15 @@ if (!target || typeof target !== 'string') {
   deny(`${input.agent_type} may only write inside ${ALLOWED_DIR}/, and this call named no path.`);
 }
 
+// The write tool opens the path exactly as written, so `link/..` follows `link` before the `..`
+// applies, while resolve() would fold it away and hide the escape. A legitimate target never needs
+// a `..` segment, so refuse any.
+if (target.split(/[\\/]+/).includes('..')) {
+  deny(
+    `${input.agent_type} may only write inside ${ALLOWED_DIR}/ (refused: ${target}, which contains a '..' segment).`
+  );
+}
+
 // Resolve symbolic links on the deepest existing ancestor so a link inside
 // .copilot-tracking/ cannot lead a write out of it.
 function real(p) {

@@ -214,13 +214,26 @@ function countCategories(specs) {
 }
 
 // Generate markdown index
+// The date the index was first created. Regeneration keeps it; only last_updated moves.
+function existingCreatedDate() {
+  try {
+    const match = fs
+      .readFileSync(OUTPUT_FILE, 'utf8')
+      .match(/^created_date:\s*['"]?(\d{4}-\d{2}-\d{2})['"]?\s*$/m);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
 function generateIndex(specs) {
   const today = new Date().toISOString().split('T')[0];
+  const created = existingCreatedDate() || today;
   let markdown = `---
 file_type: documentation
 title: Agent Index
 description: Searchable index of all agent specifications
-created_date: ${today}
+created_date: ${created}
 last_updated: ${today}
 author: Agent Index Generator
 language: en

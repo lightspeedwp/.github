@@ -77,6 +77,27 @@ describe('restrict-agent-writes hook', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  test("a '..' segment is refused even when it follows a link that points outside", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raw-'));
+    fs.mkdirSync(path.join(dir, '.copilot-tracking'));
+    fs.mkdirSync(path.join(dir, 'src', 'nested'), { recursive: true });
+    fs.symlinkSync(path.join(dir, 'src', 'nested'), path.join(dir, '.copilot-tracking', 'link'));
+    const at = (file_path) =>
+      spawnSync('node', [HOOK], {
+        input: JSON.stringify({
+          agent_type: RESEARCHER,
+          tool_name: 'Write',
+          tool_input: { file_path },
+        }),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+        encoding: 'utf8',
+      }).status;
+    expect(at(`${dir}/.copilot-tracking/link/../notes.md`)).toBe(2);
+    expect(at('.copilot-tracking/research/../notes.md')).toBe(2);
+    expect(at(path.join(dir, '.copilot-tracking', 'research', 'notes.md'))).toBe(0);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   test('a dangling symbolic link is refused, leaf or intermediate', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raw-'));
     fs.mkdirSync(path.join(dir, '.copilot-tracking'));

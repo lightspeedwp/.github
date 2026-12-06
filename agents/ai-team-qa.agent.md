@@ -14,6 +14,8 @@ tools:
   - web
   - mcp__github__issue_read
   - github/issue_read
+  - mcp__github__pull_request_read
+  - github/pull_request_read
   - mcp__github__issue_write
   - github/issue_write
   - mcp__github__add_issue_comment

@@ -2,7 +2,7 @@
 file_type: documentation
 title: Agent Index
 description: Searchable index of all agent specifications
-created_date: 2026-12-06
+created_date: 2026-11-30
 last_updated: 2026-12-06
 author: Agent Index Generator
 language: en
@@ -1359,5 +1359,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-12-06T10:54:54.622Z
+**Generated**: 2026-12-06T11:37:57.879Z
 **Total Agents**: 86
