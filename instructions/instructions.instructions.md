@@ -39,7 +39,7 @@ applyTo: "glob pattern for the target files (for example, **/*.php, src/**/*.ts)
 ---
 ```
 
-You may add extra metadata such as `version`, `lastUpdated`, or `owner` when useful.
+You may add extra metadata such as `version`, `last_updated`, or `owners` when useful.
 
 ### Role Declaration Pattern
 
@@ -115,10 +115,15 @@ Use this pattern when creating a new instruction file in `.github/instructions`:
 
 ```md
 ---
+file_type: "instructions"
+title: "PHP Coding Standards"
 description: "Organisation-wide PHP coding standards for LightSpeed WordPress projects"
 applyTo: "**/*.php"
-version: 1.0
-lastUpdated: 2026-12-06
+version: "1.0"
+last_updated: "2026-12-06"
+status: "active"
+owners: ["lightspeedwp/maintainers"]
+tags: ["php", "coding-standards"]
 ---
 
 # PHP Coding Standards
