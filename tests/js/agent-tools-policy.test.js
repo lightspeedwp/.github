@@ -227,9 +227,19 @@ describe('.vscode/mcp.json', () => {
     expect(text).not.toContain('@modelcontextprotocol/server-github');
   });
 
+  it('never offers the merge tool and enables the actions toolset the profile needs', () => {
+    const { headers } = config.servers.github;
+    expect(headers['X-MCP-Exclude-Tools'].split(',').map((name) => name.trim())).toContain(
+      MERGE_TOOL
+    );
+    expect(headers['X-MCP-Toolsets'].split(',').map((name) => name.trim())).toEqual(
+      expect.arrayContaining(['issues', 'pull_requests', 'actions'])
+    );
+  });
+
   it('prompts for the token instead of storing one', () => {
     expect(config.servers.github.headers.Authorization).toBe('Bearer ${input:github_mcp_pat}');
     expect(config.inputs.find((input) => input.id === 'github_mcp_pat').password).toBe(true);
-    expect(text).not.toMatch(/gh[pousr]_[A-Za-z0-9]{20,}/);
+    expect(text).not.toMatch(/gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/);
   });
 });

@@ -12,7 +12,9 @@
       "type": "http",
       "url": "https://api.githubcopilot.com/mcp/",
       "headers": {
-        "Authorization": "Bearer ${input:github_mcp_pat}"
+        "Authorization": "Bearer ${input:github_mcp_pat}",
+        "X-MCP-Toolsets": "context,repos,issues,pull_requests,users,actions",
+        "X-MCP-Exclude-Tools": "merge_pull_request"
       }
     }
   }
