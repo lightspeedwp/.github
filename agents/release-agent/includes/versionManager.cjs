@@ -554,8 +554,8 @@ const BLOCK_COMMENT = String.raw`\/\*(?:(?!\*\/)[\s\S])*\*\/\s*`;
 const VERSION_CONSTANT_PATTERNS = [
   {
     re: new RegExp(
-      String.raw`(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(?:${BLOCK_COMMENT})?(['"])([^'"]*)\3\s*(?:${BLOCK_COMMENT})?,?\s*(?:${BLOCK_COMMENT})?\)`,
-      'gd'
+      String.raw`(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(?:${BLOCK_COMMENT})?(['"])([^'"]*)\3\s*(?:${BLOCK_COMMENT})?,?\s*(?:${BLOCK_COMMENT})?(?:,[^)]*)?\)`,
+      'gdi'
     ),
     name: 2,
     value: 4,
@@ -566,7 +566,7 @@ const VERSION_CONSTANT_PATTERNS = [
 const CONST_DECL_RE = /(?<![\w$>:.])const\s+([^;]+);/dg;
 /** One `NAME = 'value'` pair inside a declaration, with a complete literal value. */
 const CONST_PAIR_RE = new RegExp(
-  String.raw`([A-Z0-9_]*_VERSION)\s*=\s*(?:${BLOCK_COMMENT})?(['"])([^'"]*)\2\s*(?:${BLOCK_COMMENT})?(?=[,;]|$)`,
+  String.raw`(?<![\w$])([A-Z0-9_]*_VERSION)\s*=\s*(?:${BLOCK_COMMENT})?(['"])([^'"]*)\2\s*(?:${BLOCK_COMMENT})?(?=[,;]|$)`,
   'gd'
 );
 
@@ -583,17 +583,17 @@ function versionConstantMatches(content) {
       // A match inside a comment, string or HTML is blanked in the mask at its start.
       if (masked[m.index] !== content[m.index]) continue;
       matches.push({
-        name: m[name],
+        name: m[name].toUpperCase(),
         value: m[value],
         index: m.index,
         valueIndex: m.indices[value][0],
       });
     }
   }
-  for (const decl of content.matchAll(CONST_DECL_RE)) {
-    if (masked[decl.index] !== content[decl.index]) continue;
+  for (const decl of masked.matchAll(CONST_DECL_RE)) {
     const listStart = decl.index + decl[0].indexOf(decl[1]);
-    for (const pair of decl[1].matchAll(CONST_PAIR_RE)) {
+    const list = content.slice(listStart, listStart + decl[1].length);
+    for (const pair of list.matchAll(CONST_PAIR_RE)) {
       const index = listStart + pair.index;
       if (masked[index] !== content[index]) continue;
       matches.push({
@@ -711,9 +711,10 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
 function readVersionFromReadme(filePath) {
   try {
     const content = fs.readFileSync(filePath, 'utf8');
-    const match = content.match(/Stable\s+tag\s*:\s*([^\s\r\n]+)/i);
+    const match = content.match(README_TAG_RE);
     if (!match) return null;
-    return isValidSemVer(match[1]) ? match[1] : null;
+    const tag = match[2].trim();
+    return isValidSemVer(tag) ? tag : null;
   } catch {
     return null;
   }

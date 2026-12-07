@@ -1,3 +1,12 @@
+/**
+ * Tests for WordPress header handling in the release agent.
+ * Covers headerPatterns.cjs, repoDetector.cjs and versionManager.cjs.
+ * Author: LightSpeed Team
+ * Date: 2026-12-07
+ * Related: agents/release-agent/includes/headerPatterns.cjs,
+ *          agents/release-agent/includes/repoDetector.cjs,
+ *          agents/release-agent/includes/versionManager.cjs
+ */
 const { describe, it, beforeEach, afterEach } = require('node:test');
 const { strict: assert } = require('node:assert');
 const fs = require('node:fs');
@@ -180,6 +189,28 @@ describe('header scan window and ownership edge cases', () => {
     assert.equal(versionManager.findPluginVersionConstant(second, '1.0.0'), 'P_VERSION');
     assert.equal(versionManager.writeVersionConstantsInFile(second, '1.1.0', '1.0.0'), 1);
     assert.match(fs.readFileSync(second, 'utf8'), /const OTHER = 'x', P_VERSION = '1\.1\.0';/);
+  });
+
+  it('accepts define() with extra arguments and any case', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(f, "<?php\nDEFINE( 'P_VERSION', '1.0.0', false );\n");
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), 'P_VERSION');
+    assert.equal(versionManager.writeVersionConstantsInFile(f, '1.1.0', '1.0.0'), 1);
+    assert.match(fs.readFileSync(f, 'utf8'), /DEFINE\( 'P_VERSION', '1\.1\.0', false \);/);
+  });
+
+  it('does not match a const name with an identifier prefix', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(f, "<?php\nconst unrelatedP_VERSION = '1.0.0';\n");
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), null);
+  });
+
+  it('does not let a commented const consume the real declaration', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(f, "<?php\n// Use const for the version\nconst P_VERSION = '1.0.0';\n");
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), 'P_VERSION');
+    assert.equal(versionManager.writeVersionConstantsInFile(f, '1.1.0', '1.0.0'), 1);
+    assert.match(fs.readFileSync(f, 'utf8'), /const P_VERSION = '1\.1\.0';/);
   });
 
   it('accepts a trailing comma in a version constant', () => {

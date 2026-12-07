@@ -158,6 +158,9 @@ function createPullRequest(options = {}, execOptions = {}) {
         `title=${title}`,
         '-f',
         `body=${body}`,
+        // Required for cross-repository PRs when both repositories share an owner.
+        '-f',
+        `head_repo=${origin.split('/')[1]}`,
       ];
       if (draft) params.push('-F', 'draft=true');
       const output = executeGhSafe(['api', ...params], execOptions);

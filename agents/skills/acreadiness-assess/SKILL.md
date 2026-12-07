@@ -17,7 +17,7 @@ This skill is the *Measure* step in AgentRC's **Measure → Generate → Maintai
 
 2. **Decide on a policy** (optional but encouraged):
    - If the user provided `--policy <source>`, capture it.
-   - Otherwise list any `policies` in `agentrc.config.json` and ask the user to choose one; pass `--policy` only with their approval. Omitting the flag keeps AgentRC's built-in defaults and its JSON-only restriction on configuration-sourced policies.
+   - Otherwise list any `policies` in `agentrc.config.json` and ask the user to choose one; pass `--policy` only with their approval. Omitting the flag still applies JSON policies configured in `agentrc.config.json`; the JSON-only restriction controls executable policies, so never pass a config-sourced policy without the user's approval.
    - If neither, run with no policy (built-in defaults).
    - For a primer on policies, suggest the `acreadiness-policy` skill if it is installed, otherwise `npx -y github:microsoft/agentrc#v2.1.0 --help`.
 
