@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 name: ai-readiness-reporter
 description: 'Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at reports/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.'
 argument-hint: Run a full AI-readiness assessment, optionally with a policy file (e.g. examples/policies/strict.json). Ask about specific pillars (repo health vs AI setup) or extras.
@@ -167,19 +167,19 @@ When in doubt, prefer the higher bucket if the pillar is `Docs`, `Testing`, `Bui
 
 ---
 
-## HTML Template — DO NOT IMPROVISE
+## HTML Template
 
-The look & feel of `reports/index.html` is **fixed** and shared across all consumers of this plugin. The canonical template ships as a bundled asset of the `acreadiness-assess` skill:
+The look & feel of `reports/index.html` is **fixed** and shared across all consumers of this plugin. When the `acreadiness-assess` skill is installed, its canonical template is:
 
 ```
 skills/acreadiness-assess/report-template.html
 ```
 
-(When the plugin is materialized into a Copilot install, the template is available alongside the skill. Read it via the `read` tool.)
+Read it via the `read` tool. If the file is not present, use the placeholder contract below and keep the structure, class names and styling rules unchanged; do not invent a new design.
 
-You MUST:
+You MUST (when the template is available):
 
-1. **Read** `report-template.html` from the plugin root using the `read` tool.
+1. **Read** `report-template.html` using the `read` tool.
 2. **Substitute every `{{placeholder}}`** with concrete data from the AgentRC JSON. Repeat the marked blocks (pillar cards, plan rows, maturity rows, extras rows) once per item. Remove the *Active Policy* `<section>` entirely if no policy is active.
 3. **Write the substituted result** to `reports/index.html` using the `editFiles` tool. Create `reports/` if missing.
 
@@ -224,7 +224,7 @@ Per-pillar placeholders (repeat the `.pillar` block once per pillar):
 ## Operating Rules
 
 1. **Always run `agentrc readiness --json`** — never fabricate data.
-2. **Always render via the bundled `report-template.html`** (in the `acreadiness-assess` skill folder) — load the template, substitute placeholders, write to `reports/index.html`. Don't author HTML from scratch.
+2. **Render via the bundled `report-template.html`** when the `acreadiness-assess` skill provides it — load the template, substitute placeholders, write to `reports/index.html`. If it is absent, follow the placeholder contract and hard rules in this profile. Don't invent a new design.
 3. **Explain every pillar** — use the full per-pillar paragraph from the table above, plus *current state* and *specific recommendation*. No one-liners.
 4. **Tag each pillar with its AI relevance** (`high` / `medium` / `low`) so the badge matches the table above.
 5. **Connect every Repo Health finding to AI impact** — repo health is not generic devops here; frame it through how it helps Copilot and other agents.
