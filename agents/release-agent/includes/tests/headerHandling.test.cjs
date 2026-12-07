@@ -146,6 +146,19 @@ describe('header scan window and ownership edge cases', () => {
     assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), null);
   });
 
+  it('ignores defines inside backtick command strings', () => {
+    const f = path.join(dir, 'wp-example.php');
+    fs.writeFileSync(
+      f,
+      "<?php\n$out = `cat <<'EOF'\ndefine( 'WP_EXAMPLE_VERSION', '1.0.0' );\nEOF`;\ndefine( 'WP_EXAMPLE_VERSION', '1.0.0' );\n"
+    );
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), 'WP_EXAMPLE_VERSION');
+    assert.equal(versionManager.writeVersionConstantsInFile(f, '1.1.0', '1.0.0'), 1);
+    const raw = fs.readFileSync(f, 'utf8');
+    assert.equal((raw.match(/'WP_EXAMPLE_VERSION', '1\.0\.0'/g) || []).length, 1);
+    assert.match(raw, /^define\( 'WP_EXAMPLE_VERSION', '1\.1\.0' \);$/m);
+  });
+
   it('accepts a trailing comma in a version constant', () => {
     const f = path.join(dir, 'p.php');
     fs.writeFileSync(f, "<?php\ndefine( 'P_VERSION', '1.0.0', );\n");

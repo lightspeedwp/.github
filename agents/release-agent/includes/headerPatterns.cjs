@@ -16,14 +16,13 @@ const HEADER_PREFIX_SOURCE = '[ \\t]*(?:<\\?php)?[ \\t\\/*#@]*';
 
 /**
  * Build a line-anchored, case-insensitive matcher for a header field.
- * Field spaces are matched flexibly: "Plugin Name" matches "Plugin   Name".
+ * The field name and the colon are literal, as in WordPress's get_file_data().
  * @param {string} field - For example "Plugin Name" or "Version"
  * @param {string} [tail] - Regex source to append after the colon
  * @returns {RegExp}
  */
 function headerFieldRe(field, tail = '') {
-  const name = field.trim().split(/\s+/).join('[ \\t]+');
-  return new RegExp(`^(${HEADER_PREFIX_SOURCE}${name}[ \\t]*:[ \\t]*)${tail}`, 'im');
+  return new RegExp(`^(${HEADER_PREFIX_SOURCE}${field}:[ \\t]*)${tail}`, 'im');
 }
 
 module.exports = { HEADER_SCAN_BYTES, HEADER_PREFIX_SOURCE, headerFieldRe };

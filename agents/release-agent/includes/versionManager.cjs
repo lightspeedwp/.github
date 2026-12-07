@@ -505,6 +505,9 @@ function maskPhpNonCode(content) {
       } else if (ch === "'") {
         state = 'single';
         out[i] = ' ';
+      } else if (ch === '`') {
+        state = 'backtick';
+        out[i] = ' ';
       } else if (ch === '"') {
         state = 'double';
         out[i] = ' ';
@@ -526,7 +529,7 @@ function maskPhpNonCode(content) {
         out[i] = ' ';
       }
     } else {
-      const quote = state === 'single' ? "'" : '"';
+      const quote = state === 'single' ? "'" : state === 'backtick' ? '`' : '"';
       if (ch === '\\') {
         out[i] = ' ';
         if (i + 1 < content.length) {

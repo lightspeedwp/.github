@@ -480,7 +480,7 @@ Ensure your repo has the required version files:
 
 ### "Version check failed"
 
-Every version file must hold the same valid SemVer (`MAJOR.MINOR.PATCH`). The message names each file, the value found and the expected format, for example `package.json: "1.0" is not valid SemVer` or `package.json: no version found`. Fix the named file, or run `validateRelease()` to list all of them.
+Every version file must hold the same valid SemVer (`MAJOR.MINOR.PATCH`); a `readme.txt` Stable tag that is not a version (such as `trunk`) is ignored rather than treated as a version file. The message names each file, the value found and the expected format, for example `package.json: "1.0" is not valid SemVer` or `package.json: no version found`. Fix the named file, or run `validateRelease()` to list all of them.
 
 ### "Refusing to release from the base branch"
 

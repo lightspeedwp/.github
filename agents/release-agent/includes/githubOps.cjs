@@ -44,33 +44,20 @@ function errorReason(error) {
  */
 function verifyBaseBranch(base, cwd) {
   const opts = cwd ? { cwd } : {};
-  let repo = null;
+  let repo;
   try {
     repo = executeGhSafe(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], opts);
-  } catch {
-    // gh cannot name the target; fall back to origin below.
-  }
-  if (repo) {
-    try {
-      executeGhSafe(['api', `repos/${repo}/branches/${base}`], opts);
-      return;
-    } catch (error) {
-      throw new Error(
-        `Base branch '${base}' was not found on ${repo} (${errorReason(error)}). ` +
-          'Pass `baseBranch` explicitly or run `gh repo set-default`.',
-        { cause: error }
-      );
-    }
-  }
-  try {
-    const heads = execFileSync('git', ['ls-remote', '--heads', 'origin', `refs/heads/${base}`], {
-      cwd,
-      encoding: 'utf8',
-    });
-    if (!heads.trim()) throw new Error(`no branch '${base}' on origin`);
   } catch (error) {
     throw new Error(
-      `Base branch '${base}' could not be verified (${errorReason(error)}). ` +
+      `Could not determine the PR target repository to verify base branch '${base}' (${errorReason(error)}).`,
+      { cause: error }
+    );
+  }
+  try {
+    executeGhSafe(['api', `repos/${repo}/branches/${encodeURIComponent(base)}`], opts);
+  } catch (error) {
+    throw new Error(
+      `Base branch '${base}' was not found on ${repo} (${errorReason(error)}). ` +
         'Pass `baseBranch` explicitly or run `gh repo set-default`.',
       { cause: error }
     );
