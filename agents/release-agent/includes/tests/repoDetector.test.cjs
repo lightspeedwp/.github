@@ -50,6 +50,23 @@ describe('repoDetector', () => {
       assert.strictEqual(result.type, 'theme');
     });
 
+    it('should prefer theme when both a theme and a plugin header exist', () => {
+      const dualDir = path.join(testDir, 'dual-header');
+      fs.mkdirSync(dualDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dualDir, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\n'
+      );
+      fs.writeFileSync(
+        path.join(dualDir, 'style.css'),
+        '/*\nTheme Name: Dual\nVersion: 1.0.0\n*/\n'
+      );
+
+      const result = repoDetector.detectRepoType(dualDir);
+      assert.strictEqual(result.type, 'theme');
+      assert(result.versionFiles.includes('style.css'));
+    });
+
     it('should detect WordPress plugin repositories', () => {
       const pluginDir = path.join(testDir, 'plugin');
       fs.mkdirSync(pluginDir, { recursive: true });

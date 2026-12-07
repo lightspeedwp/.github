@@ -43,27 +43,34 @@ function errorReason(error) {
  * @throws {Error} If the ref is absent or git cannot be queried
  */
 function verifyBaseBranch(base, cwd) {
+  const opts = cwd ? { cwd } : {};
+  let repo = null;
+  try {
+    repo = executeGhSafe(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], opts);
+  } catch {
+    // gh cannot name the target; fall back to origin below.
+  }
+  if (repo) {
+    try {
+      executeGhSafe(['api', `repos/${repo}/branches/${base}`], opts);
+      return;
+    } catch (error) {
+      throw new Error(
+        `Base branch '${base}' was not found on ${repo} (${errorReason(error)}). ` +
+          'Pass `baseBranch` explicitly or run `gh repo set-default`.',
+        { cause: error }
+      );
+    }
+  }
   try {
     const heads = execFileSync('git', ['ls-remote', '--heads', 'origin', `refs/heads/${base}`], {
       cwd,
       encoding: 'utf8',
     });
-    if (heads.trim()) return;
-  } catch (error) {
-    throw new Error(`Base branch '${base}' could not be verified (${errorReason(error)}).`, {
-      cause: error,
-    });
-  }
-  // A fork clone may target an upstream base that is not on origin; gh names that repository.
-  try {
-    const repo = executeGhSafe(
-      ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'],
-      cwd ? { cwd } : {}
-    );
-    executeGhSafe(['api', `repos/${repo}/branches/${base}`], cwd ? { cwd } : {});
+    if (!heads.trim()) throw new Error(`no branch '${base}' on origin`);
   } catch (error) {
     throw new Error(
-      `Base branch '${base}' was not found on origin or on the repository gh targets (${errorReason(error)}). ` +
+      `Base branch '${base}' could not be verified (${errorReason(error)}). ` +
         'Pass `baseBranch` explicitly or run `gh repo set-default`.',
       { cause: error }
     );
@@ -110,6 +117,24 @@ function resolveBaseBranch(options = {}) {
 }
 
 /**
+ * GitHub repository that origin points at, as owner/name.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function originRepo(cwd) {
+  try {
+    const url = execFileSync('git', ['remote', 'get-url', 'origin'], {
+      cwd,
+      encoding: 'utf8',
+    }).trim();
+    const match = url.match(/github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i);
+    return match ? `${match[1]}/${match[2]}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Create a pull request
  * @param {Object} options - { title, body, base, head, draft }
  * @param {Object} execOptions - Optional { cwd }
@@ -120,7 +145,25 @@ function createPullRequest(options = {}, execOptions = {}) {
   const base = resolveBaseBranch({ base: options.base, cwd: execOptions.cwd });
   const { title = '', body = '', head = '', draft = false } = options;
 
-  const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
+  // In a fork, gh resolves the head in the PR target (upstream), but the push went to
+  // origin, so the head must name the fork. Same-repository PRs keep the bare branch.
+  let headRef = head;
+  const origin = originRepo(execOptions.cwd);
+  if (origin && !head.includes(':')) {
+    try {
+      const target = executeGhSafe(
+        ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'],
+        execOptions.cwd ? { cwd: execOptions.cwd } : {}
+      );
+      if (target && target.toLowerCase() !== origin.toLowerCase()) {
+        headRef = `${origin.split('/')[0]}:${head}`;
+      }
+    } catch {
+      // Keep the bare head when the target cannot be named.
+    }
+  }
+
+  const args = ['pr', 'create', '--title', title, '--base', base, '--head', headRef];
   if (body) args.push('--body', body);
   if (draft) args.push('--draft');
 

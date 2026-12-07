@@ -183,7 +183,8 @@ async function releaseWorkflow(options = {}) {
       );
     } catch (error) {
       throw new Error(
-        `Branch '${currentBranch}' was pushed to origin but the PR could not be created: ${error.message}`,
+        `Branch '${currentBranch}' was pushed to origin but the PR could not be created: ${error.message}. ` +
+          'Open the PR from that branch manually, or delete it before re-running (a rerun would bump the version again).',
         { cause: error }
       );
     }

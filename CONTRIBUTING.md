@@ -30,9 +30,10 @@ Semgrep is a local tool in this repository, not a CI step: nothing here invokes 
 Semgrep keeps a settings file holding a per-installation `anonymous_user_id`, plus a log. By default it writes both to `~/.semgrep/`, which is already outside the repository. It writes into your checkout only when `XDG_CONFIG_HOME` points at it, because it then resolves the state directory as `$XDG_CONFIG_HOME/.semgrep`:
 
 ```bash
-# -j 4 is used on this host. An io_uring ENOMEM error is primarily a locked-memory limit
-# (see liburing); a lower job count may also reduce concurrent allocations, so try both:
-# raise `ulimit -l`, lower -j, or run without io_uring.
+# -j 4 is used on this host. An io_uring ENOMEM error has several possible causes, including
+# the locked-memory limit (see liburing) or insufficient kernel resources; a lower job count
+# may also reduce concurrent allocations. Try raising `ulimit -l`, lowering -j, or running
+# without io_uring.
 XDG_CONFIG_HOME="$PWD" semgrep scan -j 4 --config p/secrets --metrics=off some-file.js
 # ?? .semgrep/
 ```

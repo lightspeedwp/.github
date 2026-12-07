@@ -27,8 +27,8 @@
     levelName      maturity level name (Functional, Documented, ...)
     overallPct     overall readiness as integer percent
     grade          letter grade A-F
-    passRatePct    pass rate as integer percent (or "—" if N/A)
-    thresholdPct   policy pass-rate threshold (or "—")
+    passRate       pass rate, fully formatted (e.g. 85% or "—" if N/A)
+    threshold      policy pass-rate threshold, fully formatted (e.g. 85% or "—")
     policyName     active policy name (omit policy section if none)
     policySummary  one-paragraph summary of disabled/overridden criteria
     rawJsonCompact compact JSON for embedding
@@ -219,7 +219,7 @@
       <summary style="cursor:pointer;color:var(--muted)">Raw AgentRC JSON</summary>
       <pre style="overflow:auto;font-size:11px;color:#b8c0d2">{{rawJsonPretty}}</pre>
     </details>
-    <!-- Escape </ as <\/ in rawJsonCompact/rawJsonPretty so the JSON cannot close this block. -->
+    <!-- rawJsonCompact: JSON-escape </script; rawJsonPretty: HTML-escape. See the reporter's escaping rules. -->
     <script type="application/json" id="raw-data">{{rawJsonCompact}}</script>
   </main>
 

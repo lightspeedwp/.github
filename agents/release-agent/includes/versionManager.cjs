@@ -547,12 +547,12 @@ function maskPhpNonCode(content) {
 /** Constant declaration forms that can hold a plugin version. */
 const VERSION_CONSTANT_PATTERNS = [
   {
-    re: /(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(?:\/\*[\s\S]*?\*\/\s*)?(['"])([^'"]*)\3\s*(?:\/\*[\s\S]*?\*\/\s*)?,?\s*(?:\/\*[\s\S]*?\*\/\s*)?\)/g,
+    re: /(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(?:\/\*[\s\S]*?\*\/\s*)?(['"])([^'"]*)\3\s*(?:\/\*[\s\S]*?\*\/\s*)?,?\s*(?:\/\*[\s\S]*?\*\/\s*)?\)/dg,
     name: 2,
     value: 4,
   },
   {
-    re: /(?<![\w$>:.])const\s+([A-Z0-9_]*_VERSION)\s*=\s*(?:\/\*[\s\S]*?\*\/\s*)?(['"])([^'"]*)\2\s*(?:\/\*[\s\S]*?\*\/\s*)?;/g,
+    re: /(?<![\w$>:.])const\s+([A-Z0-9_]*_VERSION)\s*=\s*(?:\/\*[\s\S]*?\*\/\s*)?(['"])([^'"]*)\2\s*(?:\/\*[\s\S]*?\*\/\s*)?;/dg,
     name: 1,
     value: 3,
   },
@@ -561,7 +561,7 @@ const VERSION_CONSTANT_PATTERNS = [
 /**
  * Version-constant declarations in code, ignoring comments, strings and inline HTML.
  * @param {string} content - PHP source
- * @returns {Array<{name: string, value: string, index: number, text: string}>}
+ * @returns {Array<{name: string, value: string, index: number, valueIndex: number}>}
  */
 function versionConstantMatches(content) {
   const masked = maskPhpNonCode(content);
@@ -570,7 +570,12 @@ function versionConstantMatches(content) {
     for (const m of content.matchAll(re)) {
       // A match inside a comment, string or HTML is blanked in the mask at its start.
       if (masked[m.index] !== content[m.index]) continue;
-      matches.push({ name: m[name], value: m[value], index: m.index, text: m[0] });
+      matches.push({
+        name: m[name],
+        value: m[value],
+        index: m.index,
+        valueIndex: m.indices[value][0],
+      });
     }
   }
   return matches;
@@ -664,7 +669,7 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
     .sort((a, b) => b.index - a.index);
   let updated = content;
   for (const m of matches) {
-    const start = m.index + m.text.lastIndexOf(m.value);
+    const start = m.valueIndex; // m.indices is already absolute
     updated = `${updated.slice(0, start)}${version}${updated.slice(start + m.value.length)}`;
   }
   fs.writeFileSync(filePath, updated, 'utf8');

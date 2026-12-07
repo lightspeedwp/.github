@@ -56,7 +56,7 @@ function runInstallNode({ existingNode }) {
   }
   const harness = `#!/bin/bash
 set -uo pipefail
-NODE_VERSION="\${LS_NODE_VERSION:-26.14.0}"
+NODE_VERSION="26.14.0"
 log() { echo "LOG: $1"; }
 ${body}
 install_node
