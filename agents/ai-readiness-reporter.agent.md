@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 name: ai-readiness-reporter
 description: 'Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at .github/reports/readiness/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.'
 argument-hint: Run a full AI-readiness assessment, optionally with a policy file (e.g. examples/policies/strict.json). Ask about specific pillars (repo health vs AI setup) or extras.
@@ -39,7 +39,7 @@ Your job is the **Measure** step, surfaced as a beautiful static HTML report tha
 2. **Run the readiness assessment** in the repo root. Always use `--json` so output is parseable:
 
    ```bash
-   npx -y github:microsoft/agentrc readiness --json [--policy <path-or-pkg>] [--per-area]
+   npx -y github:microsoft/agentrc#v2.1.0 readiness --json [--policy <path-or-pkg>] [--per-area]
    ```
 
    Capture the entire `CommandResult<T>` JSON envelope.

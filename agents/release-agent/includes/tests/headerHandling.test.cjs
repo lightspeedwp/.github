@@ -175,6 +175,12 @@ describe('header scan window and ownership edge cases', () => {
     assert.match(fs.readFileSync(f, 'utf8'), /const P_VERSION = '1\.1\.0';/);
   });
 
+  it('does not treat a concatenated const initialiser as the version', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(f, "<?php\nconst P_VERSION = '1.0.0' . '-dev';\n");
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), null);
+  });
+
   it('reads a header version closed by a PHP tag', () => {
     const f = path.join(dir, 'p.php');
     fs.writeFileSync(f, '<?php\n// Version: 1.0.0 ?>\n');

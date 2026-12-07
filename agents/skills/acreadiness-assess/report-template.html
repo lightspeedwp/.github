@@ -3,14 +3,14 @@
   --------------------------------------------
   This file is the single source of truth for the look & feel of the
   .github/reports/readiness/index.html output. The @ai-readiness-reporter agent MUST load
-  this file, substitute the {{placeholders}} with real data from
+  this file, substitute the placeholders with real data from
   `agentrc readiness --json`, and write the result to .github/reports/readiness/index.html.
 
   Rules for the agent:
   - Do NOT change the HTML structure, class names, CSS variables or the
     inline <style> block. The template is intentionally fixed so every
     consumer of this plugin gets an identical-looking report.
-  - Replace every {{placeholder}} with concrete data. Repeat the marked
+  - Replace every placeholder with concrete data. Repeat the marked
     blocks (pillar cards, plan rows, maturity rows, extra rows) for
     each item. Remove blocks that don't apply (e.g. policy section if
     no policy is active).
@@ -21,23 +21,23 @@
   Source: github/awesome-copilot, skills/acreadiness-assess (MIT licence).
 
   Placeholders used:
-    {{repoName}}       repository name
-    {{date}}           ISO date the report was generated
-    {{level}}          maturity level number (1-5)
-    {{levelName}}      maturity level name (Functional, Documented, ...)
-    {{overallPct}}     overall readiness as integer percent
-    {{grade}}          letter grade A-F
-    {{passRatePct}}    pass rate as integer percent (or "—" if N/A)
-    {{thresholdPct}}   policy pass-rate threshold (or "—")
-    {{policyName}}     active policy name (omit policy section if none)
-    {{policySummary}}  one-paragraph summary of disabled/overridden criteria
-    {{rawJsonCompact}} compact JSON for embedding
-    {{rawJsonPretty}}  pretty JSON for the <details> view
+    repoName       repository name
+    date           ISO date the report was generated
+    level          maturity level number (1-5)
+    levelName      maturity level name (Functional, Documented, ...)
+    overallPct     overall readiness as integer percent
+    grade          letter grade A-F
+    passRatePct    pass rate as integer percent (or "—" if N/A)
+    thresholdPct   policy pass-rate threshold (or "—")
+    policyName     active policy name (omit policy section if none)
+    policySummary  one-paragraph summary of disabled/overridden criteria
+    rawJsonCompact compact JSON for embedding
+    rawJsonPretty  pretty JSON for the <details> view
 
   Pillar card placeholders (repeat per pillar):
-    {{pillarName}} {{pillarScore}} {{pillarRelevance}} (high|medium|low)
-    {{pillarStatus}} (good|warn|bad — drives bar + dot colour)
-    {{pillarWhat}} {{pillarWhyAi}} {{pillarCurrent}} {{pillarRecommendation}}
+    pillarName pillarScore pillarRelevance (high|medium|low)
+    pillarStatus (good|warn|bad — drives bar + dot colour)
+    pillarWhat pillarWhyAi pillarCurrent pillarRecommendation
 -->
 <!DOCTYPE html>
 <html lang="en">

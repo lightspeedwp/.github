@@ -32,8 +32,13 @@ case "$1 $2" in
   "repo view") echo "$SIM_DEFAULT_BRANCH" ;;
   "pr create")
     [ -n "$SIM_FAIL_PR" ] && { echo "boom: gh pr create failed" >&2; exit 1; }
-    remote=$(git ls-remote --heads origin "$(git rev-parse --abbrev-ref HEAD)" | wc -l | tr -d ' ')
-    echo "pr-create base=$(echo "$*" | sed 's/.*--base \\([^ ]*\\).*/\\1/') remote_has_branch=$remote" >> "${ghLog}"
+    branch=$(git rev-parse --abbrev-ref HEAD)
+    remote=$(git ls-remote --heads origin "$branch" | wc -l | tr -d ' ')
+    remote_sha=$(git ls-remote --heads origin "$branch" | cut -f1)
+    local_sha=$(git rev-parse HEAD)
+    at_head=0
+    [ -n "$remote_sha" ] && [ "$remote_sha" = "$local_sha" ] && at_head=1
+    echo "pr-create base=$(echo "$*" | sed 's/.*--base \\([^ ]*\\).*/\\1/') remote_has_branch=$remote remote_at_head=$at_head" >> "${ghLog}"
     echo "https://github.com/x/y/pull/7" ;;
 esac
 `,
@@ -165,7 +170,10 @@ describe('release agent regressions (GIT-3060)', () => {
     });
     const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
     assert.equal(result.status, 'success', result.message);
-    assert.match(fs.readFileSync(ghLog, 'utf8'), /pr-create base=master remote_has_branch=1/);
+    assert.match(
+      fs.readFileSync(ghLog, 'utf8'),
+      /pr-create base=master remote_has_branch=1 remote_at_head=1/
+    );
     assert.match(sh('git branch --list release/x', bare), /release\/x/);
   });
 
@@ -204,6 +212,26 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.equal(result.status, 'failed');
     assert.match(result.message, /trunk/);
     assert.equal(sh('git rev-parse HEAD', root), before, 'no commit was made');
+  });
+
+  it('fails before changing anything when the default base is not on origin', async () => {
+    fs.rmSync(ghLog, { force: true });
+    const { root } = makeRepo('default-mismatch', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    // gh can report an upstream default in a fork clone; origin has no such branch.
+    process.env.SIM_DEFAULT_BRANCH = 'upstream-only';
+    try {
+      const before = sh('git rev-parse HEAD', root);
+      const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /upstream-only/);
+      assert.equal(sh('git rev-parse HEAD', root), before, 'no commit was made');
+    } finally {
+      process.env.SIM_DEFAULT_BRANCH = 'master';
+    }
   });
 
   it('refuses to release from the base branch before changing or committing anything', async () => {

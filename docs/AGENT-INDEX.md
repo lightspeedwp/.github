@@ -451,7 +451,7 @@ support
 
 - [ADR Generator](../agents/ai-readiness-agent/adr-generator.agent.md) — Expert agent for creating comprehensive Architectural Decision Records (ADRs) with structured formatting optimized for AI consumption and human readability.
 - [Agent Governance Reviewer](../agents/agent-governance-reviewer.agent.md) — AI agent governance expert that reviews code for safety issues, missing governance controls, and helps implement policy enforcement, trust scoring, and audit trails in agent systems.
-- [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) — Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at reports/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.
+- [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) — Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at .github/reports/readiness/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.
 - [ai-team-dev](../agents/ai-team-dev.agent.md) — AI development team (Nova, Sage, Milo). Use when implementing features, fixing bugs, writing tests, improving user experience, or preparing a pull request across the project's actual stack.
 - [ai-team-producer](../agents/ai-team-producer.agent.md) — AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing pull requests for the maintainer, who merges them. Never writes application code and does not merge.
 - [ai-team-qa](../agents/ai-team-qa.agent.md) — Optional AI QA engineer (Ivy). Use when testing behavior, running automated or exploratory checks, filing reproducible bugs, verifying fixes, or providing release confidence for changes that warrant dedicated QA.
@@ -1311,7 +1311,7 @@ support
 - [AGENT](../agents/client-website-discovery-assistant-agent/client-website-discovery-assistant.agent.md) — Comprehensive website assessment and analysis for competitive discovery and UX evaluation
 - [AGENT](../agents/discovery-agent/client-website-discovery-assistant.agent.md) — Comprehensive website assessment and analysis for competitive discovery and UX evaluation
 - [Agent Governance Reviewer](../agents/agent-governance-reviewer.agent.md) — AI agent governance expert that reviews code for safety issues, missing governance controls, and helps implement policy enforcement, trust scoring, and audit trails in agent systems.
-- [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) — Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at reports/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.
+- [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) — Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at .github/reports/readiness/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.
 - [ai-team-dev](../agents/ai-team-dev.agent.md) — AI development team (Nova, Sage, Milo). Use when implementing features, fixing bugs, writing tests, improving user experience, or preparing a pull request across the project's actual stack.
 - [ai-team-producer](../agents/ai-team-producer.agent.md) — AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing pull requests for the maintainer, who merges them. Never writes application code and does not merge.
 - [ai-team-qa](../agents/ai-team-qa.agent.md) — Optional AI QA engineer (Ivy). Use when testing behavior, running automated or exploratory checks, filing reproducible bugs, verifying fixes, or providing release confidence for changes that warrant dedicated QA.
@@ -1359,5 +1359,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-12-07T04:01:29.149Z
+**Generated**: 2026-12-07T10:57:42.447Z
 **Total Agents**: 86

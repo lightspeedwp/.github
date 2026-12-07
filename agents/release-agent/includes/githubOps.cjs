@@ -37,6 +37,28 @@ function errorReason(error) {
 }
 
 /**
+ * Verify a branch exists on origin by its exact ref.
+ * @param {string} base
+ * @param {string} [cwd]
+ * @throws {Error} If the ref is absent or git cannot be queried
+ */
+function verifyBranchOnOrigin(base, cwd) {
+  try {
+    const heads = execFileSync('git', ['ls-remote', '--heads', 'origin', `refs/heads/${base}`], {
+      cwd,
+      encoding: 'utf8',
+    });
+    if (!heads.trim()) throw new Error(`no branch '${base}' on origin`);
+  } catch (error) {
+    throw new Error(
+      `Base branch '${base}' could not be verified on origin (${errorReason(error)}). ` +
+        'Pass `baseBranch` explicitly or run `gh repo set-default`.',
+      { cause: error }
+    );
+  }
+}
+
+/**
  * Resolve the branch a release PR should target.
  *
  * Order: explicit `base` option → the repository's default branch from GitHub.
@@ -49,21 +71,7 @@ function errorReason(error) {
 function resolveBaseBranch(options = {}) {
   if (options.base && String(options.base).trim()) {
     const base = String(options.base).trim();
-    // A mistyped explicit base would surface only when `gh pr create` fails, after the
-    // bump commit is pushed, so verify the exact ref on the remote before anything changes.
-    try {
-      const ref = `refs/heads/${base}`;
-      const heads = execFileSync('git', ['ls-remote', '--heads', 'origin', ref], {
-        cwd: options.cwd,
-        encoding: 'utf8',
-      });
-      if (!heads.trim()) throw new Error(`no branch '${base}' on origin`);
-    } catch (error) {
-      throw new Error(
-        `Explicit base branch '${base}' could not be verified on origin (${errorReason(error)}).`,
-        { cause: error }
-      );
-    }
+    verifyBranchOnOrigin(base, options.cwd);
     return base;
   }
   let name;
@@ -84,6 +92,8 @@ function resolveBaseBranch(options = {}) {
       'Could not determine the PR base branch: GitHub returned no default branch. Pass `baseBranch` explicitly.'
     );
   }
+  // In a fork clone gh can report the upstream default, so check the branch on origin too.
+  verifyBranchOnOrigin(name, options.cwd);
   return name;
 }
 

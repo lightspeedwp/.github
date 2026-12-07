@@ -547,7 +547,7 @@ const VERSION_CONSTANT_PATTERNS = [
     value: 4,
   },
   {
-    re: /(?<![\w$>:.])const\s+([A-Z0-9_]*_VERSION)\s*=\s*(['"])([^'"]*)\2/g,
+    re: /(?<![\w$>:.])const\s+([A-Z0-9_]*_VERSION)\s*=\s*(['"])([^'"]*)\2\s*;/g,
     name: 1,
     value: 3,
   },

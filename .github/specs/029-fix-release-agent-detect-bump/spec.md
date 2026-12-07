@@ -2,8 +2,8 @@
 file_type: 'documentation'
 title: 'Feature Specification: Fix release-agent theme/plugin detection and version bumping'
 description: 'Fix release-agent theme/plugin detection, version bumping, formatting, push order and PR base.'
-version: 'v0.1'
-last_updated: '2026-12-04'
+version: 'v0.2'
+last_updated: '2026-12-07'
 author: 'LightSpeed Team'
 maintainer: 'LightSpeed Team'
 owners: ['LightSpeed Team']
@@ -109,6 +109,6 @@ Automated tests and CI guardrails prevent regressions for the above behaviours.
 ## Assumptions
 
 - The default branch for this repository is `develop` (per handover), but target repositories may use `main` or `master`; the tool must not assume `develop`.
-- Semantic versioning (SemVer 2.0.0) is the expected version format unless explicitly stated otherwise by repo conventions; non-semver inputs must yield clear errors.
+- Semantic versioning (SemVer 2.0.0) is the expected version format unless explicitly stated otherwise by repo conventions; non-semver inputs must yield clear errors, except the optional `readme.txt` Stable tag, which is left unchanged when it is not a version (for example `trunk`).
 - PHP version constant updates (e.g. `*_VERSION`) follow filename ownership: a constant is updated only when every `_` segment is a prefix of the matching plugin file-name segment and it holds the previous version. A constant that holds the previous version but is not owned is refused with a message, and the release stops before writing; no manifest is required.
 - Phase 2 operations in the broader release flow (merge/tag/release automation beyond push+PR groundwork) remain coordinated with #4195 unless tightly coupled.
