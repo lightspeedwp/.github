@@ -458,6 +458,87 @@ function writeVersionToThemeFile(filePath, version) {
  * @returns {string|null} Constant name, or null when the plugin declares none
  * @throws {Error} If the owner cannot be determined
  */
+/**
+ * Blank out PHP comments and quoted strings, keeping every offset and newline in
+ * place, so a define() written in a comment or a string is not mistaken for code.
+ * Heredoc/nowdoc bodies are not recognised; they are rare in plugin bootstrap files.
+ * @param {string} content
+ * @returns {string}
+ */
+function maskPhpNonCode(content) {
+  const out = content.split('');
+  let state = 'code';
+  for (let i = 0; i < content.length; i++) {
+    const ch = content[i];
+    const next = content[i + 1];
+    if (state === 'code') {
+      if (ch === '/' && next === '/') {
+        state = 'line';
+        out[i] = out[i + 1] = ' ';
+        i += 1;
+      } else if (ch === '#' && next !== '[') {
+        state = 'line';
+        out[i] = ' ';
+      } else if (ch === '/' && next === '*') {
+        state = 'block';
+        out[i] = out[i + 1] = ' ';
+        i += 1;
+      } else if (ch === "'") {
+        state = 'single';
+        out[i] = ' ';
+      } else if (ch === '"') {
+        state = 'double';
+        out[i] = ' ';
+      }
+    } else if (state === 'line') {
+      if (ch === '\n') state = 'code';
+      else out[i] = ' ';
+    } else if (state === 'block') {
+      if (ch === '*' && next === '/') {
+        out[i] = out[i + 1] = ' ';
+        state = 'code';
+        i += 1;
+      } else if (ch !== '\n') {
+        out[i] = ' ';
+      }
+    } else {
+      const quote = state === 'single' ? "'" : '"';
+      if (ch === '\\') {
+        out[i] = ' ';
+        if (i + 1 < content.length) {
+          out[i + 1] = ' ';
+          i += 1;
+        }
+      } else if (ch === quote) {
+        state = 'code';
+        out[i] = ' ';
+      } else if (ch !== '\n') {
+        out[i] = ' ';
+      }
+    }
+  }
+  return out.join('');
+}
+
+/**
+ * Find the plugin's own version constant (see isOwnedName).
+ * @param {string} filePath
+ * @param {string|null} previousVersion
+ * @returns {string|null}
+ */
+/**
+ * Decide which `define('NAME_VERSION', '<previousVersion>')` constant belongs to the plugin.
+ *
+ * A constant qualifies when it ends in _VERSION, holds the previous version, is not a
+ * DB/API/schema/PHP-style constant, and its name is built from the plugin file name: every
+ * `_` segment must be a prefix of the matching file-name segment (kwv-enhancements.php ->
+ * KWV_ENH_VERSION). Bundled-library constants therefore never match. Two or more matches, or
+ * qualifying constants none of which match the file name, throw so nothing is guessed.
+ * @param {string} filePath - Plugin main file
+ * @param {string|null} previousVersion
+ * @returns {string|null} Constant name, or null when the plugin declares none
+ * @throws {Error} If the owner cannot be determined
+ */
 function findPluginVersionConstant(filePath, previousVersion) {
   if (!previousVersion) return null;
   const content = fs.readFileSync(filePath, 'utf8');
@@ -487,6 +568,7 @@ function findPluginVersionConstant(filePath, previousVersion) {
   // A constant named after the plugin file is the plugin's own even when its name contains a word
   // the exclusion list reserves (wp-example.php -> WP_EXAMPLE_VERSION). Ownership is resolved first;
   // the exclusions only drop other WordPress requirement constants.
+  const masked = maskPhpNonCode(content);
   const candidates = [
     ...new Set(
       [
@@ -494,6 +576,8 @@ function findPluginVersionConstant(filePath, previousVersion) {
           /define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*\)/g
         ),
       ]
+        // The mask leaves code intact, so a match that starts in code begins with "d".
+        .filter((m) => masked[m.index] === 'd')
         .filter(
           (m) =>
             m[4] === previousVersion &&
@@ -524,12 +608,17 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
   const target = findPluginVersionConstant(filePath, previousVersion);
   if (!target) return 0;
   const content = fs.readFileSync(filePath, 'utf8');
+  const masked = maskPhpNonCode(content);
   const re = /(define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\2\s*,\s*(['"]))([^'"]*)(\4\s*\))/g;
-  const replaced = content.replace(re, (m, head, q, name, q4, oldV, tail) =>
-    name === target && oldV === previousVersion ? `${head}${version}${tail}` : m
-  );
+  let written = 0;
+  const replaced = content.replace(re, (m, head, q, name, q4, oldV, tail, offset) => {
+    if (name !== target || oldV !== previousVersion) return m;
+    if (masked[offset] !== 'd') return m; // the define keyword is inside a comment or string
+    written += 1;
+    return `${head}${version}${tail}`;
+  });
   fs.writeFileSync(filePath, replaced, 'utf8');
-  return 1;
+  return written > 0 ? 1 : 0;
 }
 
 /**

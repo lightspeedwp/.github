@@ -84,6 +84,30 @@ describe('versionManager', () => {
       assert.strictEqual(result.VERSION.current, '3.0.0');
       assert.strictEqual(result.theme.current, '3.0.0');
     });
+
+    it('should detect and bump a plugin with headers but no VERSION file', () => {
+      const dir = path.join(testDir, 'plugin-no-version');
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\ndefine( 'MYPLUGIN_VERSION', '1.0.0' );\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(detected.plugin.current, '1.0.0');
+      assert.strictEqual(versionManager.validateVersionConsistency(detected).isConsistent, true);
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /Version: 1\.0\.1/);
+      assert.match(raw, /'MYPLUGIN_VERSION', '1\.0\.1'/);
+    });
   });
 
   describe('validateVersionConsistency()', () => {
