@@ -159,6 +159,29 @@ describe('header scan window and ownership edge cases', () => {
     assert.match(raw, /^define\( 'WP_EXAMPLE_VERSION', '1\.1\.0' \);$/m);
   });
 
+  it('does not let a block comment cross into another declaration', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(
+      f,
+      "<?php\ndefine( 'P_VERSION', /* source */ compute_version() );\ndefine( 'P_DB_VERSION', /* schema */ '1.0.0' );\n"
+    );
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), null);
+  });
+
+  it('finds a version constant in a const declaration list', () => {
+    const first = path.join(dir, 'p.php');
+    fs.writeFileSync(first, "<?php\nconst P_VERSION = '1.0.0', OTHER = 'x';\n");
+    assert.equal(versionManager.findPluginVersionConstant(first, '1.0.0'), 'P_VERSION');
+    assert.equal(versionManager.writeVersionConstantsInFile(first, '1.1.0', '1.0.0'), 1);
+    assert.match(fs.readFileSync(first, 'utf8'), /const P_VERSION = '1\.1\.0', OTHER = 'x';/);
+
+    const second = path.join(dir, 'p2.php');
+    fs.writeFileSync(second, "<?php\nconst OTHER = 'x', P_VERSION = '1.0.0';\n");
+    assert.equal(versionManager.findPluginVersionConstant(second, '1.0.0'), 'P_VERSION');
+    assert.equal(versionManager.writeVersionConstantsInFile(second, '1.1.0', '1.0.0'), 1);
+    assert.match(fs.readFileSync(second, 'utf8'), /const OTHER = 'x', P_VERSION = '1\.1\.0';/);
+  });
+
   it('accepts a trailing comma in a version constant', () => {
     const f = path.join(dir, 'p.php');
     fs.writeFileSync(f, "<?php\ndefine( 'P_VERSION', '1.0.0', );\n");

@@ -21,10 +21,10 @@ This document provides guidance for contributing to and maintaining this communi
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) (v24 or later) — **Required as of 2026-08-29**
+- [Node.js](https://nodejs.org/) (v26 or later, the latest stable release) — **Required**
 - [npm](https://www.npmjs.com/) (v10 or later) — **Required as of 2026-08-29**
 
-> **Note:** This repository requires **Node.js 24** following the completion of the [Node.js 24 Upgrade Project](https://github.com/lightspeedwp/.github/blob/develop/.github/projects/active/nodejs-upgrade-2026-q4/COMPLETION_REPORT.md) on 2026-08-29. All workflows and scripts are configured for Node.js 24 via `.nvmrc`. Using an older version may cause compatibility issues.
+> **Note:** This repository requires the latest stable **Node.js 26** LTS. All workflows and scripts read the version from `.nvmrc`. Using an older version may cause compatibility issues.
 
 ## Installation & Package Review
 

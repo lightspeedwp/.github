@@ -131,26 +131,47 @@ function originRepo(cwd) {
 function createPullRequest(options = {}, execOptions = {}) {
   const base = resolveBaseBranch({ base: options.base, cwd: execOptions.cwd });
   const { title = '', body = '', head = '', draft = false } = options;
+  const opts = execOptions.cwd ? { cwd: execOptions.cwd } : {};
 
   // In a fork, gh resolves the head in the PR target (upstream), but the push went to
-  // origin, so the head must name the fork. Same-repository PRs keep the bare branch.
-  let headRef = head;
+  // origin. The CLI rejects `--head` for organisation-owned forks, so a fork PR is
+  // created through the REST API, which takes `owner:branch` for any owner.
   const origin = originRepo(execOptions.cwd);
   if (origin && !head.includes(':')) {
+    let target = null;
     try {
-      const target = executeGhSafe(
+      target = executeGhSafe(
         ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'],
-        execOptions.cwd ? { cwd: execOptions.cwd } : {}
+        opts
       );
-      if (target && target.toLowerCase() !== origin.toLowerCase()) {
-        headRef = `${origin.split('/')[0]}:${head}`;
-      }
     } catch {
-      // Keep the bare head when the target cannot be named.
+      // Keep the CLI path when the target cannot be named.
+    }
+    if (target && target.toLowerCase() !== origin.toLowerCase()) {
+      const params = [
+        `repos/${target}/pulls`,
+        '-f',
+        `head=${origin.split('/')[0]}:${head}`,
+        '-f',
+        `base=${base}`,
+        '-f',
+        `title=${title}`,
+        '-f',
+        `body=${body}`,
+      ];
+      if (draft) params.push('-F', 'draft=true');
+      const output = executeGhSafe(['api', ...params], execOptions);
+      let json = {};
+      try {
+        json = JSON.parse(output);
+      } catch {
+        // Fall through with the raw output.
+      }
+      return { number: json.number ?? null, url: json.html_url ?? output, id: json.number ?? null };
     }
   }
 
-  const args = ['pr', 'create', '--title', title, '--base', base, '--head', headRef];
+  const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
   if (body) args.push('--body', body);
   if (draft) args.push('--draft');
 

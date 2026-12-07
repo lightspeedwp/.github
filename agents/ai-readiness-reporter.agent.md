@@ -36,7 +36,7 @@ Your job is the **Measure** step, surfaced as a beautiful static HTML report tha
 
 1. **Detect any policy file** the user wants applied. If they reference one (e.g. `policies/strict.json`, `examples/policies/ai-only.json`, `--policy @org/agentrc-policy-strict`), capture it. Otherwise default to no policy.
 
-2. **Run the readiness assessment** in the repo root. Always use `--json` so output is parseable:
+2. **Run the readiness assessment** in the repo root, unless the caller supplies a completed envelope (for example the `acreadiness-assess` skill): then use that envelope as-is and keep its policy results. Always use `--json` so output is parseable:
 
    ```bash
    npx -y github:microsoft/agentrc#v2.1.0 readiness --json [--policy <path-or-pkg>] [--per-area]

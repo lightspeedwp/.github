@@ -547,19 +547,28 @@ function maskPhpNonCode(content) {
   return out.join('');
 }
 
+/** A block comment that cannot run past its own closing delimiter. */
+const BLOCK_COMMENT = String.raw`\/\*(?:(?!\*\/)[\s\S])*\*\/\s*`;
+
 /** Constant declaration forms that can hold a plugin version. */
 const VERSION_CONSTANT_PATTERNS = [
   {
-    re: /(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(?:\/\*[\s\S]*?\*\/\s*)?(['"])([^'"]*)\3\s*(?:\/\*[\s\S]*?\*\/\s*)?,?\s*(?:\/\*[\s\S]*?\*\/\s*)?\)/dg,
+    re: new RegExp(
+      String.raw`(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(?:${BLOCK_COMMENT})?(['"])([^'"]*)\3\s*(?:${BLOCK_COMMENT})?,?\s*(?:${BLOCK_COMMENT})?\)`,
+      'gd'
+    ),
     name: 2,
     value: 4,
   },
-  {
-    re: /(?<![\w$>:.])const\s+([A-Z0-9_]*_VERSION)\s*=\s*(?:\/\*[\s\S]*?\*\/\s*)?(['"])([^'"]*)\2\s*(?:\/\*[\s\S]*?\*\/\s*)?;/dg,
-    name: 1,
-    value: 3,
-  },
 ];
+
+/** A full const declaration, so each name in a declaration list is seen. */
+const CONST_DECL_RE = /(?<![\w$>:.])const\s+([^;]+);/dg;
+/** One `NAME = 'value'` pair inside a declaration, with a complete literal value. */
+const CONST_PAIR_RE = new RegExp(
+  String.raw`([A-Z0-9_]*_VERSION)\s*=\s*(?:${BLOCK_COMMENT})?(['"])([^'"]*)\2\s*(?:${BLOCK_COMMENT})?(?=[,;]|$)`,
+  'gd'
+);
 
 /**
  * Version-constant declarations in code, ignoring comments, strings and inline HTML.
@@ -578,6 +587,20 @@ function versionConstantMatches(content) {
         value: m[value],
         index: m.index,
         valueIndex: m.indices[value][0],
+      });
+    }
+  }
+  for (const decl of content.matchAll(CONST_DECL_RE)) {
+    if (masked[decl.index] !== content[decl.index]) continue;
+    const listStart = decl.index + decl[0].indexOf(decl[1]);
+    for (const pair of decl[1].matchAll(CONST_PAIR_RE)) {
+      const index = listStart + pair.index;
+      if (masked[index] !== content[index]) continue;
+      matches.push({
+        name: pair[1],
+        value: pair[3],
+        index,
+        valueIndex: listStart + pair.indices[3][0],
       });
     }
   }
