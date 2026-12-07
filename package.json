@@ -226,7 +226,7 @@
     "node-fetch": "^3.3.2",
     "npm-package-json-lint": "^11.0.0",
     "npm-run-all2": "^5.0.0",
-    "octokit": "5.0.5",
+    "octokit": "5.0.7",
     "oxlint": "1.86.0",
     "prettier": "^3.9.8",
     "puppeteer": "^25.11.0",
