@@ -96,6 +96,7 @@ module.exports = {
     '<rootDir>/agents/changelog-agent/includes/tests/keepAChangelogParser.test.cjs',
     '<rootDir>/agents/release-agent/includes/tests/repoDetector.test.cjs',
     '<rootDir>/agents/release-agent/includes/tests/versionManager.test.cjs',
+    '<rootDir>/agents/release-agent/includes/tests/headerHandling.test.cjs',
     '<rootDir>/agents/release-agent/includes/tests/githubOpsNoLegacy.test.cjs',
     '<rootDir>/agents/release-agent/includes/tests/releaseWorkflow.regression.test.cjs',
     '<rootDir>/scripts/workflows/changelog/__tests__/changelog-management.test.cjs',

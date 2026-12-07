@@ -46,7 +46,8 @@ function readRawPackageJsonVersion(filePath) {
  */
 function readRawHeaderVersion(filePath, bytes) {
   try {
-    const content = fs.readFileSync(filePath, 'utf8').slice(0, bytes);
+    // WordPress limits the read by bytes, so cut the Buffer before decoding.
+    const content = fs.readFileSync(filePath).subarray(0, bytes).toString('utf8');
     const match = content.match(HEADER_VERSION_RE);
     return match ? match[2].trim() : null;
   } catch {
@@ -397,10 +398,8 @@ function writeVersionToPackageJson(filePath, version) {
  */
 function readVersionFromPluginFile(filePath) {
   try {
-    const content = fs.readFileSync(filePath, 'utf8').slice(0, HEADER_SCAN_BYTES);
-    const match = content.match(/Version\s*:\s*([^\s\r\n*]+)/i);
-    if (!match) return null;
-    return isValidSemVer(match[1]) ? match[1] : null;
+    const raw = readRawHeaderVersion(filePath, HEADER_SCAN_BYTES);
+    return raw && isValidSemVer(raw) ? raw : null;
   } catch {
     return null;
   }
@@ -426,10 +425,8 @@ function writeVersionToPluginFile(filePath, version) {
  */
 function readVersionFromThemeFile(filePath) {
   try {
-    const content = fs.readFileSync(filePath, 'utf8').slice(0, HEADER_SCAN_BYTES);
-    const match = content.match(/Version\s*:\s*([^\s\r\n*]+)/i);
-    if (!match) return null;
-    return isValidSemVer(match[1]) ? match[1] : null;
+    const raw = readRawHeaderVersion(filePath, HEADER_SCAN_BYTES);
+    return raw && isValidSemVer(raw) ? raw : null;
   } catch {
     return null;
   }
@@ -468,7 +465,7 @@ function findPluginVersionConstant(filePath, previousVersion) {
     .split(/[^A-Z0-9]+/)
     .filter(Boolean);
   const collapsedSlug = slugParts.join('');
-  const isOwnedName = (name) => {
+  const isOwnedName = (name, exactOnly = false) => {
     const parts = name
       .replace(/_VERSION$/, '')
       .split('_')
@@ -476,6 +473,8 @@ function findPluginVersionConstant(filePath, previousVersion) {
     if (parts.length === 0) return false;
     // my-plugin.php -> MYPLUGIN_VERSION (whole file name run together)
     if (parts.join('') === collapsedSlug) return true;
+    if (exactOnly)
+      return parts.length === slugParts.length && parts.every((p, i) => slugParts[i] === p);
     // kwv-enhancements.php -> KWV_ENH_VERSION: one prefix per file-name segment, none left over,
     // so a constant for only part of the name (REDIS_VERSION in redis-cache.php) is not accepted.
     return (
@@ -490,12 +489,13 @@ function findPluginVersionConstant(filePath, previousVersion) {
     ...content.matchAll(/define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*\)/g),
   ]
     .filter(
-      (m) => m[4] === previousVersion && (isOwnedName(m[2]) || !NON_PLUGIN_CONSTANT_RE.test(m[2]))
+      (m) =>
+        m[4] === previousVersion && (isOwnedName(m[2], true) || !NON_PLUGIN_CONSTANT_RE.test(m[2]))
     )
     .map((m) => m[2]);
   if (candidates.length === 0) return null;
 
-  const owned = candidates.filter(isOwnedName);
+  const owned = candidates.filter((name) => isOwnedName(name));
   if (owned.length === 1) return owned[0];
   throw new Error(
     `${path.basename(filePath)}: cannot tell which of ${candidates.join(', ')} is the plugin version ` +

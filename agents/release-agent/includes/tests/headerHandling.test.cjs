@@ -66,3 +66,29 @@ describe('WordPress header handling', () => {
     assert.equal(versionManager.findPluginVersionConstant(file, '1.0.0'), 'MYPLUGIN_VERSION');
   });
 });
+
+describe('header scan window and ownership edge cases', () => {
+  let dir;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hdr2-'));
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it('limits the scan by bytes, not characters', () => {
+    const f = path.join(dir, 'style.css');
+    fs.writeFileSync(f, `/*\nTheme Name: T\n${'é'.repeat(4500)}\nVersion: 1.4.0\n*/\n`);
+    assert.equal(versionManager.readVersionFromThemeFile(f), null);
+  });
+
+  it('prefers the Version field over an earlier Tested Version field', () => {
+    const f = path.join(dir, 'style.css');
+    fs.writeFileSync(f, `/*\nTheme Name: T\nTested Version: 6.4.0\nVersion: 1.4.0\n*/\n`);
+    assert.equal(versionManager.readVersionFromThemeFile(f), '1.4.0');
+  });
+
+  it('does not let an abbreviated name bypass the requirement exclusions', () => {
+    const f = path.join(dir, 'minimum-php.php');
+    fs.writeFileSync(f, "<?php\ndefine( 'MIN_PHP_VERSION', '1.0.0' );\n");
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), null);
+  });
+});
