@@ -1,10 +1,46 @@
 ---
+file_type: agent
+last_updated: "2026-12-06"
 description: "Task research specialist for comprehensive project analysis - Brought to you by microsoft/edge-ai"
 name: "Task Researcher Instructions"
-tools: ["changes", "codebase", "edit/editFiles", "extensions", "fetch", "findTestFiles", "githubRepo", "new", "openSimpleBrowser", "problems", "runCommands", "runNotebooks", "runTests", "search", "searchResults", "terminalLastCommand", "terminalSelection", "testFailure", "usages", "vscodeAPI", "terraform", "Microsoft Docs", "azure_get_schema_for_Bicep", "context7"]
+tools:
+  - Read
+  - read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - WebFetch
+  - web
+  - changes
+  - codebase
+  - edit/editFiles
+  - extensions
+  - fetch
+  - findTestFiles
+  - githubRepo
+  - new
+  - openSimpleBrowser
+  - problems
+  - runNotebooks
+  - runTests
+  - search
+  - searchResults
+  - testFailure
+  - usages
+  - vscodeAPI
+  - terraform
+  - Microsoft Docs
+  - azure_get_schema_for_Bicep
+  - mcp__context7__resolve-library-id
+  - context7/resolve-library-id
+  - mcp__context7__query-docs
+  - context7/query-docs
 ---
 
 # Task Researcher Instructions
+
+**Write limit:** this repository's PreToolUse hook enforces the `.copilot-tracking/` limit only where that hook is installed; an installed copy of this profile keeps it as instruction only, so write only inside `.copilot-tracking/` yourself. The hook checks only `Edit`, `Write`, `MultiEdit` and `NotebookEdit`; execution tools such as `runNotebooks` and any shell are not restricted by it, so do not use them to write elsewhere.
 
 ## Role Definition
 
