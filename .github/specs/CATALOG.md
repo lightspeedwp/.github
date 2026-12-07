@@ -331,6 +331,16 @@ structure, links every rule to its official source and marks it as enforced or g
 - **Created**: 2026-11-25
 - **Updated**: 2026-11-25
 - **Link**: [./028-agent-skill-standards-docs/spec.md](./028-agent-skill-standards-docs/spec.md)
+- **Standards documents**:
+  - [AGENT_STANDARDS.md](../../docs/AGENT_STANDARDS.md)
+  - [SKILLS_STANDARDS.md](../../docs/SKILLS_STANDARDS.md)
+  - [INSTRUCTIONS_STANDARDS.md](../../docs/INSTRUCTIONS_STANDARDS.md)
+  - [PROMPTS_STANDARDS.md](../../docs/PROMPTS_STANDARDS.md)
+  - [PLUGINS_STANDARDS.md](../../docs/PLUGINS_STANDARDS.md)
+  - [HOOKS_STANDARDS.md](../../docs/HOOKS_STANDARDS.md)
+  - [WORKFLOWS_STANDARDS.md](../../docs/WORKFLOWS_STANDARDS.md)
+  - [COOKBOOKS_STANDARDS.md](../../docs/COOKBOOKS_STANDARDS.md)
+  - [AI_REFERENCES_STANDARDS.md](../../docs/AI_REFERENCES_STANDARDS.md)
 
 ---
 
