@@ -68,7 +68,7 @@ flowchart TD
 
 ---
 
-**Last Updated:** 2026-05-27 • **Version:** v0.2.0
+**Last Updated:** 2026-12-07 • **Version:** v0.2.0
 
 Thank you for your interest in contributing to LightSpeed!
 To maintain a consistent, high-quality codebase and community, please follow these guidelines.

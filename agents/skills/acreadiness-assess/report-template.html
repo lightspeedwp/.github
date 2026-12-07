@@ -2,9 +2,9 @@
   AI Readiness Report — canonical template
   --------------------------------------------
   This file is the single source of truth for the look & feel of the
-  reports/index.html output. The @ai-readiness-reporter agent MUST load
+  .github/reports/readiness/index.html output. The @ai-readiness-reporter agent MUST load
   this file, substitute the {{placeholders}} with real data from
-  `agentrc readiness --json`, and write the result to reports/index.html.
+  `agentrc readiness --json`, and write the result to .github/reports/readiness/index.html.
 
   Rules for the agent:
   - Do NOT change the HTML structure, class names, CSS variables or the
@@ -65,6 +65,7 @@
     .grid { display:grid; gap:16px; }
     .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
     .grid.cols-2 { grid-template-columns: 1fr 1fr; }
+    @media (max-width: 600px) { .grid.cols-3, .grid.cols-2 { grid-template-columns: 1fr; } }
     .kpi .num { font-size: 30px; font-weight: 700; }
     .kpi .lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .8px; }
     .badge { display:inline-block; padding:3px 10px; border-radius:999px;

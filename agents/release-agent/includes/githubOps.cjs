@@ -26,6 +26,17 @@ function executeGhSafe(args, options = {}) {
 }
 
 /**
+ * One-line reason from an error, keeping the text after the first newline.
+ * @param {Error} error
+ * @returns {string}
+ */
+function errorReason(error) {
+  return String(error && error.message ? error.message : error)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
  * Resolve the branch a release PR should target.
  *
  * Order: explicit `base` option → the repository's default branch from GitHub.
@@ -39,16 +50,17 @@ function resolveBaseBranch(options = {}) {
   if (options.base && String(options.base).trim()) {
     const base = String(options.base).trim();
     // A mistyped explicit base would surface only when `gh pr create` fails, after the
-    // bump commit is pushed, so verify it on the remote before anything changes.
+    // bump commit is pushed, so verify the exact ref on the remote before anything changes.
     try {
-      const heads = execFileSync('git', ['ls-remote', '--heads', 'origin', base], {
+      const ref = `refs/heads/${base}`;
+      const heads = execFileSync('git', ['ls-remote', '--heads', 'origin', ref], {
         cwd: options.cwd,
         encoding: 'utf8',
       });
       if (!heads.trim()) throw new Error(`no branch '${base}' on origin`);
     } catch (error) {
       throw new Error(
-        `Explicit base branch '${base}' could not be verified on origin (${error.message.split('\n')[0]}).`,
+        `Explicit base branch '${base}' could not be verified on origin (${errorReason(error)}).`,
         { cause: error }
       );
     }
@@ -62,7 +74,7 @@ function resolveBaseBranch(options = {}) {
     ).trim();
   } catch (error) {
     throw new Error(
-      `Could not determine the PR base branch (${error.message.split('\n')[0]}). ` +
+      `Could not determine the PR base branch (${errorReason(error)}). ` +
         'Pass `baseBranch` explicitly or run `gh auth login`.',
       { cause: error }
     );

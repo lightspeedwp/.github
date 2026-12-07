@@ -188,11 +188,13 @@ describe('release agent regressions (GIT-3060)', () => {
 
   it('fails before changing anything when an explicit base does not exist', async () => {
     fs.rmSync(ghLog, { force: true });
-    const { root } = makeRepo('override-missing', {
+    const { root, bare } = makeRepo('override-missing', {
       '.github/.keep': '',
       VERSION: '1.0.0\n',
       'package.json': '{\n\t"version": "1.0.0"\n}\n',
     });
+    // A branch whose name ends with the requested base must not satisfy the check.
+    sh('git branch release/trunk', bare);
     const before = sh('git rev-parse HEAD', root);
     const result = await agent.releaseWorkflow({
       scope: 'patch',

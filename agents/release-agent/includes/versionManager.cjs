@@ -458,7 +458,23 @@ function maskPhpNonCode(content) {
   for (let i = 0; i < content.length; i++) {
     const ch = content[i];
     const next = content[i + 1];
+    if (state === 'html') {
+      if (ch === '<' && next === '?') {
+        out[i] = out[i + 1] = ' ';
+        state = 'code';
+        i += 1;
+      } else if (ch !== '\n') {
+        out[i] = ' ';
+      }
+      continue;
+    }
     if (state === 'code') {
+      if (ch === '?' && next === '>') {
+        out[i] = out[i + 1] = ' ';
+        state = 'html';
+        i += 1;
+        continue;
+      }
       if (ch === '<' && next === '<' && content[i + 2] === '<') {
         const opener = content
           .slice(i)
@@ -568,7 +584,7 @@ function findPluginVersionConstant(filePath, previousVersion) {
     ...new Set(
       [
         ...content.matchAll(
-          /(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*\)/g
+          /(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*,?\s*\)/g
         ),
       ]
         // The mask leaves code intact, so a match that starts in code begins with "d".
@@ -612,7 +628,7 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
   const content = fs.readFileSync(filePath, 'utf8');
   const masked = maskPhpNonCode(content);
   const re =
-    /((?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\2\s*,\s*(['"]))([^'"]*)(\4\s*\))/g;
+    /((?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\2\s*,\s*(['"]))([^'"]*)(\4\s*,?\s*\))/g;
   let written = 0;
   const replaced = content.replace(re, (m, head, q, name, q4, oldV, tail, offset) => {
     if (name !== target || oldV !== previousVersion) return m;

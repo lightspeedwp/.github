@@ -1,6 +1,6 @@
 ---
 name: acreadiness-assess
-description: 'Run the AgentRC readiness assessment on the current repository and produce a static HTML dashboard at reports/index.html. Wraps `npx github:microsoft/agentrc readiness` and hands off rendering to the @ai-readiness-reporter custom agent. Supports policies (--policy) for org-specific scoring. Use when asked to assess, audit, or score the AI readiness of a repo.'
+description: 'Run the AgentRC readiness assessment on the current repository and produce a static HTML dashboard at .github/reports/readiness/index.html. Wraps `npx github:microsoft/agentrc readiness` and hands off rendering to the @ai-readiness-reporter custom agent. Supports policies (--policy) for org-specific scoring. Use when asked to assess, audit, or score the AI readiness of a repo.'
 metadata:
   argument-hint: "[--policy <path-or-pkg>] [--per-area] — e.g. /acreadiness-assess, /acreadiness-assess --policy ./policies/strict.json"
 ---
@@ -13,13 +13,13 @@ This skill is the *Measure* step in AgentRC's **Measure → Generate → Maintai
 
 ## Steps
 
-1. **Confirm prerequisites.** Node 20+ must be on PATH. If unsure, run `node --version`.
+1. **Confirm prerequisites.** Node 22+ must be on PATH (AgentRC declares `engines.node: ">=22"`). If unsure, run `node --version`.
 
 2. **Decide on a policy** (optional but encouraged):
    - If the user provided `--policy <source>`, capture it.
    - Otherwise check `agentrc.config.json` for a `policies` array.
    - If neither, run with no policy (built-in defaults).
-   - For a primer on policies, suggest the `acreadiness-policy` skill.
+   - For a primer on policies, suggest the `acreadiness-policy` skill if it is installed, otherwise `npx -y github:microsoft/agentrc --help`.
 
 3. **Run the readiness scan** in the repo root with structured output:
 
@@ -29,7 +29,7 @@ This skill is the *Measure* step in AgentRC's **Measure → Generate → Maintai
 
    The `CommandResult<T>` JSON envelope is your input for the next step.
 
-4. **Hand off to the `ai-readiness-reporter` custom agent** to interpret the JSON and produce `reports/index.html`. The agent renders via the bundled template `report-template.html` (shipped alongside this skill) so every report has an identical look & feel. The agent:
+4. **Hand off to the `ai-readiness-reporter` custom agent** to interpret the JSON and produce `.github/reports/readiness/index.html`. The agent renders via the bundled template `report-template.html` (shipped alongside this skill) so every report has an identical look & feel. The agent:
    - Reads the bundled `report-template.html` and substitutes placeholders with real data.
    - Inlines all CSS, ships a single static file (works under `file://`).
    - Renders maturity level, overall score, grade, pass-rate vs threshold.
@@ -40,11 +40,11 @@ This skill is the *Measure* step in AgentRC's **Measure → Generate → Maintai
    - Produces a **Prioritised Remediation Plan** (🔴 Fix First / 🟡 Fix Next / 🔵 Plan).
    - Embeds the raw AgentRC JSON for reuse.
 
-5. **Tell the user where the report lives** (`reports/index.html`) and how to open it. Summarise in chat: maturity level, overall score, top three lowest pillars, and the single highest-leverage next action (almost always: run the `acreadiness-generate-instructions` skill).
+5. **Tell the user where the report lives** (`.github/reports/readiness/index.html`) and how to open it. Summarise in chat: maturity level, overall score, top three lowest pillars, and the single highest-leverage next action (almost always: run the `acreadiness-generate-instructions` skill if it is installed, otherwise `npx -y github:microsoft/agentrc instructions`).
 
 ## Notes
 
 - AgentRC also has a built-in HTML renderer (`--visual` / `--output report.html`) but its output is intentionally generic. This skill produces a tailored, opinionated dashboard via the custom agent — closer to a code review than a metrics dump.
 - For CI gating, recommend `agentrc readiness --fail-level <n>` (1–5).
-- The skill never modifies repository files other than creating `reports/index.html`.
+- The skill never modifies repository files other than creating `.github/reports/readiness/index.html`.
 - Adapted from `github/awesome-copilot`'s `acreadiness-assess` skill (MIT licence).
