@@ -128,7 +128,11 @@ function stageFiles(files, workDir = process.cwd()) {
  */
 function commitChanges(message, options = {}) {
   try {
-    const { name = 'Release Bot', email = 'bot@lightspeedwp.agency', workDir = process.cwd() } = options;
+    const {
+      name = 'Release Bot',
+      email = 'bot@lightspeedwp.agency',
+      workDir = process.cwd(),
+    } = options;
 
     executeGit(['commit', '-m', message, `--author=${name} <${email}>`], workDir);
 
@@ -151,9 +155,7 @@ function commitChanges(message, options = {}) {
  */
 function createTag(tagName, message = '', workDir = process.cwd()) {
   try {
-    const args = message
-      ? ['tag', '-a', tagName, '-m', message]
-      : ['tag', tagName];
+    const args = message ? ['tag', '-a', tagName, '-m', message] : ['tag', tagName];
     executeGit(args, workDir);
     return true;
   } catch {
@@ -201,7 +203,8 @@ function deleteRemoteTag(tagName, remote = 'origin', workDir = process.cwd()) {
  */
 function push(branch, remote = 'origin', workDir = process.cwd()) {
   try {
-    executeGit(['push', '-u', remote, branch], workDir);
+    // Explicit source and destination, so a remote.push mapping cannot publish another branch.
+    executeGit(['push', '-u', remote, `refs/heads/${branch}:refs/heads/${branch}`], workDir);
     return true;
   } catch {
     return false;
@@ -230,10 +233,7 @@ function getLatestTag(workDir = process.cwd()) {
  */
 function getCommitsSince(tag, workDir = process.cwd()) {
   try {
-    const output = executeGit(
-      ['log', `${tag}..HEAD`, '--pretty=format:%H|%s'],
-      workDir
-    );
+    const output = executeGit(['log', `${tag}..HEAD`, '--pretty=format:%H|%s'], workDir);
 
     if (!output) return [];
 

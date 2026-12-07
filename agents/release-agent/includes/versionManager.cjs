@@ -472,7 +472,7 @@ function maskPhpNonCode(content) {
     }
     if (state === 'code') {
       if (ch === '?' && next === '>') {
-        out[i] = out[i + 1] = ' ';
+        // Leave the tag itself readable: it terminates a statement without a semicolon.
         state = 'html';
         i += 1;
         continue;
@@ -529,6 +529,18 @@ function maskPhpNonCode(content) {
         out[i] = ' ';
       }
     } else {
+      if (state === 'double' && ch === '{' && next === '$') {
+        let depth = 0;
+        let k = i;
+        do {
+          if (content[k] === '{') depth += 1;
+          else if (content[k] === '}') depth -= 1;
+          k += 1;
+        } while (k < content.length && depth > 0);
+        for (let q = i; q < k; q++) if (content[q] !== '\n') out[q] = ' ';
+        i = k - 1;
+        continue;
+      }
       const quote = state === 'single' ? "'" : state === 'backtick' ? '`' : '"';
       if (ch === '\\') {
         out[i] = ' ';
@@ -563,7 +575,7 @@ const VERSION_CONSTANT_PATTERNS = [
 ];
 
 /** A full const declaration, so each name in a declaration list is seen. */
-const CONST_DECL_RE = /(?<![\w$>:.])const\s+([^;]+);/dgi;
+const CONST_DECL_RE = /(?<![\w$>:.])const\s+([^;]+?)(?:;|\?>)/dgi;
 /** One `NAME = 'value'` pair inside a declaration, with a complete literal value. */
 const CONST_PAIR_RE = new RegExp(
   String.raw`(?<![\w$])([A-Z0-9_]*_VERSION)\s*=\s*(?:${BLOCK_COMMENT})?(['"])([^'"]*)\2\s*(?:${BLOCK_COMMENT})?(?=[,;]|$)`,
