@@ -119,7 +119,7 @@ describe('the setup script links Node only when there is one', () => {
   });
 
   test('leaves an existing install usable and links it when the download fails', () => {
-    const { out, links, sandbox } = runInstallNode({ existingNode: true });
+    const { out, links, dangling, sandbox } = runInstallNode({ existingNode: true });
     try {
       // The existing install is preserved and the script links it, which is the case
       // the guard must not break: a failed download on a machine that already has
@@ -129,6 +129,7 @@ describe('the setup script links Node only when there is one', () => {
       expect(out).toMatch(/is the default/);
       expect(out).toMatch(/Node v26\.1\.0 is the default/);
       expect(links).toContain('node');
+      expect(dangling).toEqual([]);
     } finally {
       fs.rmSync(sandbox, { recursive: true, force: true });
     }

@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Node.js** — the runtime pins and cloud setup move from Node 24.20.0 to the latest stable Node 26.14.0 long-term support release; `.nvmrc`, `engines.node` and the setup scripts are aligned. (#4197)
 
-- **Release agent** — Themes and plugins no longer need a separate version file, version bumps change only the version line, invalid versions name the file and format, and release pull requests target the default branch. (#4194)
+- **Release agent** — Themes and plugins need no separate version file, bumps change only the version line, invalid versions name the file and format (an invalid readme Stable tag is ignored), and release pull requests use the default branch. (#4194)
 
 - **specification 028** — rule-enforcement across nine standards documents. (#4189)
 
