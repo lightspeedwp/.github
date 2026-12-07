@@ -1,0 +1,46 @@
+{
+  "name": "lightspeed-agent-marketplace",
+  "owner": {
+    "name": "LightSpeed Team"
+  },
+  "description": "LightSpeed organisation agent profiles for Claude Code.",
+  "plugins": [
+    {
+      "name": "lightspeed-agents",
+      "source": "./agents",
+      "agents": [
+        "./Thinking-Beast-Mode.agent.md",
+        "./address-comments.agent.md",
+        "./agent-governance-reviewer.agent.md",
+        "./ai-team-dev.agent.md",
+        "./ai-team-producer.agent.md",
+        "./ai-team-qa.agent.md",
+        "./blueprint-mode.agent.md",
+        "./frontend-performance-investigator.agent.md",
+        "./github-actions-expert.agent.md",
+        "./github-actions-node-upgrade.agent.md",
+        "./linkedin-post-writer.agent.md",
+        "./markdown-accessibility-assistant.agent.md",
+        "./mode-demonstrate-understanding.agent.md",
+        "./mode-thinking.agent.md",
+        "./modernization.agent.md",
+        "./php-mcp-expert.agent.md",
+        "./plan.agent.md",
+        "./planner.agent.md",
+        "./playwright-tester.agent.md",
+        "./prd.agent.md",
+        "./qa-subagent.agent.md",
+        "./quality-playbook.agent.md",
+        "./repo-architect.agent.md",
+        "./se-gitops-ci-specialist.agent.md",
+        "./specification.agent.md",
+        "./task-planner.agent.md",
+        "./task-researcher.agent.md",
+        "./tdd-green.agent.md",
+        "./tdd-red.agent.md",
+        "./tdd-refactor.agent.md",
+        "./tech-debt-remediation-plan.agent.md"
+      ]
+    }
+  ]
+}
