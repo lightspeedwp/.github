@@ -8,6 +8,18 @@ const path = require('path');
 const { HEADER_SCAN_BYTES, headerFieldRe } = require('./headerPatterns.cjs');
 
 /**
+ * Value of a WordPress header field, or null when it is empty or only a comment marker.
+ * @param {string} content
+ * @param {string} field
+ * @returns {string|null}
+ */
+function headerName(content, field) {
+  const match = content.match(headerFieldRe(field, '([^\\r\\n]*)'));
+  const name = match ? match[2].trim() : '';
+  return name && !/^\*\/?$/.test(name) ? name : null;
+}
+
+/**
  * Detect repository type and return configuration
  * @param {string} repoRoot - Root directory of the repository (default: cwd)
  * @returns {Object} Detected repo type with configuration
@@ -115,7 +127,7 @@ function detectWordPressTheme(repoRoot) {
   try {
     // WordPress limits the read by bytes, so cut the Buffer before decoding.
     const css = fs.readFileSync(styleFile).subarray(0, HEADER_SCAN_BYTES).toString('utf8');
-    if (!headerFieldRe('Theme Name', '\\S').test(css)) {
+    if (!headerName(css, 'Theme Name')) {
       return null;
     }
   } catch {
@@ -169,7 +181,7 @@ function findPluginFile(repoRoot) {
       const filePath = path.join(repoRoot, file);
       // WordPress limits the read by bytes, so cut the Buffer before decoding.
       const content = fs.readFileSync(filePath).subarray(0, HEADER_SCAN_BYTES).toString('utf8');
-      if (headerFieldRe('Plugin Name', '\\S').test(content)) {
+      if (headerName(content, 'Plugin Name')) {
         return filePath;
       }
     } catch {

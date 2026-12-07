@@ -219,6 +219,7 @@
       <summary style="cursor:pointer;color:var(--muted)">Raw AgentRC JSON</summary>
       <pre style="overflow:auto;font-size:11px;color:#b8c0d2">{{rawJsonPretty}}</pre>
     </details>
+    <!-- Escape </ as <\/ in rawJsonCompact/rawJsonPretty so the JSON cannot close this block. -->
     <script type="application/json" id="raw-data">{{rawJsonCompact}}</script>
   </main>
 

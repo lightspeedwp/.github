@@ -88,6 +88,17 @@ async function releaseWorkflow(options = {}) {
     });
 
     if (dryRun) {
+      // Report the same constant-ownership refusal a real run would hit.
+      if (versionMap.plugin) {
+        try {
+          versionManager.findPluginVersionConstant(
+            versionMap.plugin.fullPath,
+            versionMap.plugin.current
+          );
+        } catch (error) {
+          throw new Error(`Dry run would fail: ${error.message}`, { cause: error });
+        }
+      }
       result.message = 'Dry run: No commits or PRs created';
       result.status = 'success';
       return result;

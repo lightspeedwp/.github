@@ -37,21 +37,33 @@ function errorReason(error) {
 }
 
 /**
- * Verify a branch exists on origin by its exact ref.
+ * Verify a branch exists on origin, or on the repository gh targets for the PR.
  * @param {string} base
  * @param {string} [cwd]
  * @throws {Error} If the ref is absent or git cannot be queried
  */
-function verifyBranchOnOrigin(base, cwd) {
+function verifyBaseBranch(base, cwd) {
   try {
     const heads = execFileSync('git', ['ls-remote', '--heads', 'origin', `refs/heads/${base}`], {
       cwd,
       encoding: 'utf8',
     });
-    if (!heads.trim()) throw new Error(`no branch '${base}' on origin`);
+    if (heads.trim()) return;
+  } catch (error) {
+    throw new Error(`Base branch '${base}' could not be verified (${errorReason(error)}).`, {
+      cause: error,
+    });
+  }
+  // A fork clone may target an upstream base that is not on origin; gh names that repository.
+  try {
+    const repo = executeGhSafe(
+      ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'],
+      cwd ? { cwd } : {}
+    );
+    executeGhSafe(['api', `repos/${repo}/branches/${base}`], cwd ? { cwd } : {});
   } catch (error) {
     throw new Error(
-      `Base branch '${base}' could not be verified on origin (${errorReason(error)}). ` +
+      `Base branch '${base}' was not found on origin or on the repository gh targets (${errorReason(error)}). ` +
         'Pass `baseBranch` explicitly or run `gh repo set-default`.',
       { cause: error }
     );
@@ -71,7 +83,7 @@ function verifyBranchOnOrigin(base, cwd) {
 function resolveBaseBranch(options = {}) {
   if (options.base && String(options.base).trim()) {
     const base = String(options.base).trim();
-    verifyBranchOnOrigin(base, options.cwd);
+    verifyBaseBranch(base, options.cwd);
     return base;
   }
   let name;
@@ -93,26 +105,8 @@ function resolveBaseBranch(options = {}) {
     );
   }
   // In a fork clone gh can report the upstream default, so check the branch on origin too.
-  verifyBranchOnOrigin(name, options.cwd);
+  verifyBaseBranch(name, options.cwd);
   return name;
-}
-
-/**
- * GitHub owner of `origin`, so a fork's head branch can be qualified as `owner:branch`.
- * @param {string} [cwd]
- * @returns {string|null}
- */
-function originOwner(cwd) {
-  try {
-    const url = execFileSync('git', ['remote', 'get-url', 'origin'], {
-      cwd,
-      encoding: 'utf8',
-    }).trim();
-    const match = url.match(/github\.com[:/]([^/]+)\//i);
-    return match ? match[1] : null;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -126,11 +120,7 @@ function createPullRequest(options = {}, execOptions = {}) {
   const base = resolveBaseBranch({ base: options.base, cwd: execOptions.cwd });
   const { title = '', body = '', head = '', draft = false } = options;
 
-  // gh resolves a bare head in the base repository. In a fork clone that can be upstream,
-  // where the pushed branch does not exist, so qualify the head with origin's owner.
-  const owner = head.includes(':') ? null : originOwner(execOptions.cwd);
-  const headRef = owner ? `${owner}:${head}` : head;
-  const args = ['pr', 'create', '--title', title, '--base', base, '--head', headRef];
+  const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
   if (body) args.push('--body', body);
   if (draft) args.push('--draft');
 

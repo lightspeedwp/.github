@@ -29,7 +29,14 @@ before(() => {
     path.join(tmp, 'bin', 'gh'),
     `#!/bin/sh
 case "$1 $2" in
-  "repo view") echo "$SIM_DEFAULT_BRANCH" ;;
+  "repo view")
+    case "$*" in
+      *nameWithOwner*) echo "x/y" ;;
+      *) echo "$SIM_DEFAULT_BRANCH" ;;
+    esac ;;
+  "api repos/x/y/branches/"*)
+    b=\${2##*/}
+    if git ls-remote --heads origin "refs/heads/$b" | grep -q .; then exit 0; else echo "Not Found" >&2; exit 1; fi ;;
   "pr create")
     [ -n "$SIM_FAIL_PR" ] && { echo "boom: gh pr create failed" >&2; exit 1; }
     branch=$(git rev-parse --abbrev-ref HEAD)
