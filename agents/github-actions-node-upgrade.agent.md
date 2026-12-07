@@ -1,7 +1,21 @@
 ---
+file_type: agent
+last_updated: "2026-12-06"
 name: 'GitHub Actions Node Runtime Upgrade'
 description: 'Upgrade a GitHub Actions JavaScript/TypeScript action to a newer Node runtime version (e.g., node20 to node24) with major version bump, CI updates, and full validation'
-tools: ['codebase', 'edit/editFiles', 'terminalCommand', 'search']
+tools:
+  - Read
+  - read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - execute
+  - codebase
+  - edit/editFiles
+  - terminalCommand
+  - search
 ---
 
 # GitHub Actions Node Runtime Upgrade

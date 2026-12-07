@@ -3,7 +3,7 @@ file_type: index
 title: Agent Specifications Library
 description: Centralized repository of portable agent specification and implementation files
 created_date: "2026-08-29"
-last_updated: "2026-08-29"
+last_updated: "2026-12-05"
 status: active
 domain: governance
 stability: stable
@@ -13,7 +13,7 @@ owners: ["lightspeedwp/maintainers"]
 
 # Agent Specifications Library
 
-This directory contains portable agent specifications (`.agent.md` files) and their corresponding implementation folders. Each agent has both a specification file documenting its purpose and behavior, and an implementation folder containing code, configuration, and templates.
+This directory contains portable agent specifications (`.agent.md` files) and their corresponding implementation folders. Each agent has a specification file (`agents/<name>.agent.md`) documenting its purpose and behavior; an implementation folder (`agents/<name>/`) is optional and is required only where the agent has executable code; a profile-only agent may still keep supporting assets there.
 
 ## Overview
 
@@ -218,11 +218,9 @@ Each implementation folder includes a link back to its specification file.
 
 When creating a new agent:
 
-1. **Create implementation folder:** `agents/{name}-agent/` or `agents/{name}/`
-2. **Create agent definition:** `{name}-agent/AGENT.md` or `SKILL.md`
-3. **Create spec file:** `agents/{name}.agent.md`
-4. **Add cross-references:** Link spec to implementation and vice versa
-5. **Run validation:** `npm run validate:agents`
+1. **Create spec file:** `agents/{name}.agent.md` (always; this is the canonical agent definition)
+2. **If the agent has executable code:** create the implementation folder `agents/{name}-agent/` or `agents/{name}/`, add its `SKILL.md` where it exposes a skill, and link the spec and the implementation to each other
+3. **Run validation:** `npm run validate:agents`
 
 ## Related Documentation
 
