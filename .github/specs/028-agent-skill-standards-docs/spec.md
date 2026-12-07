@@ -3,7 +3,7 @@ file_type: "documentation"
 title: "Feature Specification: Agent and Skill Standards Documentation"
 description: "Defines the rewrite of the nine agent and skill standards documents so that they state one verified file and folder structure."
 version: "v1.0"
-last_updated: "2026-11-25"
+last_updated: "2026-12-06"
 owners: ["LightSpeed Team"]
 tags: ["agents", "skills", "standards", "documentation", "spec-kit"]
 status: "draft"
@@ -62,7 +62,7 @@ Findings from running the platform validator on 25 November 2026, with Claude Co
 
 The GIT-2302 decision says skill frontmatter is limited to the specification's fields. That holds for a skill that is uploaded outside Claude Code, and FR-003 records the Claude Code layer as a difference from the decision. The validator already separates the two with its per-directory `claude-code-skill` class. T007 reports the difference on GIT-2302.
 
-Specification 014 (`014-agents-restructure-consolidate`) is still a Draft and its FR-002 requires an `AGENT.md` for every agent, which these decisions replace. [GIT-2626](https://linear.app/lightspeedwp/issue/GIT-2626) revises it. Until then the catalogue holds two conflicting Drafts, and the documents follow the GIT-2302 decisions and say so.
+Specification 014 (`014-agents-restructure-consolidate`) is still a Draft and its FR-002 does not require an `AGENT.md` (verified in T024 against the latest official guidance and `origin/develop`): it mandates one canonical `agents/<name>.agent.md`, and the bespoke `AGENT.md` is retired. Older wording in that Draft that implies otherwise is historical, and these decisions replace it. [GIT-2626](https://linear.app/lightspeedwp/issue/GIT-2626) revises it. Until then the catalogue holds two conflicting Drafts, and the documents follow the GIT-2302 decisions and say so.
 
 This specification covers the documents only. Changing the files, folders, validators and distribution they describe is separate work.
 
@@ -146,7 +146,7 @@ A maintainer can tell which rules in the documents are enforced by a validator a
 
 - **NFR-001**: Every change MUST pass `markdownlint`, link checking and frontmatter validation.
 - **NFR-002**: The change MUST NOT touch files the constitution locks.
-- **NFR-003**: The change MUST be Markdown only, so CI runs the scoped checks.
+- **NFR-003**: The change MUST be Markdown only, so CI runs the scoped checks, except the Phase 8 write-scope hook, its `.claude/settings.json` registration, the generator date fix and their tests (T027, T039 to T044), which the owner approved on 2026-12-06 and which carry their own tests.
 
 ### Key Entities
 
@@ -172,7 +172,7 @@ A maintainer can tell which rules in the documents are enforced by a validator a
 ## Out of Scope
 
 - Moving, renaming or deleting agents, skills, instructions or prompts.
-- Changing validators, CI or hooks. A CI check that runs `claude plugin validate` is recorded as a requirement for the validation work (GIT-2309) and the marketplace work, because it would fail today on all eight plugins and needs a baseline of known findings first.
+- Changing validators, CI or hooks, apart from the Phase 8 write-scope hook and its registration (see NFR-003). A CI check that runs `claude plugin validate` is recorded as a requirement for the validation work (GIT-2309) and the marketplace work, because it would fail today on all eight plugins and needs a baseline of known findings first.
 - Creating the plugin marketplace file. The documents describe it (T013, T016); the marketplace work builds it.
 - Revising specification 014 (GIT-2626 does that).
 - Amending the constitution.

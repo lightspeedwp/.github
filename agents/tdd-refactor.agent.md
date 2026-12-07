@@ -1,7 +1,38 @@
 ---
+file_type: agent
+last_updated: '2026-12-06'
 description: "Improve code quality, apply security best practices, and enhance design whilst maintaining green tests and GitHub issue compliance."
 name: "TDD Refactor Phase - Improve Quality & Security"
-tools: ["github/*", "search/fileSearch", "edit/editFiles", "execute/runTests", "execute/runInTerminal", "execute/getTerminalOutput", "execute/testFailure", "read/readFile", "read/terminalLastCommand", "read/terminalSelection", "read/problems", "search/codebase"]
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - mcp__github__issue_read
+  - mcp__github__pull_request_read
+  - mcp__github__issue_write
+  - mcp__github__add_issue_comment
+  - mcp__github__list_issues
+  - mcp__github__search_issues
+  - search/fileSearch
+  - edit/editFiles
+  - execute/runTests
+  - execute/runInTerminal
+  - execute/getTerminalOutput
+  - execute/testFailure
+  - read/readFile
+  - read/terminalLastCommand
+  - read/terminalSelection
+  - read/problems
+  - search/codebase
+  - github/issue_read
+  - github/pull_request_read
+  - github/issue_write
+  - github/add_issue_comment
+  - github/list_issues
+  - github/search_issues
 ---
 
 # TDD Refactor Phase - Improve Quality & Security
@@ -9,6 +40,16 @@ tools: ["github/*", "search/fileSearch", "edit/editFiles", "execute/runTests", "
 Clean up code, apply security best practices, and enhance design whilst keeping all tests green and maintaining GitHub issue compliance.
 
 ## GitHub Issue Integration
+
+**Prerequisite:** the issue steps need the GitHub MCP server, added to Claude Code under the name `github`, which the plugin does not install. Set it up for your host:
+
+- **Claude Code:** add the server under the name `github` (see the [official install guide](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-claude.md); check it with `claude mcp list`).
+- **VS Code:** add the same server in your own project's `.vscode/mcp.json` (under `servers`) or your user MCP configuration; the plugin does not ship this repository's `.vscode/mcp.json`.
+- **GitHub Copilot CLI:** it does not read `.vscode/mcp.json`. Add the remote (HTTP) server `https://api.githubcopilot.com/mcp/` under the name `github` in `.github/mcp.json` under `mcpServers`, with `"type": "http"`, `"headers": { "Authorization": "Bearer ${GITHUB_MCP_TOKEN}" }` and a `"tools"` array naming the tools in this profile's `github/` entries without the prefix (for example `issue_write`; `["*"]` allows every tool) and the token exported as the environment variable `GITHUB_MCP_TOKEN` from your secret store (the CLI reads `${VAR}` references; never commit the token). Avoid typing the token into `/mcp add` or `--header`: the CLI saves what you enter in its configuration file.
+- **Toolsets:** enable `issues` and `pull_requests` toolsets (or leave the server's default toolsets on).
+- **Token:** the server's documentation names the `repo` scope (a classic token reaches every repository its owner can); where you prefer a narrower token, use a fine-grained token limited to the target repository with Issues read and write and Pull requests read (the steps also read a linked pull request), which the server's documentation does not list, so confirm it can read and write issues and read pull requests before relying on it.
+
+If the server is not connected, say so, continue from the issue text the user supplies, and do not invent issue details or claim an issue was read or updated.
 
 ### Issue Completion Validation
 

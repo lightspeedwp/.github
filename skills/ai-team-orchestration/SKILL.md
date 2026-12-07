@@ -9,7 +9,7 @@ Use three stable agents:
 
 | Agent | Purpose |
 |---|---|
-| `@ai-team-producer` | Clarify scope, plan proportionately, coordinate, and merge |
+| `@ai-team-producer` | Clarify scope, plan proportionately, coordinate, and hand the pull request to a maintainer to merge |
 | `@ai-team-dev` | Implement, test, self-review, and prepare the pull request |
 | `@ai-team-qa` | Independently test behavior when dedicated QA is useful |
 
@@ -91,5 +91,5 @@ If the environment exposes too many tools, deselect irrelevant tools or MCP serv
 - Keep bugs and important decisions in durable project systems, not only chat.
 - See [anti-patterns](./references/anti-patterns.md) for concise lessons.
 
-_This page brought to you by the 🦄 Magic Automation Unicorns of LightSpeedWP._
+*This page brought to you by the 🦄 Magic Automation Unicorns of LightSpeedWP.*
 [Automation Docs](https://github.com/lightspeedwp/.github/tree/main/instructions)

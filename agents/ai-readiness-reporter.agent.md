@@ -1,9 +1,23 @@
 ---
+file_type: agent
+last_updated: "2026-12-06"
 name: ai-readiness-reporter
 description: 'Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at reports/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.'
 argument-hint: Run a full AI-readiness assessment, optionally with a policy file (e.g. examples/policies/strict.json). Ask about specific pillars (repo health vs AI setup) or extras.
-tools: ['execute', 'read', 'search', 'search/codebase', 'editFiles']
-model: 'Claude Sonnet 4.5'
+
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Edit
+  - edit
+  - Write
+  - Bash
+  - execute
+  - read
+  - search
+  - search/codebase
+  - editFiles
 ---
 
 # AI Readiness Reporter
