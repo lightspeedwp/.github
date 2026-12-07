@@ -98,6 +98,24 @@ function resolveBaseBranch(options = {}) {
 }
 
 /**
+ * GitHub owner of `origin`, so a fork's head branch can be qualified as `owner:branch`.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function originOwner(cwd) {
+  try {
+    const url = execFileSync('git', ['remote', 'get-url', 'origin'], {
+      cwd,
+      encoding: 'utf8',
+    }).trim();
+    const match = url.match(/github\.com[:/]([^/]+)\//i);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Create a pull request
  * @param {Object} options - { title, body, base, head, draft }
  * @param {Object} execOptions - Optional { cwd }
@@ -108,7 +126,11 @@ function createPullRequest(options = {}, execOptions = {}) {
   const base = resolveBaseBranch({ base: options.base, cwd: execOptions.cwd });
   const { title = '', body = '', head = '', draft = false } = options;
 
-  const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
+  // gh resolves a bare head in the base repository. In a fork clone that can be upstream,
+  // where the pushed branch does not exist, so qualify the head with origin's owner.
+  const owner = head.includes(':') ? null : originOwner(execOptions.cwd);
+  const headRef = owner ? `${owner}:${head}` : head;
+  const args = ['pr', 'create', '--title', title, '--base', base, '--head', headRef];
   if (body) args.push('--body', body);
   if (draft) args.push('--draft');
 

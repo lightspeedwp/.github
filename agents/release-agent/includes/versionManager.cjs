@@ -510,7 +510,7 @@ function maskPhpNonCode(content) {
         out[i] = ' ';
       }
     } else if (state === 'line') {
-      if (ch === '\n') state = 'code';
+      if (ch === '\n' || ch === '\r') state = 'code';
       else out[i] = ' ';
     } else if (state === 'block') {
       if (ch === '*' && next === '/') {
@@ -542,12 +542,12 @@ function maskPhpNonCode(content) {
 /** Constant declaration forms that can hold a plugin version. */
 const VERSION_CONSTANT_PATTERNS = [
   {
-    re: /(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*,?\s*\)/g,
+    re: /(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(?:\/\*[\s\S]*?\*\/\s*)?(['"])([^'"]*)\3\s*,?\s*\)/g,
     name: 2,
     value: 4,
   },
   {
-    re: /(?<![\w$>:.])const\s+([A-Z0-9_]*_VERSION)\s*=\s*(['"])([^'"]*)\2\s*;/g,
+    re: /(?<![\w$>:.])const\s+([A-Z0-9_]*_VERSION)\s*=\s*(?:\/\*[\s\S]*?\*\/\s*)?(['"])([^'"]*)\2\s*;/g,
     name: 1,
     value: 3,
   },

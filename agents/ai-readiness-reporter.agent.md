@@ -180,7 +180,7 @@ skills/acreadiness-assess/report-template.html
 You MUST:
 
 1. **Read** `report-template.html` from the plugin root using the `read` tool.
-2. **Substitute every `{{placeholder}}`** with concrete data from the AgentRC JSON. Repeat the marked blocks (pillar cards, plan rows, maturity rows, extras rows) once per item. Remove the *Active Policy* `<section>` entirely if no policy is active.
+2. **Substitute every `{{placeholder}}`** with concrete data from the AgentRC JSON. When the envelope has no `engine.score` or `engine.grade` (the default output without `shadow`), compute them from the pillar results with the score formula and grade bands above. For `rawJsonCompact` and `rawJsonPretty`, escape `</` as `<\/` before embedding so the JSON cannot close the `<script>` block. Repeat the marked blocks (pillar cards, plan rows, maturity rows, extras rows) once per item. Remove the *Active Policy* `<section>` entirely if no policy is active.
 3. **Write the substituted result** to `.github/reports/readiness/index.html` using the `editFiles` tool. Create `.github/reports/readiness/` if missing.
 
 Hard rules — do **not** deviate:

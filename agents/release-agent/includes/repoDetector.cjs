@@ -115,7 +115,7 @@ function detectWordPressTheme(repoRoot) {
   try {
     // WordPress limits the read by bytes, so cut the Buffer before decoding.
     const css = fs.readFileSync(styleFile).subarray(0, HEADER_SCAN_BYTES).toString('utf8');
-    if (!headerFieldRe('Theme Name').test(css)) {
+    if (!headerFieldRe('Theme Name', '\\S').test(css)) {
       return null;
     }
   } catch {
@@ -169,7 +169,7 @@ function findPluginFile(repoRoot) {
       const filePath = path.join(repoRoot, file);
       // WordPress limits the read by bytes, so cut the Buffer before decoding.
       const content = fs.readFileSync(filePath).subarray(0, HEADER_SCAN_BYTES).toString('utf8');
-      if (headerFieldRe('Plugin Name').test(content)) {
+      if (headerFieldRe('Plugin Name', '\\S').test(content)) {
         return filePath;
       }
     } catch {

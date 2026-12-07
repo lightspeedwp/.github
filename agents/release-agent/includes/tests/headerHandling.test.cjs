@@ -181,6 +181,27 @@ describe('header scan window and ownership edge cases', () => {
     assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), null);
   });
 
+  it('ends a line comment at a carriage return', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(f, "<?php\r// note\rdefine( 'P_VERSION', '1.0.0' );\r");
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), 'P_VERSION');
+  });
+
+  it('accepts a comment between the constant name and its value', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(f, "<?php\ndefine( 'P_VERSION', /* release */ '1.0.0' );\n");
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), 'P_VERSION');
+    assert.equal(versionManager.writeVersionConstantsInFile(f, '1.1.0', '1.0.0'), 1);
+    assert.match(fs.readFileSync(f, 'utf8'), /'P_VERSION', \/\* release \*\/ '1\.1\.0'/);
+  });
+
+  it('does not treat an empty header name as a theme or plugin', () => {
+    fs.writeFileSync(path.join(dir, 'style.css'), '/*\nTheme Name:\nVersion: 1.0.0\n*/\n');
+    assert.equal(repoDetector.detectWordPressTheme(dir), null);
+    fs.writeFileSync(path.join(dir, 'plugin.php'), '<?php\n/**\n * Plugin Name:\n */\n');
+    assert.equal(repoDetector.findPluginFile(dir), null);
+  });
+
   it('reads a header version closed by a PHP tag', () => {
     const f = path.join(dir, 'p.php');
     fs.writeFileSync(f, '<?php\n// Version: 1.0.0 ?>\n');
