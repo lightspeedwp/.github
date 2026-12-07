@@ -43,7 +43,8 @@ case "$1 $2" in
     esac ;;
   "api repos/x/y/branches/"*)
     b=\${2##*/}
-    if git ls-remote --heads origin "refs/heads/$b" | grep -q .; then exit 0; else echo "Not Found" >&2; exit 1; fi ;;
+    remote=\${SIM_PR_REMOTE:-origin}
+    if git ls-remote --heads "$remote" "refs/heads/$b" | grep -q .; then echo "$b"; else echo "Not Found" >&2; exit 1; fi ;;
   "pr create")
     [ -n "$SIM_FAIL_PR" ] && { echo "boom: gh pr create failed" >&2; exit 1; }
     branch=$(git rev-parse --abbrev-ref HEAD)
@@ -109,6 +110,7 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.match(result.steps.map((s) => s.step).join('|'), /Detected: theme/);
     assert.match(fs.readFileSync(path.join(root, 'style.css'), 'utf8'), /Version: 1\.1\.0/);
     assert.match(fs.readFileSync(path.join(root, 'readme.txt'), 'utf8'), /Stable tag: 1\.1\.0/);
+    assert.match(fs.readFileSync(path.join(root, 'package.json'), 'utf8'), /"version": "1\.1\.0"/);
     assert.equal(fs.existsSync(path.join(root, 'VERSION')), false);
   });
 
@@ -230,6 +232,33 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.equal(result.status, 'failed');
     assert.match(result.message, /trunk/);
     assert.equal(sh('git rev-parse HEAD', root), before, 'no commit was made');
+    assert.equal(sh('git status --porcelain', root), '', 'working tree unchanged');
+  });
+
+  it('fails when the PR target lacks the base even if origin has it', async () => {
+    fs.rmSync(ghLog, { force: true });
+    const { root, bare } = makeRepo('target-mismatch', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    sh('git branch trunk', bare);
+    const target = path.join(tmp, 'target.git');
+    sh(`git init -q --bare "${target}"`);
+    process.env.SIM_PR_REMOTE = target;
+    try {
+      const before = sh('git rev-parse HEAD', root);
+      const result = await agent.releaseWorkflow({
+        scope: 'patch',
+        repoRoot: root,
+        baseBranch: 'trunk',
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /trunk/);
+      assert.equal(sh('git rev-parse HEAD', root), before, 'no commit was made');
+    } finally {
+      delete process.env.SIM_PR_REMOTE;
+    }
   });
 
   it('fails before changing anything when the default base is not on origin', async () => {
@@ -247,6 +276,7 @@ describe('release agent regressions (GIT-3060)', () => {
       assert.equal(result.status, 'failed');
       assert.match(result.message, /upstream-only/);
       assert.equal(sh('git rev-parse HEAD', root), before, 'no commit was made');
+      assert.equal(sh('git status --porcelain', root), '', 'working tree unchanged');
     } finally {
       process.env.SIM_DEFAULT_BRANCH = 'master';
     }

@@ -49,9 +49,20 @@ function readRawPackageJsonVersion(filePath) {
 function readRawHeaderVersion(filePath, bytes) {
   try {
     // WordPress limits the read by bytes, so cut the Buffer before decoding.
-    const content = fs.readFileSync(filePath).subarray(0, bytes).toString('utf8');
+    const buffer = fs.readFileSync(filePath);
+    const content = buffer.subarray(0, bytes).toString('utf8');
     const match = content.match(HEADER_VERSION_RE);
-    return match ? match[2].trim() : null;
+    if (!match) return null;
+    const end = match.index + match[0].length;
+    // A value ending at the window edge may be cut: the next byte can continue it.
+    if (
+      end >= content.length &&
+      buffer.length > bytes &&
+      /[0-9A-Za-z.+-]/.test(String.fromCharCode(buffer[bytes]))
+    ) {
+      return null;
+    }
+    return match[2].trim();
   } catch {
     return null;
   }
@@ -64,11 +75,21 @@ function readRawHeaderVersion(filePath, bytes) {
  */
 function readRawReadmeStableTag(filePath) {
   try {
-    const match = fs.readFileSync(filePath, 'utf8').match(README_TAG_RE);
+    const match = readmeMetadata(fs.readFileSync(filePath, 'utf8')).match(README_TAG_RE);
     return match ? match[2].trim() : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * The metadata part of a readme.txt, before the first `== Section ==` heading.
+ * @param {string} content
+ * @returns {string}
+ */
+function readmeMetadata(content) {
+  const section = content.search(/^==[^=]/m);
+  return section === -1 ? content : content.slice(0, section);
 }
 
 /**
@@ -418,7 +439,25 @@ function readVersionFromPluginFile(filePath) {
 function writeVersionToPluginFile(filePath, version) {
   const content = fs.readFileSync(filePath, 'utf8');
   const updated = content.replace(HEADER_VERSION_RE, (m, prefix) => `${prefix}${version}`);
+  assertHeaderFits(updated, filePath);
   fs.writeFileSync(filePath, updated, 'utf8');
+}
+
+/**
+ * Refuse a header that would end beyond the bytes WordPress reads.
+ * @param {string} content
+ * @param {string} filePath
+ * @throws {Error} If the Version header ends after HEADER_SCAN_BYTES
+ */
+function assertHeaderFits(content, filePath) {
+  const match = content.match(HEADER_VERSION_RE);
+  if (!match) return;
+  const end = Buffer.byteLength(content.slice(0, match.index + match[0].length), 'utf8');
+  if (end > HEADER_SCAN_BYTES) {
+    throw new Error(
+      `${path.basename(filePath)}: the Version header would end at byte ${end}, beyond the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
+    );
+  }
 }
 
 /**
@@ -444,6 +483,7 @@ function readVersionFromThemeFile(filePath) {
 function writeVersionToThemeFile(filePath, version) {
   const content = fs.readFileSync(filePath, 'utf8');
   const updated = content.replace(HEADER_VERSION_RE, (m, prefix) => `${prefix}${version}`);
+  assertHeaderFits(updated, filePath);
   fs.writeFileSync(filePath, updated, 'utf8');
 }
 
@@ -456,7 +496,7 @@ function writeVersionToThemeFile(filePath, version) {
  */
 function maskPhpNonCode(content) {
   const out = content.split('');
-  let state = 'code';
+  let state = /^\s*<\?/.test(content) ? 'code' : 'html';
   for (let i = 0; i < content.length; i++) {
     const ch = content[i];
     const next = content[i + 1];
@@ -667,6 +707,14 @@ function findPluginVersionConstant(filePath, previousVersion) {
   // A constant named after the plugin file is the plugin's own even when its name contains a word
   // the exclusion list reserves (wp-example.php -> WP_EXAMPLE_VERSION). Ownership is resolved first;
   // the exclusions only drop other WordPress requirement constants.
+  const named = content.match(
+    /define\s*\(\s*(?:value\s*:\s*[^,)]*,\s*)?constant_name\s*:\s*(['"])([A-Z0-9_]*_VERSION)\1/i
+  );
+  if (named && maskPhpNonCode(content)[named.index] === content[named.index]) {
+    throw new Error(
+      `${path.basename(filePath)}: define() with named arguments for ${named[2]} is not supported; use positional arguments`
+    );
+  }
   const candidates = [
     ...new Set(
       versionConstantMatches(content)
@@ -728,8 +776,7 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
  */
 function readVersionFromReadme(filePath) {
   try {
-    const content = fs.readFileSync(filePath, 'utf8');
-    const match = content.match(README_TAG_RE);
+    const match = readmeMetadata(fs.readFileSync(filePath, 'utf8')).match(README_TAG_RE);
     if (!match) return null;
     const tag = match[2].trim();
     return isValidSemVer(tag) ? tag : null;
@@ -745,7 +792,11 @@ function readVersionFromReadme(filePath) {
  */
 function writeVersionToReadme(filePath, version) {
   const content = fs.readFileSync(filePath, 'utf8');
-  const updated = content.replace(README_TAG_RE, (m, prefix) => `${prefix}${version}`);
+  const metadata = readmeMetadata(content);
+  if (!README_TAG_RE.test(metadata)) return;
+  const updated =
+    metadata.replace(README_TAG_RE, (m, prefix) => `${prefix}${version}`) +
+    content.slice(metadata.length);
   fs.writeFileSync(filePath, updated, 'utf8');
 }
 

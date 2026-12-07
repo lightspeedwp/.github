@@ -54,8 +54,18 @@ function verifyBaseBranch(base, cwd) {
     );
   }
   try {
-    executeGhSafe(['api', `repos/${repo}/branches/${encodeURIComponent(base)}`], opts);
+    const actual = executeGhSafe(
+      ['api', `repos/${repo}/branches/${encodeURIComponent(base)}`, '-q', '.name'],
+      opts
+    ).trim();
+    if (actual !== base) {
+      throw new Error(
+        `Base branch '${base}' resolved to '${actual}' on ${repo}: it may have been renamed. ` +
+          'Pass the current name.'
+      );
+    }
   } catch (error) {
+    if (error.message.startsWith(`Base branch '${base}' resolved`)) throw error;
     throw new Error(
       `Base branch '${base}' was not found on ${repo} (${errorReason(error)}). ` +
         'Pass `baseBranch` explicitly or run `gh repo set-default`.',

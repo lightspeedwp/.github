@@ -15,8 +15,11 @@ const { HEADER_SCAN_BYTES, headerFieldRe } = require('./headerPatterns.cjs');
  */
 function headerName(content, field) {
   const match = content.match(headerFieldRe(field, '([^\\r\\n]*)'));
-  const name = match ? match[2].trim() : '';
-  return name && !/^\*\/?$/.test(name) ? name : null;
+  const name = (match ? match[2] : '')
+    .replace(/^\*\/\s*/, '')
+    .replace(/\s*\*\/$/, '')
+    .trim();
+  return name || null;
 }
 
 /**
