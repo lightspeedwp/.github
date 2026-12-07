@@ -90,6 +90,8 @@ describe('restrict-agent-writes hook', () => {
     expect(call('task-planner', 'Write', out).status).toBe(2);
     expect(call('Task Planner Helper', 'Write', out).status).toBe(0);
     expect(call('Task Researcher Notes', 'Write', out).status).toBe(0);
+    // The nested, read-only Copilot profile "Task Researcher Agent" has no edit tools to restrict.
+    expect(call('Task Researcher Agent', 'Write', out).status).toBe(0);
   });
 
   test('a missing component directly below the filesystem root keeps its whole name', () => {

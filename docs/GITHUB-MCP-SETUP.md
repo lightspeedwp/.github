@@ -38,6 +38,19 @@ Toolset ids and tool membership are from the server's README (checked 2026-12-06
 
 ## Add the server
 
+```mermaid
+flowchart TD
+    A[Pick the profile and its toolsets] --> B[Add the server for your host]
+    B --> C[Supply the token from your secret store]
+    C --> D[Enable the toolsets]
+    D --> E{Do the tools the profile names show up?}
+    E -- yes --> F[Run the profile]
+    E -- no --> G[Check toolsets, read-only mode, tool filters and folder trust]
+    G --> D
+```
+
+_Setup flow: add the server, supply the token, enable toolsets, then confirm the profile's tools are listed before running it._
+
 - **Claude Code:** follow the
   [official install guide](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-claude.md)
   and register it under the name `github`; check it with `claude mcp list`.
