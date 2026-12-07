@@ -36,7 +36,24 @@ function executeGhSafe(args, options = {}) {
  * @throws {Error} If no base can be determined
  */
 function resolveBaseBranch(options = {}) {
-  if (options.base && String(options.base).trim()) return String(options.base).trim();
+  if (options.base && String(options.base).trim()) {
+    const base = String(options.base).trim();
+    // A mistyped explicit base would surface only when `gh pr create` fails, after the
+    // bump commit is pushed, so verify it on the remote before anything changes.
+    try {
+      const heads = execFileSync('git', ['ls-remote', '--heads', 'origin', base], {
+        cwd: options.cwd,
+        encoding: 'utf8',
+      });
+      if (!heads.trim()) throw new Error(`no branch '${base}' on origin`);
+    } catch (error) {
+      throw new Error(
+        `Explicit base branch '${base}' could not be verified on origin (${error.message.split('\n')[0]}).`,
+        { cause: error }
+      );
+    }
+    return base;
+  }
   let name;
   try {
     name = executeGhSafe(

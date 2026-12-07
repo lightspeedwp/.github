@@ -446,22 +446,9 @@ function writeVersionToThemeFile(filePath, version) {
 }
 
 /**
- * Decide which `define('NAME_VERSION', '<previousVersion>')` constant belongs to the plugin.
- *
- * A constant qualifies when it ends in _VERSION, holds the previous version, is not a
- * DB/API/schema/PHP-style constant, and its name is built from the plugin file name: every
- * `_` segment must be a prefix of the matching file-name segment (kwv-enhancements.php ->
- * KWV_ENH_VERSION). Bundled-library constants therefore never match. Two or more matches, or
- * qualifying constants none of which match the file name, throw so nothing is guessed.
- * @param {string} filePath - Plugin main file
- * @param {string|null} previousVersion
- * @returns {string|null} Constant name, or null when the plugin declares none
- * @throws {Error} If the owner cannot be determined
- */
-/**
- * Blank out PHP comments and quoted strings, keeping every offset and newline in
- * place, so a define() written in a comment or a string is not mistaken for code.
- * Heredoc/nowdoc bodies are not recognised; they are rare in plugin bootstrap files.
+ * Blank out PHP comments, quoted strings and heredoc/nowdoc bodies, keeping every
+ * offset and newline in place, so a define() written in them is not mistaken for
+ * code. Interpolated expressions inside a heredoc are not parsed.
  * @param {string} content
  * @returns {string}
  */
@@ -472,6 +459,20 @@ function maskPhpNonCode(content) {
     const ch = content[i];
     const next = content[i + 1];
     if (state === 'code') {
+      if (ch === '<' && next === '<' && content[i + 2] === '<') {
+        const opener = content
+          .slice(i)
+          .match(/^<<<[ \t]*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[ \t]*\r?\n/);
+        if (opener) {
+          const endMarker = new RegExp(`^[ \\t]*${opener[2]}(?![A-Za-z0-9_])`, 'm');
+          const bodyStart = i + opener[0].length;
+          const close = endMarker.exec(content.slice(bodyStart));
+          const end = close ? bodyStart + close.index : content.length;
+          for (let k = i; k < end; k++) if (content[k] !== '\n') out[k] = ' ';
+          i = end - 1;
+          continue;
+        }
+      }
       if (ch === '/' && next === '/') {
         state = 'line';
         out[i] = out[i + 1] = ' ';
@@ -521,12 +522,6 @@ function maskPhpNonCode(content) {
 }
 
 /**
- * Find the plugin's own version constant (see isOwnedName).
- * @param {string} filePath
- * @param {string|null} previousVersion
- * @returns {string|null}
- */
-/**
  * Decide which `define('NAME_VERSION', '<previousVersion>')` constant belongs to the plugin.
  *
  * A constant qualifies when it ends in _VERSION, holds the previous version, is not a
@@ -573,7 +568,7 @@ function findPluginVersionConstant(filePath, previousVersion) {
     ...new Set(
       [
         ...content.matchAll(
-          /define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*\)/g
+          /(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*\)/g
         ),
       ]
         // The mask leaves code intact, so a match that starts in code begins with "d".
@@ -590,9 +585,16 @@ function findPluginVersionConstant(filePath, previousVersion) {
 
   const owned = candidates.filter((name) => isOwnedName(name));
   if (owned.length === 1) return owned[0];
+  const expected = `${slugParts.join('_')}_VERSION`;
+  if (candidates.length === 1) {
+    throw new Error(
+      `${path.basename(filePath)}: ${candidates[0]} holds the previous version but is not named ` +
+        `after the plugin file (expected ${expected}), so it is not updated. Rename it or bump it manually`
+    );
+  }
   throw new Error(
-    `${path.basename(filePath)}: cannot tell which of ${candidates.join(', ')} is the plugin version ` +
-      `(it should be named after the plugin file, e.g. ${slugParts.join('_')}_VERSION). Rename the others and re-run`
+    `${path.basename(filePath)}: cannot tell which of ${(owned.length ? owned : candidates).join(', ')} is the plugin version ` +
+      `(it should be named after the plugin file, e.g. ${expected}). Rename the others and re-run`
   );
 }
 
@@ -609,7 +611,8 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
   if (!target) return 0;
   const content = fs.readFileSync(filePath, 'utf8');
   const masked = maskPhpNonCode(content);
-  const re = /(define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\2\s*,\s*(['"]))([^'"]*)(\4\s*\))/g;
+  const re =
+    /((?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\2\s*,\s*(['"]))([^'"]*)(\4\s*\))/g;
   let written = 0;
   const replaced = content.replace(re, (m, head, q, name, q4, oldV, tail, offset) => {
     if (name !== target || oldV !== previousVersion) return m;

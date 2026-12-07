@@ -171,11 +171,12 @@ describe('release agent regressions (GIT-3060)', () => {
 
   it('honours an explicit baseBranch override', async () => {
     fs.rmSync(ghLog, { force: true });
-    const { root } = makeRepo('override', {
+    const { root, bare } = makeRepo('override', {
       '.github/.keep': '',
       VERSION: '1.0.0\n',
       'package.json': '{\n\t"version": "1.0.0"\n}\n',
     });
+    sh('git branch trunk', bare);
     const result = await agent.releaseWorkflow({
       scope: 'patch',
       repoRoot: root,
@@ -183,6 +184,24 @@ describe('release agent regressions (GIT-3060)', () => {
     });
     assert.equal(result.status, 'success', result.message);
     assert.match(fs.readFileSync(ghLog, 'utf8'), /base=trunk/);
+  });
+
+  it('fails before changing anything when an explicit base does not exist', async () => {
+    fs.rmSync(ghLog, { force: true });
+    const { root } = makeRepo('override-missing', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+      'package.json': '{\n\t"version": "1.0.0"\n}\n',
+    });
+    const before = sh('git rev-parse HEAD', root);
+    const result = await agent.releaseWorkflow({
+      scope: 'patch',
+      repoRoot: root,
+      baseBranch: 'trunk',
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /trunk/);
+    assert.equal(sh('git rev-parse HEAD', root), before, 'no commit was made');
   });
 
   it('refuses to release from the base branch before changing or committing anything', async () => {
@@ -323,7 +342,7 @@ describe('release agent regressions (GIT-3060)', () => {
     fs.writeFileSync(partial, "<?php\ndefine( 'REDIS_VERSION', '1.0.0' );\n");
     assert.throws(
       () => versionManager.writeVersionConstantsInFile(partial, '1.0.1', '1.0.0'),
-      /cannot tell which of REDIS_VERSION is the plugin version/
+      /REDIS_VERSION holds the previous version but is not named after the plugin file/
     );
     assert.ok(fs.readFileSync(partial, 'utf8').includes("'REDIS_VERSION', '1.0.0'"));
   });

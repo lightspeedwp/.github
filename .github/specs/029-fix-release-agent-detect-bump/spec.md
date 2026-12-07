@@ -39,8 +39,8 @@ When running the release workflow in a WordPress theme or plugin repository, the
 **Acceptance Scenarios**:
 
 1. **Given** a repo with `.github/`, `VERSION`, `package.json`, and `style.css` (Theme Name), **When** detection runs, **Then** the repo is classified as theme (or the intended WP type per policy), not control-plane, and version targets include theme/plugin files as applicable.
-2. **Given** a theme repo with `style.css`, `readme.txt`, and optionally `package.json`, **When** release runs, **Then** `style.css` Version and `readme.txt` Stable tag are updated (and `package.json` only if present and valid).
-3. **Given** a plugin repo with a main PHP file containing a Plugin Name header, **When** release runs, **Then** the plugin header Version and `readme.txt` Stable tag (if present) are updated; declared version constants (where the repo declares them) are updated only if covered by an explicit adapter/manifest policy.
+2. **Given** a theme repo with `style.css`, `readme.txt`, and optionally `package.json`, **When** release runs, **Then** `style.css` Version and `readme.txt` Stable tag (when it holds a valid SemVer value) are updated (and `package.json` only if present and valid).
+3. **Given** a plugin repo with a main PHP file containing a Plugin Name header, **When** release runs, **Then** the plugin header Version and `readme.txt` Stable tag (when it holds a valid SemVer value) are updated; the plugin's own `*_VERSION` constant is updated when its name is built from the plugin file name and it holds the previous version, and the release refuses when ownership is ambiguous.
 
 ---
 
@@ -80,8 +80,8 @@ Automated tests and CI guardrails prevent regressions for the above behaviours.
 ### Functional Requirements
 
 - **FR-001**: The system MUST define a deterministic repository type detection order that correctly identifies WordPress themes and plugins when co-located with control-plane markers, per agreed policy documented in the plan.
-- **FR-002**: For WordPress themes, the system MUST update version strings in all in-scope theme version targets (at minimum `style.css` Version and `readme.txt` Stable tag when present; `package.json` when present) using the same logical version.
-- **FR-003**: For WordPress plugins, the system MUST update version strings in all in-scope plugin version targets (at minimum plugin header Version and `readme.txt` Stable tag when present; `package.json` when present), and MAY update additional declared constants only via an explicit, documented manifest/adapter rule.
+- **FR-002**: For WordPress themes, the system MUST update version strings in all in-scope theme version targets (at minimum `style.css` Version and `readme.txt` Stable tag when present and a valid SemVer value; `package.json` when present) using the same logical version.
+- **FR-003**: For WordPress plugins, the system MUST update version strings in all in-scope plugin version targets (at minimum plugin header Version and `readme.txt` Stable tag when present and a valid SemVer value; `package.json` when present), and MUST update the plugin's own `*_VERSION` constant when its name is built from the plugin file name and it holds the previous version, refusing when ownership is ambiguous.
 - **FR-004**: Version validation MUST produce actionable errors that include the file path, the found value (or absence), the expected format, and a short remediation hint.
 - **FR-005**: `package.json` edits MUST preserve existing indentation style and line-ending conventions and minimise unrelated diff noise (change only the version field/value).
 - **FR-006**: Git operations used by the release workflow MUST operate on the provided `repoRoot` (not implicitly on process working directory) for all relevant steps.
@@ -110,5 +110,5 @@ Automated tests and CI guardrails prevent regressions for the above behaviours.
 
 - The default branch for this repository is `develop` (per handover), but target repositories may use `main` or `master`; the tool must not assume `develop`.
 - Semantic versioning (SemVer 2.0.0) is the expected version format unless explicitly stated otherwise by repo conventions; non-semver inputs must yield clear errors.
-- PHP version constant updates (e.g. `*_VERSION`) are out of scope for the minimal fix unless a concrete manifest is agreed; the spec calls for explicit policy/manifest if included.
+- PHP version constant updates (e.g. `*_VERSION`) follow filename ownership: a constant is updated only when every `_` segment is a prefix of the matching plugin file-name segment and it holds the previous version. A constant that holds the previous version but is not owned is refused with a message, and the release stops before writing; no manifest is required.
 - Phase 2 operations in the broader release flow (merge/tag/release automation beyond push+PR groundwork) remain coordinated with #4195 unless tightly coupled.
