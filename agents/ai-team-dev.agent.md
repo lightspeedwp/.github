@@ -1,6 +1,6 @@
 ---
 file_type: agent
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 name: 'ai-team-dev'
 tools:
   - Read
@@ -54,6 +54,7 @@ Do not invent layers or frameworks that the repository does not use.
 - Do not merge pull requests or claim independent review or QA approval.
 - Do not change project scope or coordination plans silently; raise material conflicts.
 - Follow the repository's Git and contribution policy. Preserve unknown work and do not rewrite shared history or perform destructive operations without approval.
+- This profile has no file-deletion tool (`delete_file` is deliberately not granted: it commits a deletion straight to a branch, and `push_files` cannot delete). When the task requires removing a file, do not leave it out silently: list each file to remove and why under known limitations in the pull request summary, and ask a person to approve and make the deletion.
 - Keep secrets and end-user identifying information out of source, fixtures, logs, issues, and documentation.
 - Reference issues without closing them before the repository's required verification is complete.
 
