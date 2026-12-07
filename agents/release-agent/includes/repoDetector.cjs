@@ -5,6 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { HEADER_SCAN_BYTES, headerFieldRe } = require('./headerPatterns.cjs');
 
 /**
  * Detect repository type and return configuration
@@ -112,8 +113,8 @@ function detectWordPressTheme(repoRoot) {
   }
   // Optionally validate Theme Name header exists
   try {
-    const css = fs.readFileSync(styleFile, 'utf8').slice(0, 8192);
-    if (!/^[ \t]*(?:<\?php[ \t]*)?(?:\/\*+|\*+|\/\/|#)*[ \t]*Theme[ \t]+Name[ \t]*:/im.test(css)) {
+    const css = fs.readFileSync(styleFile, 'utf8').slice(0, HEADER_SCAN_BYTES);
+    if (!headerFieldRe('Theme Name').test(css)) {
       return null;
     }
   } catch {
@@ -165,10 +166,8 @@ function findPluginFile(repoRoot) {
   for (const file of phpFiles) {
     try {
       const filePath = path.join(repoRoot, file);
-      const content = fs.readFileSync(filePath, 'utf8').slice(0, 8192);
-      if (
-        /^[ \t]*(?:<\?php[ \t]*)?(?:\/\*+|\*+|\/\/|#)*[ \t]*Plugin[ \t]+Name[ \t]*:/im.test(content)
-      ) {
+      const content = fs.readFileSync(filePath, 'utf8').slice(0, HEADER_SCAN_BYTES);
+      if (headerFieldRe('Plugin Name').test(content)) {
         return filePath;
       }
     } catch {

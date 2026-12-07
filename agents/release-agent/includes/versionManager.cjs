@@ -6,10 +6,11 @@
 const fs = require('fs');
 const path = require('path');
 
+const { HEADER_SCAN_BYTES, headerFieldRe } = require('./headerPatterns.cjs');
+
 // Anchored to the start of a line so only the real header field matches, and the
-// prefix (comment markers, indentation) is captured so it is preserved on write.
-const HEADER_VERSION_RE =
-  /^([ \t]*(?:<\?php[ \t]*)?(?:\/\*+|\*+|\/\/|#)*[ \t]*Version[ \t]*:[ \t]*)([^\r\n]*?)(?=[ \t]*(?:\*\/|\r?$))/im;
+// prefix (comment markers, indentation, WordPress's `@`) is captured so it is preserved on write.
+const HEADER_VERSION_RE = headerFieldRe('Version', '([^\\r\\n]*?)(?=[ \\t]*(?:\\*\\/|\\r?$))');
 // Version constants that describe something other than the plugin release.
 const NON_PLUGIN_CONSTANT_RE = /(^|_)(DB|API|SCHEMA|MIN|MAX|PHP|WP|MYSQL|REST)(_|$)/;
 const README_TAG_RE = /^([ \t]*Stable[ \t]+tag[ \t]*:[ \t]*)([^\r\n]*)/im;
@@ -103,7 +104,7 @@ function detectAllVersionFiles(repoConfig) {
   // Check plugin file (for plugins)
   if (repoConfig.type === 'plugin' && repoConfig.mainFile) {
     const pluginName = path.basename(repoConfig.mainFile);
-    const rawPlugin = readRawHeaderVersion(repoConfig.mainFile, 8192);
+    const rawPlugin = readRawHeaderVersion(repoConfig.mainFile, HEADER_SCAN_BYTES);
     detected.plugin = withRaw(
       { path: pluginName, fullPath: repoConfig.mainFile, current: readValidOrNull(rawPlugin) },
       rawPlugin
@@ -112,7 +113,7 @@ function detectAllVersionFiles(repoConfig) {
 
   // Check theme style.css (for themes)
   if (repoConfig.type === 'theme' && repoConfig.mainFile) {
-    const rawTheme = readRawHeaderVersion(repoConfig.mainFile, 2048);
+    const rawTheme = readRawHeaderVersion(repoConfig.mainFile, HEADER_SCAN_BYTES);
     detected.theme = withRaw(
       { path: 'style.css', fullPath: repoConfig.mainFile, current: readValidOrNull(rawTheme) },
       rawTheme
@@ -396,7 +397,7 @@ function writeVersionToPackageJson(filePath, version) {
  */
 function readVersionFromPluginFile(filePath) {
   try {
-    const content = fs.readFileSync(filePath, 'utf8').slice(0, 8192);
+    const content = fs.readFileSync(filePath, 'utf8').slice(0, HEADER_SCAN_BYTES);
     const match = content.match(/Version\s*:\s*([^\s\r\n*]+)/i);
     if (!match) return null;
     return isValidSemVer(match[1]) ? match[1] : null;
@@ -425,7 +426,7 @@ function writeVersionToPluginFile(filePath, version) {
  */
 function readVersionFromThemeFile(filePath) {
   try {
-    const content = fs.readFileSync(filePath, 'utf8').slice(0, 2048);
+    const content = fs.readFileSync(filePath, 'utf8').slice(0, HEADER_SCAN_BYTES);
     const match = content.match(/Version\s*:\s*([^\s\r\n*]+)/i);
     if (!match) return null;
     return isValidSemVer(match[1]) ? match[1] : null;
@@ -461,20 +462,13 @@ function writeVersionToThemeFile(filePath, version) {
 function findPluginVersionConstant(filePath, previousVersion) {
   if (!previousVersion) return null;
   const content = fs.readFileSync(filePath, 'utf8');
-  const candidates = [
-    ...content.matchAll(/define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*\)/g),
-  ]
-    .filter((m) => m[4] === previousVersion && !NON_PLUGIN_CONSTANT_RE.test(m[2]))
-    .map((m) => m[2]);
-  if (candidates.length === 0) return null;
-
   const slugParts = path
     .basename(filePath, '.php')
     .toUpperCase()
     .split(/[^A-Z0-9]+/)
     .filter(Boolean);
   const collapsedSlug = slugParts.join('');
-  const owned = candidates.filter((name) => {
+  const isOwnedName = (name) => {
     const parts = name
       .replace(/_VERSION$/, '')
       .split('_')
@@ -487,7 +481,21 @@ function findPluginVersionConstant(filePath, previousVersion) {
     return (
       parts.length === slugParts.length && parts.every((part, i) => slugParts[i].startsWith(part))
     );
-  });
+  };
+
+  // A constant named after the plugin file is the plugin's own even when its name contains a word
+  // the exclusion list reserves (wp-example.php -> WP_EXAMPLE_VERSION). Ownership is resolved first;
+  // the exclusions only drop other WordPress requirement constants.
+  const candidates = [
+    ...content.matchAll(/define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*\)/g),
+  ]
+    .filter(
+      (m) => m[4] === previousVersion && (isOwnedName(m[2]) || !NON_PLUGIN_CONSTANT_RE.test(m[2]))
+    )
+    .map((m) => m[2]);
+  if (candidates.length === 0) return null;
+
+  const owned = candidates.filter(isOwnedName);
   if (owned.length === 1) return owned[0];
   throw new Error(
     `${path.basename(filePath)}: cannot tell which of ${candidates.join(', ')} is the plugin version ` +

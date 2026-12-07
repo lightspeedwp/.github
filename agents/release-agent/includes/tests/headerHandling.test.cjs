@@ -1,0 +1,68 @@
+const { describe, it, beforeEach, afterEach } = require('node:test');
+const { strict: assert } = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const versionManager = require('../versionManager.cjs');
+const repoDetector = require('../repoDetector.cjs');
+
+describe('WordPress header handling', () => {
+  let dir;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hdr-'));
+  });
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const write = (name, body) => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, body);
+    return file;
+  };
+
+  it('finds a plugin whose header field has WordPress\'s "@" prefix', () => {
+    const file = write('p.php', '<?php\n/**\n * @Plugin Name: P\n * @Version: 1.2.3\n */\n');
+    assert.equal(repoDetector.findPluginFile(dir), file);
+    assert.equal(versionManager.readVersionFromPluginFile(file), '1.2.3');
+    versionManager.writeVersionToPluginFile(file, '1.3.0');
+    assert.match(fs.readFileSync(file, 'utf8'), /\* @Version: 1\.3\.0\n/);
+  });
+
+  it('does not treat a prose mention of the field as the header', () => {
+    write('p.php', '<?php\n// this is not Plugin Name: Fake\n');
+    assert.equal(repoDetector.findPluginFile(dir), null);
+  });
+
+  it('reads a theme version that follows a long licence comment (8 KB window)', () => {
+    const licence = ' * ' + 'x'.repeat(76) + '\n';
+    const body = `/*\n${licence.repeat(40)}Theme Name: T\nVersion: 1.4.0\n*/\n`;
+    assert.ok(body.indexOf('Version:') > 2048 && body.indexOf('Version:') < 8192);
+    const file = write('style.css', body);
+    assert.equal(versionManager.readVersionFromThemeFile(file), '1.4.0');
+    assert.equal(repoDetector.detectWordPressTheme(dir) !== null, true);
+    const detected = versionManager.detectAllVersionFiles({
+      root: dir,
+      type: 'theme',
+      mainFile: file,
+    });
+    assert.equal(detected.theme.current, '1.4.0');
+  });
+
+  it('keeps a plugin-owned constant whose name contains a reserved word', () => {
+    const file = write(
+      'wp-example.php',
+      "<?php\n/**\n * Plugin Name: E\n * Version: 1.0.0\n */\ndefine( 'WP_EXAMPLE_VERSION', '1.0.0' );\n"
+    );
+    assert.equal(versionManager.findPluginVersionConstant(file, '1.0.0'), 'WP_EXAMPLE_VERSION');
+    assert.equal(versionManager.writeVersionConstantsInFile(file, '1.1.0', '1.0.0'), 1);
+    assert.match(fs.readFileSync(file, 'utf8'), /'WP_EXAMPLE_VERSION', '1\.1\.0'/);
+  });
+
+  it('still ignores unrelated WordPress requirement constants', () => {
+    const file = write(
+      'my-plugin.php',
+      "<?php\n/**\n * Plugin Name: M\n */\ndefine( 'MYPLUGIN_VERSION', '1.0.0' );\ndefine( 'WP_MIN_VERSION', '1.0.0' );\ndefine( 'PHP_MIN_VERSION', '1.0.0' );\n"
+    );
+    assert.equal(versionManager.findPluginVersionConstant(file, '1.0.0'), 'MYPLUGIN_VERSION');
+  });
+});
