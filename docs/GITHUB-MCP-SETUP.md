@@ -43,11 +43,25 @@ Toolset ids and tool membership are from the server's README (checked 2026-12-06
   and register it under the name `github`; check it with `claude mcp list`.
 - **VS Code:** add it in your own project's `.vscode/mcp.json` (under `servers`) or your user MCP
   configuration. The plugin does not ship this repository's `.vscode/mcp.json`.
-- **GitHub Copilot CLI:** it does not read `.vscode/mcp.json`. Add the remote (HTTP) server
-  `https://api.githubcopilot.com/mcp/` under the name `github` in `.github/mcp.json` under
-  `mcpServers`, with `"headers": { "Authorization": "Bearer ${GITHUB_MCP_TOKEN}" }`, and export the
-  token as `GITHUB_MCP_TOKEN` from your secret store. The CLI reads `${VAR}` references. Avoid typing
-  the token into `/mcp add` or `--header`: the CLI saves what you enter in its configuration file.
+- **GitHub Copilot CLI:** it does not read `.vscode/mcp.json`. Add the server to `.github/mcp.json`
+  under `mcpServers`, and export the token as `GITHUB_MCP_TOKEN` from your secret store. The CLI
+  reads `${VAR}` references. Avoid typing the token into `/mcp add` or `--header`: the CLI saves what
+  you enter in its configuration file. Set `tools` to the tools your profile needs (`["*"]` allows
+  every tool):
+
+  ```json
+  {
+    "mcpServers": {
+      "github": {
+        "type": "http",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "headers": { "Authorization": "Bearer ${GITHUB_MCP_TOKEN}" },
+        "tools": ["issue_read", "issue_write", "list_issues", "search_issues", "add_issue_comment"]
+      }
+    }
+  }
+  ```
+
 - Supply the token from your secret store. Never commit it.
 
 ## Enable the toolsets
@@ -61,9 +75,9 @@ table above (`default,actions` keeps the defaults and adds Actions):
 - **Local server:** pass `--toolsets=issues,pull_requests` or set `GITHUB_TOOLSETS`.
 
 After connecting, confirm the tools are listed: in Claude Code run `/mcp` in a session and select the
-server to see its tools; in an editor use the tools picker. If a tool a profile names is missing, check three
+server to see its tools; in an editor use the tools picker. If a tool a profile names is missing, check four
 causes before concluding anything: the toolset is not enabled, read-only mode is on (it removes every write
-tool, and enabling the toolset does not bring them back), or a tool filter excludes it. Do not turn off a
+tool, and enabling the toolset does not bring them back), or a tool filter excludes it, or (Copilot CLI) the project folder is not trusted, so `.github/mcp.json` is not loaded: confirm trust for the folder, or in prompt mode (`copilot -p`) set `GITHUB_COPILOT_PROMPT_MODE_WORKSPACE_MCP=true`. Do not turn off a
 read-only restriction that was set on purpose. See the server's
 [configuration guide](https://github.com/github/github-mcp-server/blob/main/docs/server-configuration.md).
 

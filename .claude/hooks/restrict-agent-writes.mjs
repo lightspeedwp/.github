@@ -18,7 +18,13 @@
 import { resolve, relative, isAbsolute, sep, basename } from 'node:path';
 import { readFileSync, realpathSync, lstatSync } from 'node:fs';
 
-const RESTRICTED = ['taskresearcher', 'taskplanner'];
+// Normalised names: the profile `name` ("Task Researcher Instructions") and the bare file-name form.
+const RESTRICTED = new Set([
+  'taskresearcher',
+  'taskresearcherinstructions',
+  'taskplanner',
+  'taskplannerinstructions',
+]);
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const ALLOWED_DIR = '.copilot-tracking';
 
@@ -46,7 +52,7 @@ const agent = normalise(
     .split(':')
     .pop()
 );
-if (!RESTRICTED.some((name) => agent.startsWith(name))) process.exit(0);
+if (!RESTRICTED.has(agent)) process.exit(0);
 if (!EDIT_TOOLS.has(input.tool_name)) process.exit(0);
 
 const projectDir = resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());

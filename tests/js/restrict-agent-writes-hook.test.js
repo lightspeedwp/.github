@@ -84,6 +84,14 @@ describe('restrict-agent-writes hook', () => {
     expect(call(RESEARCHER, 'Write', { file_path: `${ROOT}/.copilot-tracking/..` }).status).toBe(2);
   });
 
+  test('only the exact profile names are restricted, not names that merely start with them', () => {
+    const out = { file_path: `${ROOT}/README.md` };
+    expect(call('Task Planner Instructions', 'Write', out).status).toBe(2);
+    expect(call('task-planner', 'Write', out).status).toBe(2);
+    expect(call('Task Planner Helper', 'Write', out).status).toBe(0);
+    expect(call('Task Researcher Notes', 'Write', out).status).toBe(0);
+  });
+
   test('a missing component directly below the filesystem root keeps its whole name', () => {
     // /zz-missing-root-dir/x.md must resolve to itself, not a truncated name, and be refused.
     expect(call(RESEARCHER, 'Write', { file_path: '/zz-missing-root-dir/x.md' }).status).toBe(2);

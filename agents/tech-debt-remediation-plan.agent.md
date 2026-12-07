@@ -78,7 +78,7 @@ Create Markdown document with required sections:
 ## GitHub Integration
 
 - Use `search_issues` before creating new issues
-- Apply the chore issue template (`.github/ISSUE_TEMPLATE/08-chore.md` in `lightspeedwp/.github`, or the target repository's own chore template) for remediation tasks
+- Pick the issue template that fits each remediation task (in `lightspeedwp/.github`, `.github/ISSUE_TEMPLATE/16-refactor.md` for restructuring code, `07-improvement.md` for improvements, `08-chore.md` only for housekeeping), or the target repository's own equivalent
 - Reference existing issues when relevant
 
 _Built by 🧱 LightSpeedWP with ☕, 🚀, and open-source spirit!_

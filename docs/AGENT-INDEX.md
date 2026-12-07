@@ -3,7 +3,7 @@ file_type: documentation
 title: Agent Index
 description: Searchable index of all agent specifications
 created_date: 2026-11-30
-last_updated: 2026-12-06
+last_updated: 2026-12-07
 author: Agent Index Generator
 language: en
 status: active
@@ -13,7 +13,7 @@ status: active
 
 Complete searchable index of all 86 agent specifications in the LightSpeed `.github` control plane.
 
-**Generated**: 2026-12-06
+**Generated**: 2026-12-07
 
 ## Quick Stats
 
@@ -325,7 +325,7 @@ support
 | [AI Readiness Estimator](../agents/ai-readiness-agent/ai-readiness-estimator.agent.md) | 📦 assessment | ✅ active | v1.0 | 2026-08-29 |
 | [AI Readiness Estimator](../agents/ai-readiness-estimator-agent/ai-readiness-estimator.agent.md) | 📦 assessment | ✅ active | v1.0 | 2026-08-29 |
 | [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
-| [ai-team-dev](../agents/ai-team-dev.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [ai-team-dev](../agents/ai-team-dev.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-07 |
 | [ai-team-producer](../agents/ai-team-producer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [ai-team-qa](../agents/ai-team-qa.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Blueprint Mode](../agents/blueprint-mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
@@ -1359,5 +1359,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-12-06T19:26:31.965Z
+**Generated**: 2026-12-07T04:01:29.149Z
 **Total Agents**: 86
