@@ -13,7 +13,7 @@ This skill is the *Measure* step in AgentRC's **Measure → Generate → Maintai
 
 ## Steps
 
-1. **Confirm prerequisites.** Node 22+ must be on PATH (AgentRC declares `engines.node: ">=22"`). If unsure, run `node --version`.
+1. **Confirm prerequisites.** Node 20+ must be on PATH (AgentRC v2.1.0 supports Node.js 20+). If unsure, run `node --version`.
 
 2. **Decide on a policy** (optional but encouraged):
    - If the user provided `--policy <source>`, capture it.
