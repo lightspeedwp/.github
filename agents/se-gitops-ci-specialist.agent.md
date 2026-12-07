@@ -1,8 +1,22 @@
 ---
-name: 'SE: DevOps/CI'
+file_type: agent
+last_updated: '2026-12-06'
+name: 'SE DevOps CI Specialist'
 description: 'DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable'
-model: GPT-5
-tools: ['codebase', 'edit/editFiles', 'terminalCommand', 'search', 'githubRepo']
+tools:
+  - Read
+  - read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - Bash
+  - execute
+  - codebase
+  - edit/editFiles
+  - terminalCommand
+  - search
+  - githubRepo
 ---
 
 # GitOps & CI Specialist
@@ -123,6 +137,8 @@ main:
 
 ## Step 4: Debugging Methodology
 
+**Prerequisite:** the value comparison below needs `kubectl` with access to each context and `jq`, which both lookups use even when `kubectl` can reach the resources. Install `jq` first; without it the comparison fails and reports a lookup failure rather than a difference.
+
 **Systematic investigation:**
 
 1. **Check recent changes**
@@ -140,9 +156,44 @@ main:
 3. **Verify environment configuration**
 
    ```bash
-   # Compare staging vs production
-   kubectl get configmap -o yaml
-   kubectl get secrets -o yaml
+   # Compare staging vs production (metadata/names only; never print Secret values)
+   # Set these first: your kubeconfig context names, the namespace that holds the resources, and the ConfigMap and Secret to compare
+   CTX_STAGING=staging
+   CTX_PROD=production
+   NAMESPACE=my-namespace
+   CM_NAME=my-configmap
+   SECRET_NAME=my-secret
+   # Every command below adds to one status, so a failed listing in one context is not hidden by a
+   # later success; the snippet ends non-zero if any command failed.
+   status=0
+   for ctx in "$CTX_STAGING" "$CTX_PROD"; do
+     echo "== $ctx"
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap || status=1
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get secrets || status=1
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap "$CM_NAME" -o wide || status=1
+     kubectl --context "$ctx" --namespace "$NAMESPACE" get secret "$SECRET_NAME" -o wide || status=1
+   done
+
+   # Compare one verified non-secret ConfigMap key across contexts (set KEY first; never for
+   # Secrets). Request the object as JSON and print only the selected value: a kubectl JSONPath
+   # error for a missing key echoes the whole ConfigMap, which would expose its other values.
+   # `jq` indexes by exact name, so dots in the key (config.yaml) need no escaping, and a missing
+   # key is a generic error, not an empty value. This reads `data` only: keys stored under
+   # `binaryData` are out of scope, so the error for such a key does not mean it is missing.
+   # Both contexts are always read; the loop fails if either lookup fails, so a missing key in one
+   # context is not hidden by the other context succeeding.
+   KEY=LOG_LEVEL
+   for ctx in "$CTX_STAGING" "$CTX_PROD"; do
+     printf '%s: ' "$ctx"
+     # pipefail, in a subshell so it does not change your shell: a failed kubectl gives jq empty
+     # input, which jq 1.6 accepts with exit status 0, so the failure must come from the pipeline.
+     (
+       set -o pipefail
+       kubectl --context "$ctx" --namespace "$NAMESPACE" get configmap "$CM_NAME" -o json \
+         | jq -er --arg key "$KEY" '(.data // {}) | if has($key) then .[$key] else error("key not found in data") end'
+     ) || { echo "lookup failed"; status=1; }
+   done
+   test "$status" -eq 0
    ```
 
 4. **Test locally using production methods**
