@@ -27,9 +27,9 @@ function runInstallNode({ existingNode }) {
   if (existingNode) {
     // The function looks in ${dir}/bin/node, and ${dir} is keyed by major version,
     // so the fixture has to be at node<major>/bin/node.
-    const dir = path.join(opt, 'node24');
+    const dir = path.join(opt, 'node26');
     fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'bin', 'node'), '#!/bin/sh\necho v24.20.0\n');
+    fs.writeFileSync(path.join(dir, 'bin', 'node'), '#!/bin/sh\necho v26.14.0\n');
     fs.chmodSync(path.join(dir, 'bin', 'node'), 0o755);
   }
 
@@ -56,7 +56,7 @@ function runInstallNode({ existingNode }) {
   }
   const harness = `#!/bin/bash
 set -uo pipefail
-NODE_VERSION="\${LS_NODE_VERSION:-24.20.0}"
+NODE_VERSION="\${LS_NODE_VERSION:-26.14.0}"
 log() { echo "LOG: $1"; }
 ${body}
 install_node
@@ -124,7 +124,7 @@ describe('the setup script links Node only when there is one', () => {
       // Node is not fatal. The link loop is reached, and node resolves, which is
       // what the log line asserts.
       expect(out).toMatch(/is the default/);
-      expect(out).toMatch(/Node v24\.20\.0 is the default/);
+      expect(out).toMatch(/Node v26\.14\.0 is the default/);
       expect(links).toContain('node');
     } finally {
       fs.rmSync(sandbox, { recursive: true, force: true });

@@ -20,7 +20,7 @@ set -uo pipefail
 
 log() { printf '==> [setup] %s\n' "$*"; }
 
-NODE_VERSION="${LS_NODE_VERSION:-24.20.0}" # keep in step with .nvmrc
+NODE_VERSION="${LS_NODE_VERSION:-26.14.0}" # keep in step with .nvmrc
 
 # Total time install_linters may take. The three installs it runs are bounded
 # individually too, but those bounds are sequential, so this is the figure that
