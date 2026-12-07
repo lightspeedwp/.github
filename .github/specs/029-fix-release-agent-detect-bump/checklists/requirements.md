@@ -1,3 +1,16 @@
+---
+file_type: "documentation"
+title: "Requirements Checklist: Fix release-agent theme/plugin detection and version bumping"
+description: "Checks the specification for completeness before planning and implementation."
+version: "v1.0"
+last_updated: "2026-12-04"
+owners: ["LightSpeed Team"]
+tags: ["release-agent", "wordpress", "automation", "ci"]
+status: "draft"
+stability: "experimental"
+domain: "generic"
+---
+
 # Specification Quality Checklist: Fix release-agent theme/plugin detection and version bumping
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning  

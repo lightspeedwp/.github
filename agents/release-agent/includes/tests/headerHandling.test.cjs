@@ -91,4 +91,25 @@ describe('header scan window and ownership edge cases', () => {
     fs.writeFileSync(f, "<?php\ndefine( 'MIN_PHP_VERSION', '1.0.0' );\n");
     assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), null);
   });
+
+  it('limits repository detection by bytes, not characters', () => {
+    const style = path.join(dir, 'style.css');
+    fs.writeFileSync(style, `/*\n${'é'.repeat(4500)}\nTheme Name: T\nVersion: 1.4.0\n*/\n`);
+    assert.equal(repoDetector.detectWordPressTheme(dir), null);
+    const plugin = path.join(dir, 'plugin.php');
+    fs.writeFileSync(plugin, `<?php\n${'é'.repeat(4500)}\n/**\n * Plugin Name: P\n */\n`);
+    assert.equal(repoDetector.findPluginFile(dir), null);
+  });
+
+  it('counts one owner when a constant is defined twice', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(
+      f,
+      "<?php\nif ( $x ) {\n  define( 'P_VERSION', '1.0.0' );\n} else {\n  define( 'P_VERSION', '1.0.0' );\n}\n"
+    );
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), 'P_VERSION');
+    assert.equal(versionManager.writeVersionConstantsInFile(f, '1.1.0', '1.0.0'), 1);
+    const written = fs.readFileSync(f, 'utf8');
+    assert.equal((written.match(/'P_VERSION', '1\.1\.0'/g) || []).length, 2);
+  });
 });

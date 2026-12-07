@@ -1,14 +1,17 @@
 ---
 file_type: 'documentation'
 title: 'Feature Specification: Fix release-agent theme/plugin detection and version bumping'
-description: 'Ensure release-agent detects WordPress themes/plugins correctly, bumps all version targets, preserves formatting, pushes before PR, and uses correct PR base branch.'
+description: 'Fix release-agent theme/plugin detection, version bumping, formatting, push order and PR base.'
 version: 'v0.1'
 last_updated: '2026-12-04'
+author: 'LightSpeed Team'
+maintainer: 'LightSpeed Team'
 owners: ['LightSpeed Team']
 tags: ['release-agent', 'wordpress', 'automation', 'ci']
 status: 'draft'
 stability: 'experimental'
-domain: 'automation'
+domain: 'generic'
+language: 'en-GB'
 ---
 
 # Feature Specification: Fix release-agent theme/plugin detection and version bumping

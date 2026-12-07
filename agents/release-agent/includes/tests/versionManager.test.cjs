@@ -200,6 +200,28 @@ describe('versionManager', () => {
       assert.ok(!raw.includes('  "version"'), 'should not convert to spaces');
     });
 
+    it('rejects a non-string package.json version', () => {
+      const dir = path.join(testDir, 'package-nonstring');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"test","version":["1.0.0"]}');
+      const detected = versionManager.detectAllVersionFiles({ root: dir, type: 'control-plane' });
+      assert.strictEqual(detected.packageJson.current, null);
+    });
+
+    it('updates the effective version when package.json repeats the key', () => {
+      const dir = path.join(testDir, 'package-duplicate');
+      fs.mkdirSync(dir, { recursive: true });
+      const filePath = path.join(dir, 'package.json');
+      fs.writeFileSync(
+        filePath,
+        '{\n  "name": "test",\n  "version": "1.0.0",\n  "version": "2.0.0"\n}\n'
+      );
+      versionManager.writeVersionToPackageJson(filePath, '2.0.1');
+      const raw = fs.readFileSync(filePath, 'utf8');
+      assert.strictEqual(JSON.parse(raw).version, '2.0.1');
+      assert.match(raw, /"version": "1\.0\.0"/, 'the shadowed first key stays as written');
+    });
+
     it('should read and write plugin file version', () => {
       const dir = path.join(testDir, 'plugin-rw');
       fs.mkdirSync(dir, { recursive: true });

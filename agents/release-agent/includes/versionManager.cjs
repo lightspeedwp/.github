@@ -32,7 +32,7 @@ function readValidOrNull(value) {
 function readRawPackageJsonVersion(filePath) {
   try {
     const json = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    return json.version === undefined || json.version === null ? null : String(json.version);
+    return typeof json.version === 'string' ? json.version : null;
   } catch {
     return null;
   }
@@ -340,6 +340,7 @@ function readVersionFromPackageJson(filePath) {
 function findTopLevelVersionSpan(raw) {
   let depth = 0;
   let i = 0;
+  let found = null;
   while (i < raw.length) {
     const ch = raw[i];
     if (ch === '"') {
@@ -356,7 +357,8 @@ function findTopLevelVersionSpan(raw) {
         const start = j + 1 + after[0].length - 1;
         let k = start + 1;
         while (k < raw.length && raw[k] !== '"') k += raw[k] === '\\' ? 2 : 1;
-        return { start, end: k + 1 };
+        // JSON.parse keeps the last duplicate key, so the writer must too.
+        found = { start, end: k + 1 };
       }
       i = j + 1;
       continue;
@@ -365,7 +367,7 @@ function findTopLevelVersionSpan(raw) {
     else if (ch === '}' || ch === ']') depth -= 1;
     i += 1;
   }
-  return null;
+  return found;
 }
 
 /**
@@ -486,13 +488,20 @@ function findPluginVersionConstant(filePath, previousVersion) {
   // the exclusion list reserves (wp-example.php -> WP_EXAMPLE_VERSION). Ownership is resolved first;
   // the exclusions only drop other WordPress requirement constants.
   const candidates = [
-    ...content.matchAll(/define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*\)/g),
-  ]
-    .filter(
-      (m) =>
-        m[4] === previousVersion && (isOwnedName(m[2], true) || !NON_PLUGIN_CONSTANT_RE.test(m[2]))
-    )
-    .map((m) => m[2]);
+    ...new Set(
+      [
+        ...content.matchAll(
+          /define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*\)/g
+        ),
+      ]
+        .filter(
+          (m) =>
+            m[4] === previousVersion &&
+            (isOwnedName(m[2], true) || !NON_PLUGIN_CONSTANT_RE.test(m[2]))
+        )
+        .map((m) => m[2])
+    ),
+  ];
   if (candidates.length === 0) return null;
 
   const owned = candidates.filter((name) => isOwnedName(name));
