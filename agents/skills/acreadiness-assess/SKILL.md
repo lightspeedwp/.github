@@ -29,7 +29,7 @@ This skill is the *Measure* step in AgentRC's **Measure → Generate → Maintai
 
    The `CommandResult<T>` JSON envelope is your input for the next step.
 
-4. **Hand off to the `ai-readiness-reporter` custom agent** with the envelope from step 3, so it renders that assessment without scanning again, and produce `.github/reports/readiness/index.html`. The agent renders via the bundled template `report-template.html` (shipped alongside this skill) so every report has an identical look & feel. The agent:
+4. **Check the envelope, then hand off** to the `ai-readiness-reporter` custom agent with it, so it renders that assessment without scanning again and writes `.github/reports/readiness/index.html`. If the envelope carries errors or no assessment data (for example an unknown policy), report the errors and stop; do not render. The agent renders via the bundled template `report-template.html` (shipped alongside this skill) so every report has an identical look & feel. The agent:
    - Reads the bundled `report-template.html` and substitutes placeholders with real data.
    - Inlines all CSS, ships a single static file (works under `file://`).
    - Renders maturity level, overall score, grade, pass-rate vs threshold.

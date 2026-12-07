@@ -115,6 +115,11 @@ async function releaseWorkflow(options = {}) {
     result.steps.push({ step: 'Resolve PR base branch', status: 'in-progress' });
     const baseBranch = githubOps.resolveBaseBranch({ base: requestedBase, cwd: repoRoot });
     const currentBranch = gitOps.getCurrentBranch(repoRoot);
+    if (!currentBranch || currentBranch === 'HEAD') {
+      throw new Error(
+        'Refusing to release from a detached HEAD: check out a branch first (nothing was changed).'
+      );
+    }
     if (currentBranch === baseBranch) {
       throw new Error(
         `Refusing to release from the base branch '${baseBranch}': create a release branch first (nothing was changed).`
@@ -163,7 +168,11 @@ async function releaseWorkflow(options = {}) {
 
     const pushed = gitOps.push(currentBranch, 'origin', repoRoot);
     if (!pushed) {
-      throw new Error(`Failed to push branch '${currentBranch}' to origin before creating PR`);
+      throw new Error(
+        `Failed to push branch '${currentBranch}' to origin before creating PR. ` +
+          `The version bump commit remains on '${currentBranch}': retry the push and open the PR manually ` +
+          'instead of re-running the agent (a rerun would bump the version again).'
+      );
     }
 
     const prTitle = `chore: Release v${result.newVersion}`;

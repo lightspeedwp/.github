@@ -110,7 +110,7 @@ function resolveBaseBranch(options = {}) {
  */
 function originRepo(cwd) {
   try {
-    const url = execFileSync('git', ['remote', 'get-url', 'origin'], {
+    const url = execFileSync('git', ['remote', 'get-url', '--push', 'origin'], {
       cwd,
       encoding: 'utf8',
     }).trim();

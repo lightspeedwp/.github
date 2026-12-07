@@ -29,7 +29,9 @@ function runInstallNode({ existingNode }) {
     // so the fixture has to be at node<major>/bin/node.
     const dir = path.join(opt, 'node26');
     fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'bin', 'node'), '#!/bin/sh\necho v26.14.0\n');
+    // A different patch version makes install_node attempt the download, which the
+    // shims below fail, so the existing-install recovery path is exercised.
+    fs.writeFileSync(path.join(dir, 'bin', 'node'), '#!/bin/sh\necho v26.1.0\n');
     fs.chmodSync(path.join(dir, 'bin', 'node'), 0o755);
   }
 
@@ -121,10 +123,11 @@ describe('the setup script links Node only when there is one', () => {
     try {
       // The existing install is preserved and the script links it, which is the case
       // the guard must not break: a failed download on a machine that already has
-      // Node is not fatal. The link loop is reached, and node resolves, which is
-      // what the log line asserts.
+      // Node is not fatal. The download was attempted, then the link loop ran and
+      // the log line reports the version that actually exists.
+      expect(out).toMatch(/install failed; keeping the existing install/);
       expect(out).toMatch(/is the default/);
-      expect(out).toMatch(/Node v26\.14\.0 is the default/);
+      expect(out).toMatch(/Node v26\.1\.0 is the default/);
       expect(links).toContain('node');
     } finally {
       fs.rmSync(sandbox, { recursive: true, force: true });
