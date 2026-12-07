@@ -166,4 +166,20 @@ describe('header scan window and ownership edge cases', () => {
     assert.match(raw, /<pre>define\( 'WP_EXAMPLE_VERSION', '1\.0\.0' \);<\/pre>/);
     assert.match(raw, /^define\( 'WP_EXAMPLE_VERSION', '1\.1\.0' \);$/m);
   });
+
+  it('updates a version constant declared with const', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(f, "<?php\nconst P_VERSION = '1.0.0';\n");
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), 'P_VERSION');
+    assert.equal(versionManager.writeVersionConstantsInFile(f, '1.1.0', '1.0.0'), 1);
+    assert.match(fs.readFileSync(f, 'utf8'), /const P_VERSION = '1\.1\.0';/);
+  });
+
+  it('reads a header version closed by a PHP tag', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(f, '<?php\n// Version: 1.0.0 ?>\n');
+    assert.equal(versionManager.readVersionFromPluginFile(f), '1.0.0');
+    versionManager.writeVersionToPluginFile(f, '1.0.1');
+    assert.match(fs.readFileSync(f, 'utf8'), /\/\/ Version: 1\.0\.1 \?>/);
+  });
 });

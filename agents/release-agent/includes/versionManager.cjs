@@ -10,7 +10,7 @@ const { HEADER_SCAN_BYTES, headerFieldRe } = require('./headerPatterns.cjs');
 
 // Anchored to the start of a line so only the real header field matches, and the
 // prefix (comment markers, indentation, WordPress's `@`) is captured so it is preserved on write.
-const HEADER_VERSION_RE = headerFieldRe('Version', '([^\\r\\n]*?)(?=[ \\t]*(?:\\*\\/|\\r?$))');
+const HEADER_VERSION_RE = headerFieldRe('Version', '([^\\r\\n]*?)(?=[ \\t]*(?:\\?>|\\*\\/|\\r?$))');
 // Version constants that describe something other than the plugin release.
 const NON_PLUGIN_CONSTANT_RE = /(^|_)(DB|API|SCHEMA|MIN|MAX|PHP|WP|MYSQL|REST)(_|$)/;
 const README_TAG_RE = /^([ \t]*Stable[ \t]+tag[ \t]*:[ \t]*)([^\r\n]*)/im;
@@ -32,7 +32,9 @@ function readValidOrNull(value) {
 function readRawPackageJsonVersion(filePath) {
   try {
     const json = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    return typeof json.version === 'string' ? json.version : null;
+    if (json.version === undefined || json.version === null) return null;
+    // Non-strings are shown as found (for the error), but never accepted as a version.
+    return typeof json.version === 'string' ? json.version : JSON.stringify(json.version);
   } catch {
     return null;
   }
@@ -537,6 +539,38 @@ function maskPhpNonCode(content) {
   return out.join('');
 }
 
+/** Constant declaration forms that can hold a plugin version. */
+const VERSION_CONSTANT_PATTERNS = [
+  {
+    re: /(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*,?\s*\)/g,
+    name: 2,
+    value: 4,
+  },
+  {
+    re: /(?<![\w$>:.])const\s+([A-Z0-9_]*_VERSION)\s*=\s*(['"])([^'"]*)\2/g,
+    name: 1,
+    value: 3,
+  },
+];
+
+/**
+ * Version-constant declarations in code, ignoring comments, strings and inline HTML.
+ * @param {string} content - PHP source
+ * @returns {Array<{name: string, value: string, index: number, text: string}>}
+ */
+function versionConstantMatches(content) {
+  const masked = maskPhpNonCode(content);
+  const matches = [];
+  for (const { re, name, value } of VERSION_CONSTANT_PATTERNS) {
+    for (const m of content.matchAll(re)) {
+      // A match inside a comment, string or HTML is blanked in the mask at its start.
+      if (masked[m.index] !== content[m.index]) continue;
+      matches.push({ name: m[name], value: m[value], index: m.index, text: m[0] });
+    }
+  }
+  return matches;
+}
+
 /**
  * Decide which `define('NAME_VERSION', '<previousVersion>')` constant belongs to the plugin.
  *
@@ -579,22 +613,15 @@ function findPluginVersionConstant(filePath, previousVersion) {
   // A constant named after the plugin file is the plugin's own even when its name contains a word
   // the exclusion list reserves (wp-example.php -> WP_EXAMPLE_VERSION). Ownership is resolved first;
   // the exclusions only drop other WordPress requirement constants.
-  const masked = maskPhpNonCode(content);
   const candidates = [
     ...new Set(
-      [
-        ...content.matchAll(
-          /(?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(['"])([^'"]*)\3\s*,?\s*\)/g
-        ),
-      ]
-        // The mask leaves code intact, so a match that starts in code begins with "d".
-        .filter((m) => masked[m.index] === 'd')
+      versionConstantMatches(content)
         .filter(
           (m) =>
-            m[4] === previousVersion &&
-            (isOwnedName(m[2], true) || !NON_PLUGIN_CONSTANT_RE.test(m[2]))
+            m.value === previousVersion &&
+            (isOwnedName(m.name, true) || !NON_PLUGIN_CONSTANT_RE.test(m.name))
         )
-        .map((m) => m[2])
+        .map((m) => m.name)
     ),
   ];
   if (candidates.length === 0) return null;
@@ -626,18 +653,17 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
   const target = findPluginVersionConstant(filePath, previousVersion);
   if (!target) return 0;
   const content = fs.readFileSync(filePath, 'utf8');
-  const masked = maskPhpNonCode(content);
-  const re =
-    /((?<![\w$>:])define\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\2\s*,\s*(['"]))([^'"]*)(\4\s*,?\s*\))/g;
-  let written = 0;
-  const replaced = content.replace(re, (m, head, q, name, q4, oldV, tail, offset) => {
-    if (name !== target || oldV !== previousVersion) return m;
-    if (masked[offset] !== 'd') return m; // the define keyword is inside a comment or string
-    written += 1;
-    return `${head}${version}${tail}`;
-  });
-  fs.writeFileSync(filePath, replaced, 'utf8');
-  return written > 0 ? 1 : 0;
+  // Replace from the end so earlier offsets stay valid.
+  const matches = versionConstantMatches(content)
+    .filter((m) => m.name === target && m.value === previousVersion)
+    .sort((a, b) => b.index - a.index);
+  let updated = content;
+  for (const m of matches) {
+    const start = m.index + m.text.lastIndexOf(m.value);
+    updated = `${updated.slice(0, start)}${version}${updated.slice(start + m.value.length)}`;
+  }
+  fs.writeFileSync(filePath, updated, 'utf8');
+  return matches.length > 0 ? 1 : 0;
 }
 
 /**

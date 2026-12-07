@@ -224,12 +224,15 @@ describe('versionManager', () => {
       assert.ok(!raw.includes('  "version"'), 'should not convert to spaces');
     });
 
-    it('rejects a non-string package.json version', () => {
+    it('rejects a non-string package.json version and names the value found', () => {
       const dir = path.join(testDir, 'package-nonstring');
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"test","version":["1.0.0"]}');
       const detected = versionManager.detectAllVersionFiles({ root: dir, type: 'control-plane' });
       assert.strictEqual(detected.packageJson.current, null);
+      const message = versionManager.describeVersionProblem(detected.packageJson);
+      assert.match(message, /\["1\.0\.0"\]/);
+      assert.doesNotMatch(message, /no version found/);
     });
 
     it('updates the effective version when package.json repeats the key', () => {
