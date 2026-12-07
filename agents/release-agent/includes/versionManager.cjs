@@ -591,9 +591,15 @@ function versionConstantMatches(content) {
   const masked = maskPhpNonCode(content);
   const matches = [];
   for (const { re, name, value } of VERSION_CONSTANT_PATTERNS) {
-    for (const m of content.matchAll(re)) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(content))) {
       // A match inside a comment, string or HTML is blanked in the mask at its start.
-      if (masked[m.index] !== content[m.index]) continue;
+      if (masked[m.index] !== content[m.index]) {
+        // Resume inside the rejected match so it cannot consume a real declaration.
+        re.lastIndex = m.index + 1;
+        continue;
+      }
       matches.push({
         name: m[name],
         value: m[value],

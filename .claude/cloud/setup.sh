@@ -89,7 +89,10 @@ install_node() {
   fi
   mkdir -p /root/.local/bin
   for bin in node npm npx corepack; do
-    ln -sf "${dir}/bin/${bin}" "/root/.local/bin/${bin}"
+    # Not every distribution ships every binary (Node 26 has no corepack).
+    if [ -x "${dir}/bin/${bin}" ]; then
+      ln -sf "${dir}/bin/${bin}" "/root/.local/bin/${bin}"
+    fi
   done
   log "Node $("${dir}/bin/node" -v) is the default"
 }

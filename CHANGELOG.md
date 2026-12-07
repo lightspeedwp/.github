@@ -3,7 +3,7 @@ title: 'Changelog'
 description: 'All notable changes to this project, formatted per Keep a Changelog 1.1.0 and Semantic Versioning'
 file_type: 'documentation'
 created_date: '2025-09-20'
-last_updated: '2026-11-30'
+last_updated: '2026-12-07'
 consolidation_phase: 'Phase 1 (merged sections)'
 owners:
   - LightSpeed Team
@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+
+- **Node.js** — the runtime pins and cloud setup move from Node 24.20.0 to the latest stable Node 26.14.0 LTS; `.nvmrc`, `engines.node` and the setup scripts are aligned. (#4197)
 
 - **Release agent** — Themes and plugins no longer need a separate version file, version bumps change only the version line, invalid versions name the file and format, and release pull requests target the default branch. (#4194)
 

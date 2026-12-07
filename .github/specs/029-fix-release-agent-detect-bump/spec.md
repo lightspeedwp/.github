@@ -39,7 +39,7 @@ When running the release workflow in a WordPress theme or plugin repository, the
 **Acceptance Scenarios**:
 
 1. **Given** a repo with `.github/`, `VERSION`, `package.json`, and `style.css` (Theme Name), **When** detection runs, **Then** the repo is classified as theme (or the intended WP type per policy), not control-plane, and version targets include theme/plugin files as applicable.
-2. **Given** a theme repo with `style.css`, `readme.txt`, and optionally `package.json`, **When** release runs, **Then** `style.css` Version and `readme.txt` Stable tag (when it holds a valid SemVer value) are updated (and `package.json` only if present and valid).
+2. **Given** a theme repo with `style.css`, `readme.txt`, and optionally `package.json`, **When** release runs, **Then** `style.css` Version and `readme.txt` Stable tag (when it holds a valid SemVer value) are updated (and `package.json` when present; an invalid version there is a validation error, not skipped).
 3. **Given** a plugin repo with a main PHP file containing a Plugin Name header, **When** release runs, **Then** the plugin header Version and `readme.txt` Stable tag (when it holds a valid SemVer value) are updated; the plugin's own `*_VERSION` constant is updated when its name is built from the plugin file name and it holds the previous version, and the release refuses when ownership is ambiguous.
 
 ---
@@ -80,7 +80,7 @@ Automated tests and CI guardrails prevent regressions for the above behaviours.
 ### Functional Requirements
 
 - **FR-001**: The system MUST define a deterministic repository type detection order that correctly identifies WordPress themes and plugins when co-located with control-plane markers, per agreed policy documented in the plan. When a repository has both a theme header in `style.css` and a plugin header, theme detection wins; this precedence is the documented policy.
-- **FR-002**: For WordPress themes, the system MUST update version strings in all in-scope theme version targets (at minimum `style.css` Version and `readme.txt` Stable tag when present and a valid SemVer value; `package.json` when present) using the same logical version.
+- **FR-002**: For WordPress themes, the system MUST update version strings in all in-scope theme version targets (at minimum `style.css` Version and `readme.txt` Stable tag when present and a valid SemVer value; `package.json` when present and valid; an invalid version stops the release before any file is written) using the same logical version.
 - **FR-003**: For WordPress plugins, the system MUST update version strings in all in-scope plugin version targets (at minimum plugin header Version and `readme.txt` Stable tag when present and a valid SemVer value; `package.json` when present), and MUST update the plugin's own `*_VERSION` constant when its name is built from the plugin file name and it holds the previous version, refusing when ownership is ambiguous.
 - **FR-004**: Version validation MUST produce actionable errors that include the file path, the found value (or absence), the expected format, and a short remediation hint.
 - **FR-005**: `package.json` edits MUST preserve existing indentation style and line-ending conventions and minimise unrelated diff noise (change only the version field/value).

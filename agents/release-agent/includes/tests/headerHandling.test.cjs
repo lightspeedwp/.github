@@ -237,6 +237,16 @@ define( 'WP_EXAMPLE_VERSION', '1.0.0' );
     assert.match(fs.readFileSync(f, 'utf8'), /const P_VERSION = '1\.1\.0' \?>/);
   });
 
+  it('resumes after a rejected comment match', () => {
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(f, "<?php\n// define('P_VERSION', '1.0.0',\ndefine('P_VERSION', '1.0.0');\n");
+    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), 'P_VERSION');
+    assert.equal(versionManager.writeVersionConstantsInFile(f, '1.1.0', '1.0.0'), 1);
+    const raw = fs.readFileSync(f, 'utf8');
+    assert.match(raw, /\/\/ define\('P_VERSION', '1\.0\.0',/);
+    assert.match(raw, /^define\('P_VERSION', '1\.1\.0'\);$/m);
+  });
+
   it('accepts a trailing comma in a version constant', () => {
     const f = path.join(dir, 'p.php');
     fs.writeFileSync(f, "<?php\ndefine( 'P_VERSION', '1.0.0', );\n");
