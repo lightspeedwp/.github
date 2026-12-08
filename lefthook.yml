@@ -6,6 +6,9 @@ pre-commit:
   jobs:
     - name: lint-staged
       run: npx lint-staged
+    - name: agent-index
+      glob: ['agents/*.agent.md', 'agents/**/*.agent.md']
+      run: node .github/scripts/generate-agent-index.js && git add docs/AGENT-INDEX.md
     - name: agent-frontmatter
       glob: 'agents/*.agent.md'
       run: |
