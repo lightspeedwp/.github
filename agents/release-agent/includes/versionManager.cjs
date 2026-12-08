@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const { HEADER_SCAN_BYTES, headerFieldRe } = require('./headerPatterns.cjs');
+const { HEADER_SCAN_BYTES, headerFieldRe, readHeaderBytes } = require('./headerPatterns.cjs');
 
 // Anchored to the start of a line so only the real header field matches, and the
 // prefix (comment markers, indentation, WordPress's `@`) is captured so it is preserved on write.
@@ -52,17 +52,16 @@ function readRawPackageJsonVersion(filePath) {
 function readRawHeaderVersion(filePath, bytes) {
   try {
     // WordPress limits the read by bytes, so cut the Buffer before decoding.
-    const buffer = fs.readFileSync(filePath);
+    const buffer = readHeaderBytes(filePath, bytes + 32);
     const content = buffer.subarray(0, bytes).toString('utf8');
     const match = content.match(HEADER_VERSION_RE);
     if (!match) return null;
     const end = match.index + match[0].length;
-    // A value ending at the window edge is accepted only if the file continues with a
-    // terminator: otherwise the field may be cut and the value only looks complete.
-    if (end >= content.length && buffer.length > bytes) {
-      const rest = buffer.subarray(bytes, bytes + 32).toString('latin1');
-      if (!/^[ \t]*(?:[\r\n]|\*\/|\?>)/.test(rest)) return null;
-    }
+    const valueEnd = Buffer.byteLength(content.slice(0, end), 'utf8');
+    const rest = buffer.subarray(valueEnd).toString('latin1');
+    const terminated = /^[ \t]*(?:[\r\n]|\*\/|\?>)/.test(rest);
+    // At end of file the value runs to EOF, so only a longer file can hide a continuation.
+    if (!terminated && buffer.length >= bytes + 32) return null;
     return match[2].trim();
   } catch {
     return null;
@@ -240,17 +239,17 @@ function bumpVersion(currentVersion, scope = 'patch') {
   }
 
   const parts = currentVersion.split('.');
-  const major = parseInt(parts[0], 10);
-  const minor = parseInt(parts[1], 10);
-  const patch = parseInt(parts[2], 10);
+  const major = BigInt(parts[0]);
+  const minor = BigInt(parts[1]);
+  const patch = BigInt((parts[2] ?? '0').match(/^\d+/)[0]);
 
   if (scope === 'major') {
-    return `${major + 1}.0.0`;
+    return `${major + 1n}.0.0`;
   }
   if (scope === 'minor') {
-    return `${major}.${minor + 1}.0`;
+    return `${major}.${minor + 1n}.0`;
   }
-  return `${major}.${minor}.${patch + 1}`;
+  return `${major}.${minor}.${patch + 1n}`;
 }
 
 /**
@@ -283,6 +282,19 @@ function applyVersionBump(versionMap, newVersion) {
   if (versionMap.plugin) {
     try {
       findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current);
+    } catch (error) {
+      return { updated: [], failed: [error.message], success: false };
+    }
+  }
+  for (const key of ['plugin', 'theme']) {
+    const info = versionMap[key];
+    if (!info) continue;
+    try {
+      const content = fs.readFileSync(info.fullPath, 'utf8');
+      assertHeaderFits(
+        content.replace(HEADER_VERSION_RE, (m, prefix) => `${prefix}${newVersion}`),
+        info.fullPath
+      );
     } catch (error) {
       return { updated: [], failed: [error.message], success: false };
     }
@@ -454,9 +466,15 @@ function assertHeaderFits(content, filePath) {
   const match = content.match(HEADER_VERSION_RE);
   if (!match) return;
   const end = Buffer.byteLength(content.slice(0, match.index + match[0].length), 'utf8');
-  if (end > HEADER_SCAN_BYTES) {
+  const terminator = content
+    .slice(match.index + match[0].length)
+    .match(/^[ \t]*(?:[\r\n]|\*\/|\?>)/);
+  const terminatorAt = terminator
+    ? end + terminator[0].length - terminator[0].replace(/^[ \t]*/, '').length
+    : Infinity;
+  if (terminatorAt >= HEADER_SCAN_BYTES) {
     throw new Error(
-      `${path.basename(filePath)}: the Version header would end at byte ${end}, beyond the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
+      `${path.basename(filePath)}: the Version header would end at byte ${terminatorAt}, beyond the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
     );
   }
 }
@@ -556,8 +574,7 @@ function maskPhpNonCode(content) {
     } else if (state === 'line') {
       if (ch === '\n' || ch === '\r') state = 'code';
       else if (ch === '?' && next === '>') {
-        // A closing tag ends a // comment and leaves PHP mode.
-        out[i] = out[i + 1] = ' ';
+        // A closing tag ends a // comment and leaves PHP mode; keep it visible as a terminator.
         state = 'html';
         i += 1;
       } else out[i] = ' ';
@@ -606,6 +623,25 @@ function maskPhpNonCode(content) {
   return out.join('');
 }
 
+/**
+ * Runtime value of a PHP string literal, for comparing a constant with the previous version.
+ * Only double-quoted strings interpret escapes; single-quoted strings are returned as written.
+ * @param {string} raw
+ * @param {string} quote
+ * @returns {string}
+ */
+function phpStringValue(raw, quote) {
+  if (quote !== '"') return raw;
+  return raw.replace(/\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|n|r|t|v|e|f|\\|\$|")/g, (m, e) => {
+    if (e[0] === 'x') return String.fromCharCode(parseInt(e.slice(1), 16));
+    if (/^[0-7]+$/.test(e)) return String.fromCharCode(parseInt(e, 8));
+    return (
+      { n: '\n', r: '\r', t: '\t', v: '\v', e: '\x1b', f: '\f', '\\': '\\', $: '$', '"': '"' }[e] ??
+      m
+    );
+  });
+}
+
 /** A block comment that cannot run past its own closing delimiter. */
 const BLOCK_COMMENT = String.raw`\/\*(?:(?!\*\/)[\s\S])*\*\/\s*`;
 
@@ -650,6 +686,7 @@ function versionConstantMatches(content) {
       matches.push({
         name: m[name],
         value: m[value],
+        quote: m[value - 1],
         index: m.index,
         valueIndex: m.indices[value][0],
       });
@@ -664,6 +701,7 @@ function versionConstantMatches(content) {
       matches.push({
         name: pair[1],
         value: pair[3],
+        quote: pair[2],
         index,
         valueIndex: listStart + pair.indices[3][0],
       });
@@ -720,7 +758,7 @@ function findPluginVersionConstant(filePath, previousVersion) {
     if (!/constant_name\s*:/i.test(args)) continue;
     if (namedMask[call.index] !== content[call.index]) continue;
     const named = args.match(/constant_name\s*:\s*(['"])([A-Z0-9_]*_VERSION)\1/i);
-    const value = args.match(/value\s*:\s*(['"])([^'"]*)\2/i);
+    const value = args.match(/value\s*:\s*(['"])([^'"]*)\1/i);
     if (!named || !value || value[2] !== previousVersion) continue;
     if (isOwnedName(named[2], true) || !NON_PLUGIN_CONSTANT_RE.test(named[2])) {
       throw new Error(
@@ -733,7 +771,7 @@ function findPluginVersionConstant(filePath, previousVersion) {
       versionConstantMatches(content)
         .filter(
           (m) =>
-            m.value === previousVersion &&
+            phpStringValue(m.value, m.quote) === previousVersion &&
             (isOwnedName(m.name, true) || !NON_PLUGIN_CONSTANT_RE.test(m.name))
         )
         .map((m) => m.name)
@@ -770,7 +808,7 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
   const content = fs.readFileSync(filePath, 'utf8');
   // Replace from the end so earlier offsets stay valid.
   const matches = versionConstantMatches(content)
-    .filter((m) => m.name === target && m.value === previousVersion)
+    .filter((m) => m.name === target && phpStringValue(m.value, m.quote) === previousVersion)
     .sort((a, b) => b.index - a.index);
   let updated = content;
   for (const m of matches) {

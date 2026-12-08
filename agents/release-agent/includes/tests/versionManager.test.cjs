@@ -87,6 +87,7 @@ describe('versionManager', () => {
 
     it('should detect and bump a plugin with headers but no VERSION file', () => {
       const dir = path.join(testDir, 'plugin-no-version');
+      fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
       const mainFile = path.join(dir, 'my-plugin.php');
       fs.writeFileSync(

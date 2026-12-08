@@ -40,6 +40,8 @@ Toolset ids and tool membership are from the server's README (checked 2026-12-06
 
 ```mermaid
 flowchart TD
+    accTitle: GitHub MCP server setup
+    accDescr: Pick a profile and toolsets, add the server, supply the token, enable toolsets, then confirm the profile's tools appear.
     A[Pick the profile and its toolsets] --> B[Add the server for your host]
     B --> C[Supply the token from your secret store]
     C --> D[Enable the toolsets]

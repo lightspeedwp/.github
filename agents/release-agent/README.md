@@ -29,6 +29,21 @@ The Release Agent automates the release preparation workflow (Phase 1):
 
 **Phase 2 (planned):** Create PR to main, tag, and GitHub release
 
+```mermaid
+flowchart TD
+  accTitle: Release workflow
+  accDescr: Detect the repository type, validate versions, resolve and verify the PR base, preflight, bump, commit, push, and open the PR.
+  A[Detect repo type] --> B[Detect version files]
+  B --> C[Validate version consistency]
+  C -->|invalid| X[Fail before writing]
+  C -->|valid| D[Resolve PR base and verify it on the PR target]
+  D --> E[Preflight constants and header window]
+  E --> F[Bump versions]
+  F --> G[Stage and commit]
+  G --> H[Push release branch]
+  H --> I[Create PR against the resolved base]
+```
+
 Supports:
 
 - Control-plane repositories (`.github` with VERSION + package.json)
@@ -243,7 +258,7 @@ Versions follow SemVer (X.Y.Z):
 
 Main release orchestrator.
 
-**Parameters:**
+**Configuration options:**
 
 ```javascript
 {
@@ -251,6 +266,7 @@ Main release orchestrator.
   dryRun: boolean,                      // Default: false
   message: string,                      // Release message (optional)
   repoRoot: string,                     // Default: process.cwd()
+  baseBranch: string,                   // PR base (optional; default: GitHub's default branch)
 }
 ```
 
@@ -484,7 +500,7 @@ Every version file must hold the same valid SemVer (`MAJOR.MINOR.PATCH`); a `rea
 
 ### "Refusing to release from the base branch"
 
-Create a release branch first. The agent resolves the PR base (`baseBranch` option, else the repository's default branch) and stops before changing or committing anything if you are on it.
+Create a release branch first. The agent resolves the PR base (`baseBranch` option, else the repository's default branch) and stops before changing or committing anything if you are on it. A dry run returns before this check, so it can report success on the base branch.
 
 ### "Working tree has uncommitted changes"
 

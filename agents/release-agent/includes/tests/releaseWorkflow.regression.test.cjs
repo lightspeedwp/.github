@@ -12,6 +12,7 @@ const cp = require('node:child_process');
 
 const agent = require('../../release.agent.js');
 const versionManager = require('../versionManager.cjs');
+const githubOps = require('../githubOps.cjs');
 
 const sh = (cmd, cwd) => cp.execSync(cmd, { cwd, stdio: 'pipe', encoding: 'utf8' });
 const git = (args, cwd) => cp.execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf8' });
@@ -26,6 +27,7 @@ const originalGitConfig = {
 const originalSim = {
   failPr: process.env.SIM_FAIL_PR,
   prRemote: process.env.SIM_PR_REMOTE,
+  ghLog: process.env.GH_LOG,
 };
 
 before(() => {
@@ -37,6 +39,7 @@ before(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-agent-regression-'));
   fs.mkdirSync(path.join(tmp, 'bin'));
   ghLog = path.join(tmp, 'gh.log');
+  process.env.GH_LOG = ghLog;
   // Stub gh: answers the default branch, records `pr create`, and records whether the
   // release branch already existed on the remote at that moment.
   fs.writeFileSync(
@@ -52,6 +55,9 @@ case "$1 $2" in
     b=\${2##*/}
     remote=\${SIM_PR_REMOTE:-origin}
     if git ls-remote --heads "$remote" "refs/heads/$b" | grep -q .; then echo "$b"; else echo "Not Found" >&2; exit 1; fi ;;
+  "api repos/x/y/pulls")
+    echo "$*" >> "$GH_LOG"
+    echo '{"number":7,"html_url":"https://github.com/x/y/pull/7"}' ;;
   "pr create")
     [ -n "$SIM_FAIL_PR" ] && { echo "boom: gh pr create failed" >&2; exit 1; }
     branch=$(git rev-parse --abbrev-ref HEAD)
@@ -60,7 +66,7 @@ case "$1 $2" in
     local_sha=$(git rev-parse HEAD)
     at_head=0
     [ -n "$remote_sha" ] && [ "$remote_sha" = "$local_sha" ] && at_head=1
-    echo "pr-create base=$(echo "$*" | sed 's/.*--base \\([^ ]*\\).*/\\1/') head=$(echo "$*" | sed 's/.*--head \\([^ ]*\\).*/\\1/') remote_has_branch=$remote remote_at_head=$at_head" >> "${ghLog}"
+    echo "pr-create base=$(echo "$*" | sed 's/.*--base \\([^ ]*\\).*/\\1/') head=$(echo "$*" | sed 's/.*--head \\([^ ]*\\).*/\\1/') remote_has_branch=$remote remote_at_head=$at_head" >> "$GH_LOG"
     echo "https://github.com/x/y/pull/7" ;;
 esac
 `,
@@ -79,6 +85,8 @@ after(() => {
   else process.env.SIM_FAIL_PR = originalSim.failPr;
   if (originalSim.prRemote === undefined) delete process.env.SIM_PR_REMOTE;
   else process.env.SIM_PR_REMOTE = originalSim.prRemote;
+  if (originalSim.ghLog === undefined) delete process.env.GH_LOG;
+  else process.env.GH_LOG = originalSim.ghLog;
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -291,6 +299,32 @@ describe('release agent regressions (GIT-3060)', () => {
       assert.equal(sh('git status --porcelain', root), '', 'working tree unchanged');
     } finally {
       process.env.SIM_DEFAULT_BRANCH = 'master';
+    }
+  });
+
+  it('creates a fork PR through the REST API with an owner-qualified head', () => {
+    fs.rmSync(ghLog, { force: true });
+    const { bare } = makeRepo('fork-base', {
+      '.github/.keep': '',
+      VERSION: '1.0.0\n',
+    });
+    const fork = path.join(tmp, 'fork');
+    fs.mkdirSync(fork);
+    git(['init', '-q'], fork);
+    git(['remote', 'add', 'origin', 'https://github.com/fork-owner/fork.git'], fork);
+    process.env.SIM_PR_REMOTE = bare;
+    try {
+      const result = githubOps.createPullRequest(
+        { title: 'T', body: 'B', base: 'master', head: 'release/x' },
+        { cwd: fork }
+      );
+      assert.equal(result.number, 7);
+      assert.equal(result.url, 'https://github.com/x/y/pull/7');
+      const log = fs.readFileSync(ghLog, 'utf8');
+      assert.match(log, /head=fork-owner:release\/x/);
+      assert.match(log, /head_repo=fork/);
+    } finally {
+      delete process.env.SIM_PR_REMOTE;
     }
   });
 

@@ -24,7 +24,7 @@ This document provides guidance for contributing to and maintaining this communi
 - [Node.js](https://nodejs.org/) (v26 or later, the latest stable release) — **Required**
 - [npm](https://www.npmjs.com/) (v10 or later) — **Required as of 2026-08-29**
 
-> **Note:** This repository requires the latest stable **Node.js 26** LTS. All workflows and scripts read the version from `.nvmrc`. Using an older version may cause compatibility issues.
+> **Note:** This repository requires the latest stable **Node.js 26** LTS. Workflows that use `node-version-file` read `.nvmrc`; the cloud setup reads `LS_NODE_VERSION` (with a literal fallback in `.claude/cloud/setup.sh`), so change both together. Using an older version may cause compatibility issues.
 
 ## Installation & Package Review
 

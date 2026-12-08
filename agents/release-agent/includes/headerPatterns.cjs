@@ -8,8 +8,27 @@
  * the field name. Using one definition keeps detection, reading and writing in agreement.
  */
 
+const fs = require('node:fs');
+
 /** How much of a plugin or theme file WordPress reads for metadata. */
 const HEADER_SCAN_BYTES = 8192;
+
+/**
+ * Read at most `bytes` from the start of a file, without loading the rest.
+ * @param {string} filePath
+ * @param {number} [bytes]
+ * @returns {Buffer}
+ */
+function readHeaderBytes(filePath, bytes = HEADER_SCAN_BYTES) {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buffer = Buffer.alloc(bytes);
+    const read = fs.readSync(fd, buffer, 0, bytes, 0);
+    return buffer.subarray(0, read);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 
 /** Source of the prefix that may precede a header field name; the whole prefix is one group. */
 const HEADER_PREFIX_SOURCE = '[ \\t]*(?:<\\?php)?[ \\t\\/*#@]*';
@@ -26,4 +45,4 @@ function headerFieldRe(field, tail = '') {
   return new RegExp(`(?:^|(?<=\\n))(${HEADER_PREFIX_SOURCE}${field}:[ \\t]*)${tail}`, 'i');
 }
 
-module.exports = { HEADER_SCAN_BYTES, HEADER_PREFIX_SOURCE, headerFieldRe };
+module.exports = { HEADER_SCAN_BYTES, HEADER_PREFIX_SOURCE, headerFieldRe, readHeaderBytes };

@@ -64,7 +64,7 @@ describe('repoDetector', () => {
 
       const result = repoDetector.detectRepoType(dualDir);
       assert.strictEqual(result.type, 'theme');
-      assert(result.versionFiles.includes('style.css'));
+      assert.deepStrictEqual(result.versionFiles, ['style.css']);
     });
 
     it('should detect WordPress plugin repositories', () => {
@@ -105,8 +105,10 @@ describe('repoDetector', () => {
 
     it('should detect theme with readme.txt and without VERSION (GIT-3060)', () => {
       const themeDir = path.join(testDir, 'theme-noversion-readme');
+      fs.rmSync(themeDir, { recursive: true, force: true });
       fs.mkdirSync(themeDir, { recursive: true });
       fs.writeFileSync(path.join(themeDir, 'style.css'), '/*\n * Theme Name: NoVer Theme\n */\n');
+      assert.equal(fs.existsSync(path.join(themeDir, 'VERSION')), false);
       fs.writeFileSync(path.join(themeDir, 'readme.txt'), 'Stable tag: 1.0.0');
 
       const result = repoDetector.detectRepoType(themeDir);
@@ -149,8 +151,10 @@ describe('repoDetector', () => {
   describe('detectWordPressPlugin()', () => {
     it('should detect plugin even if VERSION file missing', () => {
       const dir = path.join(testDir, 'plugin-no-version');
+      fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'plugin.php'), '<?php\n/**\n * Plugin Name: Test\n */\n');
+      assert.equal(fs.existsSync(path.join(dir, 'VERSION')), false);
 
       const result = repoDetector.detectWordPressPlugin(dir);
       assert.notStrictEqual(result, null);

@@ -146,7 +146,11 @@ async function releaseWorkflow(options = {}) {
     });
 
     const versionFiles = Object.values(versionMap).map((v) => v.path);
-    gitOps.stageFiles(versionFiles, repoRoot);
+    if (!gitOps.stageFiles(versionFiles, repoRoot)) {
+      throw new Error(
+        'Failed to stage every version file; no commit was made. Run `git reset` and retry the release.'
+      );
+    }
 
     const commitMsg = `chore: Bump version to ${result.newVersion}`;
     const commitResult = gitOps.commitChanges(commitMsg, {

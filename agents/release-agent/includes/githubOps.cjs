@@ -54,10 +54,10 @@ function verifyBaseBranch(base, cwd) {
     );
   }
   try {
-    const actual = executeGhSafe(
-      ['api', `repos/${repo}/branches/${encodeURIComponent(base)}`, '-q', '.name'],
-      opts
-    ).trim();
+    const host = originParts(cwd)?.host;
+    const apiArgs = ['api', `repos/${repo}/branches/${encodeURIComponent(base)}`, '-q', '.name'];
+    if (host && host.toLowerCase() !== 'github.com') apiArgs.push('--hostname', host);
+    const actual = executeGhSafe(apiArgs, opts).trim();
     if (actual !== base) {
       throw new Error(
         `Base branch '${base}' resolved to '${actual}' on ${repo}: it may have been renamed. ` +
@@ -118,17 +118,30 @@ function resolveBaseBranch(options = {}) {
  * @param {string} [cwd]
  * @returns {string|null}
  */
-function originRepo(cwd) {
+function originParts(cwd) {
   try {
     const url = execFileSync('git', ['remote', 'get-url', '--push', 'origin'], {
       cwd,
       encoding: 'utf8',
     }).trim();
-    const match = url.match(/github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i);
-    return match ? `${match[1]}/${match[2]}` : null;
+    // Covers https, git@host:owner/repo, ssh://host:port/owner/repo and GHES hosts.
+    const match = url.match(
+      /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
+    );
+    return match ? { host: match[1], owner: match[2], repo: match[3] } : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * GitHub repository that origin points at, as owner/name.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function originRepo(cwd) {
+  const parts = originParts(cwd);
+  return parts ? `${parts.owner}/${parts.repo}` : null;
 }
 
 /**
