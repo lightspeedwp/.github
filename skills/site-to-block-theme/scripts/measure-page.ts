@@ -16,6 +16,9 @@
  *
  * selectors.json maps a name to a selector, or to a live and a local selector:
  *   { "hero heading": ".hero h1", "card title": { "live": ".lsx-tour h3", "local": ".tsp-card h3" } }
+ *
+ * A selector may end in ::before, ::after or ::marker to read that
+ * pseudo-element (icons, arrows and bullets are often drawn there).
  */
 
 /* global HTMLElement, getComputedStyle -- collectors run in the browser */
@@ -40,12 +43,20 @@ export const DEFAULT_PROPERTIES = [
   'color',
   'background-color',
   'background-image',
+  'background-size',
+  'mask-image',
+  'content',
+  'list-style-type',
+  'vertical-align',
+  'box-sizing',
   'padding-top',
   'padding-right',
   'padding-bottom',
   'padding-left',
   'margin-top',
+  'margin-right',
   'margin-bottom',
+  'margin-left',
   'row-gap',
   'column-gap',
   'border-top-width',
@@ -53,6 +64,8 @@ export const DEFAULT_PROPERTIES = [
   'border-top-color',
   'border-bottom-width',
   'border-bottom-color',
+  'border-left-width',
+  'border-left-color',
   'border-top-left-radius',
   'border-bottom-right-radius',
   'box-shadow',
@@ -71,9 +84,18 @@ export const DEFAULT_PROPERTIES = [
   'transition-duration',
 ];
 
+export interface Rect {
+  width: number;
+  height: number;
+  /** Distance from the viewport's left edge: shows a container that is too wide or off-centre. */
+  left?: number;
+}
+
 export interface ElementReading {
   count: number;
-  rect: { width: number; height: number };
+  rect: Rect;
+  /** Heights of every match (up to 24) when more than one matches: shows cards of uneven height. */
+  heights?: number[];
   styles: Record<string, string>;
 }
 
@@ -84,7 +106,8 @@ export interface Measurement {
   state: MeasureState;
   found: boolean;
   count?: number;
-  rect?: { width: number; height: number };
+  rect?: Rect;
+  heights?: number[];
   /** Every property in the default state; only the changed ones in hover and focus. */
   styles?: Record<string, string>;
 }
@@ -105,27 +128,55 @@ export interface NamedSelector {
   selector: string;
 }
 
-/** Runs in the browser: reads the first element that matches the selector. */
+const PSEUDO = /::?(before|after|marker)$/i;
+
+/** Splits a trailing ::before, ::after or ::marker off a selector. */
+export function splitPseudo(selector: string): { element: string; pseudo: string | null } {
+  const match = PSEUDO.exec(selector.trim());
+  if (!match) {
+    return { element: selector, pseudo: null };
+  }
+  return {
+    element: selector.trim().slice(0, match.index).trim(),
+    pseudo: `::${match[1].toLowerCase()}`,
+  };
+}
+
+/**
+ * Runs in the browser: reads the first element that matches the selector, or
+ * its pseudo-element. The pseudo pattern is repeated here because the
+ * function is serialised into the page without its module.
+ */
 export function readElement(args: {
   selector: string;
   properties: string[];
 }): ElementReading | null {
-  const all = document.querySelectorAll(args.selector);
+  const match = /::?(before|after|marker)$/i.exec(args.selector.trim());
+  const selector = match ? args.selector.trim().slice(0, match.index).trim() : args.selector;
+  const pseudo = match ? `::${match[1].toLowerCase()}` : null;
+  const all = document.querySelectorAll(selector);
   const element = all[0] as HTMLElement | undefined;
   if (!element) {
     return null;
   }
-  const computed = getComputedStyle(element);
+  const computed = getComputedStyle(element, pseudo);
   const styles: Record<string, string> = {};
   for (const property of args.properties) {
     styles[property] = computed.getPropertyValue(property).trim();
   }
+  const round = (n: number) => Math.round(n * 10) / 10;
   const box = element.getBoundingClientRect();
-  return {
+  const reading: ElementReading = {
     count: all.length,
-    rect: { width: Math.round(box.width * 10) / 10, height: Math.round(box.height * 10) / 10 },
+    rect: { width: round(box.width), height: round(box.height), left: round(box.left) },
     styles,
   };
+  if (all.length > 1) {
+    reading.heights = Array.from(all)
+      .slice(0, 24)
+      .map((el) => round(el.getBoundingClientRect().height));
+  }
+  return reading;
 }
 
 export interface PageHandle {
@@ -248,6 +299,7 @@ export class PageMeasurer {
         found: true,
         count: base.count,
         rect: base.rect,
+        ...(base.heights ? { heights: base.heights } : {}),
         styles: base.styles,
       },
     ];
@@ -443,10 +495,11 @@ export async function createPuppeteerDriver(): Promise<BrowserDriver> {
           try {
             await page.mouse.move(0, 0);
             await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+            const { element } = splitPseudo(selector);
             if (state === 'hover') {
-              await page.hover(selector);
+              await page.hover(element);
             } else if (state === 'focus') {
-              await page.focus(selector);
+              await page.focus(element);
             }
             return await page.evaluate(readElement, { selector, properties });
           } catch {

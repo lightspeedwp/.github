@@ -79,9 +79,12 @@ export class MeasurementDiff {
         continue;
       }
       if (a.rect && b.rect) {
-        for (const dimension of ['width', 'height'] as const) {
+        for (const dimension of ['width', 'height', 'left'] as const) {
           const x = a.rect[dimension];
           const y = b.rect[dimension];
+          if (x === undefined || y === undefined) {
+            continue;
+          }
           if (Math.abs(x - y) > Math.max(this.tolerancePx * 2, Math.max(x, y) * 0.02)) {
             differences.push({
               ...base,
@@ -92,6 +95,23 @@ export class MeasurementDiff {
             });
           }
         }
+      }
+      const spread = (heights?: number[]) =>
+        heights?.length ? Math.max(...heights) - Math.min(...heights) : undefined;
+      const liveSpread = spread(a.heights);
+      const localSpread = spread(b.heights);
+      if (
+        liveSpread !== undefined &&
+        localSpread !== undefined &&
+        Math.abs(liveSpread - localSpread) > this.tolerancePx * 2
+      ) {
+        differences.push({
+          ...base,
+          kind: 'value',
+          property: 'height spread (tallest minus shortest match)',
+          live: `${liveSpread}px`,
+          local: `${localSpread}px`,
+        });
       }
       differences.push(...this.compareStyles(base, a.styles ?? {}, b.styles ?? {}));
     }

@@ -69,12 +69,18 @@ WordPress changes every release. Before you write code, read [references/wordpre
 
 Computed styles, not the site's CSS files: live CSS is overridden in many places. Write a selectors file (one name per element, with a separate live and local selector where the markup differs), then measure at 390, 768 and 1440 in default, hover and focus. See [references/measuring.md](references/measuring.md).
 
+The goal is a build that matches live the first time, so measure everything a visitor can see, not only the elements you plan to build:
+
+1. **Site-wide base first, once per site.** Live's global overrides (often `!important` in a custom stylesheet) change every element: letter spacing per element type (headings, body, buttons, tables), `box-sizing` (Bootstrap sites are `border-box` everywhere), button radius, and container widths. Content and the header or footer often have different widths: measure both, with their x position. Put these into `theme.json` before building any section.
+2. **Every element in the section,** using the checklist in [measuring.md](references/measuring.md#the-checklist): pseudo-elements that draw icons and arrows, table rows (odd and even), headings and cells, small print under a component, list markers, button text and arrow, cards side by side, and the footer.
+3. **Live's own assets.** List every icon, arrow and bullet image (`background-image`, `mask-image` and `content` on the element and its `::before` and `::after`, plus `<img>` and inline `<svg>`). Download those files into the theme. Don't substitute an icon from the theme's own set because it looks similar.
+
 ```bash
 npx --prefix "$SITE_TO_BLOCK_THEME_REPO_ROOT" tsx ${CLAUDE_SKILL_DIR}/scripts/measure-page.ts \
   --url https://www.example.com/ --selectors selectors.json --side live --out live.json --shots shots
 ```
 
-Work in a scratch folder outside the theme. Also record what styles can't show: image ratios and crops, link targets, sticky and scroll-triggered behaviour, and anything that only appears at one width.
+Work in a scratch folder outside the theme. Add `::before`, `::after` or `::marker` to a selector to read a pseudo-element. When a selector matches several elements, the output records every height, and the diff reports cards of uneven height. Also record what styles can't show: image ratios and crops, link targets, sticky and scroll-triggered behaviour, and anything that only appears at one width.
 
 ## Step 3: Map values to tokens
 
@@ -103,6 +109,8 @@ Follow `wp-block-themes` and `wp-patterns`, the theme's rules and [references/wo
 - **Patterns** in `patterns/*.php` with the theme's namespaced slug, full header metadata, translated strings in the theme's text domain and late escaping.
 - **Tokens only** in markup and styles: `var:preset|spacing|30` in block attributes and `var(--wp--custom--…)` for semantic colours, as the theme profile says. No raw hex, px or font names.
 - **No plugin features in the theme:** post types, fields, cron and integrations belong in the project plugin. Output must still render sensibly when that plugin is off.
+- **Other plugins' CSS counts.** Measure the element as it renders, whatever styles it. A plugin you can't edit (for example a `content-box` width or its own letter spacing) is overridden in the theme's stylesheet, with a comment naming the plugin.
+- **Nearest token, same look.** When a live value sits between two tokens, pick the one that keeps its character: a 2px radius reads as square, so use 0, not 4px. Note the live value in "Differences from live".
 - Real content from live: headings, labels, images (with alt text) and links.
 
 ## Step 5: Check the local site
@@ -127,9 +135,9 @@ Follow `wp-block-themes` and `wp-patterns`, the theme's rules and [references/wo
      --out diff.json --report diff.md
    ```
 
-   Fix each difference, or keep it and say why.
+   Fix each difference, or keep it and say why. Every name in the selectors file must be found on both sides: an element missing from the diff hasn't been checked.
 
-2. Put the local screenshots next to live's at 390, 768 and 1440, and fix any difference you can see that the diff missed.
+2. Put the local screenshots next to live's at 390, 768 and 1440, section by section (crop each section; full pages hide small differences), and fix any difference you can see that the diff missed: icons, arrows, bullets, shading, radius, weight and spacing. Don't hand over while a visible difference has no entry in "Differences from live".
 3. Run an accessibility check (axe, through the theme's Playwright setup where it has one) and the theme's lint, PHPCS, JSON validation and tests.
 4. Hand over: the screenshots side by side, the commands you ran and their results, a commit message and a pull request description with "Differences from live" (from `diff.md` and the near tokens) and "How to test".
 

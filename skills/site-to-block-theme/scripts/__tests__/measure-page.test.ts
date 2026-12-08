@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-/* global Element, DOMRect */
+/* global Element, DOMRect, CSSStyleDeclaration */
 import {
   BrowserDriver,
   ElementReading,
@@ -10,6 +10,7 @@ import {
   PageMeasurer,
   readElement,
   runMeasureCli,
+  splitPseudo,
 } from '../measure-page';
 import { memoryDeps } from './fixtures';
 
@@ -35,8 +36,23 @@ describe('readElement (in the browser)', () => {
       '<h2 class="t" style="color: rgb(1, 2, 3); padding-top: 10px">A</h2><h2 class="t">B</h2>';
     const reading = readElement({ selector: '.t', properties: ['color', 'padding-top'] })!;
     expect(reading.count).toBe(2);
-    expect(reading.rect).toEqual({ width: 120, height: 40 });
+    expect(reading.rect).toEqual({ width: 120, height: 40, left: 0 });
+    expect(reading.heights).toEqual([40, 40]);
     expect(reading.styles).toEqual({ color: 'rgb(1, 2, 3)', 'padding-top': '10px' });
+  });
+
+  it('reads a pseudo-element of the first match, and no heights for one match', () => {
+    document.body.innerHTML = '<a class="btn">Go</a>';
+    // jsdom does not compute pseudo-elements; stub the browser's answer.
+    const spy = jest
+      .spyOn(window, 'getComputedStyle')
+      .mockReturnValue({ getPropertyValue: () => '""' } as unknown as CSSStyleDeclaration);
+    const reading = readElement({ selector: 'a.btn::AFTER', properties: ['content'] })!;
+    expect(reading.styles).toEqual({ content: '""' });
+    expect(spy).toHaveBeenCalledWith(document.querySelector('a.btn'), '::after');
+    expect(reading.count).toBe(1);
+    expect(reading.heights).toBeUndefined();
+    spy.mockRestore();
   });
 
   it('returns null when nothing matches', () => {
@@ -100,6 +116,18 @@ class FakeDriver implements BrowserDriver {
 
 const noSleep = jest.fn(async () => undefined);
 const fixedNow = () => new Date('2026-11-23T10:00:00Z');
+
+describe('splitPseudo', () => {
+  it.each([
+    ['.a::before', '.a', '::before'],
+    ['.a :is(b, c):after', '.a :is(b, c)', '::after'],
+    ['li::marker ', 'li', '::marker'],
+    ['.a', '.a', null],
+    ['.a::hover', '.a::hover', null],
+  ])('splits %j', (selector, element, pseudo) => {
+    expect(splitPseudo(selector)).toEqual({ element, pseudo });
+  });
+});
 
 describe('PageMeasurer', () => {
   it('measures each element per width, keeping only changed state values', async () => {

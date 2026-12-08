@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Site to Block Theme Skill** — Aims for a match the first time: measures live's site-wide base (letter spacing, box sizing, content and header widths) before any section, adds a must-measure checklist, uses live's own icon and arrow files, and `measure-page` now reads `::before`, `::after` and `::marker`, records each box's left edge and every match's height, so the diff reports moved containers and cards of uneven height.
 - **specification 028** — rule-enforcement across nine standards documents. (#4189)
 
 - **spec028** — source verification record `.github/specs/028-agent-skill-standards-docs/sources.md`. (#4186)

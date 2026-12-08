@@ -168,6 +168,24 @@ describe('MeasurementDiff', () => {
     ]);
   });
 
+  it('flags a moved box and cards of uneven height', () => {
+    const liveSide = measureFile([
+      measurement({ name: 'box', rect: { width: 420, height: 500, left: 160 } }),
+      measurement({ name: 'cards', heights: [600, 600, 601] }),
+      measurement({ name: 'old', rect: { width: 10, height: 10 } }),
+    ]);
+    const localSide = measureFile([
+      measurement({ name: 'box', rect: { width: 420, height: 500, left: 120 } }),
+      measurement({ name: 'cards', heights: [560, 600, 640] }),
+      measurement({ name: 'old', rect: { width: 10, height: 10, left: 4 } }),
+    ]);
+    const diff = new MeasurementDiff(1).compare(liveSide, localSide);
+    expect(diff.map((d) => `${d.name}|${d.property}|${d.live}|${d.local}`)).toEqual([
+      'box|box left|160px|120px',
+      'cards|height spread (tallest minus shortest match)|1px|80px',
+    ]);
+  });
+
   it('compares values by kind', () => {
     const diff = new MeasurementDiff(1);
     expect(diff.same('color', 'rgb(0, 0, 0)', '#000')).toBe(true);

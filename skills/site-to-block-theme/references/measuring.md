@@ -22,6 +22,26 @@ One JSON object. Each key is a name you choose; the value is a CSS selector, or 
 - A name with only a `live` selector is skipped on the local side, and the reverse. Add the other selector once it exists.
 - For quick checks, pass `--selector <css>` one or more times instead of a file.
 
+- End a selector in `::before`, `::after` or `::marker` to read the pseudo-element. Hover and focus act on the element itself.
+- When several elements match, `heights` lists them all (up to 24). Use it for cards in a row.
+
+## The checklist
+
+Before building, the selectors file has an entry for each of these that the page has. Each one was missed at least once in a past rebuild.
+
+| Area           | Measure                                                                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Site-wide      | `body`, `p`, `li`, each heading level, `button`: font, size, weight, line height and letter spacing. `box-sizing` on a padded box.                  |
+| Widths         | The content container, the header and the footer: width and `left`. A sidebar or floated box beside the content.                                    |
+| Buttons        | Each kind: padding, height, radius, letter spacing, text transform, and the arrow (`::after` or the `<i>` inside): its image, size and gap.         |
+| Icons          | Each icon's box and image (`background-image` or `mask-image`, or the `<img>` source).                                                              |
+| Tables         | `th`, the first `td`, `tbody tr:nth-child(odd)` and `tbody tr:nth-child(even)`: background, borders, padding.                                       |
+| Small print    | Notes, captions and footnotes under a table, form or gallery: size, colour, alignment, margins, order.                                              |
+| Lists          | The `ul` and the first `li` (`list-style-type`, padding) and `li::marker`. Check fields that render as lists on live but as paragraphs in the data. |
+| Carousels      | The arrow box (size, border, background) and its glyph (`::before`: image and size), dots, slides per view at each width.                           |
+| Cards in a row | The card wrapper, with every match, so `heights` shows whether they are equal.                                                                      |
+| Footer         | Each heading and line of text: weight and colour are easy to get wrong.                                                                             |
+
 ## Options
 
 | Option     | Default               | Notes                                                                   |
