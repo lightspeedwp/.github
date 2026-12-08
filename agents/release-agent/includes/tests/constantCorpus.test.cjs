@@ -11,7 +11,10 @@ const { strict: assert } = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const parser = require('php-parser');
 const versionManager = require('../versionManager.cjs');
+
+const strictEngine = new parser.Engine({});
 
 describe('version constant corpus', () => {
   let dir;
@@ -232,8 +235,11 @@ const P_VERSION = '1.0.0' . '-dev';
       }
       assert.equal(versionManager.findPluginVersionConstant(file, '1.0.0'), expected);
       assert.equal(versionManager.writeVersionConstantsInFile(file, '1.1.0', '1.0.0'), 1);
+      const raw = fs.readFileSync(file, 'utf8');
       // Exactly one literal changes: a commented or string copy keeps its old value.
-      assert.equal((fs.readFileSync(file, 'utf8').match(/1\.1\.0/g) || []).length, 1);
+      assert.equal((raw.match(/1\.1\.0/g) || []).length, 1);
+      // And the rewrite stays valid PHP, so quotes and prefixes are intact.
+      assert.doesNotThrow(() => strictEngine.parseCode(raw, 'p.php'));
     });
   }
 });

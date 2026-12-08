@@ -8,7 +8,14 @@ pre-commit:
       run: npx lint-staged
     - name: agent-frontmatter
       glob: 'agents/*.agent.md'
-      run: node scripts/validation/validate-agent-frontmatter.js
+      run: |
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        mkdir -p "$tmp/agents"
+        for f in {staged_files}; do
+          git show ":0:$f" > "$tmp/$f"
+        done
+        node scripts/validation/validate-agent-frontmatter.js "$tmp"
     - name: semgrep
       glob: '*.{js,cjs,mjs,ts,tsx,json,yml,yaml,sh,php,html}'
       run: |
@@ -24,6 +31,6 @@ pre-commit:
         trap 'rm -rf "$tmp"' EXIT
         for f in "$@"; do
           mkdir -p "$tmp/$(dirname "$f")"
-          git show ":$f" > "$tmp/$f"
+          git show ":0:$f" > "$tmp/$f"
         done
         semgrep scan --config p/security-audit --config p/secrets --metrics=off --error -j 2 "$tmp"

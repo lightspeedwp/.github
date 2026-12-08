@@ -45,7 +45,7 @@ const expandEntries = (entries) =>
             entry
               .split('*')
               .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-              .join('.*') +
+              .join('[^/]*') +
             '$'
         );
         return trackedCjs.filter((file) => re.test(file));

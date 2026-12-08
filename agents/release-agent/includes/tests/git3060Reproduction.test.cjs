@@ -22,8 +22,15 @@ const sh = (cmd, cwd) => cp.execSync(cmd, { cwd, stdio: 'pipe', encoding: 'utf8'
 let tmp;
 let ghLog;
 const originalPath = process.env.PATH;
+const originalGitConfig = {
+  global: process.env.GIT_CONFIG_GLOBAL,
+  nosystem: process.env.GIT_CONFIG_NOSYSTEM,
+};
 
 before(() => {
+  // Ignore a developer's core.hooksPath and other global Git settings.
+  process.env.GIT_CONFIG_GLOBAL = os.devNull;
+  process.env.GIT_CONFIG_NOSYSTEM = '1';
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'git3060-repro-'));
   fs.mkdirSync(path.join(tmp, 'bin'));
   ghLog = path.join(tmp, 'gh.log');
@@ -59,6 +66,10 @@ esac
 
 after(() => {
   process.env.PATH = originalPath;
+  if (originalGitConfig.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+  else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
+  if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+  else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
   delete process.env.GH_LOG;
   fs.rmSync(tmp, { recursive: true, force: true });
 });

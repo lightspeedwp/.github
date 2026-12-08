@@ -22,12 +22,14 @@ const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
 // Compile the schema
 const validate = ajv.compile(schema);
 
+// Optional root argument, so a hook can validate a snapshot of staged files.
+const repoRoot = process.argv[2] ? path.resolve(process.argv[2]) : path.join(__dirname, '../..');
+
 // Agent directories. Portable specs live in /agents; .github/agents remains for
 // repo-local boundary notes or legacy specs during migration.
-const agentDirs = [
-  path.join(__dirname, '../../agents'),
-  path.join(__dirname, '../../.github/agents'),
-].filter((dir) => fs.existsSync(dir));
+const agentDirs = [path.join(repoRoot, 'agents'), path.join(repoRoot, '.github/agents')].filter(
+  (dir) => fs.existsSync(dir)
+);
 
 const agentFiles = agentDirs
   .flatMap((dir) =>
@@ -36,7 +38,7 @@ const agentFiles = agentDirs
       .filter((filename) => filename.endsWith('.agent.md'))
       .map((filename) => ({
         filePath: path.join(dir, filename),
-        displayPath: path.relative(path.join(__dirname, '../..'), path.join(dir, filename)),
+        displayPath: path.relative(repoRoot, path.join(dir, filename)),
       }))
   )
   .sort((a, b) => a.displayPath.localeCompare(b.displayPath));

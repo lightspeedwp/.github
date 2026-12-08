@@ -31,5 +31,7 @@
   "dependencies": {
     "php-parser": "3.7.0"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "fast-check": "4.11.0"
+  }
 }

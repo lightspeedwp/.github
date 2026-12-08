@@ -283,6 +283,29 @@ function applyVersionBump(versionMap, newVersion) {
     };
   }
 
+  // Re-read every target: an external edit since detection must not be overwritten.
+  const readers = {
+    VERSION: readVersionFile,
+    packageJson: readVersionFromPackageJson,
+    plugin: readVersionFromPluginFile,
+    theme: readVersionFromThemeFile,
+    readme: readVersionFromReadme,
+  };
+  for (const [key, info] of Object.entries(versionMap)) {
+    const reader = readers[key];
+    if (!reader) continue;
+    const now = reader(info.fullPath);
+    if (now !== info.current) {
+      return {
+        updated: [],
+        failed: [
+          `${info.path}: changed since it was read (${info.current} -> ${now ?? 'unreadable'}); re-run the release`,
+        ],
+        success: false,
+      };
+    }
+  }
+
   // Pre-flight: resolve anything that can be ambiguous before a single file is written,
   // so a refusal never leaves a half-bumped working tree.
   if (versionMap.plugin) {
@@ -580,8 +603,10 @@ function versionConstantMatches(content) {
       localDefine.add(namespace);
     }
     if (node.kind === 'usegroup' && node.type === 'function') {
+      const group = String(node.name ?? '');
       for (const item of node.items ?? node.children ?? []) {
-        if (String(item.name ?? '').toLowerCase() === 'define' && item.alias) {
+        const imported = group ? `${group}\\${item.name}` : String(item.name ?? '');
+        if (imported.toLowerCase() === 'define' && item.alias) {
           defineNames.add(String(item.alias.name ?? item.alias).toLowerCase());
         }
       }
@@ -617,7 +642,8 @@ function versionConstantMatches(content) {
     if (node.kind === 'call' && node.what?.kind === 'name') {
       const rawName = String(node.what.name);
       const callName = rawName.replace(/^\\+/, '').toLowerCase();
-      const shadowed = rawName === 'define' && localDefine.has(namespace);
+      const shadowed =
+        !rawName.startsWith('\\') && callName === 'define' && localDefine.has(namespace);
       if (defineNames.has(callName) && !shadowed) {
         const args = node.arguments ?? [];
         const named = (key) =>
@@ -778,7 +804,9 @@ function readVersionFromReadme(filePath) {
 function writeVersionToReadme(filePath, version) {
   const content = fs.readFileSync(filePath, 'utf8');
   const metadata = readmeMetadata(content);
-  if (!README_TAG_RE.test(metadata)) return;
+  const match = metadata.match(README_TAG_RE);
+  // Only a real version is bumped; a tag such as `trunk` is left alone.
+  if (!match || !isValidSemVer(match[2].trim())) return;
   const updated =
     metadata.replace(README_TAG_RE, (m, prefix) => `${prefix}${version}`) +
     content.slice(metadata.length);
