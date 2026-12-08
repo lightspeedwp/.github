@@ -84,6 +84,31 @@ describe('versionManager', () => {
       assert.strictEqual(result.VERSION.current, '3.0.0');
       assert.strictEqual(result.theme.current, '3.0.0');
     });
+
+    it('should detect and bump a plugin with headers but no VERSION file', () => {
+      const dir = path.join(testDir, 'plugin-no-version');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\ndefine( 'MYPLUGIN_VERSION', '1.0.0' );\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(detected.plugin.current, '1.0.0');
+      assert.strictEqual(versionManager.validateVersionConsistency(detected).isConsistent, true);
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /Version: 1\.0\.1/);
+      assert.match(raw, /'MYPLUGIN_VERSION', '1\.0\.1'/);
+    });
   });
 
   describe('validateVersionConsistency()', () => {
@@ -149,10 +174,7 @@ describe('versionManager', () => {
     });
 
     it('should throw error for invalid scope', () => {
-      assert.throws(
-        () => versionManager.bumpVersion('1.2.3', 'invalid'),
-        /Invalid scope/
-      );
+      assert.throws(() => versionManager.bumpVersion('1.2.3', 'invalid'), /Invalid scope/);
     });
   });
 
@@ -190,6 +212,55 @@ describe('versionManager', () => {
       const version = versionManager.readVersionFromPackageJson(filePath);
 
       assert.strictEqual(version, '2.0.0');
+    });
+
+    it('should preserve tab indentation in package.json (GIT-3060)', () => {
+      const dir = path.join(testDir, 'package-tabs');
+      fs.mkdirSync(dir, { recursive: true });
+      const filePath = path.join(dir, 'package.json');
+      fs.writeFileSync(filePath, '{\n\t"name": "test",\n\t"version": "1.0.0"\n}\n');
+      versionManager.writeVersionToPackageJson(filePath, '2.0.0');
+      const raw = fs.readFileSync(filePath, 'utf8');
+      assert.ok(raw.includes('\t"version": "2.0.0"'), 'should keep tabs');
+      assert.ok(!raw.includes('  "version"'), 'should not convert to spaces');
+    });
+
+    it('reports an empty package.json version as a found value', () => {
+      const dir = path.join(testDir, 'package-empty');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"test","version":""}');
+      const detected = versionManager.detectAllVersionFiles({ root: dir, type: 'control-plane' });
+      assert.strictEqual(detected.packageJson.current, null);
+      assert.match(
+        versionManager.describeVersionProblem(detected.packageJson),
+        /"" is not valid SemVer/
+      );
+    });
+
+    it('rejects a non-string package.json version and names the value found', () => {
+      const dir = path.join(testDir, 'package-nonstring');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"test","version":["1.0.0"]}');
+      const detected = versionManager.detectAllVersionFiles({ root: dir, type: 'control-plane' });
+      assert.strictEqual(detected.packageJson.current, null);
+      const message = versionManager.describeVersionProblem(detected.packageJson);
+      assert.match(message, /\["1\.0\.0"\]/);
+      assert.doesNotMatch(message, /no version found/);
+    });
+
+    it('updates the effective version when package.json repeats the key', () => {
+      const dir = path.join(testDir, 'package-duplicate');
+      fs.mkdirSync(dir, { recursive: true });
+      const filePath = path.join(dir, 'package.json');
+      fs.writeFileSync(
+        filePath,
+        '{\n  "name": "test",\n  "version": "1.0.0",\n  "version": "2.0.0"\n}\n'
+      );
+      versionManager.writeVersionToPackageJson(filePath, '2.0.1');
+      const raw = fs.readFileSync(filePath, 'utf8');
+      assert.strictEqual(JSON.parse(raw).version, '2.0.1');
+      assert.match(raw, /"version": "1\.0\.0"/, 'the shadowed first key stays as written');
     });
 
     it('should read and write plugin file version', () => {
@@ -261,14 +332,8 @@ describe('versionManager', () => {
 
       assert.strictEqual(result.success, true);
       assert.strictEqual(result.updated.length, 2);
-      assert.strictEqual(
-        versionManager.readVersionFile(versionFile),
-        '1.0.1'
-      );
-      assert.strictEqual(
-        versionManager.readVersionFromPackageJson(packageFile),
-        '1.0.1'
-      );
+      assert.strictEqual(versionManager.readVersionFile(versionFile), '1.0.1');
+      assert.strictEqual(versionManager.readVersionFromPackageJson(packageFile), '1.0.1');
     });
 
     it('should reject invalid SemVer', () => {

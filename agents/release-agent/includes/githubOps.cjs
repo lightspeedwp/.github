@@ -3,81 +3,245 @@
  * Handles GitHub API interactions: PRs, releases, etc.
  */
 
-const { execSync, execFileSync } = require('child_process');
+const { execFileSync } = require('child_process');
 
 /**
  * Execute gh (GitHub CLI) command with arguments array
  * Prevents command injection by using execFileSync with array args
  * @param {string[]} args - Array of arguments to pass to gh
+ * @param {Object} options - Optional { cwd }
  * @returns {string} Command output
  * @throws {Error} If command fails
  */
-function executeGhSafe(args) {
+function executeGhSafe(args, options = {}) {
   try {
-    return execFileSync('gh', args, {
-      encoding: 'utf8',
-    }).trim();
+    const execOpts = { encoding: 'utf8' };
+    if (options.cwd) execOpts.cwd = options.cwd;
+    return execFileSync('gh', args, execOpts).trim();
   } catch (error) {
-    throw new Error(`GitHub CLI command failed: ${args.join(' ')}\n${error.message}`, { cause: error });
+    throw new Error(`GitHub CLI command failed: ${args.join(' ')}\n${error.message}`, {
+      cause: error,
+    });
   }
 }
 
 /**
- * Execute gh (GitHub CLI) command (legacy, deprecated)
- * @param {string} command
- * @returns {string} Command output
- * @throws {Error} If command fails
+ * One-line reason from an error, keeping the text after the first newline.
+ * @param {Error} error
+ * @returns {string}
  */
-function executeGh(command) {
+function errorReason(error) {
+  return String(error && error.message ? error.message : error)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Real host behind an SSH alias such as `github-work` (HostName in ~/.ssh/config).
+ * @param {string} host
+ * @returns {string}
+ */
+function resolveApiHost(host) {
   try {
-    return execSync(`gh ${command}`, {
+    const out = execFileSync('ssh', ['-G', host], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const match = out.match(/^hostname[ \t]+(\S+)/im);
+    return match ? match[1] : host;
+  } catch {
+    return host;
+  }
+}
+
+/**
+ * API host for the checkout's origin, with SSH aliases resolved.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function apiHostname(cwd) {
+  // GH_REPO may select a repository on another host: [HOST/]OWNER/REPO.
+  const envRepo = process.env.GH_REPO;
+  if (envRepo) {
+    const parts = envRepo.split('/');
+    if (parts.length === 3) return resolveApiHost(parts[0]);
+  }
+  const host = originParts(cwd)?.host;
+  return host ? resolveApiHost(host) : null;
+}
+
+/**
+ * Verify a branch exists on origin, or on the repository gh targets for the PR.
+ * @param {string} base
+ * @param {string} [cwd]
+ * @throws {Error} If the ref is absent or git cannot be queried
+ */
+function verifyBaseBranch(base, cwd) {
+  const opts = cwd ? { cwd } : {};
+  let repo;
+  try {
+    repo = executeGhSafe(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], opts);
+  } catch (error) {
+    throw new Error(
+      `Could not determine the PR target repository to verify base branch '${base}' (${errorReason(error)}).`,
+      { cause: error }
+    );
+  }
+  try {
+    const host = apiHostname(cwd);
+    const apiArgs = ['api', `repos/${repo}/branches/${encodeURIComponent(base)}`, '-q', '.name'];
+    if (host) apiArgs.push('--hostname', host);
+    const actual = executeGhSafe(apiArgs, opts).trim();
+    if (actual !== base) {
+      throw new Error(
+        `Base branch '${base}' resolved to '${actual}' on ${repo}: it may have been renamed. ` +
+          'Pass the current name.'
+      );
+    }
+  } catch (error) {
+    if (error.message.startsWith(`Base branch '${base}' resolved`)) throw error;
+    throw new Error(
+      `Base branch '${base}' was not found on ${repo} (${errorReason(error)}). ` +
+        'Pass `baseBranch` explicitly or run `gh repo set-default`.',
+      { cause: error }
+    );
+  }
+}
+
+/**
+ * Resolve the branch a release PR should target.
+ *
+ * Order: explicit `base` option → the repository's default branch from GitHub.
+ * There is deliberately no silent fallback to a hard-coded branch name: a repo
+ * with only `master` or `main` must not be sent to a non-existent `develop`.
+ * @param {Object} options - { base, cwd }
+ * @returns {string} Base branch name
+ * @throws {Error} If no base can be determined
+ */
+function resolveBaseBranch(options = {}) {
+  if (options.base && String(options.base).trim()) {
+    const base = String(options.base).trim();
+    verifyBaseBranch(base, options.cwd);
+    return base;
+  }
+  let name;
+  try {
+    name = executeGhSafe(
+      ['repo', 'view', '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'],
+      options.cwd ? { cwd: options.cwd } : {}
+    ).trim();
+  } catch (error) {
+    throw new Error(
+      `Could not determine the PR base branch (${errorReason(error)}). ` +
+        'Pass `baseBranch` explicitly or run `gh auth login`.',
+      { cause: error }
+    );
+  }
+  if (!name) {
+    throw new Error(
+      'Could not determine the PR base branch: GitHub returned no default branch. Pass `baseBranch` explicitly.'
+    );
+  }
+  // In a fork clone gh can report the upstream default, so check the branch on origin too.
+  verifyBaseBranch(name, options.cwd);
+  return name;
+}
+
+/**
+ * GitHub repository that origin points at, as owner/name.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function originParts(cwd) {
+  try {
+    const url = execFileSync('git', ['remote', 'get-url', '--push', 'origin'], {
+      cwd,
       encoding: 'utf8',
     }).trim();
-  } catch (error) {
-    throw new Error(`GitHub CLI command failed: ${command}\n${error.message}`, { cause: error });
+    // Covers https, git@host:owner/repo, ssh://host:port/owner/repo and GHES hosts.
+    const match = url.match(
+      /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
+    );
+    return match ? { host: match[1], owner: match[2], repo: match[3] } : null;
+  } catch {
+    return null;
   }
+}
+
+/**
+ * GitHub repository that origin points at, as owner/name.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function originRepo(cwd) {
+  const parts = originParts(cwd);
+  return parts ? `${parts.owner}/${parts.repo}` : null;
 }
 
 /**
  * Create a pull request
  * @param {Object} options - { title, body, base, head, draft }
- * @returns {Object} { number, url, id } or null
+ * @param {Object} execOptions - Optional { cwd }
+ * @returns {Object} { number, url, id }
+ * @throws {Error} With the underlying reason if the base cannot be resolved or `gh pr create` fails
  */
-function createPullRequest(options = {}) {
-  try {
-    const {
-      title = '',
-      body = '',
-      base = 'develop',
-      head = '',
-      draft = false,
-    } = options;
+function createPullRequest(options = {}, execOptions = {}) {
+  const base = resolveBaseBranch({ base: options.base, cwd: execOptions.cwd });
+  const { title = '', body = '', head = '', draft = false } = options;
+  const opts = execOptions.cwd ? { cwd: execOptions.cwd } : {};
 
-    const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
-
-    if (body) {
-      args.push('--body', body);
+  // In a fork, gh resolves the head in the PR target (upstream), but the push went to
+  // origin. The CLI rejects `--head` for organisation-owned forks, so a fork PR is
+  // created through the REST API, which takes `owner:branch` for any owner.
+  const origin = originRepo(execOptions.cwd);
+  if (origin && !head.includes(':')) {
+    let target = null;
+    try {
+      target = executeGhSafe(
+        ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'],
+        opts
+      );
+    } catch {
+      // Keep the CLI path when the target cannot be named.
     }
-
-    if (draft) {
-      args.push('--draft');
+    if (target && target.toLowerCase() !== origin.toLowerCase()) {
+      const params = [
+        `repos/${target}/pulls`,
+        '-f',
+        `head=${origin.split('/')[0]}:${head}`,
+        '-f',
+        `base=${base}`,
+        '-f',
+        `title=${title}`,
+        '-f',
+        `body=${body}`,
+        // Required for cross-repository PRs when both repositories share an owner.
+        '-f',
+        `head_repo=${origin.split('/')[1]}`,
+      ];
+      if (draft) params.push('-F', 'draft=true');
+      const host = apiHostname(execOptions.cwd);
+      const apiArgs = ['api', ...params];
+      if (host) apiArgs.push('--hostname', host);
+      const output = executeGhSafe(apiArgs, execOptions);
+      let json = {};
+      try {
+        json = JSON.parse(output);
+      } catch {
+        // Fall through with the raw output.
+      }
+      return { number: json.number ?? null, url: json.html_url ?? output, id: json.number ?? null };
     }
-
-    const output = executeGhSafe(args);
-
-    // Parse output to extract PR number and URL
-    // GitHub CLI outputs the PR URL
-    const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
-    const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
-
-    return {
-      number,
-      url: output,
-      id: number,
-    };
-  } catch (error) {
-    return null;
   }
+
+  const args = ['pr', 'create', '--title', title, '--base', base, '--head', head];
+  if (body) args.push('--body', body);
+  if (draft) args.push('--draft');
+
+  const output = executeGhSafe(args, execOptions);
+  const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
+  const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
+  return { number, url: output, id: number };
 }
 
 /**
@@ -110,13 +274,7 @@ function mergePullRequest(prNumber, options = {}) {
  */
 function createGitHubRelease(options = {}) {
   try {
-    const {
-      tag = '',
-      title = '',
-      body = '',
-      draft = false,
-      prerelease = false,
-    } = options;
+    const { tag = '', title = '', body = '', draft = false, prerelease = false } = options;
 
     const args = ['release', 'create', tag];
 
@@ -139,9 +297,7 @@ function createGitHubRelease(options = {}) {
     const output = executeGhSafe(args);
 
     // Parse release URL from output
-    const urlMatch = output.match(
-      /https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\/[^\s]+/
-    );
+    const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\/[^\s]+/);
 
     return {
       id: tag,
@@ -172,9 +328,9 @@ function deleteGitHubRelease(releaseId) {
  */
 function getGitHubUser() {
   try {
-    const login = executeGh('api user -q .login');
-    const name = executeGh('api user -q .name');
-    const email = executeGh('api user -q .email');
+    const login = executeGhSafe(['api', 'user', '-q', '.login']);
+    const name = executeGhSafe(['api', 'user', '-q', '.name']);
+    const email = executeGhSafe(['api', 'user', '-q', '.email']);
 
     return { login, name, email };
   } catch {
@@ -257,7 +413,7 @@ function addPRComment(prNumber, comment) {
  */
 function isAuthenticated() {
   try {
-    executeGh('auth status');
+    executeGhSafe(['auth', 'status']);
     return true;
   } catch {
     return false;
@@ -266,7 +422,7 @@ function isAuthenticated() {
 
 module.exports = {
   executeGhSafe,
-  executeGh,
+  resolveBaseBranch,
   createPullRequest,
   mergePullRequest,
   createGitHubRelease,

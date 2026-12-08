@@ -94,8 +94,7 @@ module.exports = {
     // reports "must contain at least one test" for them, so `npm run test:cjs-node` runs them.
     '<rootDir>/agents/changelog-agent/includes/tests/changelogValidator.test.cjs',
     '<rootDir>/agents/changelog-agent/includes/tests/keepAChangelogParser.test.cjs',
-    '<rootDir>/agents/release-agent/includes/tests/repoDetector.test.cjs',
-    '<rootDir>/agents/release-agent/includes/tests/versionManager.test.cjs',
+    '<rootDir>/agents/release-agent/includes/tests/',
     '<rootDir>/scripts/workflows/changelog/__tests__/changelog-management.test.cjs',
     '<rootDir>/scripts/workflows/changelog/__tests__/checkout-pr-head.test.cjs',
     '<rootDir>/scripts/workflows/changelog/__tests__/merge-entries.test.cjs',
