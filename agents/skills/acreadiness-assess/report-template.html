@@ -221,6 +221,7 @@
       <pre style="overflow:auto;font-size:11px;color:#b8c0d2">{{rawJsonPretty}}</pre>
     </details>
     <!-- rawJsonCompact: JSON-escape </script; rawJsonPretty: HTML-escape. See the reporter's escaping rules. -->
+    <!-- nosemgrep: generic.html-templates.security.var-in-script-tag.var-in-script-tag -- application/json is not executed, and the reporter escapes </ before insertion -->
     <script type="application/json" id="raw-data">{{rawJsonCompact}}</script>
   </main>
 
