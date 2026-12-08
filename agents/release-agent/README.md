@@ -25,15 +25,15 @@ The Release Agent automates the release preparation workflow (Phase 1):
 2. **Validate** version consistency across all version files
 3. **Bump** versions (major/minor/patch) across all files
 4. **Commit** version changes with proper messaging
-5. **Create PR** to develop branch with version bumps
+5. **Push** the version-bump commit to origin, then **Create PR** against `baseBranch` or the repository's default branch (no hard-coded `develop`)
 
 **Phase 2 (planned):** Create PR to main, tag, and GitHub release
 
 Supports:
 
 - Control-plane repositories (`.github` with VERSION + package.json)
-- WordPress plugins (plugin header + readme.txt + VERSION)
-- WordPress themes (style.css header + VERSION)
+- WordPress plugins (plugin header required; `readme.txt` and `VERSION` optional)
+- WordPress themes (`style.css` header required; `VERSION` and `readme.txt` optional)
 
 ## Architecture
 
@@ -457,7 +457,7 @@ if (validation.isValid) {
 
 ## Error Handling
 
-All functions return null or false on failure. Check the agent result `status` field:
+`releaseWorkflow()` reports failure in its result; the GitHub helpers (`createPullRequest()`, `resolveBaseBranch()`) throw instead, so call them directly inside a try/catch. Check the agent result `status` field:
 
 ```javascript
 const result = await releaseWorkflow({ scope: 'patch' });

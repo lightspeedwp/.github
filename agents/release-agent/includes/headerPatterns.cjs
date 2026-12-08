@@ -22,7 +22,8 @@ const HEADER_PREFIX_SOURCE = '[ \\t]*(?:<\\?php)?[ \\t\\/*#@]*';
  * @returns {RegExp}
  */
 function headerFieldRe(field, tail = '') {
-  return new RegExp(`^(${HEADER_PREFIX_SOURCE}${field}:[ \\t]*)${tail}`, 'im');
+  // `^` with the m flag would also match after U+2028/U+2029; WordPress matches after \n only.
+  return new RegExp(`(?:^|(?<=\\n))(${HEADER_PREFIX_SOURCE}${field}:[ \\t]*)${tail}`, 'i');
 }
 
 module.exports = { HEADER_SCAN_BYTES, HEADER_PREFIX_SOURCE, headerFieldRe };

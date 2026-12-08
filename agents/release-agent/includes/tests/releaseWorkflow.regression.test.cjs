@@ -14,6 +14,7 @@ const agent = require('../../release.agent.js');
 const versionManager = require('../versionManager.cjs');
 
 const sh = (cmd, cwd) => cp.execSync(cmd, { cwd, stdio: 'pipe', encoding: 'utf8' });
+const git = (args, cwd) => cp.execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf8' });
 
 let tmp;
 let ghLog;
@@ -22,11 +23,17 @@ const originalGitConfig = {
   global: process.env.GIT_CONFIG_GLOBAL,
   nosystem: process.env.GIT_CONFIG_NOSYSTEM,
 };
+const originalSim = {
+  failPr: process.env.SIM_FAIL_PR,
+  prRemote: process.env.SIM_PR_REMOTE,
+};
 
 before(() => {
   // Ignore a developer's core.hooksPath and other global Git settings.
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
+  delete process.env.SIM_FAIL_PR;
+  delete process.env.SIM_PR_REMOTE;
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-agent-regression-'));
   fs.mkdirSync(path.join(tmp, 'bin'));
   ghLog = path.join(tmp, 'gh.log');
@@ -53,7 +60,7 @@ case "$1 $2" in
     local_sha=$(git rev-parse HEAD)
     at_head=0
     [ -n "$remote_sha" ] && [ "$remote_sha" = "$local_sha" ] && at_head=1
-    echo "pr-create base=$(echo "$*" | sed 's/.*--base \\([^ ]*\\).*/\\1/') remote_has_branch=$remote remote_at_head=$at_head" >> "${ghLog}"
+    echo "pr-create base=$(echo "$*" | sed 's/.*--base \\([^ ]*\\).*/\\1/') head=$(echo "$*" | sed 's/.*--head \\([^ ]*\\).*/\\1/') remote_has_branch=$remote remote_at_head=$at_head" >> "${ghLog}"
     echo "https://github.com/x/y/pull/7" ;;
 esac
 `,
@@ -68,6 +75,10 @@ after(() => {
   else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
   if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
   else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
+  if (originalSim.failPr === undefined) delete process.env.SIM_FAIL_PR;
+  else process.env.SIM_FAIL_PR = originalSim.failPr;
+  if (originalSim.prRemote === undefined) delete process.env.SIM_PR_REMOTE;
+  else process.env.SIM_PR_REMOTE = originalSim.prRemote;
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -76,25 +87,26 @@ function makeRepo(name, files, branch = 'master', releaseBranch = 'release/x') {
   const root = path.join(tmp, name);
   const bare = path.join(tmp, `${name}.git`);
   fs.mkdirSync(root);
-  sh(`git init -q --bare -b ${branch} "${bare}"`);
-  sh(`git init -q -b ${branch}`, root);
-  sh(
-    'git config user.email t@example.com && git config user.name T && git config commit.gpgsign false',
-    root
-  );
+  git(['init', '-q', '--bare', '-b', branch, bare]);
+  git(['init', '-q', '-b', branch], root);
+  git(['config', 'user.email', 't@example.com'], root);
+  git(['config', 'user.name', 'T'], root);
+  git(['config', 'commit.gpgsign', 'false'], root);
   for (const [file, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), content);
   }
-  sh(`git add -A && git commit -qm init && git remote add origin "${bare}"`, root);
-  sh(`git push -q origin ${branch}`, root);
-  if (releaseBranch) sh(`git checkout -q -b ${releaseBranch}`, root);
+  git(['add', '-A'], root);
+  git(['commit', '-qm', 'init'], root);
+  git(['remote', 'add', 'origin', bare], root);
+  git(['push', '-q', 'origin', branch], root);
+  if (releaseBranch) git(['checkout', '-q', '-b', releaseBranch], root);
   process.env.SIM_DEFAULT_BRANCH = branch;
   return { root, bare };
 }
 
 const lastCommitDiff = (root, file) =>
-  sh(`git diff HEAD~1 HEAD -- ${file}`, root)
+  git(['diff', 'HEAD~1', 'HEAD', '--', file], root)
     .split('\n')
     .filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l));
 
@@ -192,7 +204,7 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.equal(result.status, 'success', result.message);
     assert.match(
       fs.readFileSync(ghLog, 'utf8'),
-      /pr-create base=master remote_has_branch=1 remote_at_head=1/
+      /pr-create base=master head=release\/x remote_has_branch=1 remote_at_head=1/
     );
     assert.match(sh('git branch --list release/x', bare), /release\/x/);
   });
@@ -244,7 +256,7 @@ describe('release agent regressions (GIT-3060)', () => {
     });
     sh('git branch trunk', bare);
     const target = path.join(tmp, 'target.git');
-    sh(`git init -q --bare "${target}"`);
+    git(['init', '-q', '--bare', target]);
     process.env.SIM_PR_REMOTE = target;
     try {
       const before = sh('git rev-parse HEAD', root);

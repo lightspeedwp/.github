@@ -10,7 +10,10 @@ const { HEADER_SCAN_BYTES, headerFieldRe } = require('./headerPatterns.cjs');
 
 // Anchored to the start of a line so only the real header field matches, and the
 // prefix (comment markers, indentation, WordPress's `@`) is captured so it is preserved on write.
-const HEADER_VERSION_RE = headerFieldRe('Version', '([^\\r\\n]*?)(?=[ \\t]*(?:\\?>|\\*\\/|\\r?$))');
+const HEADER_VERSION_RE = headerFieldRe(
+  'Version',
+  '([^\\r\\n]*?)(?=[ \\t]*(?:\\?>|\\*\\/|\\r?\\n|\\r|$))'
+);
 // Version constants that describe something other than the plugin release.
 const NON_PLUGIN_CONSTANT_RE = /(^|_)(DB|API|SCHEMA|MIN|MAX|PHP|WP|MYSQL|REST)(_|$)/;
 const README_TAG_RE = /^([ \t]*Stable[ \t]+tag[ \t]*:[ \t]*)([^\r\n]*)/im;
@@ -32,7 +35,7 @@ function readValidOrNull(value) {
 function readRawPackageJsonVersion(filePath) {
   try {
     const json = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    if (json.version === undefined || json.version === null) return null;
+    if (json.version === undefined) return null;
     // Non-strings are shown as found (for the error), but never accepted as a version.
     return typeof json.version === 'string' ? json.version : JSON.stringify(json.version);
   } catch {
@@ -54,13 +57,11 @@ function readRawHeaderVersion(filePath, bytes) {
     const match = content.match(HEADER_VERSION_RE);
     if (!match) return null;
     const end = match.index + match[0].length;
-    // A value ending at the window edge may be cut: the next byte can continue it.
-    if (
-      end >= content.length &&
-      buffer.length > bytes &&
-      /[0-9A-Za-z.+-]/.test(String.fromCharCode(buffer[bytes]))
-    ) {
-      return null;
+    // A value ending at the window edge is accepted only if the file continues with a
+    // terminator: otherwise the field may be cut and the value only looks complete.
+    if (end >= content.length && buffer.length > bytes) {
+      const rest = buffer.subarray(bytes, bytes + 32).toString('latin1');
+      if (!/^[ \t]*(?:[\r\n]|\*\/|\?>)/.test(rest)) return null;
     }
     return match[2].trim();
   } catch {
@@ -572,9 +573,15 @@ function maskPhpNonCode(content) {
       if (state === 'double' && ch === '{' && next === '$') {
         let depth = 0;
         let k = i;
+        let inner = null;
         do {
-          if (content[k] === '{') depth += 1;
-          else if (content[k] === '}') depth -= 1;
+          const c = content[k];
+          if (inner) {
+            if (c === '\\') k += 1;
+            else if (c === inner) inner = null;
+          } else if (c === '"' || c === "'") inner = c;
+          else if (c === '{') depth += 1;
+          else if (c === '}') depth -= 1;
           k += 1;
         } while (k < content.length && depth > 0);
         for (let q = i; q < k; q++) if (content[q] !== '\n') out[q] = ' ';
@@ -707,13 +714,19 @@ function findPluginVersionConstant(filePath, previousVersion) {
   // A constant named after the plugin file is the plugin's own even when its name contains a word
   // the exclusion list reserves (wp-example.php -> WP_EXAMPLE_VERSION). Ownership is resolved first;
   // the exclusions only drop other WordPress requirement constants.
-  const named = content.match(
-    /define\s*\(\s*(?:value\s*:\s*[^,)]*,\s*)?constant_name\s*:\s*(['"])([A-Z0-9_]*_VERSION)\1/i
-  );
-  if (named && maskPhpNonCode(content)[named.index] === content[named.index]) {
-    throw new Error(
-      `${path.basename(filePath)}: define() with named arguments for ${named[2]} is not supported; use positional arguments`
-    );
+  const namedMask = maskPhpNonCode(content);
+  for (const call of content.matchAll(/define\s*\(\s*([^)]*)\)/gi)) {
+    const args = call[1];
+    if (!/constant_name\s*:/i.test(args)) continue;
+    if (namedMask[call.index] !== content[call.index]) continue;
+    const named = args.match(/constant_name\s*:\s*(['"])([A-Z0-9_]*_VERSION)\1/i);
+    const value = args.match(/value\s*:\s*(['"])([^'"]*)\2/i);
+    if (!named || !value || value[2] !== previousVersion) continue;
+    if (isOwnedName(named[2], true) || !NON_PLUGIN_CONSTANT_RE.test(named[2])) {
+      throw new Error(
+        `${path.basename(filePath)}: define() with named arguments for ${named[2]} is not supported; use positional arguments`
+      );
+    }
   }
   const candidates = [
     ...new Set(
