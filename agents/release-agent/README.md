@@ -25,15 +25,32 @@ The Release Agent automates the release preparation workflow (Phase 1):
 2. **Validate** version consistency across all version files
 3. **Bump** versions (major/minor/patch) across all files
 4. **Commit** version changes with proper messaging
-5. **Create PR** to develop branch with version bumps
+5. **Push** the version-bump commit to origin, then **Create PR** against `baseBranch` or the repository's default branch (no hard-coded `develop`)
 
 **Phase 2 (planned):** Create PR to main, tag, and GitHub release
+
+```mermaid
+flowchart TD
+  accTitle: Release workflow
+  accDescr: Detect the repository type, validate versions, resolve and verify the PR base, preflight, bump, commit, push, and open the PR.
+  A[Detect repo type] --> B[Detect version files]
+  B --> C[Validate version consistency]
+  C -->|invalid| X[Fail before writing]
+  C -->|valid| D[Resolve PR base and verify it on the PR target]
+  D --> E[Preflight constants and header window]
+  E --> F[Bump versions]
+  F --> G[Stage and commit]
+  G --> H[Push release branch]
+  H --> I[Create PR against the resolved base]
+```
+
+Text alternative: detect the repository type, detect the version files, validate that they agree (stop on a mismatch), resolve the pull request base and verify it on the target repository, preflight the version constants and the header window, bump the versions, stage and commit, push the release branch, then create the pull request against the resolved base.
 
 Supports:
 
 - Control-plane repositories (`.github` with VERSION + package.json)
-- WordPress plugins (plugin header + readme.txt + VERSION)
-- WordPress themes (style.css header + VERSION)
+- WordPress plugins (plugin header required; `readme.txt` and `VERSION` optional)
+- WordPress themes (`style.css` header required; `VERSION` and `readme.txt` optional)
 
 ## Architecture
 
@@ -122,11 +139,11 @@ repository/
 
 **Required files:**
 
-- `VERSION` — Plain text version file
-- `{plugin}.php` — PHP file with plugin header
+- `{plugin}.php` — PHP file with plugin header (`Plugin Name`, `Version`)
 
 **Optional files:**
 
+- `VERSION` — Plain text version file (kept in step when present)
 - `readme.txt` — Plugin readme with "Stable tag: X.Y.Z"
 - `package.json` — npm package manifest
 
@@ -146,11 +163,12 @@ my-plugin/
 
 **Required files:**
 
-- `VERSION` — Plain text version file
-- `style.css` — CSS file with theme header
+- `style.css` — CSS file with theme header (`Theme Name`, `Version`)
 
 **Optional files:**
 
+- `VERSION` — Plain text version file (kept in step when present)
+- `readme.txt` — bumped only when it has a valid `Stable tag`
 - `package.json` — npm package manifest
 
 **Example:**
@@ -242,7 +260,7 @@ Versions follow SemVer (X.Y.Z):
 
 Main release orchestrator.
 
-**Parameters:**
+**Configuration options:**
 
 ```javascript
 {
@@ -250,6 +268,7 @@ Main release orchestrator.
   dryRun: boolean,                      // Default: false
   message: string,                      // Release message (optional)
   repoRoot: string,                     // Default: process.cwd()
+  baseBranch: string,                   // PR base (optional; default: GitHub's default branch)
 }
 ```
 
@@ -359,7 +378,8 @@ GitHub API operations: PRs, releases.
 
 **Key functions:**
 
-- `createPullRequest(options)` — Create PR
+- `resolveBaseBranch({ base, cwd })` — PR base: explicit `base`, else the repo's default branch from GitHub; throws if neither is available (no hard-coded fallback)
+- `createPullRequest(options)` — Create PR; throws with the underlying reason on failure
 - `mergePullRequest(prNumber)` — Merge PR
 - `createGitHubRelease(options)` — Create release
 - `getGitHubUser()` — Get authenticated user
@@ -455,7 +475,7 @@ if (validation.isValid) {
 
 ## Error Handling
 
-All functions return null or false on failure. Check the agent result `status` field:
+`releaseWorkflow()` reports failure in its result; the GitHub helpers (`createPullRequest()`, `resolveBaseBranch()`) throw instead, so call them directly inside a try/catch. Check the agent result `status` field:
 
 ```javascript
 const result = await releaseWorkflow({ scope: 'patch' });
@@ -473,12 +493,16 @@ if (result.status === 'failed') {
 Ensure your repo has the required version files:
 
 - Control-plane: `VERSION` + `.github/` directory
-- Plugin: `VERSION` + `{plugin}.php` with plugin header
-- Theme: `VERSION` + `style.css` with theme header
+- Plugin: `{plugin}.php` with a `Plugin Name` header (a `VERSION` file is optional)
+- Theme: `style.css` with a `Theme Name` header (a `VERSION` file is optional)
 
-### "Version mismatch"
+### "Version check failed"
 
-All version files must contain the same version. Run `validateRelease()` to see which files are inconsistent.
+Every version file must hold the same valid SemVer (`MAJOR.MINOR.PATCH`); a `readme.txt` Stable tag that is not a version (such as `trunk`) is ignored rather than treated as a version file. The message names each file, the value found and the expected format, for example `package.json: "1.0" is not valid SemVer` or `package.json: no version found`. Fix the named file, or run `validateRelease()` to list all of them.
+
+### "Refusing to release from the base branch"
+
+Create a release branch first. The agent resolves the PR base (`baseBranch` option, else the repository's default branch) and stops before changing or committing anything if you are on it. A dry run returns before this check, so it can report success on the base branch.
 
 ### "Working tree has uncommitted changes"
 

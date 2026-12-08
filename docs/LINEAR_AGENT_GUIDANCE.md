@@ -109,7 +109,7 @@ Where things live in that repository:
 Conventions specific to that repository:
 
 - Tests sit in a __tests__/ directory beside the code they cover, or in tests/. Jest is the runner. There is no typecheck script; TypeScript is present only as an ESLint parser dependency.
-- Executable code is Node.js on Node 24.20.0, pinned by .nvmrc, with npm and a committed package-lock.json.
+- Executable code is Node.js on Node 26.14.0, pinned by .nvmrc, with npm and a committed package-lock.json.
 - Documentation is Markdown with YAML frontmatter, validated against .schemas/frontmatter.schema.json.
 
 Linear integration, if the question is about it:
