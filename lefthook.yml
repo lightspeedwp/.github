@@ -4,6 +4,9 @@ pre-commit:
   jobs:
     - name: lint-staged
       run: npx lint-staged
+    - name: agent-frontmatter
+      glob: 'agents/*.agent.md'
+      run: node scripts/validation/validate-agent-frontmatter.js
     - name: semgrep
       glob: '*.{js,cjs,mjs,ts,tsx,json,yml,yaml,sh,php,html}'
       run: semgrep scan --config p/security-audit --config p/secrets --metrics=off -j 2 {staged_files}
