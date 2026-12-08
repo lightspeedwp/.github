@@ -174,7 +174,10 @@ describe('header scan window and ownership edge cases', () => {
       f,
       "<?php\ndefine( 'P_VERSION', /* source */ compute_version() );\ndefine( 'P_DB_VERSION', /* schema */ '1.0.0' );\n"
     );
-    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), null);
+    assert.throws(
+      () => versionManager.findPluginVersionConstant(f, '1.0.0'),
+      /P_VERSION is declared with a value that cannot be read as a literal version/
+    );
   });
 
   it('finds a version constant in a const declaration list', () => {
@@ -282,7 +285,10 @@ define( 'WP_EXAMPLE_VERSION', '1.0.0' );
   it('does not treat a concatenated const initialiser as the version', () => {
     const f = path.join(dir, 'p.php');
     fs.writeFileSync(f, "<?php\nconst P_VERSION = '1.0.0' . '-dev';\n");
-    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), null);
+    assert.throws(
+      () => versionManager.findPluginVersionConstant(f, '1.0.0'),
+      /P_VERSION is declared with a value that cannot be read as a literal version/
+    );
   });
 
   it('ends a line comment at a carriage return', () => {

@@ -121,6 +121,22 @@ define( 'P_VERSION', b'1.0.0' );
       'P_VERSION',
     ],
     [
+      'imported define alias',
+      `<?php
+use function define as release_version;
+release_version( 'P_VERSION', '1.0.0' );
+`,
+      'P_VERSION',
+    ],
+    [
+      'namespaced duplicate const',
+      `<?php
+namespace Vendor { const P_VERSION = '1.0.0'; }
+namespace { const P_VERSION = '1.0.0'; }
+`,
+      'THROWS',
+    ],
+    [
       'trailing comma',
       `<?php
 define( 'P_VERSION', '1.0.0', );
@@ -186,7 +202,7 @@ $obj->define( 'P_VERSION', '1.0.0' );
       `<?php
 const P_VERSION = '1.0.0' . '-dev';
 `,
-      null,
+      'THROWS',
     ],
   ];
 
@@ -196,6 +212,13 @@ const P_VERSION = '1.0.0' . '-dev';
       fs.writeFileSync(file, php);
       if (expected === null) {
         assert.equal(versionManager.findPluginVersionConstant(file, '1.0.0'), null);
+        return;
+      }
+      if (expected === 'THROWS') {
+        assert.throws(
+          () => versionManager.findPluginVersionConstant(file, '1.0.0'),
+          /cannot (be read as a literal version|tell which)/
+        );
         return;
       }
       assert.equal(versionManager.findPluginVersionConstant(file, '1.0.0'), expected);

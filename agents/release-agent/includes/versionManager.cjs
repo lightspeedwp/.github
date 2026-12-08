@@ -525,24 +525,6 @@ function writeVersionToThemeFile(filePath, version) {
 }
 
 /**
- * Walk every node in a php-parser AST.
- * @param {Object} node
- * @param {(node: Object) => void} visit
- */
-function walkAst(node, visit) {
-  if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) {
-    for (const child of node) walkAst(child, visit);
-    return;
-  }
-  if (node.kind) visit(node);
-  for (const [key, value] of Object.entries(node)) {
-    if (key === 'loc' || key === 'leadingComments' || key === 'trailingComments') continue;
-    walkAst(value, visit);
-  }
-}
-
-/**
  * Contents of a quoted string literal, with the span between its quotes.
  * @param {Object} node
  * @returns {{value: string, start: number, end: number}|null}
@@ -566,7 +548,7 @@ function stringLiteral(node) {
  * Version-constant declarations in code: define() calls and const statements.
  * The parser ignores comments, strings, heredocs, backticks and inline HTML.
  * @param {string} content - PHP source
- * @returns {Array<{name: string, value: string, index: number, start: number, end: number}>}
+ * @returns {Array<{name: string, identity: string, value: string|null, index: number, start: number, end: number}>}
  */
 function versionConstantMatches(content) {
   let ast;
@@ -576,34 +558,63 @@ function versionConstantMatches(content) {
     return [];
   }
   const matches = [];
-  const push = (name, literal, index) => {
-    if (!name || !literal || !/_VERSION$/.test(name)) return;
+  // PHP function names are case-insensitive and `use function define as x` imports it.
+  const defineNames = new Set(['define']);
+  for (const m of content.matchAll(/use\s+function\s+define\s+as\s+([a-z_][a-z0-9_]*)/gi)) {
+    defineNames.add(m[1].toLowerCase());
+  }
+  const push = (name, literal, index, namespace = '') => {
+    if (!name || !/_VERSION$/.test(name)) return;
     matches.push({
       name,
-      value: literal.value,
+      identity: namespace ? `${namespace}\\${name}` : name,
+      value: literal ? literal.value : null,
       index,
-      start: literal.start,
-      end: literal.end,
+      start: literal ? literal.start : index,
+      end: literal ? literal.end : index,
     });
   };
-  walkAst(ast, (node) => {
-    const callName = String(node.what?.name ?? '')
-      .replace(/^\\+/, '')
-      .toLowerCase();
-    if (node.kind === 'call' && callName === 'define') {
-      const args = node.arguments ?? [];
-      const named = (key) => args.find((a) => a.kind === 'namedargument' && a.name === key)?.value;
-      const positional = args.filter((a) => a.kind !== 'namedargument');
-      const name = stringLiteral(named('constant_name') ?? positional[0]);
-      const value = stringLiteral(named('value') ?? positional[1]);
-      if (name && value) push(name.value, value, node.loc.start.offset);
+  const visit = (node, namespace) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child, namespace);
+      return;
+    }
+    if (node.kind === 'namespace') {
+      const name = String(node.name ?? '');
+      for (const child of node.children ?? []) visit(child, name);
+      return;
+    }
+    if (node.kind === 'call') {
+      const callName = String(node.what?.name ?? '')
+        .replace(/^\\+/, '')
+        .toLowerCase();
+      if (defineNames.has(callName)) {
+        const args = node.arguments ?? [];
+        const named = (key) =>
+          args.find((a) => a.kind === 'namedargument' && a.name === key)?.value;
+        const positional = args.filter((a) => a.kind !== 'namedargument');
+        const name = stringLiteral(named('constant_name') ?? positional[0]);
+        if (name)
+          push(name.value, stringLiteral(named('value') ?? positional[1]), node.loc.start.offset);
+      }
     }
     if (node.kind === 'constantstatement') {
       for (const constant of node.constants ?? []) {
-        push(constant.name?.name, stringLiteral(constant.value), constant.loc?.start.offset ?? 0);
+        push(
+          constant.name?.name,
+          stringLiteral(constant.value),
+          constant.loc?.start.offset ?? 0,
+          namespace
+        );
       }
     }
-  });
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'loc' || key === 'leadingComments' || key === 'trailingComments') continue;
+      visit(value, namespace);
+    }
+  };
+  visit(ast, '');
   return matches;
 }
 
@@ -649,20 +660,32 @@ function findPluginVersionConstant(filePath, previousVersion) {
   // A constant named after the plugin file is the plugin's own even when its name contains a word
   // the exclusion list reserves (wp-example.php -> WP_EXAMPLE_VERSION). Ownership is resolved first;
   // the exclusions only drop other WordPress requirement constants.
+  const all = versionConstantMatches(content);
+  const short = (identity) => identity.slice(identity.lastIndexOf('\\') + 1);
+
+  // An owned constant whose value is not a literal cannot be checked or bumped safely.
+  const unresolved = all.filter((m) => m.value === null && isOwnedName(m.name, true));
+  if (unresolved.length > 0) {
+    throw new Error(
+      `${path.basename(filePath)}: ${unresolved.map((m) => m.identity).join(', ')} is declared with a ` +
+        'value that cannot be read as a literal version; set a literal version or bump it manually'
+    );
+  }
+
   const candidates = [
     ...new Set(
-      versionConstantMatches(content)
+      all
         .filter(
           (m) =>
             m.value === previousVersion &&
             (isOwnedName(m.name, true) || !NON_PLUGIN_CONSTANT_RE.test(m.name))
         )
-        .map((m) => m.name)
+        .map((m) => m.identity)
     ),
   ];
   if (candidates.length === 0) return null;
 
-  const owned = candidates.filter((name) => isOwnedName(name));
+  const owned = candidates.filter((identity) => isOwnedName(short(identity)));
   if (owned.length === 1) return owned[0];
   const expected = `${slugParts.join('_')}_VERSION`;
   if (candidates.length === 1) {
@@ -691,7 +714,7 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
   const content = fs.readFileSync(filePath, 'utf8');
   // Replace from the end so earlier offsets stay valid.
   const matches = versionConstantMatches(content)
-    .filter((m) => m.name === target && m.value === previousVersion)
+    .filter((m) => m.identity === target && m.value === previousVersion)
     .sort((a, b) => b.start - a.start);
   let updated = content;
   for (const m of matches) {

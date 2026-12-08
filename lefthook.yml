@@ -16,4 +16,4 @@ pre-commit:
           echo "Semgrep is required for pre-commit. Install it with 'pipx install semgrep' or see https://semgrep.dev/docs/getting-started/" >&2
           exit 1
         fi
-        semgrep scan --config p/security-audit --config p/secrets --metrics=off -j 2 {staged_files}
+        semgrep scan --config p/security-audit --config p/secrets --metrics=off --error -j 2 {staged_files}

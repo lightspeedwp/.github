@@ -56,7 +56,7 @@ function verifyBaseBranch(base, cwd) {
   try {
     const host = originParts(cwd)?.host;
     const apiArgs = ['api', `repos/${repo}/branches/${encodeURIComponent(base)}`, '-q', '.name'];
-    if (host && host.toLowerCase() !== 'github.com') apiArgs.push('--hostname', host);
+    if (host) apiArgs.push('--hostname', host);
     const actual = executeGhSafe(apiArgs, opts).trim();
     if (actual !== base) {
       throw new Error(
@@ -188,7 +188,7 @@ function createPullRequest(options = {}, execOptions = {}) {
       if (draft) params.push('-F', 'draft=true');
       const host = originParts(execOptions.cwd)?.host;
       const apiArgs = ['api', ...params];
-      if (host && host.toLowerCase() !== 'github.com') apiArgs.push('--hostname', host);
+      if (host) apiArgs.push('--hostname', host);
       const output = executeGhSafe(apiArgs, execOptions);
       let json = {};
       try {
