@@ -26,11 +26,13 @@ const originalGitConfig = {
   global: process.env.GIT_CONFIG_GLOBAL,
   nosystem: process.env.GIT_CONFIG_NOSYSTEM,
 };
+const originalSim = { failPr: process.env.SIM_FAIL_PR };
 
 before(() => {
   // Ignore a developer's core.hooksPath and other global Git settings.
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
+  delete process.env.SIM_FAIL_PR;
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'git3060-repro-'));
   fs.mkdirSync(path.join(tmp, 'bin'));
   ghLog = path.join(tmp, 'gh.log');
@@ -70,6 +72,8 @@ after(() => {
   else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
   if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
   else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
+  if (originalSim.failPr === undefined) delete process.env.SIM_FAIL_PR;
+  else process.env.SIM_FAIL_PR = originalSim.failPr;
   delete process.env.GH_LOG;
   fs.rmSync(tmp, { recursive: true, force: true });
 });

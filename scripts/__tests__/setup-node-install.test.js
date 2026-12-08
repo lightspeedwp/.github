@@ -8,6 +8,13 @@ const { spawnSync } = require('child_process');
 
 jest.setTimeout(60000);
 
+// One source for the pinned version: a future bump changes .nvmrc only.
+const pinnedNodeVersion = fs.readFileSync(path.join(__dirname, '../../.nvmrc'), 'utf8').trim();
+const nodeMajor = pinnedNodeVersion.split('.')[0];
+// A different patch version makes install_node attempt the download, which the
+// shims below fail, so the existing-install recovery path is exercised.
+const fixtureNodeVersion = `${nodeMajor}.1.0`;
+
 const SETUP = path.join(__dirname, '..', '..', '.claude', 'cloud', 'setup.sh');
 
 /**
@@ -27,11 +34,9 @@ function runInstallNode({ existingNode }) {
   if (existingNode) {
     // The function looks in ${dir}/bin/node, and ${dir} is keyed by major version,
     // so the fixture has to be at node<major>/bin/node.
-    const dir = path.join(opt, 'node26');
+    const dir = path.join(opt, `node${nodeMajor}`);
     fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
-    // A different patch version makes install_node attempt the download, which the
-    // shims below fail, so the existing-install recovery path is exercised.
-    fs.writeFileSync(path.join(dir, 'bin', 'node'), '#!/bin/sh\necho v26.1.0\n');
+    fs.writeFileSync(path.join(dir, 'bin', 'node'), `#!/bin/sh\necho v${fixtureNodeVersion}\n`);
     fs.chmodSync(path.join(dir, 'bin', 'node'), 0o755);
   }
 
@@ -58,7 +63,7 @@ function runInstallNode({ existingNode }) {
   }
   const harness = `#!/bin/bash
 set -uo pipefail
-NODE_VERSION="26.14.0"
+NODE_VERSION="${pinnedNodeVersion}"
 log() { echo "LOG: $1"; }
 ${body}
 install_node
@@ -127,7 +132,7 @@ describe('the setup script links Node only when there is one', () => {
       // the log line reports the version that actually exists.
       expect(out).toMatch(/install failed; keeping the existing install/);
       expect(out).toMatch(/is the default/);
-      expect(out).toMatch(/Node v26\.1\.0 is the default/);
+      expect(out).toMatch(`Node v${fixtureNodeVersion} is the default`);
       expect(links).toContain('node');
       expect(dangling).toEqual([]);
     } finally {

@@ -569,6 +569,18 @@ function stringLiteral(node) {
 }
 
 /**
+ * Whether a node declares the function define().
+ * @param {Object} node
+ * @returns {boolean}
+ */
+function isDefineFunction(node) {
+  return (
+    node?.kind === 'function' &&
+    String(node.name?.name ?? node.name ?? '').toLowerCase() === 'define'
+  );
+}
+
+/**
  * Version-constant declarations in code: define() calls and const statements.
  * The parser ignores comments, strings, heredocs, backticks and inline HTML.
  * @param {string} content - PHP source
@@ -597,15 +609,12 @@ function versionConstantMatches(content) {
       return;
     }
     if (node.kind === 'namespace') {
-      for (const child of node.children ?? []) collectImports(child, node);
+      for (const child of node.children ?? []) {
+        // Only an unconditional (top-level) declaration shadows the built-in.
+        if (isDefineFunction(child)) localDefine.add(node);
+        collectImports(child, node);
+      }
       return;
-    }
-    if (
-      node.kind === 'function' &&
-      String(node.name?.name ?? node.name ?? '').toLowerCase() === 'define'
-    ) {
-      // An unqualified define() in this namespace resolves to the local function.
-      localDefine.add(scope);
     }
     if (node.kind === 'usegroup' && node.type === 'function') {
       const group = String(node.name ?? '');
@@ -624,6 +633,7 @@ function versionConstantMatches(content) {
     }
   };
   collectImports(ast);
+  for (const child of ast.children ?? []) if (isDefineFunction(child)) localDefine.add(null);
   const push = (name, literal, index, scope = null) => {
     if (!name || !/_VERSION$/.test(name)) return;
     const namespace = scope ? String(scope.name ?? '') : '';
@@ -660,9 +670,9 @@ function versionConstantMatches(content) {
         const named = (key) =>
           args.find((a) => a.kind === 'namedargument' && a.name === key)?.value;
         const positional = args.filter((a) => a.kind !== 'namedargument');
-        const name = stringLiteral(named('constant_name') ?? positional[0]);
-        if (name)
-          push(name.value, stringLiteral(named('value') ?? positional[1]), node.loc.start.offset);
+        const nameNode = named('constant_name') ?? positional[0];
+        const name = nameNode?.kind === 'string' ? nameNode.value : null;
+        if (name) push(name, stringLiteral(named('value') ?? positional[1]), node.loc.start.offset);
       }
     }
     if (node.kind === 'constantstatement') {

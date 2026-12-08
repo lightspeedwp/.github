@@ -44,6 +44,8 @@ flowchart TD
   H --> I[Create PR against the resolved base]
 ```
 
+Text alternative: detect the repository type, detect the version files, validate that they agree (stop on a mismatch), resolve the pull request base and verify it on the target repository, preflight the version constants and the header window, bump the versions, stage and commit, push the release branch, then create the pull request against the resolved base.
+
 Supports:
 
 - Control-plane repositories (`.github` with VERSION + package.json)
