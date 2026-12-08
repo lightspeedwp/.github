@@ -37,6 +37,34 @@ function errorReason(error) {
 }
 
 /**
+ * Real host behind an SSH alias such as `github-work` (HostName in ~/.ssh/config).
+ * @param {string} host
+ * @returns {string}
+ */
+function resolveApiHost(host) {
+  try {
+    const out = execFileSync('ssh', ['-G', host], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const match = out.match(/^hostname[ \t]+(\S+)/im);
+    return match ? match[1] : host;
+  } catch {
+    return host;
+  }
+}
+
+/**
+ * API host for the checkout's origin, with SSH aliases resolved.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function apiHostname(cwd) {
+  const host = originParts(cwd)?.host;
+  return host ? resolveApiHost(host) : null;
+}
+
+/**
  * Verify a branch exists on origin, or on the repository gh targets for the PR.
  * @param {string} base
  * @param {string} [cwd]
@@ -54,7 +82,7 @@ function verifyBaseBranch(base, cwd) {
     );
   }
   try {
-    const host = originParts(cwd)?.host;
+    const host = apiHostname(cwd);
     const apiArgs = ['api', `repos/${repo}/branches/${encodeURIComponent(base)}`, '-q', '.name'];
     if (host) apiArgs.push('--hostname', host);
     const actual = executeGhSafe(apiArgs, opts).trim();
@@ -186,7 +214,7 @@ function createPullRequest(options = {}, execOptions = {}) {
         `head_repo=${origin.split('/')[1]}`,
       ];
       if (draft) params.push('-F', 'draft=true');
-      const host = originParts(execOptions.cwd)?.host;
+      const host = apiHostname(execOptions.cwd);
       const apiArgs = ['api', ...params];
       if (host) apiArgs.push('--hostname', host);
       const output = executeGhSafe(apiArgs, execOptions);

@@ -582,7 +582,12 @@ function versionConstantMatches(content) {
   }
   const matches = [];
   // PHP function names are case-insensitive and `use function define as x` imports it.
-  const defineNames = new Set(['define']);
+  // A `use function` import applies only inside its own namespace block.
+  const defineNames = new Map();
+  const namesFor = (namespace) => {
+    if (!defineNames.has(namespace)) defineNames.set(namespace, new Set(['define']));
+    return defineNames.get(namespace);
+  };
   const localDefine = new Set();
   const collectImports = (node, namespace = '') => {
     if (!node || typeof node !== 'object') return;
@@ -607,7 +612,7 @@ function versionConstantMatches(content) {
       for (const item of node.items ?? node.children ?? []) {
         const imported = group ? `${group}\\${item.name}` : String(item.name ?? '');
         if (imported.toLowerCase() === 'define' && item.alias) {
-          defineNames.add(String(item.alias.name ?? item.alias).toLowerCase());
+          namesFor(namespace).add(String(item.alias.name ?? item.alias).toLowerCase());
         }
       }
     }
@@ -641,10 +646,12 @@ function versionConstantMatches(content) {
     }
     if (node.kind === 'call' && node.what?.kind === 'name') {
       const rawName = String(node.what.name);
+      const qualified = rawName.startsWith('\\');
       const callName = rawName.replace(/^\\+/, '').toLowerCase();
-      const shadowed =
-        !rawName.startsWith('\\') && callName === 'define' && localDefine.has(namespace);
-      if (defineNames.has(callName) && !shadowed) {
+      // Imported aliases never apply to a fully qualified call.
+      const isDefine = qualified ? callName === 'define' : namesFor(namespace).has(callName);
+      const shadowed = !qualified && callName === 'define' && localDefine.has(namespace);
+      if (isDefine && !shadowed) {
         const args = node.arguments ?? [];
         const named = (key) =>
           args.find((a) => a.kind === 'namedargument' && a.name === key)?.value;

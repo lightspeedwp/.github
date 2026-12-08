@@ -30,6 +30,10 @@ const repoRoot = process.argv[2] ? path.resolve(process.argv[2]) : path.join(__d
 const agentDirs = [path.join(repoRoot, 'agents'), path.join(repoRoot, '.github/agents')].filter(
   (dir) => fs.existsSync(dir)
 );
+if (process.argv[2] && agentDirs.length === 0) {
+  console.error(`No agents/ or .github/agents directory under ${repoRoot}`);
+  process.exit(1);
+}
 
 const agentFiles = agentDirs
   .flatMap((dir) =>
