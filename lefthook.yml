@@ -16,4 +16,14 @@ pre-commit:
           echo "Semgrep is required for pre-commit. Install it with 'pipx install semgrep' or see https://semgrep.dev/docs/getting-started/" >&2
           exit 1
         fi
-        semgrep scan --config p/security-audit --config p/secrets --metrics=off --error -j 2 {staged_files}
+        set -- {staged_files}
+        [ "$#" -eq 0 ] && exit 0
+        # Scan the staged blobs, not the working tree: a staged secret that was
+        # removed without staging the removal would otherwise scan clean.
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        for f in "$@"; do
+          mkdir -p "$tmp/$(dirname "$f")"
+          git show ":$f" > "$tmp/$f"
+        done
+        semgrep scan --config p/security-audit --config p/secrets --metrics=off --error -j 2 "$tmp"

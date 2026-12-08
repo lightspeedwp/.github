@@ -2,6 +2,10 @@
  * Regression tests for GIT-3060 / #4194.
  * Each test reproduces a defect reported while cutting the KWV releases, using real
  * git repositories, a local bare remote and a stub `gh`. Nothing touches a real remote.
+ * Author: LightSpeed Team
+ * Date: 2026-12-08
+ * Related: agents/release-agent/release.agent.js, includes/gitOps.cjs,
+ *          includes/githubOps.cjs, includes/versionManager.cjs
  */
 const { describe, it, before, after } = require('node:test');
 const { strict: assert } = require('node:assert');
@@ -527,7 +531,8 @@ describe('release agent regressions (GIT-3060)', () => {
       VERSION: '1.0.0\n',
       'package.json': '{\n\t"version": "1.0.0"\n}\n',
     });
-    await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root });
+    assert.equal(result.status, 'success', result.message);
     assert.equal(sh('git log -1 --format=%an', root).trim(), 'Release Bot');
     assert.deepEqual(lastCommitDiff(root, 'VERSION'), ['-1.0.0', '+1.0.1']);
   });

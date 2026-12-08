@@ -137,6 +137,15 @@ namespace { const P_VERSION = '1.0.0'; }
       'THROWS',
     ],
     [
+      'local define shadow',
+      `<?php
+namespace Vendor;
+function define( $n, $v ) {}
+define( 'P_VERSION', '1.0.0' );
+`,
+      null,
+    ],
+    [
       'trailing comma',
       `<?php
 define( 'P_VERSION', '1.0.0', );
@@ -223,7 +232,8 @@ const P_VERSION = '1.0.0' . '-dev';
       }
       assert.equal(versionManager.findPluginVersionConstant(file, '1.0.0'), expected);
       assert.equal(versionManager.writeVersionConstantsInFile(file, '1.1.0', '1.0.0'), 1);
-      assert.match(fs.readFileSync(file, 'utf8'), /1\.1\.0/);
+      // Exactly one literal changes: a commented or string copy keeps its old value.
+      assert.equal((fs.readFileSync(file, 'utf8').match(/1\.1\.0/g) || []).length, 1);
     });
   }
 });

@@ -7,6 +7,15 @@ const fs = require('fs');
 const path = require('path');
 const { headerFieldRe, readHeaderBytes } = require('./headerPatterns.cjs');
 
+/** True when the path exists and is a regular file. */
+const isFile = (filePath) => {
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Value of a WordPress header field, or null when it is empty or only a comment marker.
  * @param {string} content
@@ -97,7 +106,7 @@ function detectWordPressPlugin(repoRoot) {
     versionFiles.push('package.json');
   }
 
-  if (fs.existsSync(readmeFile)) {
+  if (isFile(readmeFile)) {
     versionFiles.push('readme.txt');
   }
 
@@ -106,7 +115,7 @@ function detectWordPressPlugin(repoRoot) {
     root: repoRoot,
     versionFiles,
     mainFile: pluginFile,
-    readmeFile: fs.existsSync(readmeFile) ? readmeFile : null,
+    readmeFile: isFile(readmeFile) ? readmeFile : null,
     workspace: null,
   };
 }
@@ -146,7 +155,7 @@ function detectWordPressTheme(repoRoot) {
   }
 
   const readmeFile = path.join(repoRoot, 'readme.txt');
-  if (fs.existsSync(readmeFile)) {
+  if (isFile(readmeFile)) {
     versionFiles.push('readme.txt');
   }
 
@@ -155,7 +164,7 @@ function detectWordPressTheme(repoRoot) {
     root: repoRoot,
     versionFiles,
     mainFile: styleFile,
-    readmeFile: fs.existsSync(readmeFile) ? readmeFile : null,
+    readmeFile: isFile(readmeFile) ? readmeFile : null,
     workspace: null,
   };
 }

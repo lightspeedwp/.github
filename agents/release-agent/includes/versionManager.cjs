@@ -328,8 +328,9 @@ function applyVersionBump(versionMap, newVersion) {
       } else if (key === 'packageJson') {
         writeVersionToPackageJson(info.fullPath, newVersion);
       } else if (key === 'plugin') {
-        writeVersionToPluginFile(info.fullPath, newVersion);
+        // Same order as the preflight composition: constants first, then the header.
         writeVersionConstantsInFile(info.fullPath, newVersion, info.current);
+        writeVersionToPluginFile(info.fullPath, newVersion);
       } else if (key === 'theme') {
         writeVersionToThemeFile(info.fullPath, newVersion);
       } else if (key === 'readme') {
@@ -487,12 +488,11 @@ function assertHeaderFits(content, filePath) {
   const terminator = content
     .slice(match.index + match[0].length)
     .match(/^[ \t]*(?:[\r\n]|\*\/|\?>)/);
-  const terminatorAt = terminator
-    ? end + terminator[0].length - terminator[0].replace(/^[ \t]*/, '').length
-    : end; // no terminator means the value runs to the end of the file, which the reader accepts
-  if (terminatorAt >= HEADER_SCAN_BYTES) {
+  // The whole terminator must fit: a split `*/` or `?>` would otherwise be read as part of the value.
+  const terminatorEnd = terminator ? end + terminator[0].length : end;
+  if (terminatorEnd > HEADER_SCAN_BYTES) {
     throw new Error(
-      `${path.basename(filePath)}: the Version header would end at byte ${terminatorAt}, beyond the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
+      `${path.basename(filePath)}: the Version header would end at byte ${terminatorEnd}, beyond the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
     );
   }
 }
@@ -560,11 +560,24 @@ function versionConstantMatches(content) {
   const matches = [];
   // PHP function names are case-insensitive and `use function define as x` imports it.
   const defineNames = new Set(['define']);
-  const collectImports = (node) => {
+  const localDefine = new Set();
+  const collectImports = (node, namespace = '') => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
-      for (const child of node) collectImports(child);
+      for (const child of node) collectImports(child, namespace);
       return;
+    }
+    if (node.kind === 'namespace') {
+      const name = String(node.name ?? '');
+      for (const child of node.children ?? []) collectImports(child, name);
+      return;
+    }
+    if (
+      node.kind === 'function' &&
+      String(node.name?.name ?? node.name ?? '').toLowerCase() === 'define'
+    ) {
+      // An unqualified define() in this namespace resolves to the local function.
+      localDefine.add(namespace);
     }
     if (node.kind === 'usegroup' && node.type === 'function') {
       for (const item of node.items ?? node.children ?? []) {
@@ -575,7 +588,7 @@ function versionConstantMatches(content) {
     }
     for (const [key, value] of Object.entries(node)) {
       if (key === 'loc' || key === 'leadingComments' || key === 'trailingComments') continue;
-      collectImports(value);
+      collectImports(value, namespace);
     }
   };
   collectImports(ast);
@@ -602,10 +615,10 @@ function versionConstantMatches(content) {
       return;
     }
     if (node.kind === 'call' && node.what?.kind === 'name') {
-      const callName = String(node.what?.name ?? '')
-        .replace(/^\\+/, '')
-        .toLowerCase();
-      if (defineNames.has(callName)) {
+      const rawName = String(node.what.name);
+      const callName = rawName.replace(/^\\+/, '').toLowerCase();
+      const shadowed = rawName === 'define' && localDefine.has(namespace);
+      if (defineNames.has(callName) && !shadowed) {
         const args = node.arguments ?? [];
         const named = (key) =>
           args.find((a) => a.kind === 'namedargument' && a.name === key)?.value;
@@ -680,7 +693,7 @@ function findPluginVersionConstant(filePath, previousVersion) {
   const short = (identity) => identity.slice(identity.lastIndexOf('\\') + 1);
 
   // An owned constant whose value is not a literal cannot be checked or bumped safely.
-  const unresolved = all.filter((m) => m.value === null && isOwnedName(m.name, true));
+  const unresolved = all.filter((m) => m.value === null && isOwnedName(m.name));
   if (unresolved.length > 0) {
     throw new Error(
       `${path.basename(filePath)}: ${unresolved.map((m) => m.identity).join(', ')} is declared with a ` +

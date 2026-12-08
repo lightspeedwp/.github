@@ -135,7 +135,10 @@ async function releaseWorkflow(options = {}) {
     const bumpResult = versionManager.applyVersionBump(versionMap, result.newVersion);
 
     if (!bumpResult.success) {
-      throw new Error(`Failed to bump versions: ${bumpResult.failed.join(', ')}`);
+      throw new Error(
+        `Failed to bump versions: ${bumpResult.failed.join(', ')}. Some version files may already be written; ` +
+          'inspect the working tree before re-running.'
+      );
     }
     completeLastStep(result.steps);
 
@@ -161,7 +164,10 @@ async function releaseWorkflow(options = {}) {
     });
 
     if (!commitResult) {
-      throw new Error('Failed to commit version bump');
+      throw new Error(
+        'Failed to commit version bump: the bumped files are staged in the working tree; ' +
+          'inspect them with `git status` and commit or restore them before re-running.'
+      );
     }
     completeLastStep(result.steps);
 
