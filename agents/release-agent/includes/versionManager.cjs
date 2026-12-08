@@ -5,6 +5,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const parser = require('php-parser');
+
+const phpEngine = new parser.Engine({
+  parser: { suppressErrors: true },
+  ast: { withPositions: true },
+});
 
 const { HEADER_SCAN_BYTES, headerFieldRe, readHeaderBytes } = require('./headerPatterns.cjs');
 
@@ -507,206 +513,72 @@ function writeVersionToThemeFile(filePath, version) {
 }
 
 /**
- * Blank out PHP comments, quoted strings and heredoc/nowdoc bodies, keeping every
- * offset and newline in place, so a define() written in them is not mistaken for
- * code. Interpolated expressions inside a heredoc are not parsed.
- * @param {string} content
- * @returns {string}
+ * Walk every node in a php-parser AST.
+ * @param {Object} node
+ * @param {(node: Object) => void} visit
  */
-function maskPhpNonCode(content) {
-  const out = content.split('');
-  let state = /^\s*<\?/.test(content) ? 'code' : 'html';
-  for (let i = 0; i < content.length; i++) {
-    const ch = content[i];
-    const next = content[i + 1];
-    if (state === 'html') {
-      if (ch === '<' && next === '?') {
-        out[i] = out[i + 1] = ' ';
-        state = 'code';
-        i += 1;
-      } else if (ch !== '\n') {
-        out[i] = ' ';
-      }
-      continue;
-    }
-    if (state === 'code') {
-      if (ch === '?' && next === '>') {
-        // Leave the tag itself readable: it terminates a statement without a semicolon.
-        state = 'html';
-        i += 1;
-        continue;
-      }
-      if (ch === '<' && next === '<' && content[i + 2] === '<') {
-        const opener = content
-          .slice(i)
-          .match(/^<<<[ \t]*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[ \t]*\r?\n/);
-        if (opener) {
-          const endMarker = new RegExp(`^[ \\t]*${opener[2]}(?![A-Za-z0-9_])`, 'm');
-          const bodyStart = i + opener[0].length;
-          const close = endMarker.exec(content.slice(bodyStart));
-          const end = close ? bodyStart + close.index : content.length;
-          for (let k = i; k < end; k++) if (content[k] !== '\n') out[k] = ' ';
-          i = end - 1;
-          continue;
-        }
-      }
-      if (ch === '/' && next === '/') {
-        state = 'line';
-        out[i] = out[i + 1] = ' ';
-        i += 1;
-      } else if (ch === '#' && next !== '[') {
-        state = 'line';
-        out[i] = ' ';
-      } else if (ch === '/' && next === '*') {
-        state = 'block';
-        out[i] = out[i + 1] = ' ';
-        i += 1;
-      } else if (ch === "'") {
-        state = 'single';
-        out[i] = ' ';
-      } else if (ch === '`') {
-        state = 'backtick';
-        out[i] = ' ';
-      } else if (ch === '"') {
-        state = 'double';
-        out[i] = ' ';
-      }
-    } else if (state === 'line') {
-      if (ch === '\n' || ch === '\r') state = 'code';
-      else if (ch === '?' && next === '>') {
-        // A closing tag ends a // comment and leaves PHP mode; keep it visible as a terminator.
-        state = 'html';
-        i += 1;
-      } else out[i] = ' ';
-    } else if (state === 'block') {
-      if (ch === '*' && next === '/') {
-        out[i] = out[i + 1] = ' ';
-        state = 'code';
-        i += 1;
-      } else if (ch !== '\n') {
-        out[i] = ' ';
-      }
-    } else {
-      if (state === 'double' && ch === '{' && next === '$') {
-        let depth = 0;
-        let k = i;
-        let inner = null;
-        do {
-          const c = content[k];
-          if (inner) {
-            if (c === '\\') k += 1;
-            else if (c === inner) inner = null;
-          } else if (c === '"' || c === "'") inner = c;
-          else if (c === '{') depth += 1;
-          else if (c === '}') depth -= 1;
-          k += 1;
-        } while (k < content.length && depth > 0);
-        for (let q = i; q < k; q++) if (content[q] !== '\n') out[q] = ' ';
-        i = k - 1;
-        continue;
-      }
-      const quote = state === 'single' ? "'" : state === 'backtick' ? '`' : '"';
-      if (ch === '\\') {
-        out[i] = ' ';
-        if (i + 1 < content.length) {
-          out[i + 1] = ' ';
-          i += 1;
-        }
-      } else if (ch === quote) {
-        state = 'code';
-        out[i] = ' ';
-      } else if (ch !== '\n') {
-        out[i] = ' ';
-      }
-    }
+function walkAst(node, visit) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const child of node) walkAst(child, visit);
+    return;
   }
-  return out.join('');
+  if (node.kind) visit(node);
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'loc' || key === 'leadingComments' || key === 'trailingComments') continue;
+    walkAst(value, visit);
+  }
 }
 
 /**
- * Runtime value of a PHP string literal, for comparing a constant with the previous version.
- * Only double-quoted strings interpret escapes; single-quoted strings are returned as written.
- * @param {string} raw
- * @param {string} quote
- * @returns {string}
+ * Contents of a quoted string literal, with the span between its quotes.
+ * @param {Object} node
+ * @returns {{value: string, start: number, end: number}|null}
  */
-function phpStringValue(raw, quote) {
-  if (quote !== '"') return raw;
-  return raw.replace(/\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|n|r|t|v|e|f|\\|\$|")/g, (m, e) => {
-    if (e[0] === 'x') return String.fromCharCode(parseInt(e.slice(1), 16));
-    if (/^[0-7]+$/.test(e)) return String.fromCharCode(parseInt(e, 8));
-    return (
-      { n: '\n', r: '\r', t: '\t', v: '\v', e: '\x1b', f: '\f', '\\': '\\', $: '$', '"': '"' }[e] ??
-      m
-    );
-  });
+function stringLiteral(node) {
+  if (!node || node.kind !== 'string' || !node.loc) return null;
+  return { value: node.value, start: node.loc.start.offset + 1, end: node.loc.end.offset - 1 };
 }
 
-/** A block comment that cannot run past its own closing delimiter. */
-const BLOCK_COMMENT = String.raw`\/\*(?:(?!\*\/)[\s\S])*\*\/\s*`;
-
-/** Constant declaration forms that can hold a plugin version. */
-const VERSION_CONSTANT_PATTERNS = [
-  {
-    re: new RegExp(
-      String.raw`(?<![\w$>:])[Dd][Ee][Ff][Ii][Nn][Ee]\s*\(\s*(['"])([A-Z0-9_]*_VERSION)\1\s*,\s*(?:${BLOCK_COMMENT})?(['"])([^'"]*)\3\s*(?:${BLOCK_COMMENT})?,?\s*(?:${BLOCK_COMMENT})?(?:,[^)]*)?\)`,
-      'gd'
-    ),
-    name: 2,
-    value: 4,
-  },
-];
-
-/** A full const declaration, so each name in a declaration list is seen. */
-const CONST_DECL_RE = /(?<![\w$>:.])const\s+([^;]+?)(?:;|\?>)/dgi;
-/** One `NAME = 'value'` pair inside a declaration, with a complete literal value. */
-const CONST_PAIR_RE = new RegExp(
-  String.raw`(?<![\w$])([A-Z0-9_]*_VERSION)\s*=\s*(?:${BLOCK_COMMENT})?(['"])([^'"]*)\2\s*(?:${BLOCK_COMMENT})?(?=[,;]|$)`,
-  'gd'
-);
-
 /**
- * Version-constant declarations in code, ignoring comments, strings and inline HTML.
+ * Version-constant declarations in code: define() calls and const statements.
+ * The parser ignores comments, strings, heredocs, backticks and inline HTML.
  * @param {string} content - PHP source
- * @returns {Array<{name: string, value: string, index: number, valueIndex: number}>}
+ * @returns {Array<{name: string, value: string, index: number, start: number, end: number}>}
  */
 function versionConstantMatches(content) {
-  const masked = maskPhpNonCode(content);
+  let ast;
+  try {
+    ast = phpEngine.parseCode(content, 'version-constant.php');
+  } catch {
+    return [];
+  }
   const matches = [];
-  for (const { re, name, value } of VERSION_CONSTANT_PATTERNS) {
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(content))) {
-      // A match inside a comment, string or HTML is blanked in the mask at its start.
-      if (masked[m.index] !== content[m.index]) {
-        // Resume inside the rejected match so it cannot consume a real declaration.
-        re.lastIndex = m.index + 1;
-        continue;
+  const push = (name, literal, index) => {
+    if (!name || !literal || !/_VERSION$/.test(name)) return;
+    matches.push({
+      name,
+      value: literal.value,
+      index,
+      start: literal.start,
+      end: literal.end,
+    });
+  };
+  walkAst(ast, (node) => {
+    if (node.kind === 'call' && String(node.what?.name ?? '').toLowerCase() === 'define') {
+      const args = node.arguments ?? [];
+      const named = (key) => args.find((a) => a.kind === 'namedargument' && a.name === key)?.value;
+      const positional = args.filter((a) => a.kind !== 'namedargument');
+      const name = stringLiteral(named('constant_name') ?? positional[0]);
+      const value = stringLiteral(named('value') ?? positional[1]);
+      if (name && value) push(name.value, value, node.loc.start.offset);
+    }
+    if (node.kind === 'constantstatement') {
+      for (const constant of node.constants ?? []) {
+        push(constant.name?.name, stringLiteral(constant.value), constant.loc?.start.offset ?? 0);
       }
-      matches.push({
-        name: m[name],
-        value: m[value],
-        quote: m[value - 1],
-        index: m.index,
-        valueIndex: m.indices[value][0],
-      });
     }
-  }
-  for (const decl of masked.matchAll(CONST_DECL_RE)) {
-    const listStart = decl.index + decl[0].indexOf(decl[1]);
-    const list = content.slice(listStart, listStart + decl[1].length);
-    for (const pair of list.matchAll(CONST_PAIR_RE)) {
-      const index = listStart + pair.index;
-      if (masked[index] !== content[index]) continue;
-      matches.push({
-        name: pair[1],
-        value: pair[3],
-        quote: pair[2],
-        index,
-        valueIndex: listStart + pair.indices[3][0],
-      });
-    }
-  }
+  });
   return matches;
 }
 
@@ -752,26 +624,12 @@ function findPluginVersionConstant(filePath, previousVersion) {
   // A constant named after the plugin file is the plugin's own even when its name contains a word
   // the exclusion list reserves (wp-example.php -> WP_EXAMPLE_VERSION). Ownership is resolved first;
   // the exclusions only drop other WordPress requirement constants.
-  const namedMask = maskPhpNonCode(content);
-  for (const call of content.matchAll(/define\s*\(\s*([^)]*)\)/gi)) {
-    const args = call[1];
-    if (!/constant_name\s*:/i.test(args)) continue;
-    if (namedMask[call.index] !== content[call.index]) continue;
-    const named = args.match(/constant_name\s*:\s*(['"])([A-Z0-9_]*_VERSION)\1/i);
-    const value = args.match(/value\s*:\s*(['"])([^'"]*)\1/i);
-    if (!named || !value || value[2] !== previousVersion) continue;
-    if (isOwnedName(named[2], true) || !NON_PLUGIN_CONSTANT_RE.test(named[2])) {
-      throw new Error(
-        `${path.basename(filePath)}: define() with named arguments for ${named[2]} is not supported; use positional arguments`
-      );
-    }
-  }
   const candidates = [
     ...new Set(
       versionConstantMatches(content)
         .filter(
           (m) =>
-            phpStringValue(m.value, m.quote) === previousVersion &&
+            m.value === previousVersion &&
             (isOwnedName(m.name, true) || !NON_PLUGIN_CONSTANT_RE.test(m.name))
         )
         .map((m) => m.name)
@@ -808,12 +666,11 @@ function writeVersionConstantsInFile(filePath, version, previousVersion) {
   const content = fs.readFileSync(filePath, 'utf8');
   // Replace from the end so earlier offsets stay valid.
   const matches = versionConstantMatches(content)
-    .filter((m) => m.name === target && phpStringValue(m.value, m.quote) === previousVersion)
-    .sort((a, b) => b.index - a.index);
+    .filter((m) => m.name === target && m.value === previousVersion)
+    .sort((a, b) => b.start - a.start);
   let updated = content;
   for (const m of matches) {
-    const start = m.valueIndex; // m.indices is already absolute
-    updated = `${updated.slice(0, start)}${version}${updated.slice(start + m.value.length)}`;
+    updated = `${updated.slice(0, m.start)}${version}${updated.slice(m.end)}`;
   }
   fs.writeFileSync(filePath, updated, 'utf8');
   return matches.length > 0 ? 1 : 0;

@@ -202,7 +202,10 @@ describe('header scan window and ownership edge cases', () => {
   it('does not match a const name with an identifier prefix', () => {
     const f = path.join(dir, 'p.php');
     fs.writeFileSync(f, "<?php\nconst unrelatedP_VERSION = '1.0.0';\n");
-    assert.equal(versionManager.findPluginVersionConstant(f, '1.0.0'), null);
+    assert.throws(
+      () => versionManager.findPluginVersionConstant(f, '1.0.0'),
+      /unrelatedP_VERSION holds the previous version but is not named after the plugin file/
+    );
   });
 
   it('does not let a commented const consume the real declaration', () => {

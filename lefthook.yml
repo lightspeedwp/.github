@@ -1,0 +1,9 @@
+# Pre-commit jobs. Husky installs the hook and delegates here from .husky/pre-commit.
+pre-commit:
+  parallel: false
+  jobs:
+    - name: lint-staged
+      run: npx lint-staged
+    - name: semgrep
+      glob: '*.{js,cjs,mjs,ts,tsx,json,yml,yaml,sh,php,html}'
+      run: semgrep scan --config p/security-audit --config p/secrets --metrics=off -j 2 {staged_files}
