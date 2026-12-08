@@ -8,7 +8,15 @@ pre-commit:
       run: npx lint-staged
     - name: agent-index
       glob: ['agents/*.agent.md', 'agents/**/*.agent.md']
-      run: node .github/scripts/generate-agent-index.js && git add docs/AGENT-INDEX.md
+      run: |
+        # The generator reads the working tree, so skip when agents/ has content the
+        # index would pick up but the commit would not contain.
+        if ! git diff --quiet -- agents || [ -n "$(git ls-files --others --exclude-standard -- agents)" ]; then
+          echo "agents/ has unstaged or untracked files; leaving the agent index alone."
+          exit 0
+        fi
+        node .github/scripts/generate-agent-index.js
+        git add docs/AGENT-INDEX.md
     - name: agent-frontmatter
       glob: 'agents/*.agent.md'
       run: |

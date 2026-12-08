@@ -201,7 +201,7 @@ Placeholders the template uses (all required unless marked optional):
 | `{{repoName}}` | repository name (folder name or git remote) |
 | `{{date}}` | ISO date the report was generated |
 | `{{level}}` / `{{levelName}}` | AgentRC maturity level number + name; level 0 renders as a Below Level 1 row, not as level 1 |
-| `{{overallPct}}` / `{{grade}}` | overall score as integer percent + letter grade |
+| `{{overallPct}}` / `{{grade}}` | overall score, fully formatted (e.g. `85%` or `N/A`) + letter grade |
 | `{{passRate}}` / `{{threshold}}` | pass rate vs policy threshold, fully-formatted (e.g. `85%` or `—` if N/A). The literal `%` is part of the substituted value, not the template. |
 | `{{policyName}}` / `{{policySummary}}` | only if a policy is active; otherwise omit the policy section |
 | `{{rawJsonCompact}}` / `{{rawJsonPretty}}` | embed the AgentRC JSON envelope |

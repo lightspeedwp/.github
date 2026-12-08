@@ -25,7 +25,7 @@
     date           ISO date the report was generated
     level          maturity level number (1-5)
     levelName      maturity level name (Functional, Documented, ...)
-    overallPct     overall readiness as integer percent
+    overallPct     overall readiness, fully formatted (e.g. 85% or N/A)
     grade          letter grade A-F
     passRate       pass rate, fully formatted (e.g. 85% or "—" if N/A)
     threshold      policy pass-rate threshold, fully formatted (e.g. 85% or "—")
@@ -108,7 +108,7 @@
     <div class="meta">
       <strong>{{repoName}}</strong> · Generated {{date}} ·
       <span class="badge lvl-{{level}}">L{{level}} — {{levelName}}</span> ·
-      Overall <strong>{{overallPct}}%</strong> · Grade <strong>{{grade}}</strong>
+      Overall <strong>{{overallPct}}</strong> · Grade <strong>{{grade}}</strong>
       <!-- if a policy is active, append: · Policy <code>{{policyName}}</code> -->
     </div>
   </header>
@@ -125,7 +125,7 @@
     <!-- 2. KPIs -->
     <section class="grid cols-3">
       <div class="panel kpi"><span class="lbl">Maturity</span><div class="num"><span class="badge lvl-{{level}}">L{{level}} — {{levelName}}</span></div></div>
-      <div class="panel kpi"><span class="lbl">Overall Score</span><div class="num">{{overallPct}}%</div><div style="color:var(--muted);font-size:12px">Grade {{grade}}</div></div>
+      <div class="panel kpi"><span class="lbl">Overall Score</span><div class="num">{{overallPct}}</div><div style="color:var(--muted);font-size:12px">Grade {{grade}}</div></div>
       <div class="panel kpi"><span class="lbl">Pass rate</span><div class="num">{{passRate}}</div><div style="color:var(--muted);font-size:12px">Threshold {{threshold}}</div></div>
     </section>
 
