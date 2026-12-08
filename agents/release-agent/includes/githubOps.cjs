@@ -186,7 +186,10 @@ function createPullRequest(options = {}, execOptions = {}) {
         `head_repo=${origin.split('/')[1]}`,
       ];
       if (draft) params.push('-F', 'draft=true');
-      const output = executeGhSafe(['api', ...params], execOptions);
+      const host = originParts(execOptions.cwd)?.host;
+      const apiArgs = ['api', ...params];
+      if (host && host.toLowerCase() !== 'github.com') apiArgs.push('--hostname', host);
+      const output = executeGhSafe(apiArgs, execOptions);
       let json = {};
       try {
         json = JSON.parse(output);

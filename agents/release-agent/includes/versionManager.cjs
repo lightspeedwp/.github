@@ -296,7 +296,19 @@ function applyVersionBump(versionMap, newVersion) {
     const info = versionMap[key];
     if (!info) continue;
     try {
-      const content = fs.readFileSync(info.fullPath, 'utf8');
+      // Compose every edit this file will receive, so the header check sees the final bytes.
+      let content = fs.readFileSync(info.fullPath, 'utf8');
+      if (key === 'plugin') {
+        const target = findPluginVersionConstant(info.fullPath, info.current);
+        if (target) {
+          const matches = versionConstantMatches(content)
+            .filter((m) => m.name === target && m.value === info.current)
+            .sort((a, b) => b.start - a.start);
+          for (const m of matches) {
+            content = `${content.slice(0, m.start)}${newVersion}${content.slice(m.end)}`;
+          }
+        }
+      }
       assertHeaderFits(
         content.replace(HEADER_VERSION_RE, (m, prefix) => `${prefix}${newVersion}`),
         info.fullPath
@@ -477,7 +489,7 @@ function assertHeaderFits(content, filePath) {
     .match(/^[ \t]*(?:[\r\n]|\*\/|\?>)/);
   const terminatorAt = terminator
     ? end + terminator[0].length - terminator[0].replace(/^[ \t]*/, '').length
-    : Infinity;
+    : end; // no terminator means the value runs to the end of the file, which the reader accepts
   if (terminatorAt >= HEADER_SCAN_BYTES) {
     throw new Error(
       `${path.basename(filePath)}: the Version header would end at byte ${terminatorAt}, beyond the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
@@ -537,7 +549,17 @@ function walkAst(node, visit) {
  */
 function stringLiteral(node) {
   if (!node || node.kind !== 'string' || !node.loc) return null;
-  return { value: node.value, start: node.loc.start.offset + 1, end: node.loc.end.offset - 1 };
+  const source = String(node.raw ?? '');
+  // Only plain quoted literals (optionally b-prefixed); heredocs and encapsed strings are skipped.
+  if (!/^[bB]?['"]/.test(source)) return null;
+  const open = source.search(/['"]/);
+  const close = source.lastIndexOf(source[open]);
+  if (close <= open) return null;
+  return {
+    value: node.value,
+    start: node.loc.start.offset + open + 1,
+    end: node.loc.start.offset + close,
+  };
 }
 
 /**
@@ -565,7 +587,10 @@ function versionConstantMatches(content) {
     });
   };
   walkAst(ast, (node) => {
-    if (node.kind === 'call' && String(node.what?.name ?? '').toLowerCase() === 'define') {
+    const callName = String(node.what?.name ?? '')
+      .replace(/^\\+/, '')
+      .toLowerCase();
+    if (node.kind === 'call' && callName === 'define') {
       const args = node.arguments ?? [];
       const named = (key) => args.find((a) => a.kind === 'namedargument' && a.name === key)?.value;
       const positional = args.filter((a) => a.kind !== 'namedargument');

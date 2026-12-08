@@ -148,7 +148,8 @@ async function releaseWorkflow(options = {}) {
     const versionFiles = Object.values(versionMap).map((v) => v.path);
     if (!gitOps.stageFiles(versionFiles, repoRoot)) {
       throw new Error(
-        'Failed to stage every version file; no commit was made. Run `git reset` and retry the release.'
+        'Failed to stage every version file; no commit was made. The bumped files remain in the working tree: ' +
+          'fix the staging error and commit them manually, or discard the edits with `git checkout -- <files>` before re-running.'
       );
     }
 

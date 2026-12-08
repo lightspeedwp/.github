@@ -1,4 +1,6 @@
 # Pre-commit jobs. Husky installs the hook and delegates here from .husky/pre-commit.
+# Semgrep is a local prerequisite: install it with `pipx install semgrep` (or see
+# https://semgrep.dev/docs/getting-started/). The job fails with that hint if it is missing.
 pre-commit:
   parallel: false
   jobs:
@@ -9,4 +11,9 @@ pre-commit:
       run: node scripts/validation/validate-agent-frontmatter.js
     - name: semgrep
       glob: '*.{js,cjs,mjs,ts,tsx,json,yml,yaml,sh,php,html}'
-      run: semgrep scan --config p/security-audit --config p/secrets --metrics=off -j 2 {staged_files}
+      run: |
+        if ! command -v semgrep >/dev/null 2>&1; then
+          echo "Semgrep is required for pre-commit. Install it with 'pipx install semgrep' or see https://semgrep.dev/docs/getting-started/" >&2
+          exit 1
+        fi
+        semgrep scan --config p/security-audit --config p/secrets --metrics=off -j 2 {staged_files}

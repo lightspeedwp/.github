@@ -107,6 +107,20 @@ define( value: '1.0.0', constant_name: 'P_VERSION' );
       'P_VERSION',
     ],
     [
+      'fully qualified define',
+      `<?php
+\\define( 'P_VERSION', '1.0.0' );
+`,
+      'P_VERSION',
+    ],
+    [
+      'binary-prefixed value',
+      `<?php
+define( 'P_VERSION', b'1.0.0' );
+`,
+      'P_VERSION',
+    ],
+    [
       'trailing comma',
       `<?php
 define( 'P_VERSION', '1.0.0', );
