@@ -79,6 +79,12 @@ describe('gitOps.cjs - Cross-repo isolation', () => {
       expect(exists).toBe(false);
     });
 
+    test('returns the branch name when a tag has the same name', () => {
+      gitOps.executeGit(['checkout', '-q', '-b', 'shadow'], tempDir1);
+      gitOps.createTag('shadow', 'shadow tag', tempDir1);
+      expect(gitOps.getCurrentBranch(tempDir1)).toBe('shadow');
+    });
+
     test('should maintain separate working trees', () => {
       // Create a file in repo1
       const file1 = path.join(tempDir1, 'test.txt');

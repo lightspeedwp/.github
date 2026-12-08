@@ -15,6 +15,8 @@ owners: ["lightspeedwp/maintainers"]
 
 This directory contains portable agent specifications (`.agent.md` files) and their corresponding implementation folders. Each agent has a specification file (`agents/<name>.agent.md`) documenting its purpose and behavior; an implementation folder (`agents/<name>/`) is optional and is required only where the agent has executable code; a profile-only agent may still keep supporting assets there.
 
+Install the agents in Claude Code: add the marketplace with `claude plugin marketplace add lightspeedwp/.github`, then run `claude plugin install lightspeed-agents@lightspeed-agent-marketplace` (in a session: `/plugin install lightspeed-agents@lightspeed-agent-marketplace` after adding the marketplace).
+
 ## Overview
 
 - **Total Agent Specs:** 39
