@@ -29,7 +29,7 @@
   },
   "license": "GPL-3.0-or-later",
   "dependencies": {
-    "php-parser": "^3.7.0"
+    "php-parser": "3.7.0"
   },
   "devDependencies": {}
 }

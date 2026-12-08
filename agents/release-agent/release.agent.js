@@ -149,7 +149,7 @@ async function releaseWorkflow(options = {}) {
     if (!gitOps.stageFiles(versionFiles, repoRoot)) {
       throw new Error(
         'Failed to stage every version file; no commit was made. The bumped files remain in the working tree: ' +
-          'fix the staging error and commit them manually, or discard the edits with `git checkout -- <files>` before re-running.'
+          'fix the staging error and commit them manually, or discard the edits with `git restore --staged --worktree <files>` before re-running.'
       );
     }
 

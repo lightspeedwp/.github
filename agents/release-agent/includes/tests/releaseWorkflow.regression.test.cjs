@@ -281,14 +281,14 @@ describe('release agent regressions (GIT-3060)', () => {
     }
   });
 
-  it('fails before changing anything when the default base is not on origin', async () => {
+  it('fails before changing anything when the default base is not on the PR target', async () => {
     fs.rmSync(ghLog, { force: true });
     const { root } = makeRepo('default-mismatch', {
       '.github/.keep': '',
       VERSION: '1.0.0\n',
       'package.json': '{\n\t"version": "1.0.0"\n}\n',
     });
-    // gh can report an upstream default in a fork clone; origin has no such branch.
+    // gh can report an upstream default in a fork clone; the PR target has no such branch.
     process.env.SIM_DEFAULT_BRANCH = 'upstream-only';
     try {
       const before = sh('git rev-parse HEAD', root);

@@ -302,7 +302,7 @@ function applyVersionBump(versionMap, newVersion) {
         const target = findPluginVersionConstant(info.fullPath, info.current);
         if (target) {
           const matches = versionConstantMatches(content)
-            .filter((m) => m.name === target && m.value === info.current)
+            .filter((m) => m.identity === target && m.value === info.current)
             .sort((a, b) => b.start - a.start);
           for (const m of matches) {
             content = `${content.slice(0, m.start)}${newVersion}${content.slice(m.end)}`;
@@ -560,9 +560,25 @@ function versionConstantMatches(content) {
   const matches = [];
   // PHP function names are case-insensitive and `use function define as x` imports it.
   const defineNames = new Set(['define']);
-  for (const m of content.matchAll(/use\s+function\s+define\s+as\s+([a-z_][a-z0-9_]*)/gi)) {
-    defineNames.add(m[1].toLowerCase());
-  }
+  const collectImports = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const child of node) collectImports(child);
+      return;
+    }
+    if (node.kind === 'usegroup' && node.type === 'function') {
+      for (const item of node.items ?? node.children ?? []) {
+        if (String(item.name ?? '').toLowerCase() === 'define' && item.alias) {
+          defineNames.add(String(item.alias.name ?? item.alias).toLowerCase());
+        }
+      }
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'loc' || key === 'leadingComments' || key === 'trailingComments') continue;
+      collectImports(value);
+    }
+  };
+  collectImports(ast);
   const push = (name, literal, index, namespace = '') => {
     if (!name || !/_VERSION$/.test(name)) return;
     matches.push({
@@ -585,7 +601,7 @@ function versionConstantMatches(content) {
       for (const child of node.children ?? []) visit(child, name);
       return;
     }
-    if (node.kind === 'call') {
+    if (node.kind === 'call' && node.what?.kind === 'name') {
       const callName = String(node.what?.name ?? '')
         .replace(/^\\+/, '')
         .toLowerCase();
