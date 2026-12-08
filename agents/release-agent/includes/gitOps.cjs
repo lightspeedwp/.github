@@ -83,7 +83,11 @@ function checkoutBranch(branchName, workDir = process.cwd()) {
  */
 function getCurrentBranch(workDir = process.cwd()) {
   try {
-    return executeGit(['rev-parse', '--abbrev-ref', 'HEAD'], workDir);
+    // symbolic-ref names the branch itself; rev-parse --abbrev-ref can return
+    // `heads/main` when a tag shares the branch's short name.
+    const ref = executeGit(['symbolic-ref', 'HEAD'], workDir).trim();
+    const prefix = 'refs/heads/';
+    return ref.startsWith(prefix) ? ref.slice(prefix.length) : null;
   } catch {
     return null;
   }

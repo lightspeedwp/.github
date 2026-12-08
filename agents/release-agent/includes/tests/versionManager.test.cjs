@@ -225,6 +225,19 @@ describe('versionManager', () => {
       assert.ok(!raw.includes('  "version"'), 'should not convert to spaces');
     });
 
+    it('reports an empty package.json version as a found value', () => {
+      const dir = path.join(testDir, 'package-empty');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"test","version":""}');
+      const detected = versionManager.detectAllVersionFiles({ root: dir, type: 'control-plane' });
+      assert.strictEqual(detected.packageJson.current, null);
+      assert.match(
+        versionManager.describeVersionProblem(detected.packageJson),
+        /"" is not valid SemVer/
+      );
+    });
+
     it('rejects a non-string package.json version and names the value found', () => {
       const dir = path.join(testDir, 'package-nonstring');
       fs.mkdirSync(dir, { recursive: true });

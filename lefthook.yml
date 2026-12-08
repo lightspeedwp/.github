@@ -33,12 +33,13 @@ pre-commit:
         # Scan the staged blobs, not the working tree: a staged secret that was
         # removed without staging the removal would otherwise scan clean.
         tmp=$(mktemp -d)
-        trap 'rm -rf "$tmp"' EXIT
-        : > "$tmp/files"
+        list=$(mktemp)
+        trap 'rm -rf "$tmp" "$list"' EXIT
+        : > "$list"
         for f in "$@"; do
           mkdir -p "$tmp/$(dirname "$f")"
           git show ":0:$f" > "$tmp/$f"
-          printf '%s\0' "$tmp/$f" >> "$tmp/files"
+          printf '%s\0' "$tmp/$f" >> "$list"
         done
         # Explicit paths: Semgrep skips a tests/ directory during a directory scan.
-        xargs -0 semgrep scan --config p/security-audit --config p/secrets --metrics=off --error -j 2 < "$tmp/files"
+        xargs -0 semgrep scan --config p/security-audit --config p/secrets --metrics=off --error -j 2 < "$list"

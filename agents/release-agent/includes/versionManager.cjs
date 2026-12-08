@@ -66,8 +66,9 @@ function readRawHeaderVersion(filePath, bytes) {
     const valueEnd = Buffer.byteLength(content.slice(0, end), 'utf8');
     const rest = buffer.subarray(valueEnd).toString('latin1');
     const terminated = /^[ \t]*(?:[\r\n]|\*\/|\?>)/.test(rest);
-    // At end of file the value runs to EOF, so only a longer file can hide a continuation.
-    if (!terminated && buffer.length >= bytes + 32) return null;
+    // At EOF a complete value is followed by nothing but spaces; any other byte continues it.
+    const atEof = valueEnd + rest.length >= buffer.length;
+    if (!terminated && !(atEof && /^[ \t]*$/.test(rest))) return null;
     return match[2].trim();
   } catch {
     return null;
@@ -213,7 +214,7 @@ const VERSION_HINTS = {
 function describeVersionProblem(info) {
   const hint =
     VERSION_HINTS[info.path] || 'set "Version: MAJOR.MINOR.PATCH" in the plugin header comment';
-  if (info.raw === null || info.raw === undefined || info.raw === '') {
+  if (info.raw === null || info.raw === undefined) {
     return `${info.path}: no version found — expected MAJOR.MINOR.PATCH (SemVer); ${hint}`;
   }
   return `${info.path}: "${info.raw}" is not valid SemVer — expected MAJOR.MINOR.PATCH, e.g. 1.2.3; ${hint}`;
@@ -581,23 +582,22 @@ function versionConstantMatches(content) {
     return [];
   }
   const matches = [];
-  // PHP function names are case-insensitive and `use function define as x` imports it.
-  // A `use function` import applies only inside its own namespace block.
+  // Scope is the namespace block itself: two blocks with the same name do not share imports.
   const defineNames = new Map();
-  const namesFor = (namespace) => {
-    if (!defineNames.has(namespace)) defineNames.set(namespace, new Set(['define']));
-    return defineNames.get(namespace);
+  const namesFor = (scope) => {
+    if (!defineNames.has(scope)) defineNames.set(scope, new Set(['define']));
+    return defineNames.get(scope);
   };
   const localDefine = new Set();
-  const collectImports = (node, namespace = '') => {
+  const reboundDefine = new Set();
+  const collectImports = (node, scope = null) => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
-      for (const child of node) collectImports(child, namespace);
+      for (const child of node) collectImports(child, scope);
       return;
     }
     if (node.kind === 'namespace') {
-      const name = String(node.name ?? '');
-      for (const child of node.children ?? []) collectImports(child, name);
+      for (const child of node.children ?? []) collectImports(child, node);
       return;
     }
     if (
@@ -605,25 +605,28 @@ function versionConstantMatches(content) {
       String(node.name?.name ?? node.name ?? '').toLowerCase() === 'define'
     ) {
       // An unqualified define() in this namespace resolves to the local function.
-      localDefine.add(namespace);
+      localDefine.add(scope);
     }
     if (node.kind === 'usegroup' && node.type === 'function') {
       const group = String(node.name ?? '');
       for (const item of node.items ?? node.children ?? []) {
         const imported = group ? `${group}\\${item.name}` : String(item.name ?? '');
-        if (imported.toLowerCase() === 'define' && item.alias) {
-          namesFor(namespace).add(String(item.alias.name ?? item.alias).toLowerCase());
-        }
+        const alias = item.alias ? String(item.alias.name ?? item.alias).toLowerCase() : null;
+        if (!alias) continue;
+        if (imported.toLowerCase() === 'define') namesFor(scope).add(alias);
+        // The name define now refers to the imported function, not the global one.
+        else if (alias === 'define') reboundDefine.add(scope);
       }
     }
     for (const [key, value] of Object.entries(node)) {
       if (key === 'loc' || key === 'leadingComments' || key === 'trailingComments') continue;
-      collectImports(value, namespace);
+      collectImports(value, scope);
     }
   };
   collectImports(ast);
-  const push = (name, literal, index, namespace = '') => {
+  const push = (name, literal, index, scope = null) => {
     if (!name || !/_VERSION$/.test(name)) return;
+    const namespace = scope ? String(scope.name ?? '') : '';
     matches.push({
       name,
       identity: namespace ? `${namespace}\\${name}` : name,
@@ -633,15 +636,14 @@ function versionConstantMatches(content) {
       end: literal ? literal.end : index,
     });
   };
-  const visit = (node, namespace) => {
+  const visit = (node, scope) => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
-      for (const child of node) visit(child, namespace);
+      for (const child of node) visit(child, scope);
       return;
     }
     if (node.kind === 'namespace') {
-      const name = String(node.name ?? '');
-      for (const child of node.children ?? []) visit(child, name);
+      for (const child of node.children ?? []) visit(child, node);
       return;
     }
     if (node.kind === 'call' && node.what?.kind === 'name') {
@@ -649,8 +651,10 @@ function versionConstantMatches(content) {
       const qualified = rawName.startsWith('\\');
       const callName = rawName.replace(/^\\+/, '').toLowerCase();
       // Imported aliases never apply to a fully qualified call.
-      const isDefine = qualified ? callName === 'define' : namesFor(namespace).has(callName);
-      const shadowed = !qualified && callName === 'define' && localDefine.has(namespace);
+      const isDefine = qualified
+        ? callName === 'define'
+        : namesFor(scope).has(callName) && !(callName === 'define' && reboundDefine.has(scope));
+      const shadowed = !qualified && callName === 'define' && localDefine.has(scope);
       if (isDefine && !shadowed) {
         const args = node.arguments ?? [];
         const named = (key) =>
@@ -667,16 +671,16 @@ function versionConstantMatches(content) {
           constant.name?.name,
           stringLiteral(constant.value),
           constant.loc?.start.offset ?? 0,
-          namespace
+          scope
         );
       }
     }
     for (const [key, value] of Object.entries(node)) {
       if (key === 'loc' || key === 'leadingComments' || key === 'trailingComments') continue;
-      visit(value, namespace);
+      visit(value, scope);
     }
   };
-  visit(ast, '');
+  visit(ast, null);
   return matches;
 }
 

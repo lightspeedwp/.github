@@ -208,7 +208,7 @@
     <section class="panel">
       <h2>Next Steps</h2>
       <ol>
-        <li>Generate or refresh instructions: <code>npx -y github:microsoft/agentrc#v2.1.0 instructions --output .github/copilot-instructions.md</code> (or use the <code>generate-instructions</code> skill).</li>
+        <li>Generate or refresh instructions: <code>npx -y github:microsoft/agentrc#v2.1.0 instructions --output .github/copilot-instructions.md</code> (add <code>--force</code> to refresh an existing file; or use the <code>generate-instructions</code> skill).</li>
         <li>Address each item under <strong>🔴 Fix First</strong>; re-run this report to confirm score improvement.</li>
         <li>Codify org standards via a JSON policy (<code>strict.json</code>, <code>ai-only.json</code>, …) and re-run with <code>--policy</code>.</li>
         <li>Wire <code>npx -y github:microsoft/agentrc#v2.1.0 readiness --fail-level &lt;n&gt;</code> into CI to prevent regressions.</li>

@@ -327,4 +327,12 @@ define( 'WP_EXAMPLE_VERSION', '1.0.0' );
     versionManager.writeVersionToPluginFile(f, '1.0.1');
     assert.match(fs.readFileSync(f, 'utf8'), /\/\/ Version: 1\.0\.1$/);
   });
+
+  it('rejects a header value cut by the scan window', () => {
+    // The value ends exactly at byte 8192 and the file continues with another digit.
+    const padding = 'x'.repeat(8168);
+    const f = path.join(dir, 'p.php');
+    fs.writeFileSync(f, `<?php\n${padding}\n// Version: 1.0.8` + '9\n');
+    assert.equal(versionManager.readVersionFromPluginFile(f), null);
+  });
 });

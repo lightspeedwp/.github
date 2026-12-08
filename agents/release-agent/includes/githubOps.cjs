@@ -60,6 +60,12 @@ function resolveApiHost(host) {
  * @returns {string|null}
  */
 function apiHostname(cwd) {
+  // GH_REPO may select a repository on another host: [HOST/]OWNER/REPO.
+  const envRepo = process.env.GH_REPO;
+  if (envRepo) {
+    const parts = envRepo.split('/');
+    if (parts.length === 3) return resolveApiHost(parts[0]);
+  }
   const host = originParts(cwd)?.host;
   return host ? resolveApiHost(host) : null;
 }

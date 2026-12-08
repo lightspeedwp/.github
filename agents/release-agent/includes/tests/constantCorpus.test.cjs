@@ -140,6 +140,14 @@ namespace { const P_VERSION = '1.0.0'; }
       'THROWS',
     ],
     [
+      'rebound define import',
+      `<?php
+use function Other\\record_version as define;
+define( 'P_VERSION', '1.0.0' );
+`,
+      null,
+    ],
+    [
       'local define shadow',
       `<?php
 namespace Vendor;
