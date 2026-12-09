@@ -3,9 +3,6 @@
  * Portable agent for multi-repo release management and version automation
  */
 
-const fs = require('fs');
-const path = require('path');
-
 const repoDetector = require('./includes/repoDetector.cjs');
 const versionManager = require('./includes/versionManager.cjs');
 const gitOps = require('./includes/gitOps.cjs');
@@ -295,25 +292,6 @@ async function validateRelease(options = {}) {
   }
 
   return validation;
-}
-
-/**
- * Version held by the checkout: VERSION when present, otherwise the first valid
- * version among the detected plugin/theme files.
- * @param {string} repoRoot
- * @returns {string|null}
- */
-function readRepoVersion(repoRoot) {
-  const versionFile = path.join(repoRoot, 'VERSION');
-  if (fs.existsSync(versionFile)) {
-    return (versionManager.readVersionFile(versionFile) || '').trim() || null;
-  }
-  try {
-    const repoConfig = repoDetector.detectRepoType(repoRoot);
-    return versionManager.getCurrentVersion(versionManager.detectAllVersionFiles(repoConfig));
-  } catch {
-    return null;
-  }
 }
 
 /**
