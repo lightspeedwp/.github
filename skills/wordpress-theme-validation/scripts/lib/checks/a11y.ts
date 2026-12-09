@@ -2,8 +2,19 @@
  * Accessibility basics that can be read from files: h1 count, heading order, image alt text.
  */
 import type { BlockMarkup, FlatBlock } from '../block-markup';
+import { lineAt } from '../text';
 import type { Finding, Theme } from '../types';
 import { BaseCheck } from './base-check';
+
+/** True when the tag carries an alt attribute, in any case and with spaces around "=". */
+function hasAlt(tag: string): boolean {
+  for (const [, name] of tag.matchAll(/(?:^|\s)([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=/g)) {
+    if (name.toLowerCase() === 'alt') {
+      return true;
+    }
+  }
+  return false;
+}
 
 /** Heading level of a block, or undefined when it is not a heading. */
 function headingLevel(block: FlatBlock): number | undefined {
@@ -89,16 +100,21 @@ export class ImageAltCheck extends BaseCheck {
       m
         .blocks()
         .flatMap((b) =>
-          [...b.html.matchAll(/<img\b[^>]*>/g)]
-            .filter(([img]) => !/\salt=/.test(img))
-            .map(([img]) => ({ b, img }))
+          b.segments.flatMap((segment) =>
+            [...segment.html.matchAll(/<img\b[^>]*>/g)]
+              .filter((match) => !hasAlt(match[0]))
+              .map((match) => ({
+                b,
+                line: lineAt(m.source, segment.offset + (match.index ?? 0)),
+              }))
+          )
         )
-        .map(({ b, img }) =>
+        .map(({ b, line }) =>
           this.finding(
             m.file.path,
             `${b.name} has an image with no alt attribute.`,
             'Add alt text, or alt="" if the image is decorative.',
-            { line: m.lineOf(img) }
+            { line }
           )
         )
     );

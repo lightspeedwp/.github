@@ -178,6 +178,15 @@ describe('styles', () => {
     expect(f).toMatchObject({ path: 'styles.:hover', file: 'styles/blocks/button-dark.json' });
   });
 
+  it('pseudo-state-key: element-level states are accepted', () => {
+    expect(
+      run(
+        new PseudoStateKeyCheck(),
+        partial({ elements: { link: { ':hover': { color: { text: 'red' } } } } })
+      )
+    ).toEqual([]);
+  });
+
   it('media-in-css: @media in a block css field, not in root css', () => {
     const findings = run(
       new MediaInCssCheck(),
@@ -278,6 +287,14 @@ describe('patterns', () => {
     expect(findings.map((f) => f.message)).toEqual(['Category "demo/missing" is not registered.']);
   });
 
+  it('category: only strings passed to registration calls count', () => {
+    const findings = run(new PatternCategoryCheck(), (files) => {
+      files['patterns/hero.php'] = heroPattern.replace('demo/sections', 'demo/missing');
+      files['inc/patterns.php'] += "\n$unrelated = 'demo/missing';\n";
+    });
+    expect(findings.map((f) => f.message)).toEqual(['Category "demo/missing" is not registered.']);
+  });
+
   it('nested-pattern: a wp:pattern block inside a pattern', () => {
     const [f] = run(
       new NestedPatternCheck(),
@@ -295,9 +312,28 @@ describe('patterns', () => {
       )
     );
     expect(findings.map((f) => f.message)).toEqual([
-      'Unescaped output: echo $title;',
+      'Unescaped output: $title',
       'esc_url() inside block-comment JSON.',
     ]);
+  });
+
+  it('escaping: every expression in an echo is checked', () => {
+    const findings = run(
+      new PatternEscapingCheck(),
+      hero((s) => `${s}<?php echo esc_html( $title ), $subtitle; ?>\n`)
+    );
+    expect(findings.map((f) => f.message)).toEqual(['Unescaped output: $subtitle']);
+  });
+
+  it('escaping: double-quoted literal translation strings are accepted in block JSON', () => {
+    const findings = run(
+      new PatternEscapingCheck(),
+      hero(
+        (s) =>
+          `${s}<!-- wp:heading {"label":"<?php echo esc_attr__( \\"Label\\", \\"demo\\" ); ?>"} /-->\n`
+      )
+    );
+    expect(findings).toEqual([]);
   });
 
   it('text-domain: wrong domain, missing domain, wrong domain with context', () => {
@@ -324,6 +360,13 @@ describe('templates', () => {
       files['templates/page-about.html'] = '';
     });
     expect(findings.map((f) => f.file)).toEqual(['templates/landing.html']);
+  });
+
+  it('name: a malformed customTemplates is left to the schema check', () => {
+    const findings = run(new TemplateNameCheck(), (files) =>
+      editThemeJson(files, (j) => ((j as { customTemplates: unknown }).customTemplates = {}))
+    );
+    expect(findings).toEqual([]);
   });
 
   it('part-ref: a missing part, skipping other themes and bad JSON', () => {
@@ -419,5 +462,15 @@ describe('a11y', () => {
         '<!-- wp:image --><figure><img src="/a.jpg"/></figure><!-- /wp:image -->\n';
     });
     expect(findings).toEqual([expect.objectContaining({ file: 'parts/header.html', line: 4 })]);
+  });
+
+  it('image-alt: spaces around = count, and each occurrence keeps its line', () => {
+    const findings = run(new ImageAltCheck(), (files) => {
+      files['parts/header.html'] +=
+        '<!-- wp:image --><img src="/ok.jpg" alt = "x"><!-- /wp:image -->\n' +
+        '<!-- wp:image --><img src="/dup.jpg"><!-- /wp:image -->\n' +
+        '<!-- wp:image --><img src="/dup.jpg"><!-- /wp:image -->\n';
+    });
+    expect(findings.map((f) => f.line)).toEqual([5, 6]);
   });
 });

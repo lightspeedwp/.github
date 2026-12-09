@@ -155,14 +155,16 @@ export class PatternCategoryCheck extends BaseCheck {
     );
   }
 
-  /** Every "ns/slug" string in theme PHP that registers pattern categories. */
+  /** Every "ns/slug" passed to a register_block_pattern_category() call. */
   private registered(theme: Theme): Set<string> {
     const out = new Set<string>();
     for (const file of theme.php.filter((f) =>
       f.text.includes('register_block_pattern_category')
     )) {
-      for (const [, slug] of file.text.matchAll(/['"]([a-z0-9-]+\/[a-z0-9-]+)['"]/g)) {
-        out.add(slug);
+      for (const call of file.text.matchAll(
+        /register_block_pattern_category\s*\(\s*(['"])([^'"]+)\1/g
+      )) {
+        out.add(call[2]);
       }
     }
     return out;
@@ -199,6 +201,43 @@ export class NestedPatternCheck extends BaseCheck {
 const I18N_CALL =
   /\b(__|_e|_x|_ex|_n|esc_html__|esc_html_e|esc_html_x|esc_attr__|esc_attr_e|esc_attr_x)\(/g;
 
+/** Output expressions that are safe to echo as they are. */
+const SAFE_OUTPUT = /^(esc_(html|attr|url)\w*\(|wp_kses(_post)?\(|\(int\)|absint\()/;
+
+/** Splits an echo argument list at top-level commas and concatenation dots. */
+function outputExpressions(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let current = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      current += ch;
+      if (ch === '\\') {
+        current += text[++i] ?? '';
+      } else if (ch === quote) {
+        quote = '';
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if ('([{'.includes(ch)) {
+      depth++;
+    } else if (')]}'.includes(ch)) {
+      depth--;
+    } else if (depth === 0 && (ch === ',' || ch === '.')) {
+      parts.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  parts.push(current.trim());
+  return parts.filter(Boolean);
+}
+
 export class PatternEscapingCheck extends BaseCheck {
   readonly id = 'patterns/escaping';
   readonly severity = 'error' as const;
@@ -209,21 +248,23 @@ export class PatternEscapingCheck extends BaseCheck {
     return theme.patterns.flatMap((p) => {
       const src = withoutHeader(p.text);
       const out: Finding[] = [];
-      for (const m of src.matchAll(/\becho\s+[^;]+;/g)) {
-        if (!/^echo\s+(esc_(html|attr|url)\w*\(|wp_kses(_post)?\(|\(int\)|absint\()/.test(m[0])) {
-          out.push(
-            this.finding(
-              p.path,
-              `Unescaped output: ${m[0].slice(0, 60)}`,
-              'Wrap it in esc_html(), esc_attr(), esc_url() or wp_kses_post().',
-              { line: lineAt(src, m.index ?? 0) }
-            )
-          );
+      for (const m of src.matchAll(/\becho\s+([^;]+);/g)) {
+        for (const expr of outputExpressions(m[1])) {
+          if (!SAFE_OUTPUT.test(expr)) {
+            out.push(
+              this.finding(
+                p.path,
+                `Unescaped output: ${expr.slice(0, 60)}`,
+                'Wrap it in esc_html(), esc_attr(), esc_url() or wp_kses_post().',
+                { line: lineAt(src, m.index ?? 0) }
+              )
+            );
+          }
         }
       }
       for (const comment of src.matchAll(/<!-- \/?wp:[\s\S]*?-->/g)) {
-        for (const call of comment[0].matchAll(/\besc_\w+\(\s*\S/g)) {
-          if (!/^esc_(attr|html)(__|_x)\(\s*'$/.test(call[0])) {
+        for (const call of comment[0].matchAll(/\besc_\w+\(\s*(?:\\?['"]|\S)/g)) {
+          if (!/^esc_(attr|html)(__|_x)\(\s*\\?['"]$/.test(call[0])) {
             out.push(
               this.finding(
                 p.path,

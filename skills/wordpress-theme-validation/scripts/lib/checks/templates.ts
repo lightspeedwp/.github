@@ -16,9 +16,10 @@ export class TemplateNameCheck extends BaseCheck {
     'Template files follow the template hierarchy or are declared in customTemplates.';
 
   run(theme: Theme): Finding[] {
-    const custom =
-      ((theme.themeJson?.json ?? {}) as { customTemplates?: { name?: string }[] })
-        .customTemplates ?? [];
+    const declaredJson = (theme.themeJson?.json ?? {}) as { customTemplates?: unknown };
+    const custom = Array.isArray(declaredJson.customTemplates)
+      ? (declaredJson.customTemplates as { name?: string }[])
+      : [];
     const declared = new Set(custom.map((t) => t?.name));
     return theme.templates
       .map((t) => t.path.replace(/^templates\/|\.html$/g, ''))

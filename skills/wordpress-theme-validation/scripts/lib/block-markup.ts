@@ -24,6 +24,8 @@ export interface FlatBlock {
   attrs: Record<string, unknown>;
   /** The block's own HTML, without its inner blocks. */
   html: string;
+  /** That HTML in document order, each piece with its offset in the source. */
+  segments: { html: string; offset: number }[];
 }
 
 const DELIMITER = /<!--\s+(\/)?wp:([a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?)([\s\S]*?)-->/g;
@@ -105,22 +107,50 @@ export class BlockMarkup {
   blocks(): FlatBlock[] {
     const tree = parse(this.source);
     const out: FlatBlock[] = [];
+    let cursor = 0;
+    // innerContent holds the source verbatim, so a cursor gives each piece its offset.
+    const seek = (part: string): number => {
+      const at = this.source.indexOf(part, cursor);
+      if (at !== -1) {
+        cursor = at + part.length;
+      }
+      return at;
+    };
     const visit = (blocks: ReturnType<typeof parse>): void => {
       for (const block of blocks) {
-        const html = block.innerContent
-          .filter((part): part is string => typeof part === 'string')
-          .join('');
-        if (block.blockName) {
-          out.push({
-            name: fullName(block.blockName),
-            attrs: (block.attrs ?? {}) as Record<string, unknown>,
-            html,
-          });
+        const entry: FlatBlock | undefined = block.blockName
+          ? {
+              name: fullName(block.blockName),
+              attrs: (block.attrs ?? {}) as Record<string, unknown>,
+              html: '',
+              segments: [],
+            }
+          : undefined;
+        if (entry) {
+          out.push(entry);
+        }
+        const segments: { html: string; offset: number }[] = [];
+        for (const part of block.innerContent) {
+          if (typeof part === 'string') {
+            const offset = seek(part);
+            if (offset !== -1) {
+              segments.push({ html: part, offset });
+            }
+          } else {
+            const child = block.innerBlocks.shift();
+            if (child) {
+              visit([child]);
+            }
+          }
+        }
+        const html = segments.map((segment) => segment.html).join('');
+        if (entry) {
+          entry.segments = segments;
+          entry.html = html;
         } else if (html.trim() !== '') {
           // Freeform HTML between blocks still holds images and headings worth checking.
-          out.push({ name: 'freeform', attrs: {}, html });
+          out.push({ name: 'freeform', attrs: {}, html, segments });
         }
-        visit(block.innerBlocks);
       }
     };
     visit(tree);

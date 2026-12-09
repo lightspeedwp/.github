@@ -45,13 +45,16 @@ export class PseudoStateKeyCheck extends BaseCheck {
   readonly id = 'styles/pseudo-state-key';
   readonly severity = 'error' as const;
   readonly description =
-    'styles/ partials use no JSON pseudo-state keys (WordPress drops them silently).';
+    'styles/ partials use pseudo-state keys only where WordPress accepts them (element level).';
 
   run(theme: Theme): Finding[] {
     const out: Finding[] = [];
     for (const file of theme.partials) {
       walkJson(stylesOf(file.json), (key, _value, path) => {
-        if (key.startsWith(':')) {
+        // WordPress accepts ":hover" and friends directly under an element,
+        // for example styles.elements.link.:hover; anywhere else it drops them.
+        const inElement = path.length === 3 && path[0] === 'elements';
+        if (key.startsWith(':') && !inElement) {
           const full = ['styles', ...path];
           out.push(
             this.finding(
