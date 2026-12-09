@@ -26,16 +26,6 @@ const EXCLUDED_MOCK_ONLY = [
 const jestConfig = require(jestConfigPath);
 const packageScripts = require(path.join(repoRoot, 'package.json')).scripts;
 
-const ignoredCjs = jestConfig.testPathIgnorePatterns
-  .filter((pattern) => pattern.endsWith('.test.cjs'))
-  .map((pattern) => pattern.replace('<rootDir>/', ''))
-  .sort();
-
-const nodeSuites = packageScripts['test:cjs-node']
-  .split(/\s+/)
-  .filter((entry) => entry.endsWith('.test.cjs'))
-  .sort();
-
 const trackedCjs = execFileSync('git', ['ls-files', '*.test.cjs'], {
   cwd: repoRoot,
   encoding: 'utf8',
@@ -43,6 +33,40 @@ const trackedCjs = execFileSync('git', ['ls-files', '*.test.cjs'], {
   .split('\n')
   .filter(Boolean)
   .sort();
+
+// An entry may be a file, a directory prefix (Jest ignore) or a glob (test:cjs-node).
+const expandEntries = (entries) =>
+  entries
+    .flatMap((entry) => {
+      if (entry.endsWith('/')) return trackedCjs.filter((file) => file.startsWith(entry));
+      if (entry.includes('*')) {
+        const re = new RegExp(
+          '^' +
+            entry
+              .split('*')
+              .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+              .join('[^/]*') +
+            '$'
+        );
+        return trackedCjs.filter((file) => re.test(file));
+      }
+      return [entry];
+    })
+    .sort();
+
+const ignoredCjs = expandEntries(
+  jestConfig.testPathIgnorePatterns
+    .map((pattern) => pattern.replace('<rootDir>/', ''))
+    .filter(
+      (entry) =>
+        entry.endsWith('.test.cjs') ||
+        (entry.endsWith('/') && trackedCjs.some((file) => file.startsWith(entry)))
+    )
+);
+
+const nodeSuites = expandEntries(
+  packageScripts['test:cjs-node'].split(/\s+/).filter((entry) => entry.endsWith('.test.cjs'))
+);
 
 describe('CommonJS test suites', () => {
   it('lists every node:test suite in both the Jest ignore list and test:cjs-node', () => {
@@ -73,7 +97,12 @@ describe('CommonJS test suites', () => {
     // it and would otherwise record this child's reads against this test.
     const listed = execFileSync(
       process.execPath,
-      [path.join(repoRoot, 'node_modules/jest/bin/jest.js'), '--config', jestConfigPath, '--listTests'],
+      [
+        path.join(repoRoot, 'node_modules/jest/bin/jest.js'),
+        '--config',
+        jestConfigPath,
+        '--listTests',
+      ],
       { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' } }
     )
       .split(/\r?\n/)

@@ -3,7 +3,7 @@ title: 'Changelog'
 description: 'All notable changes to this project, formatted per Keep a Changelog 1.1.0 and Semantic Versioning'
 file_type: 'documentation'
 created_date: '2025-09-20'
-last_updated: '2026-11-30'
+last_updated: '2026-12-07'
 consolidation_phase: 'Phase 1 (merged sections)'
 owners:
   - LightSpeed Team
@@ -27,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+
+- **Node.js** — the runtime pins and cloud setup move from Node 24.20.0 to the latest stable Node 26.14.0 long-term support release; `.nvmrc`, `engines.node` and the setup scripts are aligned. (#4197)
+
+- **Release agent** — Pull request base follows the default branch, not develop. Themes/plugins need no separate version file, bumps preserve layout, and invalid versions name the file and format (non-version readme tags are ignored). (#4194)
+
+- **specification 028** — rule-enforcement across nine standards documents. (#4189)
+
+- **spec028** — source verification record `.github/specs/028-agent-skill-standards-docs/sources.md`. (#4186)
+
+- **CodeRabbit** — `reviews.profile` `quiet`->`assertive` for more feedback; does not guarantee that every finding is shown. (PR #4181)
 
 - **Renovate auto-merge via Mergify** — `.github/mergify.yml` adds `app/renovate`/`renovate[bot]` to `auto_merge_conditions`, so green Renovate PRs are queued once GitHub branch protection is satisfied. Does not weaken `develop-branch-ruleset`. (#4172)
 

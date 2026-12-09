@@ -576,9 +576,31 @@ Provides comprehensive code analysis including complexity metrics, code smells, 
 }
 ```
 
+
+## T011 notes (FR-003)
+
+- **Two layers** confirmed; **which repo skills target** = file-class table (`open-spec-skill` vs `claude-code-skill`); **name + size limits** confirmed; **platform routing outside `SKILL.md`.** 
+- **Not ignoring pre-existing:** repo `validate:skills` = 481 checked-in baseline; not all `SKILL.md` currently conform; `claude plugin validate` separate (`claude` 2.1.335); `.claude-plugin/marketplace.json` MISSING. **Not claiming T011 fully validated.**
+
+## T020 - gap list (rules checked by nothing)
+
+- `.claude-plugin/marketplace.json` not present; `claude plugin validate --strict` CI not yet wired (T026). 
+- adapters `metadata.yml`/`agents/*.yaml` outside `SKILL.md` not checked by `validate-skills.js`. 
+- `metadata.version`/etc conventions; `metadata.yml` platform routing; `agents/openai.yaml`; host plugin models not machine-checked. 
+- `claude-code-skill` vs `open-spec-skill` target choice; `allowed-tools` actual permission behaviour (`validate-skills` doesn't verify); `progressive disclosure`; `500-line` rec. **Not inventing.**
+
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- six-field `SKILL.md`, `name`↔dir/1-64, `description` 1-1024 — `npm run validate:skills` (`validate-skills.js`)
+- two-layer `CLAUDE_CODE_SKILL_FIELDS`, `claude-code-skill` — `validate-skills.js`. **adapters `metadata.yml`/`agents/*.yaml` outside `SKILL.md` = guidance (validator reads only `SKILL.md`/`AGENTS.md`/`*.agent.md`).**
+- marketplace `.claude-plugin/marketplace.json` + `claude plugin validate` — **(not repo-enforced; `.claude-plugin/marketplace.json` MISSING; T026)**
+
+
 ---
 
-**Last Updated:** 2026-07-24
+**Last Updated:** 2026-12-04
 **Version:** 1.0.0
 
 ---

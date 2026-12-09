@@ -28,6 +28,10 @@
     "directory": "agents/release"
   },
   "license": "GPL-3.0-or-later",
-  "dependencies": {},
-  "devDependencies": {}
+  "dependencies": {
+    "php-parser": "3.7.0"
+  },
+  "devDependencies": {
+    "fast-check": "4.11.0"
+  }
 }
