@@ -33,7 +33,7 @@
   "author": "LightSpeedWP",
   "license": "MIT",
   "engines": {
-    "node": ">=18.0.0"
+    "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "dependencies": {
     "@actions/core": "^2.0.3",
