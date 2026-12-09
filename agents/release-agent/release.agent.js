@@ -478,14 +478,14 @@ function decideTagAction({ tag, targetCommit, existingCommit, remoteCommit } = {
 
 /**
  * Latest version-like tag reachable from a ref, newest first. Falls back to the
- * remote's tags when none are local (fetches no longer import tags). A remote tag
- * found this way is not checked for reachability; releases are expected to be linear.
+ * remote's tags when none are local (fetches no longer import tags).
  * @param {Object} git - gitOps (or a stub)
  * @param {string} repoRoot
  * @param {string} ref
  * @param {string} excludeTag
  * @param {string} [remote] - Remote to list when there is no local tag
  * @returns {string}
+ * @throws {Error} When a remote tag cannot be verified because the clone is shallow
  */
 function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
   const versionLike = (tag) => Boolean(tag) && tag !== excludeTag && /^v?\d+\.\d+\.\d+/.test(tag);
@@ -504,6 +504,7 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
   if (!remote) {
     return '';
   }
+  let unverified = '';
   try {
     const lines = git
       .executeGit(['ls-remote', '--tags', remote], repoRoot)
@@ -512,14 +513,14 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
     const direct = new Map();
     const peeled = new Map();
     for (const line of lines) {
-      const [sha, ref] = line.split('\t');
-      if (!ref || !ref.startsWith('refs/tags/')) {
+      const [sha, tagRef] = line.split('\t');
+      if (!tagRef || !tagRef.startsWith('refs/tags/')) {
         continue;
       }
-      if (ref.endsWith('^{}')) {
-        peeled.set(ref.slice('refs/tags/'.length, -3), sha);
+      if (tagRef.endsWith('^{}')) {
+        peeled.set(tagRef.slice('refs/tags/'.length, -3), sha);
       } else {
-        direct.set(ref.slice('refs/tags/'.length), sha);
+        direct.set(tagRef.slice('refs/tags/'.length), sha);
       }
     }
     const value = (tag) =>
@@ -546,13 +547,29 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
         git.executeGit(['merge-base', '--is-ancestor', sha, ref], repoRoot);
         return tag;
       } catch {
-        // Not reachable from production (or not available to check): try the next tag.
+        // Not reachable from production, or its commit is not available: try the next.
+        unverified = unverified || tag;
       }
     }
-    return '';
   } catch {
-    return '';
+    // The remote listing failed: no previous tag can be determined.
   }
+  if (unverified) {
+    let shallow = false;
+    try {
+      shallow =
+        git.executeGit(['rev-parse', '--is-shallow-repository'], repoRoot).trim() === 'true';
+    } catch {
+      // Unknown history depth: treat it as complete.
+    }
+    if (shallow) {
+      throw new Error(
+        `Cannot verify the previous release tag ${unverified} against ${ref} in a shallow ` +
+          'clone; pass previousTag explicitly.'
+      );
+    }
+  }
+  return '';
 }
 
 /**
