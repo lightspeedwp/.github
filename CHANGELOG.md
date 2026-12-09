@@ -413,6 +413,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Security** — Updated the npm toolchain in the root and agent projects so known vulnerabilities in bundled libraries are patched. `npm audit` now reports zero vulnerabilities in all four projects. (#4312)
+
 ## [1.0.0] - 2026-08-24
 
 ### Added
