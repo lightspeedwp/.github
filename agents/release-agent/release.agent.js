@@ -505,28 +505,51 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
     return '';
   }
   try {
-    const tags = git
+    const lines = git
       .executeGit(['ls-remote', '--tags', remote], repoRoot)
       .split('\n')
-      .filter(Boolean)
-      .map((line) => line.split('\t')[1] || '')
-      .filter((ref) => ref.startsWith('refs/tags/') && !ref.endsWith('^{}'))
-      .map((ref) => ref.slice('refs/tags/'.length))
-      .filter(versionLike);
+      .filter(Boolean);
+    const direct = new Map();
+    const peeled = new Map();
+    for (const line of lines) {
+      const [sha, ref] = line.split('\t');
+      if (!ref || !ref.startsWith('refs/tags/')) {
+        continue;
+      }
+      if (ref.endsWith('^{}')) {
+        peeled.set(ref.slice('refs/tags/'.length, -3), sha);
+      } else {
+        direct.set(ref.slice('refs/tags/'.length), sha);
+      }
+    }
     const value = (tag) =>
       tag
         .replace(/^v/i, '')
         .split('.')
         .map((n) => parseInt(n, 10) || 0);
-    tags.sort((a, b) => {
+    const tags = [...direct.keys()].filter(versionLike).sort((a, b) => {
       const x = value(a);
       const y = value(b);
       for (let i = 0; i < 3; i++) {
-        if (x[i] !== y[i]) return y[i] - x[i];
+        if (x[i] !== y[i]) {
+          return y[i] - x[i];
+        }
       }
       return 0;
     });
-    return tags[0] || '';
+    for (const tag of tags) {
+      // Peeled target for annotated tags, so the commit is compared, not the tag object.
+      const sha = peeled.get(tag) || direct.get(tag);
+      try {
+        // Production was fetched, so a tag on its history is already present locally.
+        git.executeGit(['cat-file', '-e', `${sha}^{commit}`], repoRoot);
+        git.executeGit(['merge-base', '--is-ancestor', sha, ref], repoRoot);
+        return tag;
+      } catch {
+        // Not reachable from production (or not available to check): try the next tag.
+      }
+    }
+    return '';
   } catch {
     return '';
   }

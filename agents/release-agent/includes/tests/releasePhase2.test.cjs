@@ -363,7 +363,13 @@ describe('releasePhase2', () => {
   it('finds the previous release on the remote when no local tag exists', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('remote-tag');
-    git(['tag', '-d', 'v1.0.0'], root);
+    // An unrelated remote tag must not win over production's history.
+    git(['checkout', '-q', '--orphan', 'other'], root);
+    git(['commit', '-qm', 'unrelated'], root);
+    git(['tag', '-a', 'v9.0.0', '-m', 'unrelated'], root);
+    git(['push', '-q', 'origin', 'v9.0.0'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['tag', '-d', 'v1.0.0', 'v9.0.0'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
     assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
