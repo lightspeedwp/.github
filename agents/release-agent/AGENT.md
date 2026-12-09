@@ -11,8 +11,8 @@ handoffs:
     agent: release
     prompt: Prepare the repository for the next release version.
     send: false
-version: v2.2
-last_updated: '2026-08-29'
+version: v2.3
+last_updated: '2026-12-09'
 author: LightSpeed
 maintainer: Ash Shaw
 file_type: agent
@@ -127,15 +127,18 @@ You are the **Release Manager Agent** for `lightspeedwp/.github`. Automate relea
 12. **Deliverables**
     - Pre-release checklist, release notes template, tracking issues (for blockers), summary of gating status.
 
-## Phase 2: Release Execution (release/\* → main)
+## Phase 2: Release Execution (integration → production)
 
-1. Validate readiness: lint/test gates green; `CHANGELOG.md` schema-valid with unreleased entries.
-2. Create `release/vX.Y.Z` from `develop`.
-3. Bump `VERSION`; roll `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md`.
-4. Commit and push release branch; open PR to `main` with release summary.
-5. Create annotated tag `vX.Y.Z`; push tags.
-6. Create GitHub Release with compiled notes (highlights, breaking changes, contributors, full changelog link).
-7. Post-merge: verify no drift develop↔main; log outcomes; prep next cycle.
+Implemented by `releasePhase2()` in `release.agent.js`; it runs after the Phase 1 release PR is merged.
+
+1. **Readiness (refuses otherwise)**: the Phase 1 PR is merged (`gh pr view`), every CI check on the release head is green, and `VERSION` matches the version being released.
+2. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests merging production into integration, resolving conflicts, pushing and re-running.
+3. **Production merge**: open or reuse the integration → production PR and merge it through `mergePullRequest()`: a merge commit, never a squash, and never deleting the integration branch.
+4. **Tag**: create an annotated `vX.Y.Z` tag on the production merge commit and push it. An existing tag is reported, never moved; a tag on another commit stops the run.
+5. **Release notes**: compile the version's changelog section plus a compare link. When they would exceed GitHub's 125,000-character limit, condense them to section headings and item titles with a link to the full changelog, and say so in the result.
+6. **Release**: publish the GitHub Release. An existing release is reported, not duplicated.
+7. **Dry run**: `dryRun: true` runs the read-only checks and reports each planned action, but merges, tags and releases nothing.
+8. **Errors**: helper failures carry the real `gh`/git message into the workflow result (`status: 'failed'`, `message`).
 
 ## Integration & gating
 

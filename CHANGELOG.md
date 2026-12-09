@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Release agent Phase 2** — `releasePhase2()` executes a release after the Phase 1 PR merges: it refuses unless the PR is merged, CI is green and `VERSION` matches; stops on production drift with a suggested fix; merges integration into production with a merge commit (never squash, never deleting the integration branch); creates an annotated tag on the merge commit (an existing tag is reported, never moved); and publishes release notes from the changelog section plus a compare link, condensed when over GitHub's 125,000-character limit. `dryRun` covers every step, and helper errors reach the result. ([#4195](https://github.com/lightspeedwp/.github/issues/4195))
 - **Pull Request Preflight** — `npm run pr:preflight` checks a pull request's template sections, changelog entry and spec audit before it is opened, using the CI rules. ([#4103](https://github.com/lightspeedwp/.github/issues/4103))
 - **Agent and Skill Standards Specification** — Plans the rewrite of the nine agent and skill standards documents around one verified file and folder structure. ([#3464](https://github.com/lightspeedwp/.github/issues/3464))
 - **Site to Block Theme Skill** — Rebuilds live-site templates, parts and patterns in a block theme: measures live, maps values to theme.json tokens and diffs live with local. ([PR #4059](https://github.com/lightspeedwp/.github/pull/4059))
