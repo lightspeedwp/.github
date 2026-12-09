@@ -125,7 +125,13 @@ export class ThemeReader {
   /** A file inside the theme; a symlink is never followed, so it cannot escape the theme. */
   private readFile(root: string, path: string): string | undefined {
     const full = join(root, path);
-    return this.fs.kind(full) === 'symlink' ? undefined : this.fs.readText(full);
+    if (this.fs.kind(full) === 'symlink') {
+      // Report it, rather than letting a later check call the file missing.
+      throw new Error(
+        `${path} is a symlink; the theme validator does not follow symlinks. Replace it with a regular file.`
+      );
+    }
+    return this.fs.readText(full);
   }
 
   private json(path: string, text: string): JsonFile {

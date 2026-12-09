@@ -117,13 +117,13 @@ describe('theme-json/schema', () => {
     const real = new ThemeJsonSchemaCheck(source);
     expect(run(real)).toEqual([]);
     const withState =
-      (state: string, value: unknown = { color: { text: '#fff' } }) =>
+      (state: string, value: unknown = { color: { text: '#fff' } }, element = 'link') =>
       (files: Record<string, string>) =>
         editThemeJson(files, (j) => {
           const doc = j as { styles: { elements?: Record<string, unknown> } };
           doc.styles.elements = {
             ...(doc.styles.elements ?? {}),
-            link: { [state]: value },
+            [element]: { [state]: value },
           };
         });
     for (const state of ['@mobile', '@tablet', '@desktop']) {
@@ -131,6 +131,8 @@ describe('theme-json/schema', () => {
     }
     // Contents are validated, not just deleted, and unknown states stay rejected.
     expect(run(real, withState('@mobile', 42)).length).toBeGreaterThan(0);
+    expect(run(real, withState('@mobile', 42, 'heading')).length).toBeGreaterThan(0);
+    expect(run(real, withState('@mobile', { color: { text: '#fff' } }, 'heading'))).toEqual([]);
     expect(run(real, withState('@wide')).length).toBeGreaterThan(0);
   });
 
@@ -159,6 +161,41 @@ describe('theme-json/schema', () => {
       })
     );
     expect(findings.map((f) => f.path)).toContain('styles.blocks.core/button');
+  });
+
+  it('reports partials when theme.json is missing', () => {
+    const findings = run(check, (files) => {
+      delete files['theme.json'];
+      files['styles/blocks/button-dark.json'] = '{';
+    });
+    expect(findings.map((f) => f.file)).toEqual(['theme.json', 'styles/blocks/button-dark.json']);
+  });
+
+  it('does not adapt breakpoints for an explicit override', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        styles: {
+          type: 'object',
+          properties: {
+            elements: {
+              type: 'object',
+              additionalProperties: { type: 'object', additionalProperties: false },
+            },
+          },
+        },
+      },
+    };
+    const change = (files: Record<string, string>) =>
+      editThemeJson(files, (j) => {
+        (j as { styles: { elements?: Record<string, unknown> } }).styles.elements = {
+          link: { '@mobile': {} },
+        };
+      });
+    expect(run(new ThemeJsonSchemaCheck({ load: () => schema }), change)).toEqual([]);
+    expect(
+      run(new ThemeJsonSchemaCheck({ load: () => schema, isOverride: () => true }), change)
+    ).not.toEqual([]);
   });
 
   it('reports invalid JSON, a missing $schema and a missing theme.json', () => {
@@ -310,6 +347,18 @@ describe('tokens', () => {
       'var:custom|night has no matching settings.custom value.',
     ]);
   });
+
+  it('orphaned tokens inside CSS comments are ignored', () => {
+    const preset = run(new OrphanedPresetCheck(), (files) => {
+      files['templates/index.html'] +=
+        '<p style="/* Example: var:preset|color|retired */ color: var:preset|color|base"></p>';
+    });
+    expect(preset).toEqual([]);
+    const custom = run(new OrphanedCustomCheck(), (files) => {
+      files['templates/index.html'] += '<p style="/* var:custom|gone */ margin: 0"></p>';
+    });
+    expect(custom).toEqual([]);
+  });
 });
 
 describe('styles', () => {
@@ -346,6 +395,17 @@ describe('styles', () => {
     expect(
       run(new PseudoStateKeyCheck(), partial({ blocks: { 'core/paragraph': state } }))
     ).not.toEqual([]);
+  });
+
+  it('raw-px and important: negative values and important variants', () => {
+    const change = partial({ css: '& { margin-top: -12px; color: red !IMPORTANT; }' });
+    expect(run(new RawPxCheck(), change).map((f) => f.message)).toEqual([
+      'Raw -12px in a css field.',
+    ]);
+    expect(run(new ImportantCheck(), change)).toHaveLength(1);
+    expect(
+      run(new ImportantCheck(), partial({ css: '& { color: red ! important; }' }))
+    ).toHaveLength(1);
   });
 
   it('media-in-css: @media in a block css field, not in root css', () => {
@@ -535,6 +595,15 @@ describe('patterns', () => {
     );
     expect(findings.map((f) => f.message)).toEqual(["_nx() uses 'other'."]);
   });
+
+  it('escaping: echo(...) and <?= forms are checked, and ?> ends a statement', () => {
+    const messages = (text: string) =>
+      run(new PatternEscapingCheck(), hero((s) => `${s}${text}\n`)).map((f) => f.message);
+    expect(messages('<?php echo($title); ?>')).toEqual(['Unescaped output: $title']);
+    expect(messages('<?= $title; ?>')).toEqual(['Unescaped output: $title']);
+    expect(messages('<?php echo $title ?>')).toEqual(['Unescaped output: $title']);
+    expect(messages('<?php echo(esc_html($title)); ?>')).toEqual([]);
+  });
 });
 
 describe('templates', () => {
@@ -720,5 +789,13 @@ describe('a11y', () => {
       files['templates/index.html'] = '<h2>Two</h2><h4>Four</h4>\n';
     });
     expect(findings.map((f) => f.message)).toEqual(['h2 is followed by h4.']);
+  });
+
+  it('heading-order: parent HTML and child blocks are read in source order', () => {
+    const findings = run(new HeadingOrderCheck(), (files) => {
+      files['templates/index.html'] =
+        '<!-- wp:group -->\n<!-- wp:heading {"level":2} --><h2>Two</h2><!-- /wp:heading -->\n<h3>Three</h3>\n<!-- wp:heading {"level":4} --><h4>Four</h4><!-- /wp:heading -->\n<!-- /wp:group -->\n';
+    });
+    expect(findings).toEqual([]);
   });
 });

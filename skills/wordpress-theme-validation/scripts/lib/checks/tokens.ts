@@ -42,6 +42,11 @@ function settingsFiles(files: ThemeFile[]): ThemeFile[] {
   });
 }
 
+/** CSS comments blanked out, keeping offsets and line numbers. */
+function withoutCssComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\r\n]/g, ' '));
+}
+
 export class OrphanedPresetCheck extends BaseCheck {
   readonly id = 'tokens/orphaned-preset';
   readonly severity = 'error' as const;
@@ -60,8 +65,9 @@ export class OrphanedPresetCheck extends BaseCheck {
       const registry = variation
         ? this.registry([...(theme.themeJson ? [theme.themeJson] : []), variation])
         : base;
+      const text = withoutCssComments(file.text);
       for (const pattern of [JSON_PRESET, CSS_PRESET]) {
-        for (const match of file.text.matchAll(pattern)) {
+        for (const match of text.matchAll(pattern)) {
           const [ref, type, slug] = match;
           if (
             !(PRESET_TYPES as readonly string[]).includes(type) ||
@@ -124,11 +130,12 @@ export class OrphanedCustomCheck extends BaseCheck {
       const defined = variation
         ? this.defined([...(theme.themeJson ? [theme.themeJson] : []), variation])
         : base;
+      const text = withoutCssComments(file.text);
       for (const [pattern, toPath] of [
         [JSON_CUSTOM, (p: string) => p.split('|').map(kebab).join('--')],
         [CSS_CUSTOM, (p: string) => p],
       ] as const) {
-        for (const match of file.text.matchAll(pattern)) {
+        for (const match of text.matchAll(pattern)) {
           if (!defined.has(toPath(match[1]))) {
             out.push(
               this.finding(

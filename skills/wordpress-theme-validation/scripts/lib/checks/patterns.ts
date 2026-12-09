@@ -204,10 +204,37 @@ const I18N_CALL =
 /** Output expressions that are safe to echo as they are. */
 const SAFE_OUTPUT = /^(esc_(html|attr|url)\w*\(|wp_kses(_post)?\(|\(int\)|absint\()/;
 
-/** Each echo argument list, ending at the statement's `;` outside quotes. */
+/** The text without one balanced pair of outer parentheses, when it has one. */
+function unwrapParens(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('(')) {
+    return text;
+  }
+  let depth = 0;
+  let quote = '';
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (quote) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === quote) {
+        quote = '';
+      }
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === '(') {
+      depth++;
+    } else if (ch === ')' && --depth === 0) {
+      return i === trimmed.length - 1 ? trimmed.slice(1, -1) : text;
+    }
+  }
+  return text;
+}
+
+/** Each output statement (echo, echo(...) or <?=), ending at `;` or `?>` outside quotes. */
 function echoArguments(src: string): { text: string; index: number }[] {
   const out: { text: string; index: number }[] = [];
-  for (const match of src.matchAll(/\becho\s+/g)) {
+  for (const match of src.matchAll(/(?<![\w$])echo\b|<\?=/g)) {
     const from = (match.index ?? 0) + match[0].length;
     let quote = '';
     for (let i = from; i < src.length; i++) {
@@ -220,8 +247,8 @@ function echoArguments(src: string): { text: string; index: number }[] {
         }
       } else if (ch === "'" || ch === '"') {
         quote = ch;
-      } else if (ch === ';') {
-        out.push({ text: src.slice(from, i), index: match.index ?? 0 });
+      } else if (ch === ';' || (ch === '?' && src[i + 1] === '>')) {
+        out.push({ text: unwrapParens(src.slice(from, i)), index: match.index ?? 0 });
         break;
       }
     }

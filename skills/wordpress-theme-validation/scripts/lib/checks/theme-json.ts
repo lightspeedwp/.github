@@ -11,6 +11,8 @@ type JsonObject = Record<string, unknown>;
 /** Supplies a JSON schema for a theme.json `$schema` URL, or undefined when none is available. */
 export interface SchemaSource {
   load(url: string): JsonObject | undefined;
+  /** True when the schema is an explicit override, which needs no 7.1 adaptation. */
+  isOverride?(url: string): boolean;
 }
 
 /** Ajv messages that only restate an error already reported in a oneOf/anyOf branch. */
@@ -62,16 +64,19 @@ export class ThemeJsonSchemaCheck extends BaseCheck {
   }
 
   run(theme: Theme): Finding[] {
+    const findings: Finding[] = [];
     if (!theme.themeJson) {
-      return [
+      findings.push(
         this.finding(
           'theme.json',
           'theme.json is missing.',
           'Add a theme.json: block themes take their settings and styles from it.'
-        ),
-      ];
+        )
+      );
     }
-    return [theme.themeJson, ...theme.partials].flatMap((file) => this.validate(file));
+    // Partials are still validated, so both problems can be fixed in one pass.
+    const files: JsonFile[] = [...(theme.themeJson ? [theme.themeJson] : []), ...theme.partials];
+    return [...findings, ...files.flatMap((file) => this.validate(file))];
   }
 
   private validate(file: JsonFile): Finding[] {
@@ -112,7 +117,10 @@ export class ThemeJsonSchemaCheck extends BaseCheck {
         },
       ];
     }
-    const input = schemaInput(file.json as JsonObject, url);
+    // The breakpoint adaptation is only for the bundled 7.1 schema; an explicit
+    // override must see the document exactly as written.
+    const adapt = !this.schemas.isOverride?.(url);
+    const input = adapt ? schemaInput(file.json as JsonObject, url) : (file.json as JsonObject);
     const findings: Finding[] = [];
     if (!validate(input)) {
       const errors = (validate.errors ?? []) as { instancePath: string; message?: string }[];
@@ -137,7 +145,9 @@ export class ThemeJsonSchemaCheck extends BaseCheck {
         );
       }
     }
-    findings.push(...this.breakpointFindings(file, file.json as JsonObject, input, url, validate));
+    findings.push(
+      ...(adapt ? this.breakpointFindings(file, file.json as JsonObject, input, url, validate) : [])
+    );
     return findings;
   }
 
@@ -153,8 +163,8 @@ export class ThemeJsonSchemaCheck extends BaseCheck {
   ];
 
   /**
-   * Validate supported element breakpoints by checking each as if it were a
-   * pseudo-state the schema knows. Reports with the real (@mobile…) path.
+   * Validate supported element breakpoints by checking each value as the element's
+   * own style object. Reports with the real (@mobile…) path.
    */
   private breakpointFindings(
     file: JsonFile,
@@ -171,6 +181,7 @@ export class ThemeJsonSchemaCheck extends BaseCheck {
       return [];
     }
     const out: Finding[] = [];
+    const pointer = (segment: string): string => segment.replace(/~/g, '~0').replace(/\//g, '~1');
     for (const [elementName, element] of Object.entries(elements as JsonObject)) {
       if (!element || typeof element !== 'object' || Array.isArray(element)) {
         continue;
@@ -179,27 +190,23 @@ export class ThemeJsonSchemaCheck extends BaseCheck {
         if (!ELEMENT_STATES.has(state)) {
           continue;
         }
-        const proxy = ThemeJsonSchemaCheck.STATE_PROXY.find((p) => !(p in element)) ?? ':hover';
         const copy = JSON.parse(JSON.stringify(filtered)) as JsonObject;
-        const copied = ((copy.styles as JsonObject).elements as JsonObject)[
-          elementName
-        ] as JsonObject;
-        copied[proxy] = (element as JsonObject)[state];
+        // Validate the breakpoint's contents against the element's own style rules,
+        // without needing the element to support any pseudo-selector.
+        ((copy.styles as JsonObject).elements as JsonObject)[elementName] = (element as JsonObject)[
+          state
+        ];
         if (validate(copy)) {
           continue;
         }
-        const pointer = (segment: string): string =>
-          segment.replace(/~/g, '~0').replace(/\//g, '~1');
         const base = `/styles/elements/${pointer(elementName)}`;
-        const proxyPath = `${base}/${pointer(proxy)}`;
-        for (const e of (validate.errors ?? []) as { instancePath: string; message?: string }[]) {
-          if (e.instancePath !== proxyPath && !e.instancePath.startsWith(`${proxyPath}/`)) {
+        const errors = (validate.errors ?? []) as { instancePath: string; message?: string }[];
+        const relevant = errors.filter((e) => !BRANCH_NOISE.test(e.message ?? ''));
+        for (const e of relevant.length ? relevant : errors) {
+          if (e.instancePath !== base && !e.instancePath.startsWith(`${base}/`)) {
             continue;
           }
-          if (BRANCH_NOISE.test(e.message ?? '')) {
-            continue;
-          }
-          const real = `${base}/${pointer(state)}${e.instancePath.slice(proxyPath.length)}`;
+          const real = `${base}/${pointer(state)}${e.instancePath.slice(base.length)}`;
           const path = real
             .split('/')
             .filter(Boolean)

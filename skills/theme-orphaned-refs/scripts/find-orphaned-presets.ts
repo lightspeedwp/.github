@@ -97,12 +97,22 @@ type JsonObject = Record<string, unknown>;
 /**
  * The slugs WordPress generates from settings.spacing.spacingScale
  * (WP_Theme_JSON::compute_spacing_sizes): 50 is always the medium size.
+ * A partial scale inherits the rest from the default scale, as WordPress does.
  */
 export function spacingScaleSlugs(scale: unknown): string[] {
   if (!scale || typeof scale !== 'object') {
     return [];
   }
-  const { steps, mediumStep, unit, operator, increment } = scale as JsonObject;
+  const defaults = { operator: '*', increment: 1.5, mediumStep: 1.5, unit: 'rem', steps: 7 };
+  const merged = {
+    ...defaults,
+    ...(Object.fromEntries(
+      Object.entries(scale as JsonObject).filter(
+        ([, value]) => value !== undefined && value !== null
+      )
+    ) as JsonObject),
+  };
+  const { steps, mediumStep, unit, operator, increment } = merged;
   if (
     typeof steps !== 'number' ||
     !Number.isInteger(steps) ||

@@ -88,10 +88,11 @@ describe('PresetRegistryLoader', () => {
     ).toEqual(['50', '60', '70', '80', '90', '100', '110']);
     for (const bad of [
       undefined,
-      {},
       { steps: 0, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
       { steps: 1000000000, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
       { steps: 2.5, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
+      { steps: 11, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
+      { steps: '3', mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
       { steps: 3, mediumStep: 1, unit: 'rem', operator: 'x', increment: 2 },
       { steps: 3, mediumStep: '1', unit: 'rem', operator: '*', increment: 2 },
       { steps: 3, mediumStep: 1, unit: 5, operator: '*', increment: 2 },
@@ -99,6 +100,20 @@ describe('PresetRegistryLoader', () => {
     ]) {
       expect(spacingScaleSlugs(bad)).toEqual([]);
     }
+    // A partial scale inherits the defaults: steps 10 yields every default slug.
+    expect(spacingScaleSlugs({ steps: 10 })).toEqual([
+      '10',
+      '20',
+      '30',
+      '40',
+      '50',
+      '60',
+      '70',
+      '80',
+      '90',
+      '100',
+    ]);
+    expect(spacingScaleSlugs({})).toEqual(['20', '30', '40', '50', '60', '70', '80']);
   });
 
   it('merges generated spacing slugs with explicit ones', () => {

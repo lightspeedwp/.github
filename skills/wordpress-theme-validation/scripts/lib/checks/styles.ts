@@ -122,7 +122,7 @@ export class RawPxCheck extends BaseCheck {
 
   run(theme: Theme): Finding[] {
     return allCss(theme).flatMap(({ file, path, css }) =>
-      (css.match(/(?<![\w-])\d*\.?\d+px\b/g) ?? []).map((px) =>
+      (css.match(/(?<![\w-])-?\d*\.?\d+px\b/g) ?? []).map((px) =>
         this.finding(
           file.path,
           `Raw ${px} in a css field.`,
@@ -190,7 +190,7 @@ export class ImportantCheck extends BaseCheck {
 
   run(theme: Theme): Finding[] {
     return allCss(theme).flatMap(({ file, path, css }) =>
-      (css.match(/!important/g) ?? []).map(() =>
+      (css.match(/!\s*(?:\/\*[\s\S]*?\*\/\s*)*important\b/gi) ?? []).map(() =>
         this.finding(
           file.path,
           '!important in a css field.',

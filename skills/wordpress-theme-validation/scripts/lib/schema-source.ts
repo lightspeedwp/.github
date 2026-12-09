@@ -41,4 +41,9 @@ export class BundledSchemaSource implements SchemaSource {
     }
     return parsed as Record<string, unknown>;
   }
+
+  /** True when --schema supplied the schema, so the 7.1 adaptation must not apply. */
+  isOverride(): boolean {
+    return this.override !== undefined;
+  }
 }

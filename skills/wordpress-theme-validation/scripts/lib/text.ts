@@ -255,6 +255,23 @@ function phpEnd(text: string, start: number): number {
       i = close === -1 ? text.length : close + 1;
       continue;
     }
+    if (ch === '<' && text[i + 1] === '<' && text[i + 2] === '<') {
+      // Heredoc / nowdoc: "?>" inside it is string content, not a closing tag.
+      const opener = text
+        .slice(i + 3)
+        .match(/^[ \t]*(?:'([A-Za-z_]\w*)'|"([A-Za-z_]\w*)"|([A-Za-z_]\w*))/);
+      if (opener) {
+        const id = opener[1] ?? opener[2] ?? opener[3];
+        const close = new RegExp(`(?:^|\\n)[ \\t]*${id}\\b`, 'g');
+        close.lastIndex = i + 3 + opener[0].length;
+        const found = close.exec(text);
+        if (!found) {
+          return text.length;
+        }
+        i = found.index + found[0].length - 1;
+        continue;
+      }
+    }
     if (ch === '?' && text[i + 1] === '>') {
       return i + 2;
     }
@@ -328,7 +345,8 @@ function headerLine(
   line: string,
   keys: readonly string[]
 ): { key: string; value: string } | undefined {
-  const match = line.match(/^(?:[ \t]*<\?php)?[ \t/*#@]*(.+?):(.*)$/);
+  // A CRLF file leaves "\r" at the end, which "$" cannot match past.
+  const match = line.replace(/\r$/, '').match(/^(?:[ \t]*<\?php)?[ \t/*#@]*(.+?):(.*)$/);
   if (!match) {
     return undefined;
   }

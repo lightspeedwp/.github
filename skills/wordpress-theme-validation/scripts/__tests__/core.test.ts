@@ -3,6 +3,7 @@
  * schema source and CLI.
  */
 import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
 import { AllowList } from '../lib/allow-list';
 import { BlockMarkup, fullName } from '../lib/block-markup';
 import { Cli, USAGE } from '../lib/cli';
@@ -66,6 +67,12 @@ describe('text helpers', () => {
     expect(inString).toBe('{"label":"x0\\n\\ny"}');
     expect(JSON.parse(inString)).toEqual({ label: 'x0\n\ny' });
     expect(withoutHeader('<?php\n/**\n * Title: X\n */\necho 1;')).toBe('<?php\n\n\n\necho 1;');
+  });
+
+  it('reads headers in a CRLF file and keeps its line numbers', () => {
+    const crlf = '<?php\r\n/**\r\n * Title: Hero\r\n * Slug: demo/hero\r\n */\r\necho 1;';
+    expect(fileHeaders(crlf)).toMatchObject({ Title: 'Hero', Slug: 'demo/hero' });
+    expect(withoutHeader(crlf).split('\n')).toHaveLength(crlf.split('\n').length);
   });
 
   it('reads WordPress headers after an earlier comment and strips them from code', () => {
@@ -155,11 +162,21 @@ describe('ThemeReader', () => {
         base
           .listDir(path)
           .map((entry) =>
-            path === `${ROOT}/templates` ? { ...entry, isSymbolicLink: true } : entry
+            path === join(ROOT, 'templates') ? { ...entry, isSymbolicLink: true } : entry
           ),
       kind: (path) => base.kind(path),
     };
     expect(new ThemeReader(fs).read(ROOT).templates).toEqual([]);
+  });
+
+  it('rejects a symlinked theme.json instead of calling it missing', () => {
+    const base = new MemoryFileSystem(onDisk(cleanFiles()));
+    const fs: FileSystem = {
+      readText: (path) => base.readText(path),
+      listDir: (path) => base.listDir(path),
+      kind: (path) => (path === join(ROOT, 'theme.json') ? 'symlink' : base.kind(path)),
+    };
+    expect(() => new ThemeReader(fs).read(ROOT)).toThrow(/theme\.json is a symlink/);
   });
 
   it('reports a scan folder that is a symlink', () => {
@@ -167,7 +184,7 @@ describe('ThemeReader', () => {
     const fs: FileSystem = {
       readText: (path) => base.readText(path),
       listDir: (path) => base.listDir(path),
-      kind: (path) => (path === `${ROOT}/parts` ? 'symlink' : base.kind(path)),
+      kind: (path) => (path === join(ROOT, 'parts') ? 'symlink' : base.kind(path)),
     };
     expect(() => new ThemeReader(fs).read(ROOT)).toThrow(/parts\/ is a symlink/);
   });

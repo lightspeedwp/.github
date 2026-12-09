@@ -34,23 +34,29 @@ function headingLevel(block: FlatBlock): number | undefined {
 
 /**
  * Heading levels in document order: recognised heading blocks plus literal
- * `<hN>` HTML (freeform, core/html), without counting a heading block's own HTML twice.
+ * `<hN>` HTML, merged by source offset so a parent's HTML interleaves correctly.
  */
 function headingLevels(markup: BlockMarkup): number[] {
-  const out: number[] = [];
+  const found: { offset: number; level: number }[] = [];
+  let last = 0;
   for (const block of markup.blocks()) {
-    const level = headingLevel(block);
-    if (level !== undefined) {
-      out.push(level);
-      continue;
-    }
+    const declared = headingLevel(block);
+    let tagged = false;
     for (const segment of block.segments) {
-      for (const [, tag] of segment.html.matchAll(/<h([1-6])\b/gi)) {
-        out.push(Number(tag));
+      for (const match of segment.html.matchAll(/<h([1-6])\b/gi)) {
+        const offset = segment.offset + (match.index ?? 0);
+        last = Math.max(last, offset);
+        // A recognised heading block keeps its declared level; the tag gives the position.
+        found.push({ offset, level: declared ?? Number(match[1]) });
+        tagged = true;
       }
     }
+    if (declared !== undefined && !tagged) {
+      // A dynamic heading (post title) has no HTML of its own; keep it in order.
+      found.push({ offset: last, level: declared });
+    }
   }
-  return out;
+  return found.sort((a, b) => a.offset - b.offset).map((entry) => entry.level);
 }
 
 /** Templates and page starters (patterns for post content): each is a whole page. */
