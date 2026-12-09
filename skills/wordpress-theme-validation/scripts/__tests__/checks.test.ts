@@ -116,18 +116,49 @@ describe('theme-json/schema', () => {
     );
     const real = new ThemeJsonSchemaCheck(source);
     expect(run(real)).toEqual([]);
-    const withState = (state: string) => (files: Record<string, string>) =>
-      editThemeJson(files, (j) => {
-        const doc = j as { styles: { elements?: Record<string, unknown> } };
-        doc.styles.elements = {
-          ...(doc.styles.elements ?? {}),
-          link: { [state]: { color: { text: '#fff' } } },
-        };
-      });
+    const withState =
+      (state: string, value: unknown = { color: { text: '#fff' } }) =>
+      (files: Record<string, string>) =>
+        editThemeJson(files, (j) => {
+          const doc = j as { styles: { elements?: Record<string, unknown> } };
+          doc.styles.elements = {
+            ...(doc.styles.elements ?? {}),
+            link: { [state]: value },
+          };
+        });
     for (const state of ['@mobile', '@tablet', '@desktop']) {
       expect(run(real, withState(state))).toEqual([]);
     }
+    // Contents are validated, not just deleted, and unknown states stay rejected.
+    expect(run(real, withState('@mobile', 42)).length).toBeGreaterThan(0);
     expect(run(real, withState('@wide')).length).toBeGreaterThan(0);
+  });
+
+  it('decodes JSON Pointer escapes in the path', () => {
+    const pointerSchemas: SchemaSource = {
+      load: () => ({
+        type: 'object',
+        properties: {
+          styles: {
+            type: 'object',
+            properties: {
+              blocks: {
+                type: 'object',
+                additionalProperties: { type: 'object', required: ['nope'] },
+              },
+            },
+          },
+        },
+      }),
+    };
+    const findings = run(new ThemeJsonSchemaCheck(pointerSchemas), (files) =>
+      editThemeJson(files, (j) => {
+        (j as { styles: { blocks?: Record<string, unknown> } }).styles.blocks = {
+          'core/button': {},
+        };
+      })
+    );
+    expect(findings.map((f) => f.path)).toContain('styles.blocks.core/button');
   });
 
   it('reports invalid JSON, a missing $schema and a missing theme.json', () => {
@@ -251,6 +282,34 @@ describe('tokens', () => {
     });
     expect(findings).toEqual([]);
   });
+
+  it('orphaned-preset: a variation-only slug does not count for templates', () => {
+    const findings = run(new OrphanedPresetCheck(), (files) => {
+      files['styles/night.json'] = JSON.stringify({
+        version: 3,
+        settings: { color: { palette: [{ slug: 'night', color: '#000', name: 'Night' }] } },
+        styles: { color: { text: 'var:preset|color|night' } },
+      });
+      files['templates/index.html'] += '<p style="color:var:preset|color|night"></p>';
+    });
+    expect(findings.map((f) => f.message)).toEqual([
+      'var:preset|color|night is not defined in theme.json.',
+    ]);
+  });
+
+  it('orphaned-custom: a variation-only value does not count for templates', () => {
+    const findings = run(new OrphanedCustomCheck(), (files) => {
+      files['styles/night.json'] = JSON.stringify({
+        version: 3,
+        settings: { custom: { night: '1px' } },
+        styles: { css: '& { padding: var:custom|night }' },
+      });
+      files['templates/index.html'] += '<p style="padding:var:custom|night"></p>';
+    });
+    expect(findings.map((f) => f.message)).toEqual([
+      'var:custom|night has no matching settings.custom value.',
+    ]);
+  });
 });
 
 describe('styles', () => {
@@ -274,6 +333,19 @@ describe('styles', () => {
         partial({ elements: { link: { ':hover': { color: { text: 'red' } } } } })
       )
     ).toEqual([]);
+  });
+
+  it('pseudo-state-key: Button and Navigation Link states are accepted, others are not', () => {
+    const state = { ':hover': { color: { text: 'red' } } };
+    expect(run(new PseudoStateKeyCheck(), partial({ blocks: { 'core/button': state } }))).toEqual(
+      []
+    );
+    expect(
+      run(new PseudoStateKeyCheck(), partial({ blocks: { 'core/button': { '@mobile': state } } }))
+    ).toEqual([]);
+    expect(
+      run(new PseudoStateKeyCheck(), partial({ blocks: { 'core/paragraph': state } }))
+    ).not.toEqual([]);
   });
 
   it('media-in-css: @media in a block css field, not in root css', () => {
@@ -414,6 +486,14 @@ describe('patterns', () => {
     expect(findings.map((f) => f.message)).toEqual(['Unescaped output: $subtitle']);
   });
 
+  it('escaping: a semicolon inside a string does not end the echo', () => {
+    const findings = run(
+      new PatternEscapingCheck(),
+      hero((s) => `${s}<?php echo esc_html( 'ok;' ) . $subtitle; ?>\n`)
+    );
+    expect(findings.map((f) => f.message)).toEqual(['Unescaped output: $subtitle']);
+  });
+
   it('escaping: double-quoted literal translation strings are accepted in block JSON', () => {
     const findings = run(
       new PatternEscapingCheck(),
@@ -438,6 +518,22 @@ describe('patterns', () => {
       'esc_html_e() has no text domain.',
       'esc_html_x() uses "x".',
     ]);
+  });
+
+  it('text-domain: whitespace before the parenthesis', () => {
+    const findings = run(
+      new PatternTextDomainCheck(),
+      hero((s) => `${s}<?php esc_html_e ('A', 'other'); ?>\n`)
+    );
+    expect(findings.map((f) => f.message)).toEqual(["esc_html_e() uses 'other'."]);
+  });
+
+  it('text-domain: _nx needs five arguments', () => {
+    const findings = run(
+      new PatternTextDomainCheck(),
+      hero((s) => `${s}<?php echo _nx( 'one', 'many', 2, 'ctx', 'other' ); ?>\n`)
+    );
+    expect(findings.map((f) => f.message)).toEqual(["_nx() uses 'other'."]);
   });
 });
 
@@ -594,5 +690,35 @@ describe('a11y', () => {
         '<!-- wp:image {"alt":"<img src=\\"/x.jpg\\">"} -->\n<img src="/x.jpg">\n<!-- /wp:image -->\n';
     });
     expect(findings.map((f) => f.line)).toEqual([2]);
+  });
+
+  it('image-alt: a greater-than inside a quoted value does not end the tag', () => {
+    const findings = run(new ImageAltCheck(), (files) => {
+      files['parts/header.html'] =
+        '<!-- wp:image --><img src="/a.jpg" title="a > b" alt="x"><!-- /wp:image -->\n';
+    });
+    expect(findings).toEqual([]);
+  });
+
+  it('image-alt: uppercase tags are found', () => {
+    const findings = run(new ImageAltCheck(), (files) => {
+      files['parts/header.html'] = '<!-- wp:image --><IMG SRC="/a.jpg"><!-- /wp:image -->\n';
+    });
+    expect(findings).toHaveLength(1);
+  });
+
+  it('image-alt: a malformed comment before the image does not hide it', () => {
+    const findings = run(new ImageAltCheck(), (files) => {
+      files['parts/header.html'] =
+        '<!-- wp:image --!>\n<!-- wp:image --><img src="/a.jpg"><!-- /wp:image -->\n<!-- wp:image --><img src="/a.jpg" alt=""><!-- /wp:image -->\n';
+    });
+    expect(findings).toHaveLength(1);
+  });
+
+  it('heading-order: literal HTML headings count in order', () => {
+    const findings = run(new HeadingOrderCheck(), (files) => {
+      files['templates/index.html'] = '<h2>Two</h2><h4>Four</h4>\n';
+    });
+    expect(findings.map((f) => f.message)).toEqual(['h2 is followed by h4.']);
   });
 });

@@ -199,10 +199,35 @@ export class NestedPatternCheck extends BaseCheck {
 }
 
 const I18N_CALL =
-  /\b(__|_e|_x|_ex|_n|esc_html__|esc_html_e|esc_html_x|esc_attr__|esc_attr_e|esc_attr_x)\(/g;
+  /\b(__|_e|_x|_ex|_nx|_n|esc_html__|esc_html_e|esc_html_x|esc_attr__|esc_attr_e|esc_attr_x)\s*\(/g;
 
 /** Output expressions that are safe to echo as they are. */
 const SAFE_OUTPUT = /^(esc_(html|attr|url)\w*\(|wp_kses(_post)?\(|\(int\)|absint\()/;
+
+/** Each echo argument list, ending at the statement's `;` outside quotes. */
+function echoArguments(src: string): { text: string; index: number }[] {
+  const out: { text: string; index: number }[] = [];
+  for (const match of src.matchAll(/\becho\s+/g)) {
+    const from = (match.index ?? 0) + match[0].length;
+    let quote = '';
+    for (let i = from; i < src.length; i++) {
+      const ch = src[i];
+      if (quote) {
+        if (ch === '\\') {
+          i++;
+        } else if (ch === quote) {
+          quote = '';
+        }
+      } else if (ch === "'" || ch === '"') {
+        quote = ch;
+      } else if (ch === ';') {
+        out.push({ text: src.slice(from, i), index: match.index ?? 0 });
+        break;
+      }
+    }
+  }
+  return out;
+}
 
 /** Splits an echo argument list at top-level commas and concatenation dots. */
 function outputExpressions(text: string): string[] {
@@ -248,15 +273,15 @@ export class PatternEscapingCheck extends BaseCheck {
     return theme.patterns.flatMap((p) => {
       const src = withoutHeader(p.text);
       const out: Finding[] = [];
-      for (const m of src.matchAll(/\becho\s+([^;]+);/g)) {
-        for (const expr of outputExpressions(m[1])) {
+      for (const statement of echoArguments(src)) {
+        for (const expr of outputExpressions(statement.text)) {
           if (!SAFE_OUTPUT.test(expr)) {
             out.push(
               this.finding(
                 p.path,
                 `Unescaped output: ${expr.slice(0, 60)}`,
                 'Wrap it in esc_html(), esc_attr(), esc_url() or wp_kses_post().',
-                { line: lineAt(src, m.index ?? 0) }
+                { line: lineAt(src, statement.index) }
               )
             );
           }
@@ -295,7 +320,13 @@ export class PatternTextDomainCheck extends BaseCheck {
       for (const call of src.matchAll(I18N_CALL)) {
         const args = this.args(src, (call.index ?? 0) + call[0].length);
         const domain = args.at(-1);
-        const expected = /_x$|_ex$/.test(call[1]) ? 3 : call[1] === '_n' ? 4 : 2;
+        const expected = /_x$|_ex$/.test(call[1])
+          ? 3
+          : call[1] === '_n'
+            ? 4
+            : call[1] === '_nx'
+              ? 5
+              : 2;
         if (
           args.length < expected ||
           (domain !== `'${theme.textDomain}'` && domain !== `"${theme.textDomain}"`)

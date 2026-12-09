@@ -212,7 +212,7 @@ export function stylesOf(json: unknown): unknown {
   return json && typeof json === 'object' ? (json as Record<string, unknown>).styles : undefined;
 }
 
-/** End of the PHP region starting at `start` ("<?"), skipping quoted strings. */
+/** End of the PHP region starting at `start` ("<?"), skipping strings and comments. */
 function phpEnd(text: string, start: number): number {
   let quote = '';
   for (let i = start + 2; i < text.length; i++) {
@@ -223,9 +223,39 @@ function phpEnd(text: string, start: number): number {
       } else if (ch === quote) {
         quote = '';
       }
-    } else if (ch === "'" || ch === '"') {
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
       quote = ch;
-    } else if (ch === '?' && text[i + 1] === '>') {
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '/') {
+      // A closing tag ends PHP even inside a one-line comment.
+      while (i < text.length && text[i] !== '\n') {
+        if (text[i] === '?' && text[i + 1] === '>') {
+          return i + 2;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '#' && text[i + 1] !== '[') {
+      // "#[" is an attribute, not a comment.
+      while (i < text.length && text[i] !== '\n') {
+        if (text[i] === '?' && text[i + 1] === '>') {
+          return i + 2;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      // A closing tag inside a block comment does not end PHP.
+      const close = text.indexOf('*/', i + 2);
+      i = close === -1 ? text.length : close + 1;
+      continue;
+    }
+    if (ch === '?' && text[i + 1] === '>') {
       return i + 2;
     }
   }

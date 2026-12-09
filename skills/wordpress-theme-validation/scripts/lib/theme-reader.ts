@@ -26,10 +26,8 @@ export class ThemeReader {
   read(root: string): Theme {
     const config = this.config(root);
     const styleCss = this.file(root, 'style.css');
-    const textDomain =
-      config.textDomain ??
-      styleCss?.text.match(/^\s*\*?\s*Text Domain:\s*([\w-]+)/im)?.[1] ??
-      basename(root);
+    const headerDomain = styleCss ? fileHeaders(styleCss.text)['Text Domain'] : undefined;
+    const textDomain = config.textDomain ?? (headerDomain || undefined) ?? basename(root);
     const themeJsonText = this.readFile(root, 'theme.json');
 
     return {
@@ -146,8 +144,14 @@ export class ThemeReader {
   private walk(root: string, dir: string, pattern: RegExp): ThemeFile[] {
     const found: ThemeFile[] = [];
     const visit = (relative: string): void => {
-      // Never open or descend into a symlinked directory.
-      if (this.fs.kind(join(root, relative)) === 'symlink') {
+      const kind = this.fs.kind(join(root, relative));
+      // Never open or descend into a symlinked directory; a scan folder must not vanish.
+      if (kind === 'symlink') {
+        if (relative === dir) {
+          throw new Error(
+            `${relative}/ is a symlink; the theme validator does not follow symlinks.`
+          );
+        }
         return;
       }
       for (const entry of this.fs.listDir(join(root, relative))) {

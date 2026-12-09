@@ -147,7 +147,8 @@ export function spacingScaleSlugs(scale: unknown): string[] {
 /** Reads the slugs theme.json defines for each preset type. */
 export class PresetRegistryLoader {
   load(themeJson: string): PresetRegistry {
-    const settings = ((JSON.parse(themeJson) as JsonObject).settings ?? {}) as JsonObject;
+    const document = JSON.parse(themeJson) as JsonObject;
+    const settings = (document.settings ?? {}) as JsonObject;
     const slugs = (group: string, key: string): string[] => {
       const list = ((settings[group] ?? {}) as JsonObject)[key];
       return Array.isArray(list)
@@ -156,6 +157,11 @@ export class PresetRegistryLoader {
             .filter((slug): slug is string => typeof slug === 'string' && slug !== '')
         : [];
     };
+    const spacing = (settings.spacing ?? {}) as JsonObject;
+    // WordPress 7.1's v2 migration drops spacingScale when spacingSizes exists.
+    const scaleApplies =
+      !(typeof document.version === 'number' && document.version < 3) ||
+      !Array.isArray(spacing.spacingSizes);
     return {
       color: slugs('color', 'palette'),
       gradient: slugs('color', 'gradients'),
@@ -164,7 +170,7 @@ export class PresetRegistryLoader {
       'font-size': slugs('typography', 'fontSizes'),
       spacing: [
         ...slugs('spacing', 'spacingSizes'),
-        ...spacingScaleSlugs(((settings.spacing ?? {}) as JsonObject).spacingScale),
+        ...(scaleApplies ? spacingScaleSlugs(spacing.spacingScale) : []),
       ],
       shadow: slugs('shadow', 'presets'),
       'border-radius': slugs('border', 'radiusSizes'),

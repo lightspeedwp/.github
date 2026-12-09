@@ -30,7 +30,9 @@ export interface FlatBlock {
   segments: { html: string; offset: number }[];
 }
 
-const DELIMITER = /<!--\s+(\/)?wp:([a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?)([\s\S]*?)-->/g;
+// Never cross another opener: a malformed comment must not swallow the next block.
+const DELIMITER =
+  /<!--\s+(\/)?wp:([a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?)((?:(?!<!--)[\s\S])*?)-->/g;
 
 /** Block names without a namespace belong to core. */
 export function fullName(name: string): string {
@@ -50,9 +52,9 @@ export class BlockMarkup {
     const out: BlockToken[] = [];
     for (const match of this.source.matchAll(DELIMITER)) {
       const raw = match[3] ?? '';
-      const rest = raw.trim();
-      const isVoid = rest.endsWith('/');
-      const attrs = (isVoid ? rest.slice(0, -1) : rest).trim();
+      // WordPress requires "/-->": a space after the slash makes it plain HTML.
+      const isVoid = raw.endsWith('/');
+      const attrs = (isVoid ? raw.slice(0, -1) : raw).trim();
       // Anything but attribute JSON after the name is prose, not a block comment.
       if (attrs !== '' && !attrs.startsWith('{')) {
         continue;

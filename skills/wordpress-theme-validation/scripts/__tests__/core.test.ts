@@ -60,6 +60,8 @@ describe('text helpers', () => {
     expect(stripPhp('a<?php\necho 1;\n?>b<?php x')).toBe('a0\n\nb0');
     expect(stripPhp('a<?= $x ?>b')).toBe('a0b');
     expect(stripPhp('a<?php echo "?>"; ?>b')).toBe('a0b');
+    expect(stripPhp("a<?php // Don't remove\n?>b")).toBe('a0\nb');
+    expect(stripPhp('a<?php /* ?> */ echo 1; ?>b')).toBe('a0b');
     const inString = stripPhp('{"label":"x<?php\necho 1;\n?>y"}');
     expect(inString).toBe('{"label":"x0\\n\\ny"}');
     expect(JSON.parse(inString)).toEqual({ label: 'x0\n\ny' });
@@ -155,11 +157,24 @@ describe('ThemeReader', () => {
           .map((entry) =>
             path === `${ROOT}/templates` ? { ...entry, isSymbolicLink: true } : entry
           ),
+      kind: (path) => base.kind(path),
+    };
+    expect(new ThemeReader(fs).read(ROOT).templates).toEqual([]);
+  });
+
+  it('reports a scan folder that is a symlink', () => {
+    const base = new MemoryFileSystem(onDisk(cleanFiles()));
+    const fs: FileSystem = {
+      readText: (path) => base.readText(path),
+      listDir: (path) => base.listDir(path),
       kind: (path) => (path === `${ROOT}/parts` ? 'symlink' : base.kind(path)),
     };
-    const theme = new ThemeReader(fs).read(ROOT);
-    expect(theme.templates).toEqual([]);
-    expect(theme.parts).toEqual([]);
+    expect(() => new ThemeReader(fs).read(ROOT)).toThrow(/parts\/ is a symlink/);
+  });
+
+  it('reads Text Domain by WordPress header rules', () => {
+    const theme = makeTheme((files) => (files['style.css'] = '/* Text Domain: acme */'));
+    expect(theme.textDomain).toBe('acme');
   });
 });
 
@@ -211,6 +226,11 @@ describe('BlockMarkup', () => {
     expect(m.problems().map((p) => p.message)).toEqual([
       'wp:core/group has no space after the block name, so WordPress reads it as plain HTML',
     ]);
+  });
+
+  it('does not treat a spaced slash as a void marker', () => {
+    const m = new BlockMarkup({ path: 'parts/x.html', text: '<!-- wp:group / -->' });
+    expect(m.tokens()).toEqual([]);
   });
 
   it('keeps freeform HTML without counting named blocks twice', () => {
@@ -394,11 +414,16 @@ describe('Cli', () => {
 
   it('exits 1 when the recorded debt grew', () => {
     const files = cleanFiles();
-    files['.theme-validation.json'] = JSON.stringify({
-      allow: [{ check: 'a11y/image-alt', file: '*', max: 0 }],
+    files['styles/blocks/button-dark.json'] = JSON.stringify({
+      ...JSON.parse(files['styles/blocks/button-dark.json']),
+      styles: { css: '& { margin: 12px; }' },
     });
-    files['parts/header.html'] += '<!-- wp:image --><img src="/a.jpg"/><!-- /wp:image -->';
-    expect(cli(files).run([ROOT, '--only', 'a11y'])).toBe(1);
+    // A warning alone does not fail the run.
+    expect(cli(files).run([ROOT, '--only', 'styles'])).toBe(0);
+    files['.theme-validation.json'] = JSON.stringify({
+      allow: [{ check: 'styles/raw-px', file: '*', max: 0 }],
+    });
+    expect(cli(files).run([ROOT, '--only', 'styles'])).toBe(1);
   });
 
   it('prints help and the check list', () => {
@@ -424,13 +449,21 @@ describe('Cli', () => {
   });
 
   it('uses --schema for every file, and exits 2 on a broken config', () => {
-    const c = cli();
-    expect(
-      c.run([ROOT, '--schema', '/schemas/theme-wp-7.1.json', '--only', 'theme-json/schema'])
-    ).toBe(0);
     const files = cleanFiles();
-    files['.theme-validation.json'] = '{';
-    const broken = cli(files);
+    // The partial has a slug; theme.json does not, so only the partial can fail.
+    files['override.json'] = JSON.stringify({
+      type: 'object',
+      properties: { slug: { const: 'other' } },
+    });
+    const c = cli(files);
+    expect(c.run([ROOT, '--only', 'theme-json/schema'])).toBe(0);
+    expect(c.run([ROOT, '--schema', `${ROOT}/override.json`, '--only', 'theme-json/schema'])).toBe(
+      1
+    );
+    expect(c.out.join('')).toMatch(/styles\/blocks\/button-dark\.json/);
+    const brokenFiles = cleanFiles();
+    brokenFiles['.theme-validation.json'] = '{';
+    const broken = cli(brokenFiles);
     expect(broken.run([ROOT])).toBe(2);
     expect(broken.err.join('')).toMatch(/not valid JSON/);
   });

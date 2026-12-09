@@ -1,6 +1,7 @@
 /**
  * Style checks for theme.json `styles` and the `styles/` partials. The engine traps here
- * (pseudo-state keys, @media in css fields) were proven on WordPress 7.1.
+ * (pseudo-state keys, @media in css fields) were proven on WordPress 7.1. Pseudo-states are
+ * kept only for elements and for Button / Navigation Link (also under @mobile / @tablet).
  */
 import { type CssField, cssFields, lineOfPath, stylesOf, walkJson } from '../text';
 import type { Finding, JsonFile, Theme } from '../types';
@@ -41,20 +42,37 @@ function allStyleStrings(
   return out;
 }
 
+/** Blocks whose pseudo-states WordPress 7.1 keeps in style partials. */
+const STATEFUL_BLOCKS = new Set(['core/button', 'core/navigation-link']);
+
+/**
+ * Whether WordPress accepts a pseudo-state key at this path: element states,
+ * and states on Button and Navigation Link, optionally under @mobile/@tablet.
+ */
+function acceptedState(path: readonly string[]): boolean {
+  if (!path[path.length - 1].startsWith(':')) {
+    return false;
+  }
+  const middle = path.slice(2, -1);
+  const nested =
+    middle.length === 0 || (middle.length === 1 && /^@(mobile|tablet)$/.test(middle[0]));
+  if (path[0] === 'elements') {
+    return path.length >= 3 && nested;
+  }
+  return path[0] === 'blocks' && STATEFUL_BLOCKS.has(path[1]) && nested;
+}
+
 export class PseudoStateKeyCheck extends BaseCheck {
   readonly id = 'styles/pseudo-state-key';
   readonly severity = 'error' as const;
   readonly description =
-    'styles/ partials use pseudo-state keys only where WordPress accepts them (element level).';
+    'styles/ partials use pseudo-state keys only where WordPress accepts them.';
 
   run(theme: Theme): Finding[] {
     const out: Finding[] = [];
     for (const file of theme.partials) {
       walkJson(stylesOf(file.json), (key, _value, path) => {
-        // WordPress accepts ":hover" and friends directly under an element,
-        // for example styles.elements.link.:hover; anywhere else it drops them.
-        const inElement = path.length === 3 && path[0] === 'elements';
-        if (key.startsWith(':') && !inElement) {
+        if (key.startsWith(':') && !acceptedState(path)) {
           const full = ['styles', ...path];
           out.push(
             this.finding(

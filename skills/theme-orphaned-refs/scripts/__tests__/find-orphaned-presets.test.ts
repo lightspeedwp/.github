@@ -114,6 +114,28 @@ describe('PresetRegistryLoader', () => {
     );
     expect(presets.spacing).toEqual(['10', '20', '30', '40', '50', '60', '70', '80']);
   });
+
+  it('ignores spacingScale for a v2 document that has spacingSizes', () => {
+    const scale = { operator: '*', increment: 1.5, steps: 7, mediumStep: 1.5, unit: 'rem' };
+    const v2 = new PresetRegistryLoader().load(
+      JSON.stringify({
+        version: 2,
+        settings: { spacing: { spacingSizes: [{ slug: 'custom' }], spacingScale: scale } },
+      })
+    );
+    expect(v2.spacing).toEqual(['custom']);
+    const v3 = new PresetRegistryLoader().load(
+      JSON.stringify({
+        version: 3,
+        settings: { spacing: { spacingSizes: [{ slug: 'custom' }], spacingScale: scale } },
+      })
+    );
+    expect(v3.spacing).toContain('50');
+    const scaleOnly = new PresetRegistryLoader().load(
+      JSON.stringify({ version: 2, settings: { spacing: { spacingScale: scale } } })
+    );
+    expect(scaleOnly.spacing).toContain('50');
+  });
 });
 
 describe('OrphanScanner', () => {

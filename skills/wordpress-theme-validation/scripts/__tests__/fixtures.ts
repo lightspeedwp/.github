@@ -2,21 +2,31 @@
  * In-memory file system and a small, valid fixture theme. Tests copy the theme and break
  * one thing, so every check has a passing fixture (the clean theme) and a failing one.
  */
+import { resolve } from 'node:path';
 import type { DirEntry, FileKind, FileSystem } from '../lib/file-system';
 import { ThemeReader } from '../lib/theme-reader';
 import type { Theme } from '../lib/types';
 
-export const ROOT = '/themes/demo';
+export const ROOT = resolve('/themes/demo');
+
+/** Memory keys use forward slashes, so a Windows join() still finds them. */
+const normalize = (path: string): string => path.replace(/\\/g, '/');
 
 export class MemoryFileSystem implements FileSystem {
-  constructor(private readonly files: Record<string, string>) {}
+  private readonly files: Record<string, string>;
+
+  constructor(files: Record<string, string>) {
+    this.files = Object.fromEntries(
+      Object.entries(files).map(([path, text]) => [normalize(path), text])
+    );
+  }
 
   readText(path: string): string | undefined {
-    return this.files[path];
+    return this.files[normalize(path)];
   }
 
   listDir(path: string): DirEntry[] {
-    const prefix = path.endsWith('/') ? path : `${path}/`;
+    const prefix = `${normalize(path).replace(/\/$/, '')}/`;
     const names = new Map<string, boolean>();
     for (const file of Object.keys(this.files)) {
       if (file.startsWith(prefix)) {
@@ -33,10 +43,11 @@ export class MemoryFileSystem implements FileSystem {
   }
 
   kind(path: string): FileKind {
-    if (this.files[path] !== undefined) {
+    const full = normalize(path);
+    if (this.files[full] !== undefined) {
       return 'file';
     }
-    const prefix = path.endsWith('/') ? path : `${path}/`;
+    const prefix = `${full.replace(/\/$/, '')}/`;
     return Object.keys(this.files).some((file) => file.startsWith(prefix))
       ? 'directory'
       : 'missing';

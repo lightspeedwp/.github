@@ -112,24 +112,110 @@ export class ThemeJsonSchemaCheck extends BaseCheck {
         },
       ];
     }
-    if (validate(schemaInput(file.json as JsonObject, url))) {
+    const input = schemaInput(file.json as JsonObject, url);
+    const findings: Finding[] = [];
+    if (!validate(input)) {
+      const errors = (validate.errors ?? []) as { instancePath: string; message?: string }[];
+      const relevant = errors.filter((e) => !BRANCH_NOISE.test(e.message ?? ''));
+      // Never report a failed validation as an empty finding list.
+      for (const e of relevant.length ? relevant : errors) {
+        const path = e.instancePath
+          .split('/')
+          .filter(Boolean)
+          // JSON Pointer escapes: ~1 is "/", ~0 is "~".
+          .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
+        findings.push(
+          this.finding(
+            file.path,
+            `${e.instancePath || '(root)'} ${e.message}`,
+            'Match the theme.json schema for this WordPress version.',
+            {
+              line: lineOfPath(file.text, path),
+              path: path.join('.') || undefined,
+            }
+          )
+        );
+      }
+    }
+    findings.push(...this.breakpointFindings(file, file.json as JsonObject, input, url, validate));
+    return findings;
+  }
+
+  /** A pseudo-selector the 7.1 schema accepts, used to check breakpoint contents. */
+  private static readonly STATE_PROXY = [
+    ':hover',
+    ':focus',
+    ':focus-visible',
+    ':active',
+    ':any-link',
+    ':link',
+    ':visited',
+  ];
+
+  /**
+   * Validate supported element breakpoints by checking each as if it were a
+   * pseudo-state the schema knows. Reports with the real (@mobile…) path.
+   */
+  private breakpointFindings(
+    file: JsonFile,
+    document: JsonObject,
+    filtered: JsonObject,
+    url: string,
+    validate: ((data: unknown) => boolean) & { errors?: unknown }
+  ): Finding[] {
+    if (!url.includes('/wp/7.1/')) {
       return [];
     }
-    const errors = (validate.errors ?? []) as { instancePath: string; message?: string }[];
-    const relevant = errors.filter((e) => !BRANCH_NOISE.test(e.message ?? ''));
-    // Never report a failed validation as an empty finding list.
-    return (relevant.length ? relevant : errors).map((e) => {
-      const path = e.instancePath.split('/').filter(Boolean);
-      return this.finding(
-        file.path,
-        `${e.instancePath || '(root)'} ${e.message}`,
-        'Match the theme.json schema for this WordPress version.',
-        {
-          line: lineOfPath(file.text, path),
-          path: path.join('.') || undefined,
+    const elements = (document.styles as JsonObject | undefined)?.elements;
+    if (!elements || typeof elements !== 'object' || Array.isArray(elements)) {
+      return [];
+    }
+    const out: Finding[] = [];
+    for (const [elementName, element] of Object.entries(elements as JsonObject)) {
+      if (!element || typeof element !== 'object' || Array.isArray(element)) {
+        continue;
+      }
+      for (const state of Object.keys(element)) {
+        if (!ELEMENT_STATES.has(state)) {
+          continue;
         }
-      );
-    });
+        const proxy = ThemeJsonSchemaCheck.STATE_PROXY.find((p) => !(p in element)) ?? ':hover';
+        const copy = JSON.parse(JSON.stringify(filtered)) as JsonObject;
+        const copied = ((copy.styles as JsonObject).elements as JsonObject)[
+          elementName
+        ] as JsonObject;
+        copied[proxy] = (element as JsonObject)[state];
+        if (validate(copy)) {
+          continue;
+        }
+        const pointer = (segment: string): string =>
+          segment.replace(/~/g, '~0').replace(/\//g, '~1');
+        const base = `/styles/elements/${pointer(elementName)}`;
+        const proxyPath = `${base}/${pointer(proxy)}`;
+        for (const e of (validate.errors ?? []) as { instancePath: string; message?: string }[]) {
+          if (e.instancePath !== proxyPath && !e.instancePath.startsWith(`${proxyPath}/`)) {
+            continue;
+          }
+          if (BRANCH_NOISE.test(e.message ?? '')) {
+            continue;
+          }
+          const real = `${base}/${pointer(state)}${e.instancePath.slice(proxyPath.length)}`;
+          const path = real
+            .split('/')
+            .filter(Boolean)
+            .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
+          out.push(
+            this.finding(
+              file.path,
+              `${real} ${e.message}`,
+              'Match the theme.json schema for this WordPress version.',
+              { line: lineOfPath(file.text, path), path: path.join('.') || undefined }
+            )
+          );
+        }
+      }
+    }
+    return out;
   }
 
   private validator(

@@ -32,6 +32,27 @@ function headingLevel(block: FlatBlock): number | undefined {
   }
 }
 
+/**
+ * Heading levels in document order: recognised heading blocks plus literal
+ * `<hN>` HTML (freeform, core/html), without counting a heading block's own HTML twice.
+ */
+function headingLevels(markup: BlockMarkup): number[] {
+  const out: number[] = [];
+  for (const block of markup.blocks()) {
+    const level = headingLevel(block);
+    if (level !== undefined) {
+      out.push(level);
+      continue;
+    }
+    for (const segment of block.segments) {
+      for (const [, tag] of segment.html.matchAll(/<h([1-6])\b/gi)) {
+        out.push(Number(tag));
+      }
+    }
+  }
+  return out;
+}
+
 /** Templates and page starters (patterns for post content): each is a whole page. */
 function pages(theme: Theme, markup: BlockMarkup[]): BlockMarkup[] {
   return markup.filter(
@@ -50,7 +71,7 @@ export class SingleH1Check extends BaseCheck {
 
   run(theme: Theme): Finding[] {
     return pages(theme, this.markup(theme)).flatMap((m) => {
-      const count = m.blocks().filter((b) => headingLevel(b) === 1).length;
+      const count = headingLevels(m).filter((level) => level === 1).length;
       return count > 1
         ? [
             this.finding(
@@ -71,10 +92,7 @@ export class HeadingOrderCheck extends BaseCheck {
 
   run(theme: Theme): Finding[] {
     return this.markup(theme).flatMap((m) => {
-      const levels = m
-        .blocks()
-        .map(headingLevel)
-        .filter((l): l is number => l !== undefined);
+      const levels = headingLevels(m);
       const out: Finding[] = [];
       for (let i = 1; i < levels.length; i++) {
         if (levels[i] > levels[i - 1] + 1) {
@@ -103,7 +121,7 @@ export class ImageAltCheck extends BaseCheck {
         .blocks()
         .flatMap((b) =>
           b.segments.flatMap((segment) =>
-            [...segment.html.matchAll(/<img\b[^>]*>/g)]
+            [...segment.html.matchAll(/<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi)]
               .filter((match) => !hasAlt(match[0]))
               .map((match) => ({
                 b,

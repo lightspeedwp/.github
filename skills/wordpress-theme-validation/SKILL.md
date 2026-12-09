@@ -67,37 +67,37 @@ The token check imports `theme-orphaned-refs/scripts/find-orphaned-presets.ts`, 
 
 ### Checks
 
-| Id                            | Severity | What it catches                                                                                                                                               |
-| ----------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `theme-json/schema`           | error    | theme.json or a `styles/` partial is invalid JSON, has no `$schema`, or fails its schema. Warns when that schema version is not bundled (`scripts/schemas/`). |
-| `theme-json/duplicate-slug`   | error    | The same preset slug twice in one list.                                                                                                                       |
-| `theme-json/declared-files`   | error    | A `customTemplates` or `templateParts` entry with no file.                                                                                                    |
-| `theme-json/undeclared-part`  | warning  | A `parts/` file missing from `templateParts`.                                                                                                                 |
-| `tokens/orphaned-preset`      | error    | `var:preset\|…` or `--wp--preset--…` with no defined slug; suggests the nearest.                                                                              |
-| `tokens/orphaned-custom`      | error    | `var:custom\|…` or `--wp--custom--…` with no `settings.custom` value.                                                                                         |
-| `styles/pseudo-state-key`     | error    | `:hover` and similar keys outside an element in a partial (WordPress drops them silently there; `styles.elements.link.:hover` is valid).                      |
-| `styles/media-in-css`         | error    | `@media` in a block, element or variation `css` field (WordPress flattens it). Root `styles.css` may use it.                                                  |
-| `styles/raw-px`               | warning  | Raw `px` in a `css` field.                                                                                                                                    |
-| `styles/raw-hex`              | warning  | Raw hex colours in styles.                                                                                                                                    |
-| `styles/raw-font-family`      | warning  | A literal font name in `fontFamily`.                                                                                                                          |
-| `styles/important`            | error    | `!important` not recorded in the allow-list.                                                                                                                  |
-| `patterns/header`             | error    | No `Title` or `Slug`, or an invalid `Inserter`.                                                                                                               |
-| `patterns/header-recommended` | warning  | No `Inserter`; inserter patterns with no `Categories` or `Viewport Width`.                                                                                    |
-| `patterns/slug`               | error    | Slug outside the theme namespace, or used twice.                                                                                                              |
-| `patterns/slug-filename`      | warning  | Slug is not `<namespace>/<file name>`.                                                                                                                        |
-| `patterns/category`           | error    | A theme-namespace category the theme PHP never registers.                                                                                                     |
-| `patterns/nested-pattern`     | warning  | A `wp:pattern` block inside a pattern. Verify on the rendered page.                                                                                           |
-| `patterns/escaping`           | error    | Unescaped `echo`; `esc_url()` and friends inside block-comment JSON.                                                                                          |
-| `patterns/text-domain`        | error    | A translation call with no text domain or the wrong one.                                                                                                      |
-| `templates/name`              | warning  | A template that is neither a hierarchy name nor in `customTemplates`.                                                                                         |
-| `templates/part-ref`          | error    | A `wp:template-part` slug with no `parts/` file.                                                                                                              |
-| `templates/pattern-ref`       | error    | A theme-namespace `wp:pattern` slug with no pattern file.                                                                                                     |
-| `markup/parse`                | error    | Unbalanced block comments, or attributes that are not valid JSON.                                                                                             |
-| `markup/unknown-block`        | warning  | A block namespace other than core, the theme or a declared dependency.                                                                                        |
-| `markup/database-id`          | error    | Attachment IDs, `wp-image-{id}`, navigation or synced-pattern `ref` IDs.                                                                                      |
-| `a11y/single-h1`              | warning  | More than one h1 in a template or page starter.                                                                                                               |
-| `a11y/heading-order`          | warning  | A skipped heading level within a file.                                                                                                                        |
-| `a11y/image-alt`              | error    | An `<img>` with no `alt` attribute.                                                                                                                           |
+| Id                            | Severity | What it catches                                                                                                                                                   |
+| ----------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `theme-json/schema`           | error    | theme.json or a `styles/` partial is invalid JSON, has no `$schema`, or fails its schema. Warns when that schema version is not bundled (`scripts/schemas/`).     |
+| `theme-json/duplicate-slug`   | error    | The same preset slug twice in one list.                                                                                                                           |
+| `theme-json/declared-files`   | error    | A `customTemplates` or `templateParts` entry with no file.                                                                                                        |
+| `theme-json/undeclared-part`  | warning  | A `parts/` file missing from `templateParts`.                                                                                                                     |
+| `tokens/orphaned-preset`      | error    | `var:preset\|…` or `--wp--preset--…` with no defined slug; suggests the nearest.                                                                                  |
+| `tokens/orphaned-custom`      | error    | `var:custom\|…` or `--wp--custom--…` with no `settings.custom` value.                                                                                             |
+| `styles/pseudo-state-key`     | error    | `:hover` and similar keys where WordPress drops them in a partial. Valid: element states, and Button / Navigation Link states (also under `@mobile` / `@tablet`). |
+| `styles/media-in-css`         | error    | `@media` in a block, element or variation `css` field (WordPress flattens it). Root `styles.css` may use it.                                                      |
+| `styles/raw-px`               | warning  | Raw `px` in a `css` field.                                                                                                                                        |
+| `styles/raw-hex`              | warning  | Raw hex colours in styles.                                                                                                                                        |
+| `styles/raw-font-family`      | warning  | A literal font name in `fontFamily`.                                                                                                                              |
+| `styles/important`            | error    | `!important` not recorded in the allow-list.                                                                                                                      |
+| `patterns/header`             | error    | No `Title` or `Slug`, or an invalid `Inserter`.                                                                                                                   |
+| `patterns/header-recommended` | warning  | No `Inserter`; inserter patterns with no `Categories` or `Viewport Width`.                                                                                        |
+| `patterns/slug`               | error    | Slug outside the theme namespace, or used twice.                                                                                                                  |
+| `patterns/slug-filename`      | warning  | Slug is not `<namespace>/<file name>`.                                                                                                                            |
+| `patterns/category`           | error    | A theme-namespace category the theme PHP never registers.                                                                                                         |
+| `patterns/nested-pattern`     | warning  | A `wp:pattern` block inside a pattern. Verify on the rendered page.                                                                                               |
+| `patterns/escaping`           | error    | Unescaped `echo`; `esc_url()` and friends inside block-comment JSON.                                                                                              |
+| `patterns/text-domain`        | error    | A translation call with no text domain or the wrong one.                                                                                                          |
+| `templates/name`              | warning  | A template that is neither a hierarchy name nor in `customTemplates`.                                                                                             |
+| `templates/part-ref`          | error    | A `wp:template-part` slug with no `parts/` file.                                                                                                                  |
+| `templates/pattern-ref`       | error    | A theme-namespace `wp:pattern` slug with no pattern file.                                                                                                         |
+| `markup/parse`                | error    | Unbalanced block comments, or attributes that are not valid JSON.                                                                                                 |
+| `markup/unknown-block`        | warning  | A block namespace other than core, the theme or a declared dependency.                                                                                            |
+| `markup/database-id`          | error    | Attachment IDs, `wp-image-{id}`, navigation or synced-pattern `ref` IDs.                                                                                          |
+| `a11y/single-h1`              | warning  | More than one h1 in a template or page starter.                                                                                                                   |
+| `a11y/heading-order`          | warning  | A skipped heading level within a file.                                                                                                                            |
+| `a11y/image-alt`              | error    | An `<img>` with no `alt` attribute.                                                                                                                               |
 
 The theme's text domain comes from `style.css` (`Text Domain:`); the pattern namespace defaults to it. The validator reads `style.css`, `theme.json`, `styles/`, `templates/`, `parts/`, `patterns/`, `functions.php` and `inc/`, and skips `node_modules`, `vendor`, `build`, `dist`, `coverage` and `test(s)`.
 

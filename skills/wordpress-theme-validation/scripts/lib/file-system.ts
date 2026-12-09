@@ -1,7 +1,7 @@
 /**
  * File access, injected so tests never touch the disk.
  */
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 
 export interface DirEntry {
   name: string;
@@ -27,11 +27,22 @@ export interface FileSystem {
 /* v8 ignore start -- the real file system, used only from the command line */
 export class NodeFileSystem implements FileSystem {
   readText(path: string): string | undefined {
+    let stats;
+    try {
+      stats = statSync(path);
+    } catch (error) {
+      // A missing optional file is normal; anything else must not be skipped silently.
+      const code = (error as { code?: string }).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+      throw new Error(`Cannot read ${path}: ${(error as Error).message}`, { cause: error });
+    }
+    if (!stats.isFile()) {
+      // A FIFO or device would block or mislead readFileSync; only regular files are read.
+      throw new Error(`Cannot read ${path}: it is not a regular file.`);
+    }
     try {
       return readFileSync(path, 'utf8');
     } catch (error) {
-      // A missing optional file is normal; anything else must not be skipped silently.
-      if ((error as { code?: string }).code === 'ENOENT') return undefined;
       throw new Error(`Cannot read ${path}: ${(error as Error).message}`, { cause: error });
     }
   }

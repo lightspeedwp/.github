@@ -29,9 +29,9 @@ function sources(theme: Theme): ThemeFile[] {
   ];
 }
 
-/** theme.json and style variations: a variation may define slugs of its own. */
-function settingsFiles(theme: Theme): ThemeFile[] {
-  return [...(theme.themeJson ? [theme.themeJson] : []), ...theme.partials].filter((f) => {
+/** settings files among `files`: valid JSON, non-null objects. */
+function settingsFiles(files: ThemeFile[]): ThemeFile[] {
+  return files.filter((f) => {
     try {
       const json: unknown = JSON.parse(f.text);
       // A null root would crash the registry loader; the schema check reports it.
@@ -53,9 +53,13 @@ export class OrphanedPresetCheck extends BaseCheck {
   }
 
   run(theme: Theme): Finding[] {
-    const registry = this.registry(theme);
+    const base = this.registry(theme.themeJson ? [theme.themeJson] : []);
     const out: Finding[] = [];
     for (const file of sources(theme)) {
+      const variation = theme.partials.find((p) => p.path === file.path);
+      const registry = variation
+        ? this.registry([...(theme.themeJson ? [theme.themeJson] : []), variation])
+        : base;
       for (const pattern of [JSON_PRESET, CSS_PRESET]) {
         for (const match of file.text.matchAll(pattern)) {
           const [ref, type, slug] = match;
@@ -88,12 +92,12 @@ export class OrphanedPresetCheck extends BaseCheck {
     return out;
   }
 
-  private registry(theme: Theme): PresetRegistry {
+  private registry(files: ThemeFile[]): PresetRegistry {
     const loader = new PresetRegistryLoader();
     const merged = Object.fromEntries(
       PRESET_TYPES.map((t) => [t, [] as string[]])
     ) as unknown as PresetRegistry;
-    for (const file of settingsFiles(theme)) {
+    for (const file of settingsFiles(files)) {
       const loaded = loader.load(file.text);
       for (const type of PRESET_TYPES) {
         merged[type].push(...loaded[type]);
@@ -113,9 +117,13 @@ export class OrphanedCustomCheck extends BaseCheck {
     'Every var:custom|… and --wp--custom--… reference resolves to a settings.custom value.';
 
   run(theme: Theme): Finding[] {
-    const defined = this.defined(theme);
+    const base = this.defined(theme.themeJson ? [theme.themeJson] : []);
     const out: Finding[] = [];
     for (const file of sources(theme)) {
+      const variation = theme.partials.find((p) => p.path === file.path);
+      const defined = variation
+        ? this.defined([...(theme.themeJson ? [theme.themeJson] : []), variation])
+        : base;
       for (const [pattern, toPath] of [
         [JSON_CUSTOM, (p: string) => p.split('|').map(kebab).join('--')],
         [CSS_CUSTOM, (p: string) => p],
@@ -139,9 +147,9 @@ export class OrphanedCustomCheck extends BaseCheck {
     return out;
   }
 
-  private defined(theme: Theme): Set<string> {
+  private defined(files: ThemeFile[]): Set<string> {
     const paths = new Set<string>();
-    for (const file of settingsFiles(theme)) {
+    for (const file of settingsFiles(files)) {
       const custom = (JSON.parse(file.text) as { settings?: { custom?: unknown } }).settings
         ?.custom;
       walkJson(custom, (_key, value, path) => {
