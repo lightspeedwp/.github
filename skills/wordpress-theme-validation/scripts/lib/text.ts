@@ -283,7 +283,7 @@ function phpEnd(text: string, start: number): number {
 export function phpRegions(text: string): { start: number; end: number }[] {
   const out: { start: number; end: number }[] = [];
   let last = 0;
-  for (const match of text.matchAll(/<\?(?:php|=)/g)) {
+  for (const match of text.matchAll(/<\?(?:php|=)/gi)) {
     const at = match.index ?? 0;
     if (at < last) {
       continue;
@@ -302,7 +302,7 @@ export function phpRegions(text: string): { start: number; end: number }[] {
  * newlines are escaped, because a raw newline would make the string invalid.
  */
 export function stripPhp(text: string): string {
-  const open = /<\?(?:php|=)/g;
+  const open = /<\?(?:php|=)/gi;
   let out = '';
   let last = 0;
   let inString = false;

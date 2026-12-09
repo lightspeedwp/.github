@@ -63,6 +63,13 @@ function headingTags(html: string): { index: number; level: number }[] {
     if (match) {
       out.push({ index: i, level: Number(match[1]) });
     }
+    // Script, style, textarea and title contents are text, not nested HTML.
+    const textOnly = /^<(script|style|textarea|title)\b/i.exec(html.slice(i, j + 1));
+    if (textOnly) {
+      const close = html.toLowerCase().indexOf(`</${textOnly[1].toLowerCase()}`, j + 1);
+      i = close === -1 ? html.length : close;
+      continue;
+    }
     i = j + 1;
   }
   return out;

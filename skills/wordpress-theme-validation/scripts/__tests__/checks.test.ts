@@ -370,6 +370,13 @@ describe('styles', () => {
     );
   };
 
+  it('important: strings and comments are not priorities', () => {
+    expect(
+      run(new ImportantCheck(), partial({ css: '&::before { content: "!important"; }' }))
+    ).toEqual([]);
+    expect(run(new ImportantCheck(), partial({ css: '& { /* !important */ }' }))).toEqual([]);
+  });
+
   it('important: comment and case variants are found, without backtracking', () => {
     expect(
       run(new ImportantCheck(), partial({ css: '& { color: red ! /* why */ IMPORTANT; }' }))
@@ -795,6 +802,14 @@ describe('a11y', () => {
         '<!-- wp:image --!>\n<!-- wp:image --><img src="/a.jpg"><!-- /wp:image -->\n<!-- wp:image --><img src="/a.jpg" alt=""><!-- /wp:image -->\n';
     });
     expect(findings).toHaveLength(1);
+  });
+
+  it('single-h1: script contents are not headings', () => {
+    const findings = run(new SingleH1Check(), (files) => {
+      files['templates/index.html'] =
+        '<script>document.write("<h1>example</h1>")</script><h1>One</h1>\n';
+    });
+    expect(findings).toEqual([]);
   });
 
   it('single-h1: heading-like text inside attributes or comments is not counted', () => {

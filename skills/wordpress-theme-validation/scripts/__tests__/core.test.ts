@@ -61,6 +61,7 @@ describe('text helpers', () => {
     expect(stripPhp('a<?php\necho 1;\n?>b<?php x')).toBe('a0\n\nb0');
     expect(stripPhp('a<?= $x ?>b')).toBe('a0b');
     expect(stripPhp('a<?php echo "?>"; ?>b')).toBe('a0b');
+    expect(stripPhp('a<?PHP echo 1; ?>b')).toBe('a0b');
     expect(stripPhp("a<?php // Don't remove\n?>b")).toBe('a0\nb');
     expect(stripPhp('a<?php /* ?> */ echo 1; ?>b')).toBe('a0b');
     const inString = stripPhp('{"label":"x<?php\necho 1;\n?>y"}');

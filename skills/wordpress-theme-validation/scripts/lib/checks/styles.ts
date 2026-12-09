@@ -186,26 +186,50 @@ export class RawFontFamilyCheck extends BaseCheck {
 /** Offsets of `!important` declarations, case-insensitive, with comments between. */
 function importantSpans(css: string): number[] {
   const spans: number[] = [];
-  for (const match of css.matchAll(/!/g)) {
-    let i = (match.index ?? 0) + 1;
-    // Consume each comment only once: linear in the css length.
-    for (;;) {
-      while (i < css.length && /\s/.test(css[i])) {
+  let i = 0;
+  while (i < css.length) {
+    const ch = css[i];
+    // Skip comments and strings: a "!" inside them is not a declaration priority.
+    if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      i = end === -1 ? css.length : end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i++;
+      while (i < css.length && css[i] !== ch) {
+        if (css[i] === '\\') {
+          i++;
+        }
         i++;
       }
-      if (!css.startsWith('/*', i)) {
+      i++;
+      continue;
+    }
+    if (ch !== '!') {
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    // Consume whitespace and comments once, then check the word.
+    for (;;) {
+      while (j < css.length && /\s/.test(css[j])) {
+        j++;
+      }
+      if (!css.startsWith('/*', j)) {
         break;
       }
-      const end = css.indexOf('*/', i + 2);
+      const end = css.indexOf('*/', j + 2);
       if (end === -1) {
-        i = css.length;
+        j = css.length;
         break;
       }
-      i = end + 2;
+      j = end + 2;
     }
-    if (css.slice(i, i + 9).toLowerCase() === 'important' && !/[a-z0-9]/i.test(css[i + 9] ?? '')) {
-      spans.push(match.index ?? 0);
+    if (css.slice(j, j + 9).toLowerCase() === 'important' && !/[a-z0-9]/i.test(css[j + 9] ?? '')) {
+      spans.push(i);
     }
+    i = j;
   }
   return spans;
 }
