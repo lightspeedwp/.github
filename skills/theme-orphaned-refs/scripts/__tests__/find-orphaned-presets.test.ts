@@ -6,6 +6,7 @@ import {
   runOrphanedRefsCli,
   SKIP_DIRS,
   SlugSuggester,
+  spacingScaleSlugs,
 } from '../find-orphaned-presets';
 
 const ROOT = '/theme';
@@ -70,6 +71,46 @@ describe('PresetRegistryLoader', () => {
 
   it('copes with a theme.json that has no settings', () => {
     expect(new PresetRegistryLoader().load('{}').spacing).toEqual([]);
+  });
+
+  it('generates spacing slugs from spacingScale like WordPress', () => {
+    expect(
+      spacingScaleSlugs({ operator: '*', increment: 1.5, steps: 7, mediumStep: 1.5, unit: 'rem' })
+    ).toEqual(['20', '30', '40', '50', '60', '70', '80']);
+    expect(
+      spacingScaleSlugs({ operator: '+', increment: 1, steps: 2, mediumStep: 2, unit: 'px' })
+    ).toEqual(['50', '60']);
+    expect(
+      spacingScaleSlugs({ operator: '*', increment: 0.5, steps: 3, mediumStep: 2, unit: 'rem' })
+    ).toEqual(['40', '50', '60']);
+    expect(
+      spacingScaleSlugs({ operator: '+', increment: 5, steps: 7, mediumStep: 1, unit: 'rem' })
+    ).toEqual(['50', '60', '70', '80', '90', '100', '110']);
+    for (const bad of [
+      undefined,
+      {},
+      { steps: 0, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
+      { steps: 3, mediumStep: 1, unit: 'rem', operator: 'x', increment: 2 },
+      { steps: 3, mediumStep: '1', unit: 'rem', operator: '*', increment: 2 },
+      { steps: 3, mediumStep: 1, unit: 5, operator: '*', increment: 2 },
+      { steps: 3, mediumStep: 1, unit: 'rem', operator: '*', increment: '2' },
+    ]) {
+      expect(spacingScaleSlugs(bad)).toEqual([]);
+    }
+  });
+
+  it('merges generated spacing slugs with explicit ones', () => {
+    const presets = new PresetRegistryLoader().load(
+      JSON.stringify({
+        settings: {
+          spacing: {
+            spacingSizes: [{ slug: '10' }],
+            spacingScale: { operator: '*', increment: 1.5, steps: 7, mediumStep: 1.5, unit: 'rem' },
+          },
+        },
+      })
+    );
+    expect(presets.spacing).toEqual(['10', '20', '30', '40', '50', '60', '70', '80']);
   });
 });
 

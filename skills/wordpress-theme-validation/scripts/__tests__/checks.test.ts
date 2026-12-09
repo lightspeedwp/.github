@@ -74,6 +74,27 @@ describe('theme-json/schema', () => {
     expect(findings.map((f) => f.file)).toEqual(['styles/blocks/button-dark.json']);
   });
 
+  it('reports a null root instead of throwing', () => {
+    const [f] = run(check, (files) => {
+      files['styles/blocks/button-dark.json'] = 'null';
+    });
+    expect(f.message).toMatch(/root is not a JSON object/);
+  });
+
+  it('keeps enum failures inside oneOf branches', () => {
+    const enumSchemas: SchemaSource = {
+      load: () => ({
+        type: 'object',
+        properties: { version: { oneOf: [{ enum: [2] }, { enum: [4] }] } },
+      }),
+    };
+    const findings = run(new ThemeJsonSchemaCheck(enumSchemas), (files) =>
+      editThemeJson(files, (j) => ((j as { version: number }).version = 3))
+    );
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.every((f) => /allowed values/.test(f.message))).toBe(true);
+  });
+
   it('reports invalid JSON, a missing $schema and a missing theme.json', () => {
     expect(
       run(check, (files) => (files['styles/blocks/button-dark.json'] = '{'))[0].message
@@ -161,6 +182,39 @@ describe('tokens', () => {
       '--wp--custom--gap has no matching settings.custom value.',
       'var:custom|font-weight|heavy has no matching settings.custom value.',
     ]);
+  });
+
+  it('orphaned-preset: spacingScale slugs are generated presets', () => {
+    const findings = run(new OrphanedPresetCheck(), (files) => {
+      editThemeJson(files, (j) => {
+        (j as { settings: { spacing: unknown } }).settings.spacing = {
+          spacingSizes: [{ slug: '20', size: '1rem', name: 'Small' }],
+          spacingScale: { operator: '*', increment: 1.5, steps: 7, mediumStep: 1.5, unit: 'rem' },
+        };
+      });
+      files['templates/index.html'] += '<p style="margin:var:preset|spacing|50"></p>';
+    });
+    expect(findings).toEqual([]);
+  });
+
+  it('orphaned-preset: a complete slug with an underscore is matched', () => {
+    const findings = run(new OrphanedPresetCheck(), (files) => {
+      files['templates/index.html'] += '<p style="color:var:preset|color|base_blue"></p>';
+    });
+    expect(findings.map((f) => f.message)).toEqual([
+      'var:preset|color|base_blue is not defined in theme.json.',
+    ]);
+  });
+
+  it('orphaned-custom: underscore keys are matched completely', () => {
+    const findings = run(new OrphanedCustomCheck(), (files) => {
+      editThemeJson(files, (j) => {
+        const settings = (j as { settings: { custom?: Record<string, unknown> } }).settings;
+        settings.custom = { ...(settings.custom ?? {}), foo_bar: '1px' };
+      });
+      files['templates/index.html'] += '<p style="padding:var:custom|foo_bar"></p>';
+    });
+    expect(findings).toEqual([]);
   });
 });
 

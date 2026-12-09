@@ -14,8 +14,7 @@ export interface SchemaSource {
 }
 
 /** Ajv messages that only restate an error already reported in a oneOf/anyOf branch. */
-const BRANCH_NOISE =
-  /must match (exactly one schema in oneOf|a schema in anyOf|"then" schema)|must be equal to one of the allowed values/;
+const BRANCH_NOISE = /must match (exactly one schema in oneOf|a schema in anyOf|"then" schema)/;
 
 export class ThemeJsonSchemaCheck extends BaseCheck {
   readonly id = 'theme-json/schema';
@@ -51,6 +50,15 @@ export class ThemeJsonSchemaCheck extends BaseCheck {
         this.finding(file.path, `Not valid JSON: ${file.parseError}`, 'Fix the JSON syntax.'),
       ];
     }
+    if (file.json === null || typeof file.json !== 'object' || Array.isArray(file.json)) {
+      return [
+        this.finding(
+          file.path,
+          'The root is not a JSON object.',
+          'Use a top-level object: { "version": 3, "settings": …, "styles": … }.'
+        ),
+      ];
+    }
     const url = (file.json as JsonObject).$schema;
     if (typeof url !== 'string') {
       return [
@@ -78,20 +86,20 @@ export class ThemeJsonSchemaCheck extends BaseCheck {
       return [];
     }
     const errors = (validate.errors ?? []) as { instancePath: string; message?: string }[];
-    return errors
-      .filter((e) => !BRANCH_NOISE.test(e.message ?? ''))
-      .map((e) => {
-        const path = e.instancePath.split('/').filter(Boolean);
-        return this.finding(
-          file.path,
-          `${e.instancePath || '(root)'} ${e.message}`,
-          'Match the theme.json schema for this WordPress version.',
-          {
-            line: lineOfPath(file.text, path),
-            path: path.join('.') || undefined,
-          }
-        );
-      });
+    const relevant = errors.filter((e) => !BRANCH_NOISE.test(e.message ?? ''));
+    // Never report a failed validation as an empty finding list.
+    return (relevant.length ? relevant : errors).map((e) => {
+      const path = e.instancePath.split('/').filter(Boolean);
+      return this.finding(
+        file.path,
+        `${e.instancePath || '(root)'} ${e.message}`,
+        'Match the theme.json schema for this WordPress version.',
+        {
+          line: lineOfPath(file.text, path),
+          path: path.join('.') || undefined,
+        }
+      );
+    });
   }
 
   private validator(

@@ -30,7 +30,7 @@ export class ThemeReader {
       config.textDomain ??
       styleCss?.text.match(/^\s*\*?\s*Text Domain:\s*([\w-]+)/im)?.[1] ??
       basename(root);
-    const themeJsonText = this.fs.readText(join(root, 'theme.json'));
+    const themeJsonText = this.readFile(root, 'theme.json');
 
     return {
       root,
@@ -116,8 +116,14 @@ export class ThemeReader {
   }
 
   private file(root: string, path: string): ThemeFile | undefined {
-    const text = this.fs.readText(join(root, path));
+    const text = this.readFile(root, path);
     return text === undefined ? undefined : { path, text };
+  }
+
+  /** A file inside the theme; a symlink is never followed, so it cannot escape the theme. */
+  private readFile(root: string, path: string): string | undefined {
+    const full = join(root, path);
+    return this.fs.kind(full) === 'symlink' ? undefined : this.fs.readText(full);
   }
 
   private json(path: string, text: string): JsonFile {
@@ -136,8 +142,16 @@ export class ThemeReader {
   private walk(root: string, dir: string, pattern: RegExp): ThemeFile[] {
     const found: ThemeFile[] = [];
     const visit = (relative: string): void => {
+      // Never open or descend into a symlinked directory.
+      if (this.fs.kind(join(root, relative)) === 'symlink') {
+        return;
+      }
       for (const entry of this.fs.listDir(join(root, relative))) {
         const path = `${relative}/${entry.name}`;
+        // A symlink can point outside the theme, so it is never eligible.
+        if (entry.isSymbolicLink) {
+          continue;
+        }
         if (entry.isDirectory) {
           if (!SKIP_DIRS.has(entry.name)) {
             visit(path);

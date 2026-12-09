@@ -94,6 +94,54 @@ export interface FileSystem {
 
 type JsonObject = Record<string, unknown>;
 
+/**
+ * The slugs WordPress generates from settings.spacing.spacingScale
+ * (WP_Theme_JSON::compute_spacing_sizes): 50 is always the medium size.
+ */
+export function spacingScaleSlugs(scale: unknown): string[] {
+  if (!scale || typeof scale !== 'object') {
+    return [];
+  }
+  const { steps, mediumStep, unit, operator, increment } = scale as JsonObject;
+  if (
+    typeof steps !== 'number' ||
+    steps === 0 ||
+    typeof mediumStep !== 'number' ||
+    typeof unit !== 'string' ||
+    (operator !== '+' && operator !== '*') ||
+    typeof increment !== 'number'
+  ) {
+    return [];
+  }
+  let current = mediumStep;
+  const mid = Math.round(steps / 2);
+  let remainder = 0;
+  const below: number[] = [];
+  let slug = 40;
+  for (let count = mid - 1; steps > 1 && slug > 0 && count > 0; count--) {
+    if (operator === '+') {
+      current -= increment;
+    } else if (increment > 1) {
+      current /= increment;
+    } else {
+      current *= increment;
+    }
+    if (current <= 0) {
+      remainder = count;
+      break;
+    }
+    below.push(slug);
+    slug -= 10;
+  }
+  const out = [...below.reverse().map(String), '50'];
+  slug = 60;
+  for (let i = 0; i < steps - mid + remainder; i++) {
+    out.push(String(slug));
+    slug += 10;
+  }
+  return out;
+}
+
 /** Reads the slugs theme.json defines for each preset type. */
 export class PresetRegistryLoader {
   load(themeJson: string): PresetRegistry {
@@ -112,7 +160,10 @@ export class PresetRegistryLoader {
       duotone: slugs('color', 'duotone'),
       'font-family': slugs('typography', 'fontFamilies'),
       'font-size': slugs('typography', 'fontSizes'),
-      spacing: slugs('spacing', 'spacingSizes'),
+      spacing: [
+        ...slugs('spacing', 'spacingSizes'),
+        ...spacingScaleSlugs(((settings.spacing ?? {}) as JsonObject).spacingScale),
+      ],
       shadow: slugs('shadow', 'presets'),
       'border-radius': slugs('border', 'radiusSizes'),
     };

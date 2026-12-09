@@ -13,10 +13,10 @@ import { lineAt, walkJson } from '../text';
 import type { Finding, Theme, ThemeFile } from '../types';
 import { BaseCheck } from './base-check';
 
-const JSON_PRESET = /var:preset\|([a-z-]+)\|([a-zA-Z0-9-]+)/g;
-const CSS_PRESET = /--wp--preset--([a-z]+(?:-[a-z]+)*)--([a-zA-Z0-9-]+)/g;
-const JSON_CUSTOM = /var:custom\|([a-zA-Z0-9|-]+)/g;
-const CSS_CUSTOM = /--wp--custom--([a-z0-9-]+?(?:--[a-z0-9-]+)*)(?=[\s,;)}"'\\]|$)/g;
+const JSON_PRESET = /var:preset\|([a-z-]+)\|([a-zA-Z0-9_-]+)/g;
+const CSS_PRESET = /--wp--preset--([a-z]+(?:-[a-z]+)*)--([a-zA-Z0-9_-]+)/g;
+const JSON_CUSTOM = /var:custom\|([a-zA-Z0-9|_-]+)/g;
+const CSS_CUSTOM = /--wp--custom--([a-z0-9_-]+?(?:--[a-z0-9_-]+)*)(?=[\s,;)}"'\\]|$)/g;
 
 /** Files whose text may reference tokens. */
 function sources(theme: Theme): ThemeFile[] {
@@ -33,8 +33,9 @@ function sources(theme: Theme): ThemeFile[] {
 function settingsFiles(theme: Theme): ThemeFile[] {
   return [...(theme.themeJson ? [theme.themeJson] : []), ...theme.partials].filter((f) => {
     try {
-      JSON.parse(f.text);
-      return true;
+      const json: unknown = JSON.parse(f.text);
+      // A null root would crash the registry loader; the schema check reports it.
+      return json !== null && typeof json === 'object';
     } catch {
       return false;
     }

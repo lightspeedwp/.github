@@ -83,7 +83,8 @@ export class Cli {
       return this.usage('Give the theme folder.');
     }
     const themeRoot = resolve(root);
-    if (this.io.fs.readText(join(themeRoot, 'style.css')) === undefined) {
+    const styleKind = this.io.fs.kind(join(themeRoot, 'style.css'));
+    if (styleKind === 'missing' || styleKind === 'symlink') {
       return this.usage(`${themeRoot} has no style.css, so it is not a theme folder.`);
     }
 

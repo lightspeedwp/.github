@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { AllowList } from '../lib/allow-list';
 import { BlockMarkup, fullName } from '../lib/block-markup';
 import { Cli, USAGE } from '../lib/cli';
+import type { FileSystem } from '../lib/file-system';
 import { Reporter } from '../lib/reporter';
 import { Runner } from '../lib/runner';
 import { BundledSchemaSource } from '../lib/schema-source';
@@ -133,6 +134,23 @@ describe('ThemeReader', () => {
     expect(new ThemeReader(fs).read(ROOT).patterns.map((p) => p.path)).toEqual([
       'patterns/page-landing.php',
     ]);
+  });
+
+  it('never follows symlinks out of the theme', () => {
+    const base = new MemoryFileSystem(onDisk(cleanFiles()));
+    const fs: FileSystem = {
+      readText: (path) => base.readText(path),
+      listDir: (path) =>
+        base
+          .listDir(path)
+          .map((entry) =>
+            path === `${ROOT}/templates` ? { ...entry, isSymbolicLink: true } : entry
+          ),
+      kind: (path) => (path === `${ROOT}/parts` ? 'symlink' : base.kind(path)),
+    };
+    const theme = new ThemeReader(fs).read(ROOT);
+    expect(theme.templates).toEqual([]);
+    expect(theme.parts).toEqual([]);
   });
 });
 

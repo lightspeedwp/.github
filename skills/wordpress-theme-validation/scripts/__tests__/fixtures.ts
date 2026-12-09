@@ -2,7 +2,7 @@
  * In-memory file system and a small, valid fixture theme. Tests copy the theme and break
  * one thing, so every check has a passing fixture (the clean theme) and a failing one.
  */
-import type { DirEntry, FileSystem } from '../lib/file-system';
+import type { DirEntry, FileKind, FileSystem } from '../lib/file-system';
 import { ThemeReader } from '../lib/theme-reader';
 import type { Theme } from '../lib/types';
 
@@ -24,7 +24,21 @@ export class MemoryFileSystem implements FileSystem {
         names.set(name, rest.length > 0 || names.get(name) === true);
       }
     }
-    return [...names].map(([name, isDirectory]) => ({ name, isDirectory }));
+    return [...names].map(([name, isDirectory]) => ({
+      name,
+      isDirectory,
+      isSymbolicLink: false,
+    }));
+  }
+
+  kind(path: string): FileKind {
+    if (this.files[path] !== undefined) {
+      return 'file';
+    }
+    const prefix = path.endsWith('/') ? path : `${path}/`;
+    return Object.keys(this.files).some((file) => file.startsWith(prefix))
+      ? 'directory'
+      : 'missing';
   }
 }
 
@@ -186,5 +200,4 @@ export const fakeSchema = {
   type: 'object',
   properties: { version: { const: 3 }, title: { type: 'string' } },
   required: ['version'],
-  oneOf: [{ required: ['version'] }, { required: ['version'] }],
 };
