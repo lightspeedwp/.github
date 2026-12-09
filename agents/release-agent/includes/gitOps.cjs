@@ -145,22 +145,75 @@ function commitChanges(message, options = {}) {
       commit: sha,
       message,
     };
-  } catch (error) {
+  } catch {
     return null;
   }
 }
 
 /**
- * Create an annotated tag
+ * Create an annotated tag, optionally on a specific commit
  * @param {string} tagName
  * @param {string} message - Tag message
  * @param {string} workDir - Working directory for git operations
+ * @param {string} [target] - Commit-ish to tag (default: HEAD)
  * @returns {boolean}
  */
-function createTag(tagName, message = '', workDir = process.cwd()) {
+function createTag(tagName, message = '', workDir = process.cwd(), target = '') {
   // Always annotated: a lightweight tag carries no message or date for the release.
-  executeGit(['tag', '-a', tagName, '-m', message || tagName], workDir);
+  const args = ['tag', '-a', tagName, '-m', message || tagName];
+  if (target) args.push(target);
+  executeGit(args, workDir);
   return true;
+}
+
+/**
+ * Push one tag to a remote
+ * @param {string} tagName
+ * @param {string} remote - Default: 'origin'
+ * @param {string} workDir - Working directory for git operations
+ * @returns {boolean} true; throws with the git error on failure
+ */
+function pushTag(tagName, remote = 'origin', workDir = process.cwd()) {
+  executeGit(['push', remote, `refs/tags/${tagName}`], workDir);
+  return true;
+}
+
+/**
+ * Resolve a ref to a commit SHA
+ * @param {string} ref
+ * @param {string} workDir - Working directory for git operations
+ * @returns {string}
+ */
+function revParse(ref, workDir = process.cwd()) {
+  return executeGit(['rev-parse', ref], workDir);
+}
+
+/**
+ * Fetch one branch from a remote into its remote-tracking ref
+ * @param {string} branch
+ * @param {string} remote - Default: 'origin'
+ * @param {string} workDir - Working directory for git operations
+ * @returns {boolean}
+ */
+function fetchBranch(branch, remote = 'origin', workDir = process.cwd()) {
+  executeGit(['fetch', remote, `${branch}:refs/remotes/${remote}/${branch}`], workDir);
+  return true;
+}
+
+/**
+ * Check whether a tag exists on a remote
+ * @param {string} tagName
+ * @param {string} remote - Default: 'origin'
+ * @param {string} workDir - Working directory for git operations
+ * @returns {boolean}
+ */
+function remoteTagExists(tagName, remote = 'origin', workDir = process.cwd()) {
+  try {
+    executeGit(['ls-remote', '--tags', '--exit-code', remote, `refs/tags/${tagName}`], workDir);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -299,6 +352,10 @@ module.exports = {
   stageFiles,
   commitChanges,
   createTag,
+  pushTag,
+  revParse,
+  fetchBranch,
+  remoteTagExists,
   deleteTag,
   deleteRemoteTag,
   push,

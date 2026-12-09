@@ -1,0 +1,142 @@
+/**
+ * Tests for release note compilation and condensing (#4195).
+ * Author: LightSpeed Team
+ * Date: 2026-12-09
+ * Related: agents/release-agent/includes/releaseNotes.cjs
+ */
+const { describe, it } = require('node:test');
+const { strict: assert } = require('node:assert');
+
+const notes = require('../releaseNotes.cjs');
+
+const CHANGELOG = `# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Next thing.
+
+## [1.1.0] - 2026-12-04
+
+### Added
+
+- New widget.
+- New gadget
+  with a wrapped continuation line.
+
+### Fixed
+
+- A bug.
+
+## [1.0.0] - 2026-08-24
+
+### Added
+
+- First release.
+`;
+
+describe('extractChangelogSection', () => {
+  it('returns only the requested version section', () => {
+    const section = notes.extractChangelogSection(CHANGELOG, '1.1.0');
+    assert.match(section, /### Added/);
+    assert.match(section, /New widget/);
+    assert.match(section, /A bug/);
+    assert.doesNotMatch(section, /First release/);
+    assert.doesNotMatch(section, /Next thing/);
+  });
+
+  it('accepts a leading v and returns null when the version is absent', () => {
+    assert.match(notes.extractChangelogSection(CHANGELOG, 'v1.0.0'), /First release/);
+    assert.equal(notes.extractChangelogSection(CHANGELOG, '9.9.9'), null);
+    assert.equal(notes.extractChangelogSection('', '1.1.0'), null);
+  });
+});
+
+describe('buildCompareLink', () => {
+  it('links the previous tag to the new tag', () => {
+    assert.equal(
+      notes.buildCompareLink({ repo: 'o/r', previousTag: 'v1.0.0', tag: 'v1.1.0' }),
+      'https://github.com/o/r/compare/v1.0.0...v1.1.0'
+    );
+  });
+
+  it('compares the tag with the default branch when there is no previous tag', () => {
+    assert.equal(
+      notes.buildCompareLink({ repo: 'o/r', tag: 'v1.1.0' }),
+      'https://github.com/o/r/compare/v1.1.0'
+    );
+  });
+
+  it('returns nothing without a repository', () => {
+    assert.equal(notes.buildCompareLink({ tag: 'v1.1.0' }), '');
+  });
+});
+
+describe('compileReleaseNotes', () => {
+  it('includes the changelog section and the compare link', () => {
+    const out = notes.compileReleaseNotes({
+      changelog: CHANGELOG,
+      version: '1.1.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, false);
+    assert.equal(out.sectionFound, true);
+    assert.match(out.body, /^## v1\.1\.0/);
+    assert.match(out.body, /New widget/);
+    assert.match(
+      out.body,
+      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/v1\.0\.0\.\.\.v1\.1\.0/
+    );
+  });
+
+  it('says when no changelog section exists instead of failing', () => {
+    const out = notes.compileReleaseNotes({
+      changelog: CHANGELOG,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.1.0',
+    });
+    assert.equal(out.sectionFound, false);
+    assert.match(out.body, /No changelog section found for 2\.0\.0/);
+  });
+
+  it('condenses oversized notes to headings, item titles and a full changelog link', () => {
+    // Each entry has a wrapped continuation line, so condensing keeps every
+    // heading and item title well under the limit.
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge = `## [2.0.0]\n\n### Added\n\n${items.join('\n')}\n\n### Fixed\n\n- One fix.\n`;
+    const out = notes.compileReleaseNotes({
+      changelog: huge,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+
+    assert.equal(out.condensed, true);
+    assert.ok(out.length <= notes.GITHUB_RELEASE_BODY_LIMIT, `${out.length} <= limit`);
+    assert.match(out.body, /^## v2\.0\.0/);
+    assert.match(out.body, /### Added/);
+    assert.match(out.body, /### Fixed/);
+    assert.match(out.body, /- Item 0$/m);
+    assert.match(out.body, /- One fix\./);
+    assert.match(
+      out.body,
+      /Full changelog: https:\/\/github\.com\/o\/r\/blob\/HEAD\/CHANGELOG\.md/
+    );
+    assert.doesNotMatch(out.body, /detail detail detail detail detail detail/);
+  });
+
+  it('never returns more than the limit when even the condensed notes overflow', () => {
+    const items = Array.from({ length: 2000 }, (_, index) => `- ${index} ${'y'.repeat(200)}`);
+    const huge = `## [3.0.0]\n\n### Added\n\n${items.join('\n')}\n`;
+    const out = notes.compileReleaseNotes({ changelog: huge, version: '3.0.0', repo: 'o/r' });
+    assert.equal(out.condensed, true);
+    assert.ok(out.length <= notes.GITHUB_RELEASE_BODY_LIMIT);
+    assert.match(out.body, /Notes truncated/);
+  });
+});

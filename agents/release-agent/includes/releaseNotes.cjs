@@ -1,0 +1,190 @@
+/**
+ * Release Notes
+ * Compiles GitHub release notes from a Keep a Changelog section and condenses
+ * them to fit GitHub's 125,000-character release body limit.
+ */
+
+/** GitHub rejects a release body longer than this with HTTP 422. */
+const GITHUB_RELEASE_BODY_LIMIT = 125000;
+
+/** Longest list-item title kept when condensing. */
+const CONDENSED_ITEM_LENGTH = 160;
+
+/**
+ * Plain version form: trimmed, without a leading `v` or `V`.
+ * @param {string} version
+ * @returns {string}
+ */
+function plainVersion(version) {
+  return String(version || '')
+    .trim()
+    .replace(/^v/i, '');
+}
+
+/**
+ * Extract one version's section from a Keep a Changelog file.
+ *
+ * Matches `## [1.2.3] - 2026-01-01`, `## [1.2.3]` and `## v1.2.3`, and stops at
+ * the next level-2 heading. `[Unreleased]` never matches.
+ *
+ * @param {string} changelog - Full CHANGELOG.md content
+ * @param {string} version - Version to find (with or without a leading v)
+ * @returns {string|null} Section body without the heading; null when absent
+ */
+function extractChangelogSection(changelog, version) {
+  const wanted = plainVersion(version);
+  if (!changelog || !wanted) return null;
+
+  const lines = String(changelog).split(/\r?\n/);
+  const section = [];
+  let found = false;
+
+  for (const line of lines) {
+    const bracketed = line.match(/^##\s+\[([^\]]+)\]/);
+    const bare = bracketed ? null : line.match(/^##\s+(v?\d[^\s]*)/);
+    if (bracketed || bare) {
+      if (found) break;
+      const label = plainVersion(bracketed ? bracketed[1] : bare[1]);
+      if (label === wanted) {
+        found = true;
+        continue;
+      }
+    }
+    if (found) section.push(line);
+  }
+
+  if (!found) return null;
+  const body = section.join('\n').replace(/\s+$/, '');
+  return body.trim() ? body : null;
+}
+
+/**
+ * Compare link for a release, or an empty string when the repository is unknown.
+ * Without a previous tag GitHub compares the tag with the default branch.
+ * @param {Object} options - { repo, previousTag, tag }
+ * @returns {string}
+ */
+function buildCompareLink({ repo = '', previousTag = '', tag = '' } = {}) {
+  if (!repo || !tag) return '';
+  const base = `https://github.com/${repo}`;
+  return previousTag ? `${base}/compare/${previousTag}...${tag}` : `${base}/compare/${tag}`;
+}
+
+/**
+ * Shorten one line to a maximum length, marking the cut with an ellipsis.
+ * @param {string} line
+ * @param {number} max
+ * @returns {string}
+ */
+function shorten(line, max) {
+  if (line.length <= max) return line;
+  return `${line.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * Condense release notes: keep headings and the first line (title) of each list
+ * item, drop wrapped continuation text and prose, and link to the full notes.
+ *
+ * The result is always no longer than `maxLength`.
+ *
+ * @param {string} body - Compiled release notes
+ * @param {Object} options - { maxLength, fullChangelogUrl }
+ * @returns {string}
+ */
+function condenseReleaseNotes(body, options = {}) {
+  const { maxLength = GITHUB_RELEASE_BODY_LIMIT, fullChangelogUrl = '' } = options;
+  const kept = [];
+
+  for (const line of String(body).split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (/^#{2,4}\s/.test(trimmed)) {
+      kept.push(trimmed);
+    } else if (/^[-*]\s+/.test(trimmed)) {
+      kept.push(shorten(trimmed, CONDENSED_ITEM_LENGTH));
+    } else if (trimmed.startsWith('**Full Changelog**') || /^https?:\/\//.test(trimmed)) {
+      kept.push(trimmed);
+    }
+    // Anything else is continuation text or prose: dropped.
+  }
+
+  const footer =
+    fullChangelogUrl && !kept.some((line) => line.includes(fullChangelogUrl))
+      ? `\n\nFull changelog: ${fullChangelogUrl}`
+      : '';
+
+  let condensed = kept.join('\n');
+  if (condensed.length + footer.length > maxLength) {
+    const marker = '\n\n[Notes truncated: see the full changelog for every entry.]';
+    const budget = Math.max(0, maxLength - footer.length - marker.length);
+    condensed = `${condensed.slice(0, budget).trimEnd()}${marker}`;
+  }
+  return `${condensed}${footer}`;
+}
+
+/**
+ * Compile release notes from the version's changelog section plus a compare link.
+ * Condenses the notes when they would exceed GitHub's body limit.
+ *
+ * @param {Object} options
+ * @param {string} options.changelog - CHANGELOG.md content
+ * @param {string} options.version - Version being released
+ * @param {string} [options.tag] - Tag name (default: v<version>)
+ * @param {string} [options.repo] - owner/name for links
+ * @param {string} [options.previousTag] - Compare base
+ * @param {number} [options.limit] - Body limit (default: GitHub's 125,000)
+ * @returns {Object} { body, condensed, originalLength, length, compareLink, sectionFound }
+ */
+function compileReleaseNotes(options = {}) {
+  const {
+    changelog = '',
+    version,
+    tag = `v${plainVersion(version)}`,
+    repo = '',
+    previousTag = '',
+    limit = GITHUB_RELEASE_BODY_LIMIT,
+  } = options;
+
+  const section = extractChangelogSection(changelog, version);
+  const compareLink = buildCompareLink({ repo, previousTag, tag });
+  const fullChangelogUrl = repo ? `https://github.com/${repo}/blob/HEAD/CHANGELOG.md` : '';
+
+  const parts = [`## ${tag}`];
+  parts.push(section || `No changelog section found for ${plainVersion(version)}.`);
+  if (compareLink) parts.push(`**Full Changelog**: ${compareLink}`);
+
+  const original = parts.join('\n\n');
+  const originalLength = original.length;
+  if (originalLength <= limit) {
+    return {
+      body: original,
+      condensed: false,
+      originalLength,
+      length: originalLength,
+      compareLink,
+      sectionFound: Boolean(section),
+    };
+  }
+
+  const body = condenseReleaseNotes(original, {
+    maxLength: limit,
+    fullChangelogUrl: fullChangelogUrl || compareLink,
+  });
+  return {
+    body,
+    condensed: true,
+    originalLength,
+    length: body.length,
+    compareLink,
+    sectionFound: Boolean(section),
+  };
+}
+
+module.exports = {
+  GITHUB_RELEASE_BODY_LIMIT,
+  plainVersion,
+  extractChangelogSection,
+  buildCompareLink,
+  condenseReleaseNotes,
+  compileReleaseNotes,
+};

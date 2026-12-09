@@ -249,26 +249,22 @@ function createPullRequest(options = {}, execOptions = {}) {
  * Defaults to a merge commit and keeps the source branch: a squash of a
  * develop -> main release would delete the integration branch's history.
  * @param {number|string} prNumber
- * @param {Object} options - { method, deleteAfter }
+ * @param {Object} options - { method, deleteAfter, cwd }
  * @returns {boolean}
  * @throws {Error} If the method is invalid, the branch is protected, or gh fails
  */
 function mergePullRequest(prNumber, options = {}) {
-  const { method = 'merge', deleteAfter = false } = options;
+  const { method = 'merge', deleteAfter = false, cwd } = options;
+  const execOptions = cwd ? { cwd } : {};
   if (!['merge', 'squash', 'rebase'].includes(method)) {
     throw new Error(`Invalid merge method '${method}': use merge, squash or rebase`);
   }
   const args = ['pr', 'merge', String(prNumber), `--${method}`];
   if (deleteAfter) {
-    const head = executeGhSafe([
-      'pr',
-      'view',
-      String(prNumber),
-      '--json',
-      'headRefName',
-      '-q',
-      '.headRefName',
-    ]);
+    const head = executeGhSafe(
+      ['pr', 'view', String(prNumber), '--json', 'headRefName', '-q', '.headRefName'],
+      execOptions
+    );
     if (['develop', 'main', 'master'].includes(head)) {
       throw new Error(
         `Refusing to delete protected branch '${head}' after merging PR #${prNumber}`
@@ -276,16 +272,73 @@ function mergePullRequest(prNumber, options = {}) {
     }
     args.push('--delete-branch');
   }
-  executeGhSafe(args);
+  executeGhSafe(args, execOptions);
   return true;
+}
+
+/**
+ * Get a pull request's state, merged commit, head and CI rollup.
+ * Unlike getPullRequest(), a gh failure is thrown instead of hidden.
+ * @param {number|string} prNumber
+ * @param {Object} options - Optional { cwd }
+ * @returns {Object} gh JSON: number, title, state, mergedAt, mergeCommit,
+ *   headRefOid, headRefName, baseRefName, url, statusCheckRollup
+ * @throws {Error} With the gh error
+ */
+function getPullRequestState(prNumber, options = {}) {
+  const fields =
+    'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,baseRefName,url,statusCheckRollup';
+  const output = executeGhSafe(
+    ['pr', 'view', String(prNumber), '--json', fields],
+    options.cwd ? { cwd: options.cwd } : {}
+  );
+  return JSON.parse(output);
+}
+
+/**
+ * Find open pull requests, optionally filtered by base and head branch.
+ * @param {Object} options - { base, head, cwd }
+ * @returns {Array} Array of { number, url, title }
+ * @throws {Error} With the gh error
+ */
+function findOpenPullRequest(options = {}) {
+  const { base, head, cwd } = options;
+  const args = ['pr', 'list', '--state', 'open', '--json', 'number,url,title', '--limit', '10'];
+  if (base) args.push('--base', base);
+  if (head) args.push('--head', head);
+  const output = executeGhSafe(args, cwd ? { cwd } : {});
+  return JSON.parse(output || '[]');
+}
+
+/**
+ * Get a GitHub release by tag.
+ * @param {string} tag
+ * @param {Object} options - Optional { cwd }
+ * @returns {Object|null} { tagName, name, url, isDraft, isPrerelease } or null when absent
+ * @throws {Error} With the gh error when the query fails for another reason
+ */
+function getRelease(tag, options = {}) {
+  try {
+    const output = executeGhSafe(
+      ['release', 'view', String(tag), '--json', 'tagName,name,url,isDraft,isPrerelease'],
+      options.cwd ? { cwd: options.cwd } : {}
+    );
+    return JSON.parse(output);
+  } catch (error) {
+    // gh prints "release not found" for a missing tag; anything else is a real error.
+    if (/not found/i.test(error.message)) return null;
+    throw error;
+  }
 }
 
 /**
  * Create a GitHub release
  * @param {Object} options - { tag, title, body, draft, prerelease }
- * @returns {Object} { id, url } or null
+ * @param {Object} execOptions - Optional { cwd }
+ * @returns {Object} { id, url }
+ * @throws {Error} With the gh error, including GitHub's reason for a rejected body
  */
-function createGitHubRelease(options = {}) {
+function createGitHubRelease(options = {}, execOptions = {}) {
   try {
     const { tag = '', title = '', body = '', draft = false, prerelease = false } = options;
 
@@ -315,7 +368,7 @@ function createGitHubRelease(options = {}) {
       );
     }
 
-    const output = executeGhSafe(args);
+    const output = executeGhSafe(args, execOptions.cwd ? { cwd: execOptions.cwd } : {});
 
     // Parse release URL from output
     const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\/[^\s]+/);
@@ -444,9 +497,13 @@ function isAuthenticated() {
 module.exports = {
   executeGhSafe,
   resolveBaseBranch,
+  originRepo,
   createPullRequest,
   mergePullRequest,
+  getPullRequestState,
+  findOpenPullRequest,
   createGitHubRelease,
+  getRelease,
   deleteGitHubRelease,
   getGitHubUser,
   listPullRequests,
