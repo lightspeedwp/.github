@@ -158,13 +158,9 @@ function commitChanges(message, options = {}) {
  * @returns {boolean}
  */
 function createTag(tagName, message = '', workDir = process.cwd()) {
-  try {
-    const args = message ? ['tag', '-a', tagName, '-m', message] : ['tag', tagName];
-    executeGit(args, workDir);
-    return true;
-  } catch {
-    return false;
-  }
+  // Always annotated: a lightweight tag carries no message or date for the release.
+  executeGit(['tag', '-a', tagName, '-m', message || tagName], workDir);
+  return true;
 }
 
 /**
