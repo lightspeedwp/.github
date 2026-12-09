@@ -64,10 +64,11 @@ function headingTags(html: string): { index: number; level: number }[] {
       out.push({ index: i, level: Number(match[1]) });
     }
     // Script, style, textarea and title contents are text, not nested HTML.
-    const textOnly = /^<(script|style|textarea|title)\b/i.exec(html.slice(i, j + 1));
+    const textOnly = /^<(script|style|textarea|title)(?=[\s/>])/i.exec(html.slice(i, j + 1));
     if (textOnly) {
-      const close = html.toLowerCase().indexOf(`</${textOnly[1].toLowerCase()}`, j + 1);
-      i = close === -1 ? html.length : close;
+      // Search the original string case-insensitively, so offsets never shift.
+      const close = new RegExp(`</${textOnly[1]}`, 'i').exec(html.slice(j + 1));
+      i = close ? j + 1 + close.index : html.length;
       continue;
     }
     i = j + 1;

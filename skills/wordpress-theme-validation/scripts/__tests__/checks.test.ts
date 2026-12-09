@@ -370,6 +370,12 @@ describe('styles', () => {
     );
   };
 
+  it('important: an escaped quote is not a string opener', () => {
+    expect(
+      run(new ImportantCheck(), partial({ css: '& .quote\\"mark { color: red !important; }' }))
+    ).toHaveLength(1);
+  });
+
   it('important: strings and comments are not priorities', () => {
     expect(
       run(new ImportantCheck(), partial({ css: '&::before { content: "!important"; }' }))
@@ -804,6 +810,14 @@ describe('a11y', () => {
     expect(findings).toHaveLength(1);
   });
 
+  it('single-h1: skipping a script keeps offsets with length-changing characters', () => {
+    const findings = run(new SingleH1Check(), (files) => {
+      files['templates/index.html'] =
+        `<script>${'İ'.repeat(20)}</script><h1>One</h1><h1>Two</h1>\n`;
+    });
+    expect(findings).toHaveLength(1);
+  });
+
   it('single-h1: script contents are not headings', () => {
     const findings = run(new SingleH1Check(), (files) => {
       files['templates/index.html'] =
@@ -818,6 +832,13 @@ describe('a11y', () => {
         '<h1>One</h1><div title="<h1>Title"></div><!-- <h1>commented</h1> -->\n';
     });
     expect(findings).toEqual([]);
+  });
+
+  it('heading-order: a title-card element is not the title element', () => {
+    const findings = run(new HeadingOrderCheck(), (files) => {
+      files['templates/index.html'] = '<title-card><h2>Two</h2></title-card><h4>Four</h4>\n';
+    });
+    expect(findings.map((f) => f.message)).toEqual(['h2 is followed by h4.']);
   });
 
   it('heading-order: literal HTML headings count in order', () => {

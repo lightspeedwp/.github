@@ -189,6 +189,11 @@ function importantSpans(css: string): number[] {
   let i = 0;
   while (i < css.length) {
     const ch = css[i];
+    // An escape belongs to the token: "\"" is not a string opener.
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
     // Skip comments and strings: a "!" inside them is not a declaration priority.
     if (ch === '/' && css[i + 1] === '*') {
       const end = css.indexOf('*/', i + 2);
