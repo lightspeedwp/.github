@@ -3,7 +3,7 @@ file_type: documentation
 title: Agent Index
 description: Searchable index of all agent specifications
 created_date: 2026-11-30
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 author: Agent Index Generator
 language: en
 status: active
@@ -13,7 +13,7 @@ status: active
 
 Complete searchable index of all 86 agent specifications in the LightSpeed `.github` control plane.
 
-**Generated**: 2026-12-08
+**Generated**: 2026-12-09
 
 ## Quick Stats
 
@@ -1359,5 +1359,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-12-08T14:59:57.491Z
+**Generated**: 2026-12-09T02:01:26.356Z
 **Total Agents**: 86
