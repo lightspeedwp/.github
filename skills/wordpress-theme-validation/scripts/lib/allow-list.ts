@@ -16,10 +16,14 @@ export interface AllowResult {
 export class AllowList {
   constructor(private readonly entries: AllowEntry[] = []) {}
 
-  apply(findings: Finding[]): AllowResult {
-    const allowedSet = new Set<Finding>();
+  /**
+   * @param ranChecks The checks that actually ran. An entry for a check that did not run
+   *                  (because --only excluded it) is not reported as unused.
+   */
+  apply(findings: Finding[], ranChecks?: ReadonlySet<string>): AllowResult {
     const exceeded: AllowResult['exceeded'] = [];
     const unused: AllowEntry[] = [];
+    const matchesByEntry = new Map<AllowEntry, Finding[]>();
 
     for (const entry of this.entries) {
       const file = wildcard(entry.file);
@@ -29,13 +33,31 @@ export class AllowList {
           file.test(f.file) &&
           (entry.path === undefined || f.path === entry.path)
       );
+      matchesByEntry.set(entry, matches);
       if (!matches.length) {
-        unused.push(entry);
+        if (!ranChecks || ranChecks.has(entry.check)) {
+          unused.push(entry);
+        }
       } else if (entry.max !== undefined && matches.length > entry.max) {
         exceeded.push({ entry, count: matches.length });
-      } else {
-        matches.forEach((f) => allowedSet.add(f));
       }
+    }
+
+    // An exceeded entry blocks its findings even when another entry would allow them.
+    const blocked = new Set<Finding>();
+    for (const { entry } of exceeded) {
+      matchesByEntry.get(entry)!.forEach((f) => blocked.add(f));
+    }
+    const allowedSet = new Set<Finding>();
+    for (const [entry, matches] of matchesByEntry) {
+      if (entry.max !== undefined && matches.length > entry.max) {
+        continue;
+      }
+      matches.forEach((f) => {
+        if (!blocked.has(f)) {
+          allowedSet.add(f);
+        }
+      });
     }
 
     return {

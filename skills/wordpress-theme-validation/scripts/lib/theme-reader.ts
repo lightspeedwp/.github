@@ -3,6 +3,7 @@
  */
 import { basename, join } from 'node:path';
 import type { FileSystem } from './file-system';
+import { fileHeaders } from './text';
 import type { JsonFile, PatternFile, Theme, ThemeFile, ValidationConfig } from './types';
 
 /** Folders never entered: dependencies, builds and tooling hold other projects' files. */
@@ -54,13 +55,64 @@ export class ThemeReader {
     if (text === undefined) {
       return {};
     }
+    let raw: unknown;
     try {
-      return JSON.parse(text) as ValidationConfig;
+      raw = JSON.parse(text);
     } catch (error) {
       throw new Error(`${CONFIG_FILE} is not valid JSON: ${(error as Error).message}`, {
         cause: error,
       });
     }
+    return this.validateConfig(raw);
+  }
+
+  /** Rejects shapes that would fail later, outside the CLI's error handler. */
+  private validateConfig(raw: unknown): ValidationConfig {
+    const fail = (message: string): never => {
+      throw new Error(`${CONFIG_FILE} ${message}`);
+    };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      fail('must be a JSON object.');
+    }
+    const config = raw as Record<string, unknown>;
+    for (const key of ['textDomain', 'namespace'] as const) {
+      if (config[key] !== undefined && typeof config[key] !== 'string') {
+        fail(`"${key}" must be a string.`);
+      }
+    }
+    if (
+      config.blockNamespaces !== undefined &&
+      (!Array.isArray(config.blockNamespaces) ||
+        config.blockNamespaces.some((name) => typeof name !== 'string'))
+    ) {
+      fail('"blockNamespaces" must be an array of strings.');
+    }
+    if (config.allow !== undefined) {
+      if (!Array.isArray(config.allow)) {
+        fail('"allow" must be an array.');
+      }
+      (config.allow as unknown[]).forEach((entry, index) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          fail(`"allow[${index}]" must be an object.`);
+        }
+        const item = entry as Record<string, unknown>;
+        if (typeof item.check !== 'string') {
+          fail(`"allow[${index}].check" must be a string.`);
+        }
+        if (typeof item.file !== 'string') {
+          fail(`"allow[${index}].file" must be a string.`);
+        }
+        for (const key of ['path', 'reason'] as const) {
+          if (item[key] !== undefined && typeof item[key] !== 'string') {
+            fail(`"allow[${index}].${key}" must be a string.`);
+          }
+        }
+        if (item.max !== undefined && typeof item.max !== 'number') {
+          fail(`"allow[${index}].max" must be a number.`);
+        }
+      });
+    }
+    return config as ValidationConfig;
   }
 
   private file(root: string, path: string): ThemeFile | undefined {
@@ -77,12 +129,7 @@ export class ThemeReader {
   }
 
   private pattern(file: ThemeFile): PatternFile {
-    const headers: Record<string, string> = {};
-    const docblock = file.text.match(/^<\?php\s*\/\*\*([\s\S]*?)\*\//)?.[1] ?? '';
-    for (const [, key, value] of docblock.matchAll(/^\s*\*\s*([A-Z][A-Za-z ]+?):\s*(.*?)\s*$/gm)) {
-      headers[key] = value;
-    }
-    return { ...file, headers };
+    return { ...file, headers: fileHeaders(file.text) };
   }
 
   /** Theme-relative files under `dir` whose name matches, in path order. */

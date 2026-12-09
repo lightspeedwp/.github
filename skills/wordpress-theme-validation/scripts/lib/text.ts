@@ -241,12 +241,69 @@ export function stripPhp(text: string): string {
   return out + text.slice(last);
 }
 
-/** The file without its opening PHP docblock, so header prose is not tested as code. */
+/** WordPress reads file headers from a file's first 8 KB (get_file_data()). */
+const HEADER_BYTES = 8192;
+
+/** The header fields WordPress reads from pattern files. */
+export const PATTERN_HEADERS = [
+  'Title',
+  'Slug',
+  'Description',
+  'Author',
+  'Version',
+  'Requires at least',
+  'Requires PHP',
+  'Text Domain',
+  'Inserter',
+  'Categories',
+  'Keywords',
+  'Block Types',
+  'Post Types',
+  'Template Types',
+  'Viewport Width',
+] as const;
+
+/** One WordPress header line (" * Title: Hero"), when it names a known field. */
+function headerLine(
+  line: string,
+  keys: readonly string[]
+): { key: string; value: string } | undefined {
+  const match = line.match(/^(?:[ \t]*<\?php)?[ \t/*#@]*(.+?):(.*)$/);
+  if (!match) {
+    return undefined;
+  }
+  const key = keys.find((k) => k.toLowerCase() === match[1].trim().toLowerCase());
+  if (!key) {
+    return undefined;
+  }
+  return { key, value: match[2].replace(/\s*(?:\*\/|\?>).*/, '').trim() };
+}
+
+/** Header fields WordPress would read from a file, by its own get_file_data() rules. */
+export function fileHeaders(
+  text: string,
+  keys: readonly string[] = PATTERN_HEADERS
+): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const line of text.slice(0, HEADER_BYTES).split('\n')) {
+    const header = headerLine(line, keys);
+    if (header) {
+      headers[header.key] = header.value;
+    }
+  }
+  return headers;
+}
+
+/** The file without the header-bearing comments, so header prose is not tested as code. */
 export function withoutHeader(text: string): string {
-  return text.replace(
-    /^(<\?php\s*)\/\*\*[\s\S]*?\*\//,
-    (match, open: string) => open + '\n'.repeat(match.split('\n').length - open.split('\n').length)
-  );
+  const head = text
+    .slice(0, HEADER_BYTES)
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) =>
+      comment.split('\n').some((line) => headerLine(line, PATTERN_HEADERS))
+        ? comment.replace(/[^\r\n]/g, '')
+        : comment
+    );
+  return head + text.slice(HEADER_BYTES);
 }
 
 /** Converts a `*` wildcard pattern to an anchored regular expression. */

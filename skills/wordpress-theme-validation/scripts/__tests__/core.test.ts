@@ -9,7 +9,15 @@ import { Cli, USAGE } from '../lib/cli';
 import { Reporter } from '../lib/reporter';
 import { Runner } from '../lib/runner';
 import { BundledSchemaSource } from '../lib/schema-source';
-import { lineAt, lineCounter, lineOfPath, stripPhp, wildcard, withoutHeader } from '../lib/text';
+import {
+  fileHeaders,
+  lineAt,
+  lineCounter,
+  lineOfPath,
+  stripPhp,
+  wildcard,
+  withoutHeader,
+} from '../lib/text';
 import { ThemeReader } from '../lib/theme-reader';
 import type { Check, Finding } from '../lib/types';
 import { MemoryFileSystem, ROOT, cleanFiles, fakeSchema, makeTheme, onDisk } from './fixtures';
@@ -54,6 +62,15 @@ describe('text helpers', () => {
     expect(withoutHeader('<?php\n/**\n * Title: X\n */\necho 1;')).toBe('<?php\n\n\n\necho 1;');
   });
 
+  it('reads WordPress headers after an earlier comment and strips them from code', () => {
+    const text = '<?php\n// A note.\n/**\n * Title: Hero\n * Slug: demo/hero\n */\necho 1;';
+    expect(fileHeaders(text)).toMatchObject({ Title: 'Hero', Slug: 'demo/hero' });
+    const code = withoutHeader(text);
+    expect(code).not.toMatch(/Title|Slug/);
+    expect(code).toMatch(/echo 1;/);
+    expect(code.split('\n')).toHaveLength(text.split('\n').length);
+  });
+
   it('wildcard', () => {
     expect(wildcard('styles/*.json').test('styles/blocks/a.json')).toBe(true);
     expect(wildcard('theme.json').test('themeXjson')).toBe(false);
@@ -95,6 +112,18 @@ describe('ThemeReader', () => {
     expect(() => makeTheme((files) => (files['.theme-validation.json'] = '{'))).toThrow(
       /\.theme-validation\.json is not valid JSON/
     );
+  });
+
+  it('rejects config shapes that would fail later', () => {
+    expect(() => makeTheme((files) => (files['.theme-validation.json'] = '{"allow":{}}'))).toThrow(
+      /"allow" must be an array/
+    );
+    expect(() => makeTheme((files) => (files['.theme-validation.json'] = '[]'))).toThrow(
+      /must be a JSON object/
+    );
+    expect(() =>
+      makeTheme((files) => (files['.theme-validation.json'] = '{"allow":[{"check":1}]}'))
+    ).toThrow(/"allow\[0\]\.check" must be a string/);
   });
 
   it('skips files it cannot read', () => {
@@ -184,6 +213,26 @@ describe('AllowList', () => {
   it('allows nothing with no entries', () => {
     expect(new AllowList().apply([finding()]).kept).toHaveLength(1);
   });
+
+  it('does not call entries unused when their check did not run', () => {
+    const result = new AllowList([{ check: 'a11y/image-alt', file: '*' }]).apply(
+      [finding()],
+      new Set(['styles/important'])
+    );
+    expect(result.unused).toEqual([]);
+  });
+
+  it('keeps findings of an exceeded entry even when another entry allows them', () => {
+    const a = finding({ check: 'styles/important', file: 'theme.json' });
+    const b = finding({ check: 'styles/important', file: 'theme.json' });
+    const result = new AllowList([
+      { check: 'styles/important', file: 'theme.json', max: 1 },
+      { check: 'styles/important', file: '*' },
+    ]).apply([a, b]);
+    expect(result.allowed).toEqual([]);
+    expect(result.kept).toHaveLength(2);
+    expect(result.exceeded).toHaveLength(1);
+  });
 });
 
 const stub = (id: string, severity: Finding['severity']): Check => ({
@@ -208,6 +257,7 @@ describe('Runner and Reporter', () => {
     expect(new Runner(checks).run(theme, ['styles']).checks).toEqual(['styles/one', 'styles/two']);
     const one = new Runner(checks).run(theme, ['a11y/three']);
     expect(one).toMatchObject({ checks: ['a11y/three'], errors: 0, warnings: 1 });
+    expect(() => new Runner(checks).run(theme, ['styles', 'nope'])).toThrow(/matches no check/);
   });
 
   it('renders text with errors first, debt lines and a summary', () => {
@@ -257,6 +307,16 @@ describe('BundledSchemaSource', () => {
     expect(new BundledSchemaSource(fs, '/schemas', '/pinned.json').load('anything')).toEqual({
       title: 'pinned',
     });
+  });
+
+  it('throws for an unreadable or malformed explicit override', () => {
+    expect(() => new BundledSchemaSource(fs, '/schemas', '/missing.json').load('anything')).toThrow(
+      /Cannot read the schema file/
+    );
+    const broken = new MemoryFileSystem({ '/bad.json': '{' });
+    expect(() => new BundledSchemaSource(broken, '/schemas', '/bad.json').load('anything')).toThrow(
+      /bad\.json is not valid JSON/
+    );
   });
 });
 
@@ -317,6 +377,7 @@ describe('Cli', () => {
     [[ROOT, '--format'], /--format needs a value/],
     [[ROOT, '--format', 'xml'], /Unknown format "xml"/],
     [[ROOT, '--bogus'], /Unexpected argument "--bogus"/],
+    [[ROOT, '--only', 'nope'], /matches no check/],
     [[ROOT, ROOT], /Unexpected argument/],
     [['/nowhere'], /has no style\.css/],
   ])('exits 2 for %j', (argv, message) => {
@@ -335,5 +396,16 @@ describe('Cli', () => {
     const broken = cli(files);
     expect(broken.run([ROOT])).toBe(2);
     expect(broken.err.join('')).toMatch(/not valid JSON/);
+  });
+
+  it('exits 2 when --schema cannot be read or parsed', () => {
+    const missing = cli();
+    expect(missing.run([ROOT, '--schema', '/missing.json'])).toBe(2);
+    expect(missing.err.join('')).toMatch(/Cannot read the schema file/);
+    const files = cleanFiles();
+    files['bad.json'] = '{';
+    const broken = cli(files);
+    expect(broken.run([ROOT, '--schema', `${ROOT}/bad.json`])).toBe(2);
+    expect(broken.err.join('')).toMatch(/bad\.json is not valid JSON/);
   });
 });

@@ -22,8 +22,18 @@ export class BundledSchemaSource implements SchemaSource {
       this.override ?? (version ? join(this.dir, `theme-wp-${version}.json`) : undefined);
     const text = path ? this.fs.readText(path) : undefined;
     if (text === undefined) {
+      if (this.override) {
+        // An explicit override that cannot be read is an input error, not a warning.
+        throw new Error(`Cannot read the schema file ${this.override}.`);
+      }
       return undefined;
     }
-    return JSON.parse(text) as Record<string, unknown>;
+    try {
+      return JSON.parse(text) as Record<string, unknown>;
+    } catch (error) {
+      throw new Error(`The schema file ${path} is not valid JSON: ${(error as Error).message}`, {
+        cause: error,
+      });
+    }
   }
 }

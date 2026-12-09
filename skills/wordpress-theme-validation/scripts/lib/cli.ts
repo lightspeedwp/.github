@@ -94,7 +94,13 @@ export class Cli {
       this.io.stderr(`${(error as Error).message}\n`);
       return 2;
     }
-    const result = new Runner(checks).run(theme, only);
+    let result;
+    try {
+      result = new Runner(checks).run(theme, only);
+    } catch (error) {
+      this.io.stderr(`${(error as Error).message}\n`);
+      return 2;
+    }
     this.io.stdout(new Reporter(format).render(themeRoot, result));
     return result.errors > 0 || result.exceeded.length > 0 ? 1 : 0;
   }
