@@ -129,3 +129,5 @@ accDescr: Detailed diagram
 ---
 
 *Maintained by the LightSpeedWP team for a seamless contributor experience.*
+
+Made with ❤️ by the LightSpeed team.
