@@ -279,6 +279,22 @@ function phpEnd(text: string, start: number): number {
   return text.length;
 }
 
+/** Ranges of PHP code: from "<?php"/"<?=" to its closing tag (or the end). */
+export function phpRegions(text: string): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = [];
+  let last = 0;
+  for (const match of text.matchAll(/<\?(?:php|=)/g)) {
+    const at = match.index ?? 0;
+    if (at < last) {
+      continue;
+    }
+    const end = phpEnd(text, at);
+    out.push({ start: at, end });
+    last = end;
+  }
+  return out;
+}
+
 /**
  * Replaces every PHP block with `0` plus the newlines it held, so block markup inside a
  * pattern parses and lines still match. `0` is valid both inside a JSON string (a translated

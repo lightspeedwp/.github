@@ -32,6 +32,42 @@ function headingLevel(block: FlatBlock): number | undefined {
   }
 }
 
+/** Opening heading tags in HTML, ignoring comments and quoted attribute values. */
+function headingTags(html: string): { index: number; level: number }[] {
+  const out: { index: number; level: number }[] = [];
+  let i = 0;
+  while (i < html.length) {
+    if (html.startsWith('<!--', i)) {
+      const end = html.indexOf('-->', i + 4);
+      i = end === -1 ? html.length : end + 3;
+      continue;
+    }
+    if (html[i] !== '<') {
+      i++;
+      continue;
+    }
+    // Read the whole tag, honouring quoted values (a "<h1>" inside title= is text).
+    let quote = '';
+    let j = i + 1;
+    for (; j < html.length; j++) {
+      const ch = html[j];
+      if (quote) {
+        if (ch === quote) quote = '';
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '>') {
+        break;
+      }
+    }
+    const match = /^<h([1-6])\b/i.exec(html.slice(i, j + 1));
+    if (match) {
+      out.push({ index: i, level: Number(match[1]) });
+    }
+    i = j + 1;
+  }
+  return out;
+}
+
 /**
  * Heading levels in document order: recognised heading blocks plus literal
  * `<hN>` HTML, merged by source offset so a parent's HTML interleaves correctly.
@@ -41,19 +77,22 @@ function headingLevels(markup: BlockMarkup): number[] {
   let last = 0;
   for (const block of markup.blocks()) {
     const declared = headingLevel(block);
-    let tagged = false;
-    for (const segment of block.segments) {
-      for (const match of segment.html.matchAll(/<h([1-6])\b/gi)) {
-        const offset = segment.offset + (match.index ?? 0);
-        last = Math.max(last, offset);
-        // A recognised heading block keeps its declared level; the tag gives the position.
-        found.push({ offset, level: declared ?? Number(match[1]) });
-        tagged = true;
+    const tags = block.segments.flatMap((segment) =>
+      headingTags(segment.html).map((tag) => ({
+        offset: segment.offset + tag.index,
+        level: tag.level,
+      }))
+    );
+    if (declared !== undefined) {
+      // One entry per heading block: its declared level, at its first tag or body.
+      const offset = tags[0]?.offset ?? last;
+      last = Math.max(last, offset);
+      found.push({ offset, level: declared });
+    } else {
+      for (const tag of tags) {
+        last = Math.max(last, tag.offset);
+        found.push(tag);
       }
-    }
-    if (declared !== undefined && !tagged) {
-      // A dynamic heading (post title) has no HTML of its own; keep it in order.
-      found.push({ offset: last, level: declared });
     }
   }
   return found.sort((a, b) => a.offset - b.offset).map((entry) => entry.level);

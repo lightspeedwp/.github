@@ -1,7 +1,7 @@
 /**
  * Pattern file checks: header fields, slugs, categories, nesting, escaping and text domain.
  */
-import { lineAt, withoutHeader } from '../text';
+import { lineAt, phpRegions, withoutHeader } from '../text';
 import type { Finding, PatternFile, Theme } from '../types';
 import { BaseCheck } from './base-check';
 
@@ -231,11 +231,19 @@ function unwrapParens(text: string): string {
   return text;
 }
 
-/** Each output statement (echo, echo(...) or <?=), ending at `;` or `?>` outside quotes. */
+/** Each output statement (echo, echo(...) or <?=) in PHP code, ending at `;` or `?>` outside quotes. */
 function echoArguments(src: string): { text: string; index: number }[] {
+  const regions = phpRegions(src);
+  const inPhp = (index: number): boolean =>
+    regions.some((region) => index >= region.start && index < region.end);
   const out: { text: string; index: number }[] = [];
   for (const match of src.matchAll(/(?<![\w$])echo\b|<\?=/g)) {
-    const from = (match.index ?? 0) + match[0].length;
+    const at = match.index ?? 0;
+    // A plain HTML word "echo" is not a PHP statement.
+    if (!inPhp(at)) {
+      continue;
+    }
+    const from = at + match[0].length;
     let quote = '';
     for (let i = from; i < src.length; i++) {
       const ch = src[i];
@@ -248,7 +256,7 @@ function echoArguments(src: string): { text: string; index: number }[] {
       } else if (ch === "'" || ch === '"') {
         quote = ch;
       } else if (ch === ';' || (ch === '?' && src[i + 1] === '>')) {
-        out.push({ text: unwrapParens(src.slice(from, i)), index: match.index ?? 0 });
+        out.push({ text: unwrapParens(src.slice(from, i)), index: at });
         break;
       }
     }

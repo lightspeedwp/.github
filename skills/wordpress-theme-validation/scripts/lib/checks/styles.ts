@@ -183,6 +183,33 @@ export class RawFontFamilyCheck extends BaseCheck {
   }
 }
 
+/** Offsets of `!important` declarations, case-insensitive, with comments between. */
+function importantSpans(css: string): number[] {
+  const spans: number[] = [];
+  for (const match of css.matchAll(/!/g)) {
+    let i = (match.index ?? 0) + 1;
+    // Consume each comment only once: linear in the css length.
+    for (;;) {
+      while (i < css.length && /\s/.test(css[i])) {
+        i++;
+      }
+      if (!css.startsWith('/*', i)) {
+        break;
+      }
+      const end = css.indexOf('*/', i + 2);
+      if (end === -1) {
+        i = css.length;
+        break;
+      }
+      i = end + 2;
+    }
+    if (css.slice(i, i + 9).toLowerCase() === 'important' && !/[a-z0-9]/i.test(css[i + 9] ?? '')) {
+      spans.push(match.index ?? 0);
+    }
+  }
+  return spans;
+}
+
 export class ImportantCheck extends BaseCheck {
   readonly id = 'styles/important';
   readonly severity = 'error' as const;
@@ -190,7 +217,7 @@ export class ImportantCheck extends BaseCheck {
 
   run(theme: Theme): Finding[] {
     return allCss(theme).flatMap(({ file, path, css }) =>
-      (css.match(/!\s*(?:\/\*[\s\S]*?\*\/\s*)*important\b/gi) ?? []).map(() =>
+      importantSpans(css).map(() =>
         this.finding(
           file.path,
           '!important in a css field.',

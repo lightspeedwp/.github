@@ -370,6 +370,14 @@ describe('styles', () => {
     );
   };
 
+  it('important: comment and case variants are found, without backtracking', () => {
+    expect(
+      run(new ImportantCheck(), partial({ css: '& { color: red ! /* why */ IMPORTANT; }' }))
+    ).toHaveLength(1);
+    const pathological = `&::before { content: "!${'/*x*/'.repeat(24)}"; }`;
+    expect(run(new ImportantCheck(), partial({ css: pathological }))).toEqual([]);
+  });
+
   it('pseudo-state-key: a :hover key in a partial', () => {
     const [f] = run(new PseudoStateKeyCheck(), partial({ ':hover': { color: { text: 'red' } } }));
     expect(f).toMatchObject({ path: 'styles.:hover', file: 'styles/blocks/button-dark.json' });
@@ -544,6 +552,11 @@ describe('patterns', () => {
       hero((s) => `${s}<?php echo esc_html( $title ), $subtitle; ?>\n`)
     );
     expect(findings.map((f) => f.message)).toEqual(['Unescaped output: $subtitle']);
+  });
+
+  it('escaping: the HTML word echo is not a PHP statement', () => {
+    const findings = run(new PatternEscapingCheck(), hero((s) => `${s}<p>echo</p>\n`));
+    expect(findings).toEqual([]);
   });
 
   it('escaping: a semicolon inside a string does not end the echo', () => {
@@ -782,6 +795,14 @@ describe('a11y', () => {
         '<!-- wp:image --!>\n<!-- wp:image --><img src="/a.jpg"><!-- /wp:image -->\n<!-- wp:image --><img src="/a.jpg" alt=""><!-- /wp:image -->\n';
     });
     expect(findings).toHaveLength(1);
+  });
+
+  it('single-h1: heading-like text inside attributes or comments is not counted', () => {
+    const findings = run(new SingleH1Check(), (files) => {
+      files['templates/index.html'] =
+        '<h1>One</h1><div title="<h1>Title"></div><!-- <h1>commented</h1> -->\n';
+    });
+    expect(findings).toEqual([]);
   });
 
   it('heading-order: literal HTML headings count in order', () => {
