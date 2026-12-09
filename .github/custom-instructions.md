@@ -1,6 +1,15 @@
 ---
-mode: "agent"
+file_type: "custom-instructions"
+title: "LightSpeed .github Copilot And Agent Instructions"
 description: "Repo-local Copilot and agent instructions for maintaining the LightSpeed .github control-plane repository."
+last_updated: "2026-11-30"
+owners: ["lightspeedwp/maintainers"]
+status: "active"
+stability: "stable"
+domain: "governance"
+tags: ["agents", "copilot", "governance", "instructions"]
+language: "en"
+mode: "agent"
 ---
 
 # LightSpeed .github Copilot And Agent Instructions
@@ -39,7 +48,7 @@ folders created for the portable AI plugin restructure.
 ### Copilot-Specific Rules
 
 - Copilot must ALWAYS use `{type}/{scope}-{title}` pattern
-- Type value must be one of the 34 allowed values (feat, fix, docs, ci, etc.)
+- Type value must be one of the 38 allowed values (feat, fix, docs, ci, etc.)
 - Use lowercase, hyphens for word separation
 - Scope should be concise (1-3 words)
 - Title should be brief (3-5 words max)
@@ -75,9 +84,9 @@ Branch '{your-branch}' matches the repository branching strategy.
 
 ### Full Reference
 
-- **Complete guidance:** [CLAUDE.md — Branch Naming](../CLAUDE.md#-branch-naming--critical-read-first) (34 types, examples, consequences)
+- **Complete guidance:** [CLAUDE.md — Branch Naming](../CLAUDE.md#-branch-naming--critical-read-first) (38 types, examples, consequences)
 - **Global rules:** [AGENTS.md — Branch Naming Governance](../AGENTS.md#branch-naming-governance-critical)
-- **Detailed rules:** [.github/instructions/branch-naming.instructions.md](./instructions/branch-naming.instructions.md)
+- **Detailed rules:** [branch-naming.instructions.md](../instructions/branch-naming.instructions.md)
 - **Strategy doc:** [docs/BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md)
 
 ---

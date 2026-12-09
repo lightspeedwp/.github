@@ -1,6 +1,6 @@
 # Specification Catalog
 
-**Last Updated**: 2026-09-30 | **Maintained by**: Governance Authority (@ashley)
+**Last Updated**: 2026-11-24 | **Maintained by**: Governance Authority (@ashley)
 
 ## Overview
 
@@ -26,28 +26,28 @@ All specification catalog entries MUST follow this exact column order and naming
 ## Active Specifications
 
 | # | Slug | Title | Status | Created | Link |
-|---|-------|---------|--------|---------|------|
-| 001 | prd-agent-consolidation | PRD Agent Consolidation | Active | 2026-01-15 | [./001-prd-agent-consolidation/spec.md](./001-prd-agent-consolidation/spec.md) |
-| 002 | coderabbit-config-improvements | CodeRabbit Configuration Optimization | Active | 2026-01-20 | [./002-coderabbit-config-improvements/spec.md](./002-coderabbit-config-improvements/spec.md) |
-| 003 | changelog-quality-audit | Changelog Quality Audit & Phase 5 | Active | 2026-02-01 | [./003-changelog-quality-audit/spec.md](./003-changelog-quality-audit/spec.md) |
-| 004 | branch-naming-strategy | Branch Naming Strategy & Enforcement | Active | 2026-02-10 | [./004-branch-naming-strategy/spec.md](./004-branch-naming-strategy/spec.md) |
-| 005 | requirements-quality-checklist | Requirements Quality Checklist Framework | Active | 2026-02-15 | [./005-requirements-quality-checklist/spec.md](./005-requirements-quality-checklist/spec.md) |
-| 006 | governance-audit | Governance Audit Implementation | Active | 2026-03-01 | [./006-governance-audit/spec.md](./006-governance-audit/spec.md) |
-| 007 | specs-directory-fix | Fix Specs Directory Configuration | Active | 2026-03-05 | [./007-specs-directory-fix/spec.md](./007-specs-directory-fix/spec.md) |
-| 008 | label-audit-consolidation | GitHub Label Audit & Consolidation | Active | 2026-03-15 | [./008-label-audit-consolidation/spec.md](./008-label-audit-consolidation/spec.md) |
-| 009 | audit-branch-cleanup | Audit and Refactor Branch Cleanup | Active | 2026-03-20 | [./009-audit-branch-cleanup/spec.md](./009-audit-branch-cleanup/spec.md) |
-| 010 | requirements-checklist | Requirements Quality Checklist | Active | 2026-04-01 | [./010-requirements-checklist/spec.md](./010-requirements-checklist/spec.md) |
-| 011 | workflow-consolidation-phase-2 | Workflow Consolidation Phase 2 | Active | 2026-04-10 | [./011-workflow-consolidation-phase-2/spec.md](./011-workflow-consolidation-phase-2/spec.md) |
-| 012 | audit-governance-structure | Governance Files Audit & Refactor | Active | 2026-04-20 | [./012-audit-governance-structure/spec.md](./012-audit-governance-structure/spec.md) |
-| 013 | spec-folder-refactor | SpecKit Folder Organization Refactoring | Active | 2026-09-16 | [./013-spec-folder-refactor/spec.md](./013-spec-folder-refactor/spec.md) |
-| 019 | qodo-pr-agent-integration | Qodo PR-Agent Installation & Agent/Skill Integration | Active | 2026-09-24 | [./019-qodo-pr-agent-integration/spec.md](./019-qodo-pr-agent-integration/spec.md) |
+|---|------|-------|--------|---------|------|
+| 001 | prd-agent-consolidation        | PRD Agent Consolidation                              | Active   | 2026-01-15 | [./001-prd-agent-consolidation/spec.md](./001-prd-agent-consolidation/spec.md)               |
+| 002 | coderabbit-config-improvements | CodeRabbit Configuration Optimization                | Active   | 2026-01-20 | [./002-coderabbit-config-improvements/spec.md](./002-coderabbit-config-improvements/spec.md) |
+| 003 | changelog-quality-audit        | Changelog Quality Audit & Phase 5                    | Active   | 2026-02-01 | [./003-changelog-quality-audit/spec.md](./003-changelog-quality-audit/spec.md)               |
+| 004 | branch-naming-strategy         | Branch Naming Strategy & Enforcement                 | Active   | 2026-02-10 | [./004-branch-naming-strategy/spec.md](./004-branch-naming-strategy/spec.md)                 |
+| 005 | requirements-quality-checklist | Requirements Quality Checklist Framework             | Active   | 2026-02-15 | [./005-requirements-quality-checklist/spec.md](./005-requirements-quality-checklist/spec.md) |
+| 006 | governance-audit               | Governance Audit Implementation                      | Active   | 2026-03-01 | [./006-governance-audit/spec.md](./006-governance-audit/spec.md)                             |
+| 007 | specs-directory-fix            | Fix Specs Directory Configuration                    | Active   | 2026-03-05 | [./007-specs-directory-fix/spec.md](./007-specs-directory-fix/spec.md)                       |
+| 008 | label-audit-consolidation      | GitHub Label Audit & Consolidation                   | Active   | 2026-03-15 | [./008-label-audit-consolidation/spec.md](./008-label-audit-consolidation/spec.md)           |
+| 009 | audit-branch-cleanup           | Audit and Refactor Branch Cleanup                    | Active   | 2026-03-20 | [./009-audit-branch-cleanup/spec.md](./009-audit-branch-cleanup/spec.md)                     |
+| 010 | requirements-checklist         | Requirements Quality Checklist                       | Active   | 2026-04-01 | [./010-requirements-checklist/spec.md](./010-requirements-checklist/spec.md)                 |
+| 011 | workflow-consolidation-phase-2 | Workflow Consolidation Phase 2                       | Active   | 2026-04-10 | [./011-workflow-consolidation-phase-2/spec.md](./011-workflow-consolidation-phase-2/spec.md) |
+| 012 | audit-governance-structure     | Governance Files Audit & Refactor                    | Active   | 2026-04-20 | [./012-audit-governance-structure/spec.md](./012-audit-governance-structure/spec.md)         |
+| 013 | spec-folder-refactor           | SpecKit Folder Organization Refactoring              | Active   | 2026-09-16 | [./013-spec-folder-refactor/spec.md](./013-spec-folder-refactor/spec.md)                     |
+| 019 | qodo-pr-agent-integration      | Qodo PR-Agent Installation & Agent/Skill Integration | Archived | 2026-09-24 | [./019-qodo-pr-agent-integration/spec.md](./019-qodo-pr-agent-integration/spec.md)           |
 
 ---
 
 ## Resolved Specifications
 
-| # | Slug | Title | Status | Created | Link |
-|---|-------|---------|--------|---------|------|
+| #   | Slug                   | Title                                         | Status   | Created    | Link                                                                         |
+| --- | ---------------------- | --------------------------------------------- | -------- | ---------- | ---------------------------------------------------------------------------- |
 | 017 | ci-failure-remediation | CI Failure Remediation (Environmental Issues) | Resolved | 2026-09-18 | [./017-ci-failure-remediation/spec.md](./017-ci-failure-remediation/spec.md) |
 
 ---
@@ -55,13 +55,18 @@ All specification catalog entries MUST follow this exact column order and naming
 ## Draft Specifications
 
 | # | Slug | Title | Status | Created | Link |
-|---|-------|---------|--------|---------|------|
-| 023 | wp-schema-audit-agent | WordPress Schema Audit Agent | Draft | 2026-10-14 | [./023-wp-schema-audit-agent/spec.md](./023-wp-schema-audit-agent/spec.md) |
-| 024 | wp-db-migration-agent | WordPress DB Migration Agent | Draft | 2026-10-13 | [./024-wp-db-migration-agent/spec.md](./024-wp-db-migration-agent/spec.md) |
-| 018 | claude-cloud-environment | Standardised Claude Code Cloud Environment | Draft | 2026-09-23 | [./018-claude-cloud-environment/spec.md](./018-claude-cloud-environment/spec.md) |
-| 014 | agents-restructure-consolidate | Agent Structure Standardization & Skill Consolidation | Draft | 2026-09-18 | [./014-agents-restructure-consolidate/spec.md](./014-agents-restructure-consolidate/spec.md) |
-| 015 | pr-agent-consolidation | PR Agent Consolidation & Portability | Draft | 2026-09-18 | [./015-pr-agent-consolidation/spec.md](./015-pr-agent-consolidation/spec.md) |
-| 016 | changelog-agent-quality | Changelog Agent Quality & Validation Framework | Draft | 2026-09-18 | [./016-changelog-agent-quality/spec.md](./016-changelog-agent-quality/spec.md) |
+|---|------|-------|--------|---------|------|
+| 023 | wp-schema-audit-agent          | WordPress Schema Audit Agent                                 | Draft  | 2026-10-14 | [./023-wp-schema-audit-agent/spec.md](./023-wp-schema-audit-agent/spec.md)                   |
+| 024 | wp-db-migration-agent          | WordPress DB Migration Agent                                 | Draft  | 2026-10-13 | [./024-wp-db-migration-agent/spec.md](./024-wp-db-migration-agent/spec.md)                   |
+| 025 | spec-kit-upgrade               | Spec Kit Upgrade to v1.4.4                                   | Draft  | 2026-11-24 | [./025-spec-kit-upgrade/spec.md](./025-spec-kit-upgrade/spec.md)                             |
+| 026 | ci-check-scope                 | CI Checks Scoped to Changed Files                            | Draft  | 2026-11-24 | [./026-ci-check-scope/spec.md](./026-ci-check-scope/spec.md)                                 |
+| 027 | qodo-pr-agent-removal          | Remove the Unused Qodo PR-Agent Pilot                        | Draft  | 2026-11-24 | [./027-qodo-pr-agent-removal/spec.md](./027-qodo-pr-agent-removal/spec.md)                   |
+| 028 | agent-skill-standards-docs     | Agent and Skill Standards Documentation                      | Draft  | 2026-11-25 | [./028-agent-skill-standards-docs/spec.md](./028-agent-skill-standards-docs/spec.md)         |
+| 029 | fix-release-agent-detect-bump  | Fix release-agent theme/plugin detection and version bumping | Draft  | 2026-12-04 | [./029-fix-release-agent-detect-bump/spec.md](./029-fix-release-agent-detect-bump/spec.md)   |
+| 018 | claude-cloud-environment       | Standardised Claude Code Cloud Environment                   | Draft  | 2026-09-23 | [./018-claude-cloud-environment/spec.md](./018-claude-cloud-environment/spec.md)             |
+| 014 | agents-restructure-consolidate | Agent Structure Standardization & Skill Consolidation        | Draft  | 2026-09-18 | [./014-agents-restructure-consolidate/spec.md](./014-agents-restructure-consolidate/spec.md) |
+| 015 | pr-agent-consolidation         | PR Agent Consolidation & Portability                         | Draft  | 2026-09-18 | [./015-pr-agent-consolidation/spec.md](./015-pr-agent-consolidation/spec.md)                 |
+| 016 | changelog-agent-quality        | Changelog Agent Quality & Validation Framework               | Draft  | 2026-09-18 | [./016-changelog-agent-quality/spec.md](./016-changelog-agent-quality/spec.md)               |
 
 ---
 
@@ -241,10 +246,10 @@ the branching strategy, through SessionStart and PreToolUse hooks.
 Pilot the open-source Qodo PR-Agent alongside CodeRabbit on this repository, with a reusable workflow and a shared
 skill that other repositories and agents can opt into.
 
-- **Status**: Active
-- **Phase**: Implemented (pilot); live pilot checks and the 14-day report follow merge (lightspeedwp/.github#3535)
+- **Status**: Archived
+- **Phase**: Removed in specification 027 before the pilot ran; the directory and the allocation are kept
 - **Created**: 2026-09-24
-- **Updated**: 2026-09-30
+- **Updated**: 2026-11-24
 - **Link**: [./019-qodo-pr-agent-integration/spec.md](./019-qodo-pr-agent-integration/spec.md)
 
 ---
@@ -277,18 +282,93 @@ site URLs safely.
 
 ---
 
+### 025 - Spec Kit Upgrade to v1.4.4
+
+Upgrade the installed GitHub Spec Kit from the `1.0.7.dev0` development build to `v1.4.4`, keep the
+configurable specifications folder, and remove the stale `taskstoissues` skill, which is no longer
+in core.
+
+- **Status**: Draft
+- **Phase**: Specification and implementation
+- **Created**: 2026-11-24
+- **Updated**: 2026-11-24
+- **Link**: [./025-spec-kit-upgrade/spec.md](./025-spec-kit-upgrade/spec.md)
+
+---
+
+### 026 - CI Checks Scoped to Changed Files
+
+Run the lint, typecheck, actionlint and Jest checks only when a push changes files they read. One
+script holds the rules, and each required check still reports on every pull request.
+
+- **Status**: Draft
+- **Phase**: Specification and implementation
+- **Created**: 2026-11-24
+- **Updated**: 2026-11-24
+- **Link**: [./026-ci-check-scope/spec.md](./026-ci-check-scope/spec.md)
+
+---
+
+### 027 - Remove the Unused Qodo PR-Agent Pilot
+
+Remove the Qodo PR-Agent pilot workflows, skill, configuration, guide and tests, which never ran, and
+the references to them. Specification 019 is kept and Archived.
+
+- **Status**: Draft
+- **Phase**: Specification and implementation
+- **Created**: 2026-11-24
+- **Updated**: 2026-11-24
+- **Link**: [./027-qodo-pr-agent-removal/spec.md](./027-qodo-pr-agent-removal/spec.md)
+
+---
+
+### 028 - Agent and Skill Standards Documentation
+
+Rewrite the nine agent and skill standards documents so that each states one verified file and folder
+structure, links every rule to its official source and marks it as enforced or guidance. Part of GIT-2302.
+
+- **Status**: Draft
+- **Phase**: Specification
+- **Created**: 2026-11-25
+- **Updated**: 2026-11-25
+- **Link**: [./028-agent-skill-standards-docs/spec.md](./028-agent-skill-standards-docs/spec.md)
+- **Standards documents**:
+  - [AGENT_STANDARDS.md](../../docs/AGENT_STANDARDS.md)
+  - [SKILLS_STANDARDS.md](../../docs/SKILLS_STANDARDS.md)
+  - [INSTRUCTIONS_STANDARDS.md](../../docs/INSTRUCTIONS_STANDARDS.md)
+  - [PROMPTS_STANDARDS.md](../../docs/PROMPTS_STANDARDS.md)
+  - [PLUGINS_STANDARDS.md](../../docs/PLUGINS_STANDARDS.md)
+  - [HOOKS_STANDARDS.md](../../docs/HOOKS_STANDARDS.md)
+  - [WORKFLOWS_STANDARDS.md](../../docs/WORKFLOWS_STANDARDS.md)
+  - [COOKBOOKS_STANDARDS.md](../../docs/COOKBOOKS_STANDARDS.md)
+  - [AI_REFERENCES_STANDARDS.md](../../docs/AI_REFERENCES_STANDARDS.md)
+
+---
+
 ## Archive
 
-Currently no archived or deprecated specifications. All numbered specifications remain in one of three states: Draft (pending approval), Active (approved and in use), or Archived (superseded or cancelled).
+Specification 019 (Qodo PR-Agent) is the only archived specification. It is kept with its allocation, and
+its row stays in the Active table above, marked Archived, so the ledger and the directory still agree.
+
+All other numbered specifications remain Draft (pending approval), Active (approved and in use) or Resolved (the problem no longer occurs). A specification becomes Archived when it is superseded, cancelled or deprecated, and it keeps its directory and number.
 
 ---
 
 ## Numbering Strategy
 
-- **Existing Specifications**: 001-012 (preserved as-is, no renumbering)
-- **Audit Specification**: 013 (this specification catalog refactoring)
-- **Future Numbering**: Next specification = highest current + 1; check the tables above and the `.github/specs/` folders first
-- **No Reuse Policy**: Archived/deprecated specs keep their numbers; future specs get next available
+- **Allocation source**: [ALLOCATIONS.json](./ALLOCATIONS.json), beneath the configured specification root.
+- **Complete accounting**: Every integer through the highest allocation is pending, materialised or retired.
+- **Future numbering**: Highest accounted allocation plus one; no gap filling, number recycling or automatic expiry.
+- **Bootstrap**: 24 allocations, 21 genuine directories; 020 pending, 021/022 retired, 023/024 materialised.
+- **Since bootstrap**: 025 to 027 are materialised; the next allocation is 028 at the time of writing. The ledger is the current record.
+- **Preserved identities**: 020 portable agents, 023 schema audit and 024 database migration.
+- **Historical provenance**: The ledger separates the two histories for 021 and for 022, and the former database identity at 020.
+- **No reuse**: Archived specifications retain their genuine directories and materialised allocations.
+
+Pending and retired allocations are not catalogue specifications and receive no fabricated rows
+or links to absent directories. `materialised` is not an Active/approved quality judgement.
+The [dated decision](https://linear.app/lightspeedwp/issue/GIT-2676) records lifecycle direction;
+its provenance is not automatic proof of approval or implementation.
 
 For details, see [MAINTENANCE.md](./MAINTENANCE.md).
 
@@ -296,8 +376,8 @@ For details, see [MAINTENANCE.md](./MAINTENANCE.md).
 
 ## Unnumbered / Legacy Specifications
 
-| Slug | Title | Status | Created | Link |
-|------|-------|--------|---------|------|
+| Slug                           | Title                                  | Status   | Created    | Link                                                                                 |
+| ------------------------------ | -------------------------------------- | -------- | ---------- | ------------------------------------------------------------------------------------ |
 | workflow-consolidation-2026-q4 | GitHub Workflows Consolidation 2026-Q4 | Planning | 2026-09-11 | [./workflow-consolidation-2026-q4.spec.md](./workflow-consolidation-2026-q4.spec.md) |
 
 **Note**: These specifications exist outside the numbered structure. See [013-spec-folder-refactor/tasks.md](./013-spec-folder-refactor/tasks.md) for migration plan.
@@ -314,8 +394,8 @@ For details, see [MAINTENANCE.md](./MAINTENANCE.md).
 
 ### Adding a New Specification
 
-1. Determine next number: take the highest number in this catalog and in `.github/specs/` (024 at the time of writing) and add 1 (025)
-2. Create directory: `.github/specs/{number}-{slug}/` using that number (for example `025-{slug}`)
+1. Validate directories and the allocation ledger together; plan highest accounted plus one (028 at the time of writing), or fulfil an exact pending claim.
+2. Create the genuine specification and include its explicit materialised entry or transition in the same reviewed candidate; never auto-update the ledger.
 3. Run `/speckit-specify` to create spec.md
 4. Update this catalog within 7 days (see MAINTENANCE.md)
 5. Request approval from @ashley (governance authority)

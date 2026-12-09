@@ -38,7 +38,7 @@ This document outlines LightSpeed's automation strategy, workflow governance, la
 
 - **Automate everything:** Releases, changelogs, labelling, project sync, and more—no manual steps or local scripts unless explicitly allowed.
 - **Agent-driven:** Each automation workflow is paired with a corresponding agent that encapsulates all logic.
-- **Configuration-first:** No hardcoded values; all label logic, rules, and type definitions live in canonical YAML configs.
+- **Configuration-first:** Canonical label sets and file/branch mappings live in YAML; content fallback markers live in labelling agent code.
 - **Instruction-paired:** Every workflow and agent has a corresponding instruction file documenting purpose, usage, and best practices.
 - **Keep a Changelog:** All changes must be traceable, user-facing, and formatted per Keep a Changelog 1.1.0 standard.
 - **Semantic Versioning:** Release versioning is driven by PR labels and semantic version indicators.
@@ -76,7 +76,7 @@ If your project allows hotfixes directly to `main`, ensure validation workflows 
 
 | Workflow | Branch | Purpose | Agent |
 | --- | --- | --- | --- |
-| **labeling.yml** | develop | Unified labelling, status/priority, and type automation | labeling.agent.js |
+| **labeling-unified.yml** | develop | Unified labelling, status/priority and issue-type automation; PR types are router-owned | labeling.agent.js |
 | **changelog-management.yml** | develop | Enforce changelog requirements and PR labelling standards | changelog validation |
 | **metadata-governance.yml** | issues / pull_request_target | Apply assignee and relationship metadata; inherit milestones only when explicitly linked | issue-pr-metadata.cjs |
 | **validate-footers** | validation step | Enforce branded footers on changed Markdown and catch missing footer drift | `scripts/validate-footers.js` |
@@ -151,7 +151,7 @@ For complete label definitions, categories, naming conventions, and per-issue/PR
 2. Document use case and justify against existing labels
 3. Require approval from 2 governance team members
 4. Update [LABELING.md](./LABELING.md) with label definition
-5. Label takes effect on next label-sync workflow run
+5. Label takes effect after the approved registry update is applied to GitHub; `labeling-unified.yml` does not synchronise label definitions
 
 ### Deprecating Labels
 
@@ -272,7 +272,7 @@ All workflows must:
 
 **Standard Workflows (require 2 Platform Team approvals):**
 
-- Labelling and label sync workflows
+- Labelling workflows and external/manual label-definition synchronisation
 - Security scanning and dependency management
 - Release automation and versioning
 
@@ -286,15 +286,15 @@ All workflows must:
 
 **File locations:**
 
-- Agent specifications: `.github/agents/`
-- Agent scripts: `.github/scripts/agents/`
+- Agent specifications: `agents/`
+- Agent scripts: `scripts/agents/`
 - Agent utilities: `scripts/agents/includes/`
-- Tests: `.github/scripts/agents/__tests__/` and `scripts/agents/includes/__tests__/`
+- Tests: `scripts/agents/__tests__/` and `scripts/agents/includes/__tests__/`
 
 **Requirements:**
 
 1. **Modular Design:** Agents orchestrate; utilities implement logic
-2. **Configuration-Driven:** No hardcoded values; use YAML configs
+2. **Configuration-Driven:** Keep mappings in YAML; content fallback markers may live in code
 3. **Test Coverage:** Minimum 80% coverage for new utilities
 4. **Error Handling:** Comprehensive error handling with retry logic
 5. **Logging:** Use `@actions/core` or console for consistent logging
@@ -325,7 +325,7 @@ All workflows must:
 | File | Purpose | Owner | Approval Required |
 | --- | --- | --- | --- |
 | `.github/labels.yml` | Label definitions, colours, aliases | Governance Team | 2 approvals |
-| `.github/labeler.yml` | File/branch-based label rules | Governance Team | 2 approvals |
+| `.github/labeler.yml` | Branch-priority and file-derived area/lang rules | Governance Team | 2 approvals |
 | `.github/issue-types.yml` | Issue type definitions and mappings | Governance Team | 2 approvals |
 
 ### Configuration Validation
@@ -351,9 +351,9 @@ All configuration files are validated:
 - [Canonical Labels](../.github/labels.yml)
 - [Labeler Rules](../.github/labeler.yml)
 - [Issue Types Config](../.github/issue-types.yml)
-- [Control-Plane Automation Instructions](../.github/instructions/automation.instructions.md)
+- [Control-Plane Automation Instructions](../instructions/automation.instructions.md)
 - [Workflow Specifications](../.github/workflows/)
-- [Agent Specifications](../.github/agents/)
+- [Agent Specifications](../agents/)
 
 ---
 

@@ -3,10 +3,28 @@
 # Branch-type-specific review context is maintained externally in docs/BRANCHING_STRATEGY.md
 # section 5.3 ("Branch-Type Review Context"), which maps branch types to review focus areas.
 # CodeRabbit reviews are guided by this reference table for targeted, actionable feedback.
+#
+# Review quota on this plan is shared and limited (1 review/hour). A push that
+# lands while a review is running discards that review but still spends the
+# allowance ("superseded reviews", docs.coderabbit.ai/management/rate-limits).
+# Automatic reviews therefore run once per PR and pause after that; further
+# reviews are requested manually with `@coderabbitai review` once the branch is
+# stable. Use `@coderabbitai review` (incremental) for fixes, not
+# `@coderabbitai full review`, which re-reviews the whole cumulative diff from
+# scratch and re-opens findings on untouched lines.
+
+language: 'en-GB' # UK English, matching AGENTS.md
 
 reviews:
   # === Review Workflow Settings ===
-  request_changes_workflow: true # Require workflow for requesting changes
+  # Automatic Approvals replaces the legacy `request_changes_workflow` alias.
+  # Only Critical findings request changes; Major and lower findings stay
+  # advisory, so one nitpick cannot force CHANGES_REQUESTED and burn the quota.
+  # See docs.coderabbit.ai/pr-reviews/automatic-approvals (November 2026).
+  auto_approvals:
+    enabled: true
+    min_blocking_severity: critical
+  profile: assertive # not `quiet`: surface all valid findings among REVIEWED files; `path_filters` excludes build/**,node_modules,docs/drafts/**,locks,..., so excluded paths are NOT reviewed
   high_level_summary: true # Provide high-level summary in reviews
   poem: false # Disable poem output in reviews
   review_status: true # Show review status in output
@@ -30,11 +48,29 @@ reviews:
     - '!agents/archived/**'
     - '!.github/workflows/archived/**'
     - '!.github/projects/archived/**'
+    # GitHub Spec Kit files written by `specify integration upgrade` are upstream's, and a finding in
+    # them cannot be fixed here: it would be overwritten by the next upgrade. Reviewed on purpose:
+    # our two customised scripts (common.sh, create-new-feature.sh), .specify/memory/ and .github/specs/.
+    - '!.claude/skills/speckit-*/**'
+    - '!.specify/templates/**'
+    - '!.specify/integrations/**'
+    - '!.specify/integration.json'
+    - '!.specify/init-options.json'
+    - '!.specify/scripts/bash/check-prerequisites.sh'
+    - '!.specify/scripts/bash/resolve-template.sh'
+    - '!.specify/scripts/bash/setup-plan.sh'
+    - '!.specify/scripts/bash/setup-tasks.sh'
+    - '!.specify/scripts/bash/markdown_sections.py'
 
   # === Auto Review Settings ===
   auto_review:
     enabled: true
     drafts: false
+    # Belt-and-braces: pause automatic reviews after the first reviewed commit,
+    # so later agentic CI-fix pushes cannot start (and supersede) further
+    # automatic reviews. The first review can still be superseded by a push;
+    # batch commits and request one review once the branch is stable.
+    auto_pause_after_reviewed_commits: 1
     # Review a new PR once, automatically; do not re-review on every push.
     # The plan allows 1 review an hour, and push-triggered re-reviews used it
     # up before queued PRs got a turn (#3517). Re-reviews after fixes are
@@ -57,7 +93,7 @@ reviews:
   #
   # Priority Scale (1-100):
   # - 90-100: EXACT paths (specific files, exact directory structures)
-  #   Example: "agents/agent.md" or "agents/*.agent.js"
+  #   Example: "agents/agent.md" or "agents/*.agent.md"
   #   Use for: Critical files requiring precise guidance, agent-specific rules
   #
   # - 70-89: SPECIFIC directories (technology-specific folders with clear purpose)
@@ -172,70 +208,24 @@ reviews:
           - Check: Config/data constraints documented inline (min length, required fields, etc.)
           - Check: No dead-weight tasks (cleanup, documentation, refactoring unrelated to feature)
 
-    # === PRIORITY 95: AGENT IMPLEMENTATION FILES (Exact agent-type patterns) ===
-    # Agent implementations require strict code quality, testing, and documentation standards
-    - path: 'agents/*.agent.js'
-      instructions: |
-        Review all JavaScript agent files:
-          - Must start with a valid shebang and detailed header (purpose, usage, author, date).
-          - Require comprehensive JSDoc for all functions/classes.
-          - Must have a corresponding Jest test file with:
-            - Coverage for all agent capabilities and error paths.
-            - Mocks for external dependencies.
-            - Tests for edge cases and failure scenarios.
-            - Linting and type-checking enabled.
-          - Ensure agent is referenced in the agent index and spec.
-
-    - path: 'agents/*.agent.sh'
-      instructions: |
-        Review all shell agent files:
-          - Must start with a valid shebang and detailed header (purpose, usage, author, date).
-          - Require inline comments for all functions/logic.
-          - Must have a corresponding Bats test file with:
-            - Tests for all script functions and error conditions.
-            - Checks for POSIX compliance and portability.
-            - Usage of shellcheck for linting.
-          - Ensure agent is referenced in the agent index and spec.
-
-    - path: 'agents/*.agent.py'
-      instructions: |
-        Review all Python agent files:
-          - Must start with a valid shebang and detailed header (purpose, usage, author, date).
-          - Require docstrings for all classes/functions.
-          - Must have a corresponding pytest file with:
-            - Coverage for all agent logic, including error handling.
-            - Use of fixtures/mocks for isolation.
-            - Tests for both success and failure cases.
-            - Type hints and linting (e.g., mypy, flake8).
-          - Ensure agent is referenced in the agent index and spec.
-
     # === PRIORITY 93: AGENT SPECIFICATION FILES (Exact agent documentation) ===
     # Agent specs and indexes define architecture and capabilities
     - path: 'agents/*.agent.md'
       instructions: |
         Review all agent specification files:
           - Each agent spec must include: purpose, inputs/outputs, dependencies, configuration, security, error handling, and logging practices.
-          - Reference to related implementation and test files.
+          - Reference to related implementation and test files, where the agent has executable code (a profile-only agent needs no implementation folder or supporting files).
           - Example usage and troubleshooting tips.
           - Ensure the spec is up to date and referenced from the agent index.
-
-    - path: 'agents/AGENTS.md'
-      instructions: |
-        Review the main agents index file:
-          - Ensure this file lists and describes all agent specs, implementations, and test files in agents/.
-          - Confirm each agent is listed with language, description, and test coverage status.
-          - Validate cross-references to related workflows, prompts, and documentation.
-          - Ensure the file is up to date and easy to navigate.
 
     - path: 'agents/agent.md'
       instructions: |
         Review the agent architecture and integration file:
           - Ensure this file documents agent architecture, capabilities, and integration points.
-          - Validate that all agent files (*.agent.js, *.agent.py, *.agent.sh) are referenced and described.
+          - Validate that canonical agent specs (*.agent.md) and any existing implementation files are referenced and described.
           - Confirm agent lifecycle, error handling, and security practices are documented.
-          - Require a section on agent test strategy (unit, integration, workflow).
-          - Ensure YAML files are referenced in agent indexes or documentation.
-          - Validate header of *.sh, *.js, *.py files start with a shebang.
+          - Require a section on agent test strategy (unit, integration, workflow) where applicable.
+          - Ensure YAML/JSON companion files are referenced in agent indexes or documentation where present.
           - Confirm agent documentation is clear and up-to-date.
 
     # === PRIORITY 90: GITHUB WORKFLOWS & CI/CD (Automation infrastructure) ===
@@ -424,8 +414,8 @@ reviews:
           - Verify code quality, testing coverage, and error handling patterns.
           - Ensure agent specifications document purpose, inputs, outputs, dependencies, and error conditions.
           - Confirm agent implementations follow coding standards: documentation, linting, type safety.
-          - Check that test files exist and cover both success and failure scenarios.
-          - Validate cross-references between specs, implementations, and test files are up-to-date.
+          - Where the agent has executable code, check that test files exist and cover both success and failure scenarios; a profile-only agent needs none.
+          - Where implementation or test files exist, validate cross-references between specs, implementations, and test files are up-to-date.
 
     # === PRIORITY 88: CRITICAL CONFIGURATION FILES (Custom instructions) ===
     - path: '.github/custom-instructions.md'
@@ -1055,4 +1045,4 @@ reviews:
 # - DoD checklist: .github/workflows/dod-checklist.yml
 # - Documentation validation: .github/workflows/docs-validation.yml
 
-early_access: true
+early_access: true # Beta/experimental feature toggle, not a finding-volume control

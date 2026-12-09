@@ -22,12 +22,18 @@ const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
 // Compile the schema
 const validate = ajv.compile(schema);
 
+// Optional root argument, so a hook can validate a snapshot of staged files.
+const repoRoot = process.argv[2] ? path.resolve(process.argv[2]) : path.join(__dirname, '../..');
+
 // Agent directories. Portable specs live in /agents; .github/agents remains for
 // repo-local boundary notes or legacy specs during migration.
-const agentDirs = [
-  path.join(__dirname, '../../agents'),
-  path.join(__dirname, '../../.github/agents'),
-].filter((dir) => fs.existsSync(dir));
+const agentDirs = [path.join(repoRoot, 'agents'), path.join(repoRoot, '.github/agents')].filter(
+  (dir) => fs.existsSync(dir)
+);
+if (process.argv[2] && agentDirs.length === 0) {
+  console.error(`No agents/ or .github/agents directory under ${repoRoot}`);
+  process.exit(1);
+}
 
 const agentFiles = agentDirs
   .flatMap((dir) =>
@@ -35,9 +41,8 @@ const agentFiles = agentDirs
       .readdirSync(dir)
       .filter((filename) => filename.endsWith('.agent.md'))
       .map((filename) => ({
-        filename,
         filePath: path.join(dir, filename),
-        displayPath: path.relative(path.join(__dirname, '../..'), path.join(dir, filename)),
+        displayPath: path.relative(repoRoot, path.join(dir, filename)),
       }))
   )
   .sort((a, b) => a.displayPath.localeCompare(b.displayPath));
@@ -55,7 +60,7 @@ console.log('🔍 Validating Agent Frontmatter\n');
 console.log('='.repeat(80));
 
 // Validate each agent file
-agentFiles.forEach(({ filename, filePath, displayPath }) => {
+agentFiles.forEach(({ filePath, displayPath }) => {
   if (!fs.existsSync(filePath)) {
     console.log(`⚠️  ${displayPath}: File not found`);
     results.total++;
@@ -67,7 +72,8 @@ agentFiles.forEach(({ filename, filePath, displayPath }) => {
   const content = fs.readFileSync(filePath, 'utf8');
 
   // Extract frontmatter
-  const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const frontmatterMatch = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
 
   if (!frontmatterMatch) {
     console.log(`❌ ${displayPath}: No frontmatter found`);
@@ -80,10 +86,21 @@ agentFiles.forEach(({ filename, filePath, displayPath }) => {
   try {
     const frontmatter = yaml.load(frontmatterMatch[1]);
 
-    if (!frontmatter || frontmatter.file_type !== 'agent') {
-      const fileTypeLabel = frontmatter?.file_type || 'unknown';
-      console.log(`ℹ️  ${displayPath}: Skipped (file_type=${fileTypeLabel})`);
-      results.skipped++;
+    if (!Object.hasOwn(frontmatter ?? {}, 'file_type')) {
+      const error = 'Missing file_type';
+      console.log(`❌ ${displayPath}: ${error}`);
+      results.total++;
+      results.failed++;
+      results.errors.push({ file: displayPath, error });
+      return;
+    }
+
+    if (frontmatter.file_type !== 'agent') {
+      const error = "Invalid file_type: expected 'agent'";
+      console.log(`❌ ${displayPath}: ${error}`);
+      results.total++;
+      results.failed++;
+      results.errors.push({ file: displayPath, error });
       return;
     }
 

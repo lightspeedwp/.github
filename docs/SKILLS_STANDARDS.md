@@ -220,12 +220,12 @@ node scripts/validation/validate-skills.js --write-baseline
 class's rules, so a platform extension is only permitted where the platform
 actually applies.
 
-| Class                 | Files                                                                                                    | Allowed fields                                                                                                                | Source                                     |
-| --------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `open-spec-skill`     | `skills/**`, `agents/**`, `plugins/**` bundled skills                                                    | the six specification fields                                                                                                  | https://agentskills.io/specification       |
-| `claude-code-skill`     | `.claude/skills/**` and the directories listed in `CLAUDE_CODE_SKILL_ROOTS` (`scripts/validation/lib/skills-spec.js`) | those six plus the documented Claude Code platform fields                                                                       | https://code.claude.com/docs/en/skills       |
-| `subagent-definition` | `*.agent.md`                                                                                             | the subagent frontmatter table plus this repository's own `schemas/agent-config.schema.json` required and optional field sets | https://code.claude.com/docs/en/sub-agents |
-| `agents-md`           | `AGENTS.md`                                                                                              | the document frontmatter this repository uses                                                                                 | https://agents.md                          |
+| Class                 | Files                                                                                                                 | Allowed fields                                                                                                                | Source                                     |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `open-spec-skill`     | `skills/**`, `agents/**`, `plugins/**` bundled skills                                                                 | the six specification fields                                                                                                  | https://agentskills.io/specification       |
+| `claude-code-skill`   | `.claude/skills/**` and the directories listed in `CLAUDE_CODE_SKILL_ROOTS` (`scripts/validation/lib/skills-spec.js`) | those six plus the documented Claude Code platform fields                                                                     | https://code.claude.com/docs/en/skills     |
+| `subagent-definition` | `*.agent.md`                                                                                                          | the subagent frontmatter table plus this repository's own `schemas/agent-config.schema.json` required and optional field sets | https://code.claude.com/docs/en/sub-agents |
+| `agents-md`           | `AGENTS.md`                                                                                                           | the document frontmatter this repository uses                                                                                 | https://agents.md                          |
 
 The specification permits exactly six top-level fields on a skill:
 
@@ -243,6 +243,29 @@ There is no top-level `version`, `category`, `tags`, `dependencies`,
 `metadata` instead. Claude Code's platform fields are permitted only on the
 `claude-code-skill` class, because a claude.ai upload or a `package_skill.py`
 build rejects them.
+
+#### Claude Code extension layer
+
+**Two layers.** The **portable layer** is exactly the six Agent Skills
+specification fields above; a skill uploaded to claude.ai or the Skills API
+**hard-errors** on any other top-level key. The **Claude Code layer** adds the
+fields Claude Code accepts and acts on, permitted **only** on `claude-code-skill`
+directory classes (not on a portable skill intended for claude.ai/API upload).
+In Claude Code, `name` is **optional** and `description` is **recommended**
+(vs the portable layer requiring `name`, and `description` being required
+there). Keep per-platform routing (`metadata.yml`, `agents/*.yaml`) **outside**
+`SKILL.md`. The repository source of truth is `CLAUDE_CODE_SKILL_FIELDS` in
+`scripts/validation/lib/skills-spec.js`. Claude Code extension fields:
+
+`agent`, `argument-hint`, `arguments`, `background`, `context`,
+`disable-model-invocation`, `disallowed-tools`, `effort`, `hooks`, `model`,
+`paths`, `shell`, `user-invocable`, `when_to_use`.
+
+**Which layer each repository skill targets:** portable/open-spec skills
+(`open-spec-skill`, `skills/**`, `agents/**`, `plugins/**` bundled) use **only
+the six**; `claude-code-skill` (`.claude/skills/**`, `CLAUDE_CODE_SKILL_ROOTS`)
+may use **six + Claude Code fields**; skills intended for claude.ai/API upload
+must drop extension fields. See the file-class table above.
 
 ### Known findings
 
@@ -325,7 +348,7 @@ Detailed explanation of what this skill does and why it exists.
 
 ## Usage in Agents
 
-Reference this skill in an agent's `agent.md`:
+Reference this skill in an agent's canonical `agents/<name>.agent.md` profile:
 
 ```yaml
 skills:
@@ -553,11 +576,33 @@ Provides comprehensive code analysis including complexity metrics, code smells, 
 }
 ```
 
+
+## T011 notes (FR-003)
+
+- **Two layers** confirmed; **which repo skills target** = file-class table (`open-spec-skill` vs `claude-code-skill`); **name + size limits** confirmed; **platform routing outside `SKILL.md`.** 
+- **Not ignoring pre-existing:** repo `validate:skills` = 481 checked-in baseline; not all `SKILL.md` currently conform; `claude plugin validate` separate (`claude` 2.1.335); `.claude-plugin/marketplace.json` MISSING. **Not claiming T011 fully validated.**
+
+## T020 - gap list (rules checked by nothing)
+
+- `.claude-plugin/marketplace.json` not present; `claude plugin validate --strict` CI not yet wired (T026). 
+- adapters `metadata.yml`/`agents/*.yaml` outside `SKILL.md` not checked by `validate-skills.js`. 
+- `metadata.version`/etc conventions; `metadata.yml` platform routing; `agents/openai.yaml`; host plugin models not machine-checked. 
+- `claude-code-skill` vs `open-spec-skill` target choice; `allowed-tools` actual permission behaviour (`validate-skills` doesn't verify); `progressive disclosure`; `500-line` rec. **Not inventing.**
+
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- six-field `SKILL.md`, `name`↔dir/1-64, `description` 1-1024 — `npm run validate:skills` (`validate-skills.js`)
+- two-layer `CLAUDE_CODE_SKILL_FIELDS`, `claude-code-skill` — `validate-skills.js`. **adapters `metadata.yml`/`agents/*.yaml` outside `SKILL.md` = guidance (validator reads only `SKILL.md`/`AGENTS.md`/`*.agent.md`).**
+- marketplace `.claude-plugin/marketplace.json` + `claude plugin validate` — **(not repo-enforced; `.claude-plugin/marketplace.json` MISSING; T026)**
+
+
 ---
 
-**Last Updated:** 2026-07-24
+**Last Updated:** 2026-12-04
 **Version:** 1.0.0
 
 ---
 
-*Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!*
+_Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_

@@ -30,10 +30,41 @@ const fs = require('fs');
 const path = require('path');
 
 const yaml = require('js-yaml');
+const Ajv = require('ajv');
+const addFormats = require('ajv-formats');
 
 const spec = require('./lib/skills-spec.js');
 
 const root = process.cwd();
+
+/** Fields already shape-checked by hand-written rules; skip duplicate Ajv findings. */
+const AD_HOC_SHAPE_FIELDS = new Set([
+  'allowed-tools',
+  'author',
+  'description',
+  'file_type',
+  'last_updated',
+  'license',
+  'metadata',
+  'name',
+  'permissions',
+  'status',
+  'title',
+  'tools',
+]);
+const canonicalSchema = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../../.schemas/frontmatter.schema.json'), 'utf8')
+);
+const agentBranch = canonicalSchema.oneOf.find(
+  (entry) => entry.properties?.file_type?.const === 'agent'
+);
+const schemaAjv = new Ajv({ allErrors: true, strict: false });
+addFormats(schemaAjv);
+const validateSchemaOptionalFields = schemaAjv.compile({
+  ...agentBranch,
+  definitions: canonicalSchema.definitions,
+  required: [],
+});
 
 /**
  * The baseline belongs to the repository being validated, so it is resolved
@@ -205,7 +236,19 @@ function validateDocument(absolutePath, relativePath) {
         : spec.validateCompatibility(frontmatter.compatibility),
     ],
     ['metadata', spec.validateMetadataValues(frontmatter)],
-    ['optional-field-shape', spec.validateOptionalFieldShapes(frontmatter, fileClass)],
+    [
+      'optional-field-shape',
+      [
+        ...spec.validateOptionalFieldShapes(frontmatter, fileClass),
+        ...(fileClass === 'subagent-definition'
+          ? spec.schemaOptionalFieldFindings(
+              frontmatter,
+              validateSchemaOptionalFields,
+              AD_HOC_SHAPE_FIELDS
+            )
+          : []),
+      ],
+    ],
   ];
 
   // Freshness is opt-in: absence is a real finding, but recording it across
