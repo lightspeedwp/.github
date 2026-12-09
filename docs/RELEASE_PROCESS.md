@@ -30,9 +30,9 @@ references:
 
 1. Work on `develop`.
 2. When ready, run the release agent (default scope `patch`).
-3. Agent creates `release/vX.Y.Z`, bumps `VERSION`, updates `CHANGELOG.md`, tags `vX.Y.Z`, pushes branch + tag, and opens a PR to `main`.
-4. Merge PR to `main` after gates are green.
-5. GitHub Release is published with compiled notes (sections, highlights, contributors).
+3. Agent creates `release/vX.Y.Z`, bumps `VERSION`, updates `CHANGELOG.md`, pushes the branch and opens a PR to the integration branch (`develop`).
+4. Merge the PR to `develop` after gates are green (Phase 1).
+5. Phase 2 merges `develop` → `main` with a merge commit, tags that production merge commit `vX.Y.Z`, and publishes the GitHub Release with compiled notes (sections, highlights, contributors).
 
 ## Automation & gates
 
@@ -44,7 +44,7 @@ references:
   - Manual `workflow_dispatch` (scope input, default patch).
   - Hard gate on lint (`linting.yml` reuse).
   - Runs schema + unreleased validation before invoking `release.agent.js`.
-  - Uses `release.agent.js` (ESM) to create release branch, PR → `main`, tag, and GitHub Release with compiled notes.
+  - Uses `release.agent.js` for Phase 1 (release branch + PR) and Phase 2 (production merge, tag on the merge commit, GitHub Release with compiled notes).
 - **Required checks before merging release PR**
   - Lint/test green.
   - Changelog validation green.
@@ -75,10 +75,11 @@ node scripts/agents/release.agent.js --scope=minor --dry-run
 1. **Validate readiness**: VERSION + changelog schema + unreleased content; warn if dirty working tree.
 2. **Create branch**: `release/vX.Y.Z` from `develop`.
 3. **Bump & document**: update `VERSION`; roll `CHANGELOG.md` `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`.
-4. **Commit & push**: commit release bump; push branch and tags.
-5. **PR to main**: agent opens PR `release/vX.Y.Z` → `main`.
-6. **Tag & release**: annotated tag `vX.Y.Z`; GitHub Release with notes compiled from changelog + merged PRs (highlights, breaking changes, contributors).
-7. **Post-merge**: verify no drift between `develop` and `main`; prep next cycle if needed.
+4. **Commit & push**: commit release bump; push the release branch.
+5. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
+6. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`).
+7. **Tag & release**: annotated tag `vX.Y.Z` on the production merge commit; GitHub Release with notes compiled from changelog + merged PRs (highlights, breaking changes, contributors).
+8. **Post-merge**: sync `main` back into `develop`; prep next cycle if needed.
 
 ## Changelog governance
 
@@ -105,7 +106,7 @@ node scripts/agents/release.agent.js --scope=minor --dry-run
 - **Changelog validation fails:** run `node scripts/validation/validate-changelog.cjs CHANGELOG.md` and fix schema violations/empty sections.
 - **No unreleased changes:** add entries under `[Unreleased]` before running release agent.
 - **PR not created:** ensure `gh` CLI and `GITHUB_TOKEN` available; otherwise create PR from `release/vX.Y.Z` → `main` manually.
-- **Tag conflicts:** delete or move existing tag before rerunning; ensure working tree clean.
+- **Tag conflicts:** the agent never moves a tag. If it is wrong, inspect it and delete it deliberately before rerunning; ensure the working tree is clean.
 
 ---
 

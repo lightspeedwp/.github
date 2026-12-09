@@ -311,6 +311,32 @@ function findOpenPullRequest(options = {}) {
 }
 
 /**
+ * Check runs and legacy statuses for one commit, shaped like a statusCheckRollup.
+ * @param {string} sha - Commit SHA
+ * @param {Object} options - Optional { cwd }
+ * @returns {Array} Check entries: { name, status, conclusion } or { context, state }
+ * @throws {Error} With the gh error
+ */
+function getCommitChecks(sha, options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  const runs = JSON.parse(
+    executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/check-runs`, '--paginate'], opts) ||
+      '{}'
+  );
+  const status = JSON.parse(
+    executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/status`], opts) || '{}'
+  );
+  return [
+    ...(runs.check_runs || []).map((run) => ({
+      name: run.name,
+      status: run.status,
+      conclusion: run.conclusion,
+    })),
+    ...(status.statuses || []).map((entry) => ({ context: entry.context, state: entry.state })),
+  ];
+}
+
+/**
  * Get a GitHub release by tag.
  * @param {string} tag
  * @param {Object} options - Optional { cwd }
@@ -508,6 +534,7 @@ module.exports = {
   getGitHubUser,
   listPullRequests,
   getPullRequest,
+  getCommitChecks,
   addPRComment,
   isAuthenticated,
 };

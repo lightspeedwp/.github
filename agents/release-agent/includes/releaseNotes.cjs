@@ -40,15 +40,19 @@ function extractChangelogSection(changelog, version) {
   let found = false;
 
   for (const line of lines) {
-    const bracketed = line.match(/^##\s+\[([^\]]+)\]/);
-    const bare = bracketed ? null : line.match(/^##\s+(v?\d[^\s]*)/);
-    if (bracketed || bare) {
-      if (found) break;
-      const label = plainVersion(bracketed ? bracketed[1] : bare[1]);
-      if (label === wanted) {
-        found = true;
-        continue;
+    const heading = /^##\s/.test(line);
+    // Any level-2 heading ends the section, including "## Contributors" and "## Reference".
+    if (found && heading) break;
+    if (heading) {
+      const bracketed = line.match(/^##\s+\[([^\]]+)\]/);
+      const bare = bracketed ? null : line.match(/^##\s+(v?\d[^\s]*)/);
+      if (bracketed || bare) {
+        const label = plainVersion(bracketed ? bracketed[1] : bare[1]);
+        if (label === wanted) {
+          found = true;
+        }
       }
+      continue;
     }
     if (found) section.push(line);
   }
@@ -92,7 +96,11 @@ function shorten(line, max) {
  * @returns {string}
  */
 function condenseReleaseNotes(body, options = {}) {
-  const { maxLength = GITHUB_RELEASE_BODY_LIMIT, fullChangelogUrl = '' } = options;
+  const {
+    maxLength = GITHUB_RELEASE_BODY_LIMIT,
+    fullChangelogUrl = '',
+    requiredLinks = [],
+  } = options;
   const kept = [];
 
   for (const line of String(body).split(/\r?\n/)) {
@@ -108,18 +116,25 @@ function condenseReleaseNotes(body, options = {}) {
     // Anything else is continuation text or prose: dropped.
   }
 
+  // The required links and the changelog footer sit outside the truncatable content,
+  // so the published notes always keep them.
+  const isRequired = (line) => requiredLinks.some((link) => link && line.includes(link));
+  const items = kept.filter((line) => !isRequired(line));
+  const fixed = kept.filter(isRequired);
   const footer =
     fullChangelogUrl && !kept.some((line) => line.includes(fullChangelogUrl))
-      ? `\n\nFull changelog: ${fullChangelogUrl}`
+      ? `Full changelog: ${fullChangelogUrl}`
       : '';
+  const tail = [...fixed, footer].filter(Boolean).join('\n');
+  const separator = tail ? '\n\n' : '';
 
-  let condensed = kept.join('\n');
-  if (condensed.length + footer.length > maxLength) {
+  let condensed = items.join('\n');
+  if (condensed.length + separator.length + tail.length > maxLength) {
     const marker = '\n\n[Notes truncated: see the full changelog for every entry.]';
-    const budget = Math.max(0, maxLength - footer.length - marker.length);
+    const budget = Math.max(0, maxLength - separator.length - tail.length - marker.length);
     condensed = `${condensed.slice(0, budget).trimEnd()}${marker}`;
   }
-  return `${condensed}${footer}`;
+  return `${condensed}${separator}${tail}`;
 }
 
 /**
@@ -169,6 +184,7 @@ function compileReleaseNotes(options = {}) {
   const body = condenseReleaseNotes(original, {
     maxLength: limit,
     fullChangelogUrl: fullChangelogUrl || compareLink,
+    requiredLinks: [compareLink],
   });
   return {
     body,

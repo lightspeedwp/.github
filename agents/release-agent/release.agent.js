@@ -181,12 +181,14 @@ async function releaseWorkflow(options = {}) {
       status: 'in-progress',
     });
 
-    const pushed = gitOps.push(currentBranch, 'origin', repoRoot);
-    if (!pushed) {
+    try {
+      gitOps.push(currentBranch, 'origin', repoRoot);
+    } catch (error) {
       throw new Error(
-        `Failed to push branch '${currentBranch}' to origin before creating PR. ` +
+        `Failed to push branch '${currentBranch}' to origin before creating PR: ${error.message}. ` +
           `The version bump commit remains on '${currentBranch}': retry the push and open the PR manually ` +
-          'instead of re-running the agent (a rerun would bump the version again).'
+          'instead of re-running the agent (a rerun would bump the version again).',
+        { cause: error }
       );
     }
 
@@ -361,7 +363,7 @@ function summariseChecks(checks = []) {
  * @param {string|null} input.repoVersion - Version in the checkout
  * @returns {{ ready: boolean, errors: string[], checks: Object }}
  */
-function decidePhase2Readiness({ pr, version, repoVersion } = {}) {
+function decidePhase2Readiness({ pr, version, repoVersion, integrationChecks } = {}) {
   const errors = [];
   const checks = summariseChecks((pr && pr.statusCheckRollup) || []);
 
@@ -372,21 +374,53 @@ function decidePhase2Readiness({ pr, version, repoVersion } = {}) {
     if (!merged) {
       errors.push(`The Phase 1 release PR #${pr.number} is not merged (state: ${pr.state}).`);
     }
-    if (checks.fail.length) {
-      errors.push(`CI is red on the release head: ${checks.fail.join(', ')}.`);
+    if (integrationChecks === undefined) {
+      if (checks.fail.length) {
+        errors.push(`CI is red on the release head: ${checks.fail.join(', ')}.`);
+      }
+      if (checks.pending.length) {
+        errors.push(`CI is still running on the release head: ${checks.pending.join(', ')}.`);
+      }
     }
-    if (checks.pending.length) {
-      errors.push(`CI is still running on the release head: ${checks.pending.join(', ')}.`);
+  }
+
+  if (integrationChecks !== undefined) {
+    const head = summariseChecks(integrationChecks);
+    if (head.fail.length) {
+      errors.push(`CI is red on the integration head: ${head.fail.join(', ')}.`);
+    }
+    if (head.pending.length) {
+      errors.push(`CI is still running on the integration head: ${head.pending.join(', ')}.`);
     }
   }
 
   if (!repoVersion) {
-    errors.push('VERSION could not be read from the checkout.');
+    errors.push('VERSION could not be read from the integration head.');
   } else if (version && repoVersion !== version) {
     errors.push(`VERSION is ${repoVersion} but the version being released is ${version}.`);
   }
 
   return { ready: errors.length === 0, errors, checks };
+}
+
+/**
+ * Read VERSION at a git revision.
+ * @param {Object} git - gitOps (or a stub)
+ * @param {string} sha
+ * @param {string} repoRoot
+ * @returns {string|null}
+ */
+function readVersionAt(git, sha, repoRoot) {
+  try {
+    return (
+      git
+        .executeGit(['show', `${sha}:VERSION`], repoRoot)
+        .trim()
+        .replace(/^v/i, '') || null
+    );
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -419,22 +453,46 @@ function decideDrift({
  * @param {Object} input - { tag, targetCommit, existingCommit }
  * @returns {{ action: 'create'|'report'|'refuse', message: string }}
  */
-function decideTagAction({ tag, targetCommit, existingCommit } = {}) {
-  if (!existingCommit) {
-    return { action: 'create', message: `Create annotated tag ${tag} at ${targetCommit}.` };
-  }
-  if (existingCommit === targetCommit) {
+function decideTagAction({ tag, targetCommit, existingCommit, remoteCommit } = {}) {
+  const local = existingCommit || null;
+  const remote = remoteCommit || null;
+  if (local && remote && local !== remote) {
     return {
-      action: 'report',
-      message: `Tag ${tag} already exists at the production merge commit ${targetCommit}; not moving it.`,
+      action: 'refuse',
+      message: `Tag ${tag} is at ${local} locally but ${remote} on the remote; refusing to guess.`,
     };
   }
-  return {
-    action: 'refuse',
-    message:
-      `Tag ${tag} already exists at ${existingCommit}, not at the production merge commit ` +
-      `${targetCommit}; refusing to move it. Delete it deliberately if it is wrong.`,
-  };
+  if (remote && remote !== targetCommit) {
+    return {
+      action: 'refuse',
+      message: `Tag ${tag} already exists on the remote at ${remote}, not at the release commit ${targetCommit}; refusing to move it.`,
+    };
+  }
+  if (local && local !== targetCommit) {
+    return {
+      action: 'refuse',
+      message: `Tag ${tag} already exists at ${local}, not at the release commit ${targetCommit}; refusing to move it.`,
+    };
+  }
+  if (local && remote) {
+    return {
+      action: 'report',
+      message: `Tag ${tag} already exists at ${targetCommit} locally and on the remote; not moving it.`,
+    };
+  }
+  if (local) {
+    return {
+      action: 'push',
+      message: `Tag ${tag} exists locally at ${targetCommit}; pushing it to the remote.`,
+    };
+  }
+  if (remote) {
+    return {
+      action: 'report',
+      message: `Tag ${tag} already exists on the remote at ${targetCommit}; not moving it.`,
+    };
+  }
+  return { action: 'create', message: `Create annotated tag ${tag} at ${targetCommit}.` };
 }
 
 /**
@@ -522,10 +580,15 @@ async function releasePhase2(options = {}) {
       throw new Error('prNumber is required: pass the merged Phase 1 release PR number.');
     }
 
-    // 1. Version
+    // 1. Version: the integration head is the revision being promoted
     step('Read and validate VERSION');
+    git.fetchBranch(integrationBranch, remote, repoRoot);
+    const integrationSha = git.revParse(`${remote}/${integrationBranch}`, repoRoot);
     const repoVersion = readRepoVersion(repoRoot);
-    const version = releaseNotes.plainVersion(requestedVersion || repoVersion);
+    const integrationVersion = readVersionAt(git, integrationSha, repoRoot);
+    const version = releaseNotes.plainVersion(
+      requestedVersion || integrationVersion || repoVersion
+    );
     if (!version) {
       throw new Error('No version to release: set VERSION or pass options.version.');
     }
@@ -536,10 +599,16 @@ async function releasePhase2(options = {}) {
     result.tag = `v${version}`;
     completeLastStep(result.steps);
 
-    // 2. Readiness: merged PR, green CI on the release head, matching VERSION
+    // 2. Readiness: merged PR, green CI on the integration head, matching VERSION
     step(`Verify release PR #${prNumber} is merged with green CI`);
     const pr = gh.getPullRequestState(prNumber, { cwd: repoRoot });
-    const readiness = decidePhase2Readiness({ pr, version, repoVersion });
+    const integrationChecks = gh.getCommitChecks(integrationSha, { cwd: repoRoot });
+    const readiness = decidePhase2Readiness({
+      pr,
+      version,
+      repoVersion: integrationVersion ?? repoVersion,
+      integrationChecks,
+    });
     if (!readiness.ready) {
       throw new Error(`Phase 2 refused: ${readiness.errors.join(' ')}`);
     }
@@ -547,7 +616,6 @@ async function releasePhase2(options = {}) {
 
     // 3. Drift: production must not hold commits integration lacks
     step(`Check ${productionBranch} for commits missing from ${integrationBranch}`);
-    git.fetchBranch(integrationBranch, remote, repoRoot);
     git.fetchBranch(productionBranch, remote, repoRoot);
     const range = `${remote}/${integrationBranch}..${remote}/${productionBranch}`;
     const productionAhead = Number(
@@ -569,6 +637,14 @@ async function releasePhase2(options = {}) {
     if (result.drift.drifted) {
       throw new Error(`${result.drift.message} ${result.drift.resolution}`);
     }
+    const commitsToPromote = Number(
+      git
+        .executeGit(
+          ['rev-list', '--count', `${remote}/${productionBranch}..${integrationSha}`],
+          repoRoot
+        )
+        .trim() || 0
+    );
     completeLastStep(result.steps);
 
     // 4. Merge integration into production: merge commit, keep the branch
@@ -576,6 +652,18 @@ async function releasePhase2(options = {}) {
     let productionPr = null;
     if (productionPrNumber) {
       productionPr = gh.getPullRequestState(productionPrNumber, { cwd: repoRoot });
+      if (!productionPr) {
+        throw new Error(`Production PR #${productionPrNumber} could not be read.`);
+      }
+      if (
+        productionPr.baseRefName !== productionBranch ||
+        productionPr.headRefName !== integrationBranch
+      ) {
+        throw new Error(
+          `PR #${productionPrNumber} is ${productionPr.headRefName} → ${productionPr.baseRefName}, ` +
+            `not ${integrationBranch} → ${productionBranch}; refusing to use it.`
+        );
+      }
     } else {
       productionPr =
         gh.findOpenPullRequest({
@@ -585,12 +673,24 @@ async function releasePhase2(options = {}) {
         })[0] || null;
     }
 
+    let productionMerged =
+      productionPr &&
+      (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
+        Boolean(productionPr.mergedAt));
+
     if (productionPr) {
       result.productionPr = {
         number: productionPr.number,
         url: productionPr.url,
         existing: true,
       };
+    } else if (commitsToPromote === 0) {
+      // A previous run already promoted this revision: go on to tag and release.
+      result.productionPr = { number: null, url: null, alreadyPromoted: true };
+      step(
+        `Nothing to promote: ${productionBranch} already contains ${integrationSha}`,
+        'complete'
+      );
     } else if (dryRun) {
       result.productionPr = { number: null, url: null, planned: true };
       step(`Would open a PR from ${integrationBranch} to ${productionBranch}`, 'pending');
@@ -607,19 +707,26 @@ async function releasePhase2(options = {}) {
       result.productionPr = { number: productionPr.number, url: productionPr.url };
     }
 
-    const productionMerged =
-      productionPr &&
-      (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
-        Boolean(productionPr.mergedAt));
     if (productionPr && !productionMerged) {
       if (dryRun) {
         step(`Would merge PR #${productionPr.number} with --merge (no branch deletion)`, 'pending');
       } else {
+        // Pin the validated head: refuse if integration moved since readiness.
+        git.fetchBranch(integrationBranch, remote, repoRoot);
+        const current = git.revParse(`${remote}/${integrationBranch}`, repoRoot);
+        if (current !== integrationSha) {
+          throw new Error(
+            `${integrationBranch} moved from ${integrationSha} to ${current} after validation; ` +
+              're-run Phase 2 to validate the new head.'
+          );
+        }
         gh.mergePullRequest(productionPr.number, {
           method: 'merge',
           deleteAfter: false,
           cwd: repoRoot,
         });
+        productionPr = gh.getPullRequestState(productionPr.number, { cwd: repoRoot });
+        productionMerged = true;
         completeLastStep(result.steps);
       }
     } else if (productionMerged) {
@@ -628,44 +735,55 @@ async function releasePhase2(options = {}) {
       completeLastStep(result.steps);
     }
 
+    // The tag targets the confirmed PR merge commit, not a later production head.
     git.fetchBranch(productionBranch, remote, repoRoot);
     const productionSha = git.revParse(`${remote}/${productionBranch}`, repoRoot);
-    result.mergeCommit = productionSha;
+    const mergeSha =
+      productionPr && productionPr.mergeCommit && productionPr.mergeCommit.oid
+        ? productionPr.mergeCommit.oid
+        : productionSha;
+    try {
+      git.executeGit(['cat-file', '-e', `${mergeSha}^{commit}`], repoRoot);
+    } catch {
+      throw new Error(
+        `The production merge commit ${mergeSha} is not in this checkout; fetch ${productionBranch} and retry.`
+      );
+    }
+    result.mergeCommit = mergeSha;
 
     // 5. Annotated tag on the production merge commit; an existing tag is never moved
     step(`Create annotated tag ${result.tag}`);
-    let existingTagCommit = null;
-    if (git.tagExists(result.tag, repoRoot)) {
-      existingTagCommit = git.revParse(`refs/tags/${result.tag}^{commit}`, repoRoot);
-    } else if (git.remoteTagExists(result.tag, remote, repoRoot)) {
-      git.executeGit(
-        ['fetch', remote, `refs/tags/${result.tag}:refs/tags/${result.tag}`],
-        repoRoot
-      );
-      existingTagCommit = git.revParse(`refs/tags/${result.tag}^{commit}`, repoRoot);
-    }
-
+    const localTagCommit = git.tagExists(result.tag, repoRoot)
+      ? git.revParse(`refs/tags/${result.tag}^{commit}`, repoRoot)
+      : null;
+    const remoteTagCommit = git.remoteTagCommit(result.tag, remote, repoRoot);
     const tagDecision = decideTagAction({
       tag: result.tag,
-      targetCommit: productionSha,
-      existingCommit: existingTagCommit,
+      targetCommit: mergeSha,
+      existingCommit: localTagCommit,
+      remoteCommit: remoteTagCommit,
     });
     result.tag = {
       name: result.tag,
-      commit: existingTagCommit || productionSha,
+      commit: localTagCommit || remoteTagCommit || mergeSha,
       created: false,
-      existing: Boolean(existingTagCommit),
+      existing: Boolean(localTagCommit || remoteTagCommit),
       message: tagDecision.message,
     };
 
     if (tagDecision.action === 'refuse') {
       throw new Error(tagDecision.message);
     }
-    if (tagDecision.action === 'create') {
+    if (tagDecision.action === 'create' || tagDecision.action === 'push') {
       if (dryRun) {
-        step(`Would create and push annotated tag ${result.tag.name}`, 'pending');
+        step(
+          `Would ${tagDecision.action === 'create' ? 'create and push annotated' : 'push existing'} tag ${result.tag.name}`,
+          'pending'
+        );
       } else {
-        git.createTag(result.tag.name, `Release ${result.tag.name}`, repoRoot, productionSha);
+        if (tagDecision.action === 'create') {
+          git.createTag(result.tag.name, `Release ${result.tag.name}`, repoRoot, mergeSha);
+        }
         git.pushTag(result.tag.name, remote, repoRoot);
         result.tag.created = true;
         completeLastStep(result.steps);
@@ -674,10 +792,15 @@ async function releasePhase2(options = {}) {
       step(tagDecision.message, 'complete');
     }
 
-    // 6. Release notes from the version's changelog section plus a compare link
+    // 6. Release notes from the released revision's changelog plus a compare link
     step('Compile release notes');
-    const changelogPath = path.join(repoRoot, 'CHANGELOG.md');
-    const changelog = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8') : '';
+    let changelog = '';
+    try {
+      // The immutable release revision, not the checkout.
+      changelog = git.executeGit(['show', `${mergeSha}:CHANGELOG.md`], repoRoot);
+    } catch {
+      changelog = '';
+    }
     const repoSlug = repo || (gh.originRepo ? gh.originRepo(repoRoot) : '') || '';
     const previousTag =
       requestedPreviousTag ||

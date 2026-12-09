@@ -144,7 +144,7 @@ Implemented by `releasePhase2()` in `release.agent.js`; it runs after the Phase 
 
 - **Changelog validation**: enforce schema via `.github/workflows/changelog.yml` and `changelog.schema.json`; unreleased section must exist.
 - **Lint/test gates**: reuse `linting.yml` (or equivalent) as a hard gate before running the agent in `release.yml`.
-- **Branch strategy**: develop → `release/vX.Y.Z` → main; tags pushed after PR creation.
+- **Branch strategy**: `develop` → `release/vX.Y.Z` → `develop`; Phase 2 then merges `develop` → `main` with a merge commit, and the `vX.Y.Z` tag goes on that production merge commit after it lands.
 - **Notes compilation**: use changelog sections + merged PRs to build highlights, breaking changes, contributors, and compare links.
 - **Label hygiene**: prefer single `release:*` label per PR to align human intent with scope selection.
 

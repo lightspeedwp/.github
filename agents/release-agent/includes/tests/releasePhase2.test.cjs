@@ -22,7 +22,7 @@ const MERGED_PR = {
   title: 'chore: Release v1.1.0',
   state: 'MERGED',
   mergedAt: '2026-12-04T10:00:00Z',
-  mergeCommit: { oid: 'abc' },
+  mergeCommit: { oid: '__MERGE__' },
   headRefOid: 'abc',
   headRefName: 'release/1.1.0',
   baseRefName: 'develop',
@@ -52,10 +52,11 @@ before(() => {
     path.join(tmp, 'bin', 'gh'),
     `#!/bin/sh
 log() { echo "$*" >> "$GH_LOG"; }
+merge_sha() { git --git-dir="$BARE" rev-parse "$GH_PRODUCTION" 2>/dev/null || echo abc; }
 case "$1 $2" in
   "pr view")
     log "$*"
-    if [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else printf '%s\\n' '${JSON.stringify(MERGED_PR)}'; fi ;;
+    if [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$(merge_sha)/"; fi ;;
   "pr list")
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
   "pr create")
@@ -63,7 +64,11 @@ case "$1 $2" in
   "pr merge")
     log "$*"
     if [ -n "$GH_MERGE_FAIL" ]; then echo "boom from gh merge" >&2; exit 1; fi
-    git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$(git -C "$WORK" rev-parse "$GH_INTEGRATION")"
+    base=$(git --git-dir="$BARE" rev-parse "$GH_PRODUCTION")
+    head=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")
+    tree=$(git --git-dir="$BARE" rev-parse "$head^{tree}")
+    sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11")
+    git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha"
     echo merged ;;
   "release view")
     log "$*"
@@ -74,6 +79,11 @@ case "$1 $2" in
     case "$*" in *nameWithOwner*) echo "x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
   "api repos/x/y/branches/"*)
     echo "\${2##*/}" ;;
+  "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
+    case "$*" in
+      *check-runs*) if [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[]}'; fi ;;
+      *status*) if [ -n "$GH_STATUS_JSON" ]; then printf '%s\\n' "$GH_STATUS_JSON"; else echo '{"statuses":[]}'; fi ;;
+    esac ;;
 esac
 `,
     { mode: 0o755 }
@@ -187,10 +197,11 @@ describe('releasePhase2', () => {
 
     // Annotated tag on the production merge commit, integration branch kept.
     assert.equal(git(['cat-file', '-t', 'v1.1.0'], root), 'tag');
-    assert.equal(
-      git(['rev-parse', 'v1.1.0^{commit}'], root),
-      git(['rev-parse', 'origin/main'], root)
-    );
+    const tagged = git(['rev-parse', 'v1.1.0^{commit}'], root);
+    assert.equal(tagged, git(['rev-parse', 'origin/main'], root));
+    // A real merge commit: two parents, and not the integration head itself.
+    assert.equal(git(['rev-list', '--parents', '-n', '1', tagged], root).split(' ').length, 3);
+    assert.notEqual(tagged, git(['rev-parse', 'origin/develop'], root));
     assert.match(git(['branch', '--list', 'develop'], root), /develop/);
 
     // Release notes come from the changelog section plus a compare link.
@@ -213,19 +224,16 @@ describe('releasePhase2', () => {
     assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
   });
 
-  it('refuses when CI on the release head is red', async () => {
+  it('refuses when CI on the integration head is red', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('red-ci');
-    const redPr = {
-      ...MERGED_PR,
-      statusCheckRollup: [
-        { __typename: 'CheckRun', name: 'tests', status: 'COMPLETED', conclusion: 'FAILURE' },
-      ],
-    };
-    await withEnv({ GH_PR_JSON: JSON.stringify(redPr) }, async () => {
+    const redChecks = JSON.stringify({
+      check_runs: [{ name: 'tests', status: 'COMPLETED', conclusion: 'FAILURE' }],
+    });
+    await withEnv({ GH_CHECK_RUNS_JSON: redChecks }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
       assert.equal(result.status, 'failed');
-      assert.match(result.message, /CI is red on the release head: tests/);
+      assert.match(result.message, /CI is red on the integration head: tests/);
     });
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
@@ -273,8 +281,16 @@ describe('releasePhase2', () => {
   it('reports an existing tag at the merge commit instead of moving it', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('tag-existing');
-    // The stub merge makes main point at develop, so this tag is on the merge commit.
-    git(['tag', '-a', 'v1.1.0', '-m', 'pre-existing', git(['rev-parse', 'develop'], root)], root);
+    // A completed earlier release: main merged develop, develop synced back, tag on the merge.
+    git(['fetch', '-q', 'origin'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'pre-existing'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
     const before = git(['rev-parse', 'v1.1.0^{commit}'], root);
 
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
@@ -366,10 +382,19 @@ describe('releasePhase2 decisions', () => {
     assert.match(drift.resolution, /Merge main into develop/);
   });
 
-  it('creates, reports or refuses a tag without ever moving it', () => {
+  it('creates, pushes, reports or refuses a tag without ever moving it', () => {
     assert.equal(agent.decideTagAction({ tag: 'v1', targetCommit: 'a' }).action, 'create');
     assert.equal(
       agent.decideTagAction({ tag: 'v1', targetCommit: 'a', existingCommit: 'a' }).action,
+      'push'
+    );
+    assert.equal(
+      agent.decideTagAction({
+        tag: 'v1',
+        targetCommit: 'a',
+        existingCommit: 'a',
+        remoteCommit: 'a',
+      }).action,
       'report'
     );
     const refused = agent.decideTagAction({
@@ -379,5 +404,12 @@ describe('releasePhase2 decisions', () => {
     });
     assert.equal(refused.action, 'refuse');
     assert.match(refused.message, /refusing to move/);
+    const conflicting = agent.decideTagAction({
+      tag: 'v1',
+      targetCommit: 'a',
+      existingCommit: 'a',
+      remoteCommit: 'b',
+    });
+    assert.equal(conflicting.action, 'refuse');
   });
 });

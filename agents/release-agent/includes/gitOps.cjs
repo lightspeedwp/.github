@@ -201,19 +201,38 @@ function fetchBranch(branch, remote = 'origin', workDir = process.cwd()) {
 }
 
 /**
- * Check whether a tag exists on a remote
+ * Check whether a tag exists on a remote.
  * @param {string} tagName
  * @param {string} remote - Default: 'origin'
  * @param {string} workDir - Working directory for git operations
  * @returns {boolean}
+ * @throws {Error} On authentication or transport failures (only an absent ref is false)
  */
 function remoteTagExists(tagName, remote = 'origin', workDir = process.cwd()) {
-  try {
-    executeGit(['ls-remote', '--tags', '--exit-code', remote, `refs/tags/${tagName}`], workDir);
-    return true;
-  } catch {
-    return false;
+  return remoteTagCommit(tagName, remote, workDir) !== null;
+}
+
+/**
+ * The commit a tag points at on a remote, peeled for annotated tags.
+ * @param {string} tagName
+ * @param {string} remote - Default: 'origin'
+ * @param {string} workDir - Working directory for git operations
+ * @returns {string|null} The commit SHA, or null when the remote has no such tag
+ * @throws {Error} On authentication or transport failures (only an absent ref is null)
+ */
+function remoteTagCommit(tagName, remote = 'origin', workDir = process.cwd()) {
+  // No ref pattern: only the full listing includes the peeled "^{}" line for annotated tags.
+  const output = executeGit(['ls-remote', '--tags', remote], workDir);
+  const refs = output
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.split('\t'));
+  const direct = refs.find(([, ref]) => ref === `refs/tags/${tagName}`);
+  if (!direct) {
+    return null;
   }
+  const peeled = refs.find(([, ref]) => ref === `refs/tags/${tagName}^{}`);
+  return (peeled || direct)[0];
 }
 
 /**
@@ -255,13 +274,9 @@ function deleteRemoteTag(tagName, remote = 'origin', workDir = process.cwd()) {
  * @returns {boolean}
  */
 function push(branch, remote = 'origin', workDir = process.cwd()) {
-  try {
-    // Explicit source and destination, so a remote.push mapping cannot publish another branch.
-    executeGit(['push', '-u', remote, `refs/heads/${branch}:refs/heads/${branch}`], workDir);
-    return true;
-  } catch {
-    return false;
-  }
+  // Explicit source and destination, so a remote.push mapping cannot publish another branch.
+  executeGit(['push', '-u', remote, `refs/heads/${branch}:refs/heads/${branch}`], workDir);
+  return true;
 }
 
 /**
@@ -364,4 +379,5 @@ module.exports = {
   getCommitCount,
   branchExists,
   tagExists,
+  remoteTagCommit,
 };
