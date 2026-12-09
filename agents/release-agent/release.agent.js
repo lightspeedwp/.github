@@ -477,22 +477,56 @@ function decideTagAction({ tag, targetCommit, existingCommit, remoteCommit } = {
 }
 
 /**
- * Latest version-like tag reachable from a ref, newest first.
+ * Latest version-like tag reachable from a ref, newest first. Falls back to the
+ * remote's tags when none are local (fetches no longer import tags). A remote tag
+ * found this way is not checked for reachability; releases are expected to be linear.
  * @param {Object} git - gitOps (or a stub)
  * @param {string} repoRoot
  * @param {string} ref
  * @param {string} excludeTag
+ * @param {string} [remote] - Remote to list when there is no local tag
  * @returns {string}
  */
-function latestVersionTag(git, repoRoot, ref, excludeTag) {
+function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
+  const versionLike = (tag) => Boolean(tag) && tag !== excludeTag && /^v?\d+\.\d+\.\d+/.test(tag);
   try {
-    return (
-      git
-        .executeGit(['tag', '--merged', ref, '--sort=-v:refname'], repoRoot)
-        .split('\n')
-        .map((tag) => tag.trim())
-        .find((tag) => tag && tag !== excludeTag && /^v?\d+\.\d+\.\d+/.test(tag)) || ''
-    );
+    const local = git
+      .executeGit(['tag', '--merged', ref, '--sort=-v:refname'], repoRoot)
+      .split('\n')
+      .map((tag) => tag.trim())
+      .find(versionLike);
+    if (local) {
+      return local;
+    }
+  } catch {
+    // Fall through to the remote listing.
+  }
+  if (!remote) {
+    return '';
+  }
+  try {
+    const tags = git
+      .executeGit(['ls-remote', '--tags', remote], repoRoot)
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => line.split('\t')[1] || '')
+      .filter((ref) => ref.startsWith('refs/tags/') && !ref.endsWith('^{}'))
+      .map((ref) => ref.slice('refs/tags/'.length))
+      .filter(versionLike);
+    const value = (tag) =>
+      tag
+        .replace(/^v/i, '')
+        .split('.')
+        .map((n) => parseInt(n, 10) || 0);
+    tags.sort((a, b) => {
+      const x = value(a);
+      const y = value(b);
+      for (let i = 0; i < 3; i++) {
+        if (x[i] !== y[i]) return y[i] - x[i];
+      }
+      return 0;
+    });
+    return tags[0] || '';
   } catch {
     return '';
   }
@@ -811,15 +845,24 @@ async function releasePhase2(options = {}) {
     const releaseRevision =
       dryRun && !productionMerged && commitsToPromote > 0 ? integrationSha : mergeSha;
     let changelog = '';
+    let hasChangelog = false;
     try {
-      changelog = git.executeGit(['show', `${releaseRevision}:CHANGELOG.md`], repoRoot);
+      git.executeGit(['cat-file', '-e', `${releaseRevision}:CHANGELOG.md`], repoRoot);
+      hasChangelog = true;
     } catch {
-      changelog = '';
+      // Only a missing CHANGELOG.md at that revision is an absent section.
+      hasChangelog = false;
+    }
+    if (hasChangelog) {
+      // A large changelog exceeds Node's 1 MiB execFileSync default.
+      changelog = git.executeGit(['show', `${releaseRevision}:CHANGELOG.md`], repoRoot, {
+        maxBuffer: 64 * 1024 * 1024,
+      });
     }
     const repoSlug = repo || (gh.originRepo ? gh.originRepo(repoRoot) : '') || '';
     const previousTag =
       requestedPreviousTag ||
-      latestVersionTag(git, repoRoot, `${remote}/${productionBranch}`, result.tag);
+      latestVersionTag(git, repoRoot, `${remote}/${productionBranch}`, result.tag, remote);
     const notes = releaseNotes.compileReleaseNotes({
       changelog,
       version,

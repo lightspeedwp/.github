@@ -409,7 +409,7 @@ function getCommitChecks(sha, options = {}) {
       ''
   ).flatMap((page) => page.check_runs || []);
   const statuses = parseJsonPages(
-    executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/status`], opts) || ''
+    executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/status`, '--paginate'], opts) || ''
   ).flatMap((page) => page.statuses || []);
   return [
     ...runs.map((run) => ({ name: run.name, status: run.status, conclusion: run.conclusion })),

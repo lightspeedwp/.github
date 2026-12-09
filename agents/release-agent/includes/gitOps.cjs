@@ -30,16 +30,18 @@ function validateDirectory(directory) {
  * Execute git command and return output
  * @param {string[]} args - Git arguments array (e.g., ["branch", "main"])
  * @param {string} workDir - Working directory for git operations
+ * @param {Object} options - Extra execFileSync options (for example maxBuffer)
  * @returns {string} Command output
  * @throws {Error} If command fails
  */
-function executeGit(args, workDir = process.cwd()) {
+function executeGit(args, workDir = process.cwd(), options = {}) {
   validateDirectory(workDir);
 
   try {
     return execFileSync('git', args, {
-      cwd: workDir,
       encoding: 'utf8',
+      ...options,
+      cwd: workDir,
     }).trim();
   } catch (error) {
     throw new Error(`Git command failed: ${error.message}`, { cause: error });

@@ -275,6 +275,17 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('refuses when a legacy status on the integration head is failing', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('bad-status');
+    const statuses = JSON.stringify({ statuses: [{ context: 'legacy', state: 'FAILURE' }] });
+    await withEnv({ GH_STATUS_JSON: statuses }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /CI is red on the integration head: legacy/);
+    });
+  });
+
   it('refuses when VERSION does not match the version being released', async () => {
     const { root } = makeReleaseRepo('version-mismatch');
     const result = await agent.releasePhase2({
@@ -347,6 +358,15 @@ describe('releasePhase2', () => {
     assert.match(result.message, /condensed/);
     assert.ok(result.releaseNotes.length <= 125000);
     assert.match(ghCalls(), /release create v1\.1\.0 .*notes_len=[0-9]+/);
+  });
+
+  it('finds the previous release on the remote when no local tag exists', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('remote-tag');
+    git(['tag', '-d', 'v1.0.0'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
   });
 
   it('dryRun merges, tags and releases nothing', async () => {
