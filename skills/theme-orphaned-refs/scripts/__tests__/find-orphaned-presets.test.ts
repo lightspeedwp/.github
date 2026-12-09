@@ -90,6 +90,8 @@ describe('PresetRegistryLoader', () => {
       undefined,
       {},
       { steps: 0, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
+      { steps: 1000000000, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
+      { steps: 2.5, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
       { steps: 3, mediumStep: 1, unit: 'rem', operator: 'x', increment: 2 },
       { steps: 3, mediumStep: '1', unit: 'rem', operator: '*', increment: 2 },
       { steps: 3, mediumStep: 1, unit: 5, operator: '*', increment: 2 },

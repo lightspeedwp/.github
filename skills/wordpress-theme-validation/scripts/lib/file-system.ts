@@ -6,6 +6,8 @@ import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 export interface DirEntry {
   name: string;
   isDirectory: boolean;
+  /** True for a regular file. A special file (a pipe, a device) is not one. */
+  isFile?: boolean;
   /** True for a symlink. The theme reader never follows one. */
   isSymbolicLink?: boolean;
 }
@@ -39,6 +41,7 @@ export class NodeFileSystem implements FileSystem {
       return readdirSync(path, { withFileTypes: true }).map((entry) => ({
         name: entry.name,
         isDirectory: entry.isDirectory(),
+        isFile: entry.isFile(),
         isSymbolicLink: entry.isSymbolicLink(),
       }));
     } catch (error) {
@@ -53,8 +56,11 @@ export class NodeFileSystem implements FileSystem {
     try {
       const stats = lstatSync(path);
       return stats.isSymbolicLink() ? 'symlink' : stats.isDirectory() ? 'directory' : 'file';
-    } catch {
-      return 'missing';
+    } catch (error) {
+      // Missing only when it truly cannot exist; a permission failure is an input error.
+      const code = (error as { code?: string }).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') return 'missing';
+      throw new Error(`Cannot inspect ${path}: ${(error as Error).message}`, { cause: error });
     }
   }
 }

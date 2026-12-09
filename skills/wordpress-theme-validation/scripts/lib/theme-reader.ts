@@ -51,7 +51,8 @@ export class ThemeReader {
   }
 
   private config(root: string): ValidationConfig {
-    const text = this.fs.readText(join(root, CONFIG_FILE));
+    // The no-symlink policy applies here too: the allow-list decides what is reported.
+    const text = this.readFile(root, CONFIG_FILE);
     if (text === undefined) {
       return {};
     }
@@ -107,8 +108,11 @@ export class ThemeReader {
             fail(`"allow[${index}].${key}" must be a string.`);
           }
         }
-        if (item.max !== undefined && typeof item.max !== 'number') {
-          fail(`"allow[${index}].max" must be a number.`);
+        if (
+          item.max !== undefined &&
+          (typeof item.max !== 'number' || !Number.isSafeInteger(item.max) || item.max < 0)
+        ) {
+          fail(`"allow[${index}].max" must be a non-negative integer.`);
         }
       });
     }
@@ -156,7 +160,8 @@ export class ThemeReader {
           if (!SKIP_DIRS.has(entry.name)) {
             visit(path);
           }
-        } else if (pattern.test(entry.name)) {
+        } else if (entry.isFile !== false && pattern.test(entry.name)) {
+          // A special file (a pipe) could block a read, so only regular files are read.
           const text = this.fs.readText(join(root, path));
           if (text !== undefined) {
             found.push({ path, text });

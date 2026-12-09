@@ -2,6 +2,7 @@
  * Every check: silent on the clean fixture theme, and reports the one thing each test breaks.
  */
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { allChecks } from '../lib/checks';
 import { HeadingOrderCheck, ImageAltCheck, SingleH1Check } from '../lib/checks/a11y';
 import { DatabaseIdCheck, MarkupParseCheck, UnknownBlockCheck } from '../lib/checks/markup';
@@ -32,8 +33,16 @@ import {
   UndeclaredPartCheck,
 } from '../lib/checks/theme-json';
 import { OrphanedCustomCheck, OrphanedPresetCheck } from '../lib/checks/tokens';
+import { BundledSchemaSource } from '../lib/schema-source';
 import type { Check } from '../lib/types';
-import { buttonStyle, editThemeJson, fakeSchema, heroPattern, makeTheme } from './fixtures';
+import {
+  buttonStyle,
+  editThemeJson,
+  fakeSchema,
+  heroPattern,
+  makeTheme,
+  MemoryFileSystem,
+} from './fixtures';
 
 const schemas: SchemaSource = { load: (url) => (url.includes('/7.1/') ? fakeSchema : undefined) };
 const run = (check: Check, change?: Parameters<typeof makeTheme>[0]) =>
@@ -93,6 +102,32 @@ describe('theme-json/schema', () => {
     );
     expect(findings.length).toBeGreaterThan(0);
     expect(findings.every((f) => /allowed values/.test(f.message))).toBe(true);
+  });
+
+  it('the committed 7.1 schema accepts the clean theme and element breakpoints', () => {
+    const source = new BundledSchemaSource(
+      new MemoryFileSystem({
+        '/schemas/theme-wp-7.1.json': readFileSync(
+          'skills/wordpress-theme-validation/scripts/schemas/theme-wp-7.1.json',
+          'utf8'
+        ),
+      }),
+      '/schemas'
+    );
+    const real = new ThemeJsonSchemaCheck(source);
+    expect(run(real)).toEqual([]);
+    const withState = (state: string) => (files: Record<string, string>) =>
+      editThemeJson(files, (j) => {
+        const doc = j as { styles: { elements?: Record<string, unknown> } };
+        doc.styles.elements = {
+          ...(doc.styles.elements ?? {}),
+          link: { [state]: { color: { text: '#fff' } } },
+        };
+      });
+    for (const state of ['@mobile', '@tablet', '@desktop']) {
+      expect(run(real, withState(state))).toEqual([]);
+    }
+    expect(run(real, withState('@wide')).length).toBeGreaterThan(0);
   });
 
   it('reports invalid JSON, a missing $schema and a missing theme.json', () => {
@@ -442,6 +477,15 @@ describe('templates', () => {
     );
     expect(findings.map((f) => f.message)).toEqual(['Pattern "demo/missing" does not exist.']);
   });
+
+  it('pattern-ref decodes the JSON slug', () => {
+    const findings = run(
+      new PatternRefCheck(),
+      (files) =>
+        (files['templates/index.html'] += '<!-- wp:pattern {"slug":"demo\\/missing"} /-->\n')
+    );
+    expect(findings.map((f) => f.message)).toEqual(['Pattern "demo/missing" does not exist.']);
+  });
 });
 
 describe('markup', () => {
@@ -488,6 +532,14 @@ describe('markup', () => {
       'navigation or synced-pattern post ID ("ref"): "ref":7',
     ]);
   });
+
+  it('database-id accepts JSON whitespace before the colon', () => {
+    const findings = run(new DatabaseIdCheck(), (files) => {
+      files['templates/index.html'] +=
+        '<!-- wp:image {"id" : 42} /-->\n<!-- wp:block {"ref"\t: 7} /-->\n';
+    });
+    expect(findings).toHaveLength(2);
+  });
 });
 
 describe('a11y', () => {
@@ -526,5 +578,21 @@ describe('a11y', () => {
         '<!-- wp:image --><img src="/dup.jpg"><!-- /wp:image -->\n';
     });
     expect(findings.map((f) => f.line)).toEqual([5, 6]);
+  });
+
+  it('image-alt: alt inside a quoted value is not an alt attribute', () => {
+    const findings = run(new ImageAltCheck(), (files) => {
+      files['parts/header.html'] +=
+        '<!-- wp:image --><img src="/a.jpg" title="a alt=b"><!-- /wp:image -->\n';
+    });
+    expect(findings).toHaveLength(1);
+  });
+
+  it('image-alt: the body tag is not confused with attribute text', () => {
+    const findings = run(new ImageAltCheck(), (files) => {
+      files['parts/header.html'] =
+        '<!-- wp:image {"alt":"<img src=\\"/x.jpg\\">"} -->\n<img src="/x.jpg">\n<!-- /wp:image -->\n';
+    });
+    expect(findings.map((f) => f.line)).toEqual([2]);
   });
 });

@@ -28,12 +28,17 @@ export class BundledSchemaSource implements SchemaSource {
       }
       return undefined;
     }
+    let parsed: unknown;
     try {
-      return JSON.parse(text) as Record<string, unknown>;
+      parsed = JSON.parse(text);
     } catch (error) {
       throw new Error(`The schema file ${path} is not valid JSON: ${(error as Error).message}`, {
         cause: error,
       });
     }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(`The schema file ${path} is not a JSON object.`);
+    }
+    return parsed as Record<string, unknown>;
   }
 }

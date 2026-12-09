@@ -44,6 +44,8 @@ describe('text helpers', () => {
     const theme = '{\n  "palette": [\n    { "color": "#111" },\n    { "color": "#222" }\n  ]\n}';
     expect(lineOfPath(theme, ['palette', '1', 'color'])).toBe(4);
     expect(lineOfPath(theme, ['palette', '2', 'color'])).toBeUndefined();
+    const duplicate = '{\n  "a": 1,\n  "a": 2\n}';
+    expect(lineOfPath(duplicate, ['a'])).toBe(3);
   });
 
   it('lineCounter matches lineAt for many offsets', () => {
@@ -57,6 +59,7 @@ describe('text helpers', () => {
   it('stripPhp keeps lines and JSON validity; withoutHeader drops the docblock', () => {
     expect(stripPhp('a<?php\necho 1;\n?>b<?php x')).toBe('a0\n\nb0');
     expect(stripPhp('a<?= $x ?>b')).toBe('a0b');
+    expect(stripPhp('a<?php echo "?>"; ?>b')).toBe('a0b');
     const inString = stripPhp('{"label":"x<?php\necho 1;\n?>y"}');
     expect(inString).toBe('{"label":"x0\\n\\ny"}');
     expect(JSON.parse(inString)).toEqual({ label: 'x0\n\ny' });
@@ -125,6 +128,12 @@ describe('ThemeReader', () => {
     expect(() =>
       makeTheme((files) => (files['.theme-validation.json'] = '{"allow":[{"check":1}]}'))
     ).toThrow(/"allow\[0\]\.check" must be a string/);
+    expect(() =>
+      makeTheme(
+        (files) =>
+          (files['.theme-validation.json'] = '{"allow":[{"check":"x","file":"*","max":1e400}]}')
+      )
+    ).toThrow(/"allow\[0\]\.max" must be a non-negative integer/);
   });
 
   it('skips files it cannot read', () => {
@@ -191,6 +200,16 @@ describe('BlockMarkup', () => {
     });
     expect(m.problems().map((p) => p.message)).toEqual([
       'wp:core/group has attributes that are not valid JSON',
+    ]);
+  });
+
+  it('reports a block comment with no space after the block name', () => {
+    const m = new BlockMarkup({
+      path: 'parts/x.html',
+      text: '<!-- wp:group{"a":1} --><!-- /wp:group -->',
+    });
+    expect(m.problems().map((p) => p.message)).toEqual([
+      'wp:core/group has no space after the block name, so WordPress reads it as plain HTML',
     ]);
   });
 

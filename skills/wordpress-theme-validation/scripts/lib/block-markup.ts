@@ -11,6 +11,8 @@ export interface BlockToken {
   kind: 'open' | 'close' | 'void';
   /** Raw attribute JSON, if any. */
   attrs?: string;
+  /** True when the comment has no space between the block name and what follows. */
+  missingSeparator?: boolean;
   line: number;
 }
 
@@ -47,7 +49,8 @@ export class BlockMarkup {
     const lineOf = lineCounter(this.source);
     const out: BlockToken[] = [];
     for (const match of this.source.matchAll(DELIMITER)) {
-      const rest = (match[3] ?? '').trim();
+      const raw = match[3] ?? '';
+      const rest = raw.trim();
       const isVoid = rest.endsWith('/');
       const attrs = (isVoid ? rest.slice(0, -1) : rest).trim();
       // Anything but attribute JSON after the name is prose, not a block comment.
@@ -59,6 +62,8 @@ export class BlockMarkup {
         kind: match[1] ? 'close' : isVoid ? 'void' : 'open',
         // Keep malformed attribute text: problems() reports it instead of staying silent.
         attrs: attrs === '' ? undefined : attrs,
+        // The pinned WordPress parser needs whitespace after the block name.
+        missingSeparator: raw === '' || !/^\s/.test(raw),
         line: lineOf(match.index ?? 0),
       });
     }
@@ -70,6 +75,12 @@ export class BlockMarkup {
     const problems: MarkupProblem[] = [];
     const stack: BlockToken[] = [];
     for (const token of this.tokens()) {
+      if (token.missingSeparator) {
+        problems.push({
+          line: token.line,
+          message: `wp:${token.name} has no space after the block name, so WordPress reads it as plain HTML`,
+        });
+      }
       if (token.attrs !== undefined) {
         try {
           JSON.parse(token.attrs);
@@ -107,8 +118,28 @@ export class BlockMarkup {
   blocks(): FlatBlock[] {
     const tree = parse(this.source);
     const out: FlatBlock[] = [];
+    const delimiters = [...this.source.matchAll(DELIMITER)].map((match) => ({
+      at: match.index ?? 0,
+      end: (match.index ?? 0) + match[0].length,
+      name: fullName(match[2]),
+      isClose: Boolean(match[1]),
+    }));
+    let next = 0;
     let cursor = 0;
-    // innerContent holds the source verbatim, so a cursor gives each piece its offset.
+    // Step past the opening delimiter, so a body fragment is not matched inside its
+    // attributes (which sit before the body in the source).
+    const openBlock = (name: string): void => {
+      while (
+        next < delimiters.length &&
+        (delimiters[next].at < cursor || delimiters[next].isClose || delimiters[next].name !== name)
+      ) {
+        next++;
+      }
+      if (next < delimiters.length) {
+        cursor = delimiters[next].end;
+        next++;
+      }
+    };
     const seek = (part: string): number => {
       const at = this.source.indexOf(part, cursor);
       if (at !== -1) {
@@ -118,9 +149,13 @@ export class BlockMarkup {
     };
     const visit = (blocks: ReturnType<typeof parse>): void => {
       for (const block of blocks) {
-        const entry: FlatBlock | undefined = block.blockName
+        const name = block.blockName ? fullName(block.blockName) : undefined;
+        if (name) {
+          openBlock(name);
+        }
+        const entry: FlatBlock | undefined = name
           ? {
-              name: fullName(block.blockName),
+              name,
               attrs: (block.attrs ?? {}) as Record<string, unknown>,
               html: '',
               segments: [],
@@ -132,6 +167,9 @@ export class BlockMarkup {
         const segments: { html: string; offset: number }[] = [];
         for (const part of block.innerContent) {
           if (typeof part === 'string') {
+            if (part === '') {
+              continue;
+            }
             const offset = seek(part);
             if (offset !== -1) {
               segments.push({ html: part, offset });

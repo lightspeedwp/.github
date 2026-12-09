@@ -16,6 +16,36 @@ export interface SchemaSource {
 /** Ajv messages that only restate an error already reported in a oneOf/anyOf branch. */
 const BRANCH_NOISE = /must match (exactly one schema in oneOf|a schema in anyOf|"then" schema)/;
 
+/** Responsive style states WordPress 7.1 accepts on elements but its schema omits. */
+const ELEMENT_STATES = new Set(['@mobile', '@tablet', '@desktop']);
+
+/**
+ * The document to validate: for the 7.1 schema, a copy without the element breakpoints
+ * WordPress supports (the upstream schema is kept verbatim). Unknown states stay, so
+ * they are still rejected.
+ */
+function schemaInput(document: JsonObject, url: string): JsonObject {
+  if (!url.includes('/wp/7.1/')) {
+    return document;
+  }
+  const elements = (document.styles as JsonObject | undefined)?.elements;
+  if (!elements || typeof elements !== 'object' || Array.isArray(elements)) {
+    return document;
+  }
+  const copy = JSON.parse(JSON.stringify(document)) as JsonObject;
+  const copied = (copy.styles as JsonObject).elements as JsonObject;
+  for (const element of Object.values(copied)) {
+    if (element && typeof element === 'object' && !Array.isArray(element)) {
+      for (const state of Object.keys(element)) {
+        if (ELEMENT_STATES.has(state)) {
+          delete (element as JsonObject)[state];
+        }
+      }
+    }
+  }
+  return copy;
+}
+
 export class ThemeJsonSchemaCheck extends BaseCheck {
   readonly id = 'theme-json/schema';
   readonly severity = 'error' as const;
@@ -82,7 +112,7 @@ export class ThemeJsonSchemaCheck extends BaseCheck {
         },
       ];
     }
-    if (validate(file.json)) {
+    if (validate(schemaInput(file.json as JsonObject, url))) {
       return [];
     }
     const errors = (validate.errors ?? []) as { instancePath: string; message?: string }[];

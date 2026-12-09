@@ -105,7 +105,9 @@ export function spacingScaleSlugs(scale: unknown): string[] {
   const { steps, mediumStep, unit, operator, increment } = scale as JsonObject;
   if (
     typeof steps !== 'number' ||
-    steps === 0 ||
+    !Number.isInteger(steps) ||
+    steps < 1 ||
+    steps > 10 ||
     typeof mediumStep !== 'number' ||
     typeof unit !== 'string' ||
     (operator !== '+' && operator !== '*') ||

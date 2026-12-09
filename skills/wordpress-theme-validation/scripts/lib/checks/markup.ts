@@ -52,9 +52,9 @@ export class UnknownBlockCheck extends BaseCheck {
 
 /** Database IDs differ between local, staging and live: the same number is a different post. */
 const DATABASE_IDS: [RegExp, string][] = [
-  [/"(id|mediaId)":\s*(\d+|<\?php)/g, 'attachment ID in block attributes'],
+  [/"(id|mediaId)"\s*:\s*(\d+|<\?php)/g, 'attachment ID in block attributes'],
   [/wp-image-[0-9<]/g, 'wp-image-{id} class'],
-  [/"ref":\s*(\d+|<\?php)/g, 'navigation or synced-pattern post ID ("ref")'],
+  [/"ref"\s*:\s*(\d+|<\?php)/g, 'navigation or synced-pattern post ID ("ref")'],
 ];
 
 export class DatabaseIdCheck extends BaseCheck {

@@ -83,13 +83,13 @@ export class Cli {
       return this.usage('Give the theme folder.');
     }
     const themeRoot = resolve(root);
-    const styleKind = this.io.fs.kind(join(themeRoot, 'style.css'));
-    if (styleKind === 'missing' || styleKind === 'symlink') {
-      return this.usage(`${themeRoot} has no style.css, so it is not a theme folder.`);
-    }
 
     let theme;
     try {
+      const styleKind = this.io.fs.kind(join(themeRoot, 'style.css'));
+      if (styleKind === 'missing' || styleKind === 'symlink') {
+        return this.usage(`${themeRoot} has no style.css, so it is not a theme folder.`);
+      }
       theme = new ThemeReader(this.io.fs).read(themeRoot);
     } catch (error) {
       this.io.stderr(`${(error as Error).message}\n`);

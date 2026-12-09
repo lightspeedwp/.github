@@ -27,6 +27,7 @@ export class MemoryFileSystem implements FileSystem {
     return [...names].map(([name, isDirectory]) => ({
       name,
       isDirectory,
+      isFile: !isDirectory,
       isSymbolicLink: false,
     }));
   }

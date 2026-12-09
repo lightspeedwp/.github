@@ -114,10 +114,12 @@ function offsetOfPath(text: string, path: readonly string[]): number | undefined
     const key = path[depth];
     if (text[i] === '{') {
       i++;
+      // JSON.parse keeps the last duplicate key, so the last match is the real one.
+      let lastMatch = -1;
       while (i < text.length) {
         skipSpace();
         if (text[i] === '}') {
-          return undefined;
+          break;
         }
         if (text[i] === ',') {
           i++;
@@ -140,9 +142,13 @@ function offsetOfPath(text: string, path: readonly string[]): number | undefined
         }
         i++;
         if (name === key) {
-          return seek(depth + 1);
+          lastMatch = i;
         }
         skipValue();
+      }
+      if (lastMatch !== -1) {
+        i = lastMatch;
+        return seek(depth + 1);
       }
       return undefined;
     }
@@ -206,6 +212,26 @@ export function stylesOf(json: unknown): unknown {
   return json && typeof json === 'object' ? (json as Record<string, unknown>).styles : undefined;
 }
 
+/** End of the PHP region starting at `start` ("<?"), skipping quoted strings. */
+function phpEnd(text: string, start: number): number {
+  let quote = '';
+  for (let i = start + 2; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === quote) {
+        quote = '';
+      }
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === '?' && text[i + 1] === '>') {
+      return i + 2;
+    }
+  }
+  return text.length;
+}
+
 /**
  * Replaces every PHP block with `0` plus the newlines it held, so block markup inside a
  * pattern parses and lines still match. `0` is valid both inside a JSON string (a translated
@@ -213,13 +239,16 @@ export function stylesOf(json: unknown): unknown {
  * newlines are escaped, because a raw newline would make the string invalid.
  */
 export function stripPhp(text: string): string {
-  const php = /<\?(?:php|=)[\s\S]*?(?:\?>|$)/g;
+  const open = /<\?(?:php|=)/g;
   let out = '';
   let last = 0;
   let inString = false;
   let escaped = false;
-  for (const match of text.matchAll(php)) {
+  for (const match of text.matchAll(open)) {
     const at = match.index ?? 0;
+    if (at < last) {
+      continue;
+    }
     for (let i = last; i < at; i++) {
       const ch = text[i];
       if (inString) {
@@ -234,9 +263,10 @@ export function stripPhp(text: string): string {
         inString = true;
       }
     }
-    const newlines = match[0].split('\n').length - 1;
+    const end = phpEnd(text, at);
+    const newlines = text.slice(at, end).split('\n').length - 1;
     out += text.slice(last, at) + '0' + (inString ? '\\n' : '\n').repeat(newlines);
-    last = at + match[0].length;
+    last = end;
   }
   return out + text.slice(last);
 }

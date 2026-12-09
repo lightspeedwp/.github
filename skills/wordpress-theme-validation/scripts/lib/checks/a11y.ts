@@ -8,7 +8,9 @@ import { BaseCheck } from './base-check';
 
 /** True when the tag carries an alt attribute, in any case and with spaces around "=". */
 function hasAlt(tag: string): boolean {
-  for (const [, name] of tag.matchAll(/(?:^|\s)([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=/g)) {
+  // Consume whole values so "alt=" inside a quoted title is not mistaken for an attribute.
+  const attrs = /(?:^|\s)([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/g;
+  for (const [, name] of tag.matchAll(attrs)) {
     if (name.toLowerCase() === 'alt') {
       return true;
     }

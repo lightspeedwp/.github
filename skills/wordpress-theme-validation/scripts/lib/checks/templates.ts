@@ -85,7 +85,7 @@ export class PatternRefCheck extends BaseCheck {
         .tokens()
         .filter((t) => t.name === 'core/pattern' && t.kind !== 'close')
         .flatMap((t) => {
-          const slug = t.attrs?.match(/"slug"\s*:\s*"([^"]+)"/)?.[1];
+          const slug = this.slug(t.attrs);
           return slug?.startsWith(`${theme.namespace}/`) && !slugs.has(slug)
             ? [
                 this.finding(
@@ -98,5 +98,15 @@ export class PatternRefCheck extends BaseCheck {
             : [];
         })
     );
+  }
+
+  /** The decoded slug attribute; malformed JSON is the markup check's finding, not ours. */
+  private slug(json: string | undefined): string | undefined {
+    try {
+      const attrs = json ? (JSON.parse(json) as { slug?: unknown }) : {};
+      return typeof attrs.slug === 'string' ? attrs.slug : undefined;
+    } catch {
+      return undefined;
+    }
   }
 }
