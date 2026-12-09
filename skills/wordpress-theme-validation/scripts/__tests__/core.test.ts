@@ -9,7 +9,7 @@ import { Cli, USAGE } from '../lib/cli';
 import { Reporter } from '../lib/reporter';
 import { Runner } from '../lib/runner';
 import { BundledSchemaSource } from '../lib/schema-source';
-import { lineAt, lineOfPath, stripPhp, wildcard, withoutHeader } from '../lib/text';
+import { lineAt, lineCounter, lineOfPath, stripPhp, wildcard, withoutHeader } from '../lib/text';
 import { ThemeReader } from '../lib/theme-reader';
 import type { Check, Finding } from '../lib/types';
 import { MemoryFileSystem, ROOT, cleanFiles, fakeSchema, makeTheme, onDisk } from './fixtures';
@@ -29,13 +29,28 @@ describe('text helpers', () => {
     const text = '{\n  "a": {\n    "b": 1\n  }\n}';
     expect(lineAt(text, text.indexOf('"b"'))).toBe(3);
     expect(lineOfPath(text, ['a', 'b'])).toBe(3);
-    expect(lineOfPath(text, ['a', '0', 'missing'])).toBe(2);
+    expect(lineOfPath(text, ['a', '0', 'missing'])).toBeUndefined();
     expect(lineOfPath(text, ['missing'])).toBeUndefined();
     expect(lineOfPath(text, ['0'])).toBeUndefined();
+    const theme = '{\n  "palette": [\n    { "color": "#111" },\n    { "color": "#222" }\n  ]\n}';
+    expect(lineOfPath(theme, ['palette', '1', 'color'])).toBe(4);
+    expect(lineOfPath(theme, ['palette', '2', 'color'])).toBeUndefined();
+  });
+
+  it('lineCounter matches lineAt for many offsets', () => {
+    const text = 'a\nbb\n\nccc';
+    const lineOf = lineCounter(text);
+    for (let i = 0; i < text.length; i++) {
+      expect(lineOf(i)).toBe(lineAt(text, i));
+    }
   });
 
   it('stripPhp keeps lines and JSON validity; withoutHeader drops the docblock', () => {
     expect(stripPhp('a<?php\necho 1;\n?>b<?php x')).toBe('a0\n\nb0');
+    expect(stripPhp('a<?= $x ?>b')).toBe('a0b');
+    const inString = stripPhp('{"label":"x<?php\necho 1;\n?>y"}');
+    expect(inString).toBe('{"label":"x0\\n\\ny"}');
+    expect(JSON.parse(inString)).toEqual({ label: 'x0\n\ny' });
     expect(withoutHeader('<?php\n/**\n * Title: X\n */\necho 1;')).toBe('<?php\n\n\n\necho 1;');
   });
 
@@ -120,6 +135,26 @@ describe('BlockMarkup', () => {
       'wp:core/group has attributes that are not valid JSON',
     ]);
     expect(m.blocks().map((b) => b.name)).toEqual(['core/group']);
+  });
+
+  it('reports attributes whose closing brace is missing', () => {
+    const m = new BlockMarkup({
+      path: 'parts/x.html',
+      text: '<!-- wp:group {"a":1 --><!-- /wp:group -->',
+    });
+    expect(m.problems().map((p) => p.message)).toEqual([
+      'wp:core/group has attributes that are not valid JSON',
+    ]);
+  });
+
+  it('keeps freeform HTML without counting named blocks twice', () => {
+    const m = new BlockMarkup({
+      path: 'parts/x.html',
+      text: '<img src="/a.jpg"><!-- wp:group --><img src="/b.jpg"><!-- wp:paragraph --><p>y</p><!-- /wp:paragraph --><!-- /wp:group -->',
+    });
+    expect(m.blocks().map((b) => b.name)).toEqual(['freeform', 'core/group', 'core/paragraph']);
+    expect(m.blocks().filter((b) => b.html.includes('/b.jpg'))).toHaveLength(1);
+    expect(m.blocks()[0].html).toBe('<img src="/a.jpg">');
   });
 });
 

@@ -3,7 +3,7 @@
  * line numbers) and the block tree from WordPress's own parser (for content checks).
  */
 import { parse } from '@wordpress/block-serialization-default-parser';
-import { lineAt, stripPhp } from './text';
+import { lineAt, lineCounter, stripPhp } from './text';
 import type { ThemeFile } from './types';
 
 export interface BlockToken {
@@ -26,8 +26,7 @@ export interface FlatBlock {
   html: string;
 }
 
-const DELIMITER =
-  /<!--\s+(\/)?wp:([a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?)\s+(\{[\s\S]*?\}\s+)?(\/)?-->/g;
+const DELIMITER = /<!--\s+(\/)?wp:([a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?)([\s\S]*?)-->/g;
 
 /** Block names without a namespace belong to core. */
 export function fullName(name: string): string {
@@ -43,12 +42,25 @@ export class BlockMarkup {
   }
 
   tokens(): BlockToken[] {
-    return [...this.source.matchAll(DELIMITER)].map((match) => ({
-      name: fullName(match[2]),
-      kind: match[1] ? 'close' : match[4] ? 'void' : 'open',
-      attrs: match[3]?.trim(),
-      line: lineAt(this.source, match.index ?? 0),
-    }));
+    const lineOf = lineCounter(this.source);
+    const out: BlockToken[] = [];
+    for (const match of this.source.matchAll(DELIMITER)) {
+      const rest = (match[3] ?? '').trim();
+      const isVoid = rest.endsWith('/');
+      const attrs = (isVoid ? rest.slice(0, -1) : rest).trim();
+      // Anything but attribute JSON after the name is prose, not a block comment.
+      if (attrs !== '' && !attrs.startsWith('{')) {
+        continue;
+      }
+      out.push({
+        name: fullName(match[2]),
+        kind: match[1] ? 'close' : isVoid ? 'void' : 'open',
+        // Keep malformed attribute text: problems() reports it instead of staying silent.
+        attrs: attrs === '' ? undefined : attrs,
+        line: lineOf(match.index ?? 0),
+      });
+    }
+    return out;
   }
 
   /** Unbalanced delimiters and attribute JSON that does not parse. */
@@ -89,20 +101,24 @@ export class BlockMarkup {
     return problems;
   }
 
-  /** Every block in document order, flattened. The parser is lenient: it never throws. */
+  /** Every block in document order, flattened; freeform HTML is kept as its own entry. */
   blocks(): FlatBlock[] {
     const tree = parse(this.source);
     const out: FlatBlock[] = [];
     const visit = (blocks: ReturnType<typeof parse>): void => {
       for (const block of blocks) {
+        const html = block.innerContent
+          .filter((part): part is string => typeof part === 'string')
+          .join('');
         if (block.blockName) {
           out.push({
             name: fullName(block.blockName),
             attrs: (block.attrs ?? {}) as Record<string, unknown>,
-            html: block.innerContent
-              .filter((part): part is string => typeof part === 'string')
-              .join(''),
+            html,
           });
+        } else if (html.trim() !== '') {
+          // Freeform HTML between blocks still holds images and headings worth checking.
+          out.push({ name: 'freeform', attrs: {}, html });
         }
         visit(block.innerBlocks);
       }

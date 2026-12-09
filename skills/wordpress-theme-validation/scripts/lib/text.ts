@@ -14,24 +14,162 @@ export function lineAt(text: string, index: number): number {
 }
 
 /**
- * Best-effort line of a JSON path: finds each key in turn, after the previous one.
- * Returns undefined when a key cannot be found (for example an array index).
+ * A line lookup for many offsets in the same text: the newline positions are
+ * indexed once, so each lookup is a binary search instead of a rescan.
+ */
+export function lineCounter(text: string): (index: number) => number {
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) === 10) {
+      starts.push(i + 1);
+    }
+  }
+  return (index) => {
+    let low = 0;
+    let high = starts.length - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (starts[mid] <= index) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return low + 1;
+  };
+}
+
+/**
+ * Best-effort line of a JSON path: walks the document structurally so array
+ * indices select the right item. Returns undefined when the path is not found.
  */
 export function lineOfPath(text: string, path: readonly string[]): number | undefined {
-  let from = 0;
-  let found = -1;
-  for (const key of path) {
-    if (/^\d+$/.test(key)) {
-      continue;
+  const offset = offsetOfPath(text, path);
+  return offset === undefined ? undefined : lineAt(text, offset);
+}
+
+/** Character offset of the value at `path`, or undefined when it cannot be resolved. */
+function offsetOfPath(text: string, path: readonly string[]): number | undefined {
+  let i = 0;
+
+  const skipSpace = (): void => {
+    while (i < text.length && /\s/.test(text[i])) {
+      i++;
     }
-    const at = text.indexOf(JSON.stringify(key), from);
-    if (at === -1) {
-      return found === -1 ? undefined : lineAt(text, found);
+  };
+
+  const skipString = (): void => {
+    i++; // the opening quote
+    while (i < text.length) {
+      const ch = text[i++];
+      if (ch === '\\') {
+        i++;
+      } else if (ch === '"') {
+        return;
+      }
     }
-    found = at;
-    from = at + 1;
-  }
-  return found === -1 ? undefined : lineAt(text, found);
+  };
+
+  const skipValue = (): void => {
+    skipSpace();
+    const ch = text[i];
+    if (ch === '"') {
+      skipString();
+      return;
+    }
+    if (ch === '{' || ch === '[') {
+      const close = ch === '{' ? '}' : ']';
+      i++;
+      while (i < text.length) {
+        skipSpace();
+        if (text[i] === close) {
+          i++;
+          return;
+        }
+        if (text[i] === ',') {
+          i++;
+          continue;
+        }
+        if (ch === '{') {
+          skipString();
+          skipSpace();
+          if (text[i] === ':') {
+            i++;
+          }
+        }
+        skipValue();
+      }
+      return;
+    }
+    while (i < text.length && !/[\s,\]}]/.test(text[i])) {
+      i++;
+    }
+  };
+
+  const seek = (depth: number): number | undefined => {
+    skipSpace();
+    if (depth === path.length) {
+      return i;
+    }
+    const key = path[depth];
+    if (text[i] === '{') {
+      i++;
+      while (i < text.length) {
+        skipSpace();
+        if (text[i] === '}') {
+          return undefined;
+        }
+        if (text[i] === ',') {
+          i++;
+          continue;
+        }
+        if (text[i] !== '"') {
+          return undefined;
+        }
+        const start = i;
+        skipString();
+        let name: string;
+        try {
+          name = JSON.parse(text.slice(start, i)) as string;
+        } catch {
+          return undefined;
+        }
+        skipSpace();
+        if (text[i] !== ':') {
+          return undefined;
+        }
+        i++;
+        if (name === key) {
+          return seek(depth + 1);
+        }
+        skipValue();
+      }
+      return undefined;
+    }
+    if (text[i] === '[') {
+      i++;
+      let index = 0;
+      while (i < text.length) {
+        skipSpace();
+        if (text[i] === ']') {
+          return undefined;
+        }
+        if (text[i] === ',') {
+          i++;
+          continue;
+        }
+        if (String(index) === key) {
+          return seek(depth + 1);
+        }
+        skipValue();
+        index++;
+      }
+      return undefined;
+    }
+    return undefined;
+  };
+
+  return seek(0);
 }
 
 export type JsonVisitor = (key: string, value: unknown, path: string[]) => void;
@@ -71,13 +209,36 @@ export function stylesOf(json: unknown): unknown {
 /**
  * Replaces every PHP block with `0` plus the newlines it held, so block markup inside a
  * pattern parses and lines still match. `0` is valid both inside a JSON string (a translated
- * label) and as a bare JSON value (`[<?php echo (int) $id; ?>]`).
+ * label) and as a bare JSON value (`[<?php echo (int) $id; ?>]`). Inside a JSON string the
+ * newlines are escaped, because a raw newline would make the string invalid.
  */
 export function stripPhp(text: string): string {
-  return text.replace(
-    /<\?php[\s\S]*?(?:\?>|$)/g,
-    (php) => '0' + '\n'.repeat(php.split('\n').length - 1)
-  );
+  const php = /<\?(?:php|=)[\s\S]*?(?:\?>|$)/g;
+  let out = '';
+  let last = 0;
+  let inString = false;
+  let escaped = false;
+  for (const match of text.matchAll(php)) {
+    const at = match.index ?? 0;
+    for (let i = last; i < at; i++) {
+      const ch = text[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+      } else if (ch === '"') {
+        inString = true;
+      }
+    }
+    const newlines = match[0].split('\n').length - 1;
+    out += text.slice(last, at) + '0' + (inString ? '\\n' : '\n').repeat(newlines);
+    last = at + match[0].length;
+  }
+  return out + text.slice(last);
 }
 
 /** The file without its opening PHP docblock, so header prose is not tested as code. */
