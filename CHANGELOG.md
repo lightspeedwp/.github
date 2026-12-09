@@ -412,7 +412,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **Dependency advisories** — Patched transitive npm packages across the root and agent lockfiles (`glob`, `minimatch`, `cross-spawn`, `undici`, `dompurify`) with npm overrides, and updated the changelog validation project's `c8` and `eslint`. All four npm projects now report zero vulnerabilities in `npm audit`.
+- **Dependency advisories** — Patched transitive npm packages across the root and agent lockfiles (`glob`, `minimatch`, `cross-spawn`, `undici`, `dompurify`) with npm overrides, and updated the changelog validation project's `c8` and `eslint`. All four npm projects now report zero vulnerabilities in `npm audit`. (#4312)
 
 ## [1.0.0] - 2026-08-24
 
