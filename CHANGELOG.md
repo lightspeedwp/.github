@@ -142,6 +142,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Release agent** — Merge helpers keep the integration branch, refuse to delete protected branches, and report the real error from `gh` or `git`. (#4277)
 - **PR checklist guidance** — Fixed repository lint warnings raised by the pre-commit checklist. ([PR #4158](https://github.com/lightspeedwp/.github/pull/4158))
 - **PR label ownership** — The syncing labeler no longer removes router-owned PR type labels, ending add/remove churn while preserving one repository-classified type. ([#3545](https://github.com/lightspeedwp/.github/issues/3545))
 - **Agent validation safeguards** — Restored frontmatter, registry, validator and security-auditor checks in the agent-standards revert without reapplying the unapproved profile migration. ([#4146](https://github.com/lightspeedwp/.github/pull/4146))
