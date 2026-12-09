@@ -9,9 +9,9 @@ export interface DirEntry {
 }
 
 export interface FileSystem {
-  /** The file's text, or undefined when it cannot be read. */
+  /** The file's text, or undefined when it is missing. Throws when it exists but cannot be read. */
   readText(path: string): string | undefined;
-  /** The folder's entries, or an empty list when it does not exist. */
+  /** The folder's entries, or an empty list when it is missing. Throws when it exists but cannot be listed. */
   listDir(path: string): DirEntry[];
 }
 
@@ -20,8 +20,10 @@ export class NodeFileSystem implements FileSystem {
   readText(path: string): string | undefined {
     try {
       return readFileSync(path, 'utf8');
-    } catch {
-      return undefined;
+    } catch (error) {
+      // A missing optional file is normal; anything else must not be skipped silently.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw new Error(`Cannot read ${path}: ${(error as Error).message}`, { cause: error });
     }
   }
 
@@ -31,8 +33,10 @@ export class NodeFileSystem implements FileSystem {
         name: entry.name,
         isDirectory: entry.isDirectory(),
       }));
-    } catch {
-      return [];
+    } catch (error) {
+      // A missing optional directory is normal; an unreadable one must be reported.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw new Error(`Cannot list ${path}: ${(error as Error).message}`, { cause: error });
     }
   }
 }
