@@ -199,8 +199,8 @@
     "@stoplight/spectral-functions": "^1.10.2",
     "@types/jest": "30.0.0",
     "@types/node": "^26.6.2",
-    "@typescript-eslint/eslint-plugin": "^8.68.0",
-    "@typescript-eslint/parser": "^8.67.0",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
     "@vitest/coverage-v8": "5.1.1",
     "@wordpress/block-serialization-default-parser": "6.2.0",
     "ajv": "^8.17.1",
@@ -229,7 +229,7 @@
     "micromatch": "^4.0.7",
     "minimatch": "^11.0.1",
     "node-fetch": "^3.3.2",
-    "npm-package-json-lint": "^11.0.0",
+    "npm-package-json-lint": "^11.4.0",
     "npm-run-all2": "^5.0.0",
     "octokit": "5.0.7",
     "oxlint": "1.86.0",
@@ -239,7 +239,7 @@
     "smol-toml": "^1.8.0",
     "tsx": "4.23.15",
     "typescript": "^5.0.0",
-    "typescript-eslint": "8.70.0",
+    "typescript-eslint": "8.75.0",
     "vite": "8.3.8",
     "vitest": "5.1.1",
     "yaml": "2.9.1",
@@ -250,10 +250,19 @@
     "tmp": "^0.2.6",
     "@babel/preset-env": "8.1.5",
     "@babel/preset-typescript": "8.1.5",
-    "undici": "^6.28.0",
+    "undici": "^6.29.1",
     "smol-toml": "^1.8.0",
     "lodash-es": "^4.18.1",
-    "katex": "^0.18.2 || ^0.19.0"
+    "katex": "^0.18.2 || ^0.19.0",
+    "cross-spawn": "^7.1.1",
+    "dompurify": "^3.5.0",
+    "glob": "$glob",
+    "test-exclude": {
+      "minimatch": "^11.0.8"
+    },
+    "npm-package-json-lint": {
+      "minimatch": "^11.0.10"
+    }
   },
   "dependencies": {
     "php-parser": "3.7.0"

@@ -1,0 +1,125 @@
+/**
+ * Safety tests for the GitHub and Git helpers: merge defaults, protected branches,
+ * annotated tags, release-body limits and error propagation.
+ * Author: LightSpeed Team
+ * Date: 2026-12-09
+ * Related: agents/release-agent/includes/githubOps.cjs, gitOps.cjs
+ */
+const { describe, it, before, after } = require('node:test');
+const { strict: assert } = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+
+const githubOps = require('../githubOps.cjs');
+const gitOps = require('../gitOps.cjs');
+
+let tmp;
+let ghLog;
+const originalPath = process.env.PATH;
+const originalGitConfig = {
+  global: process.env.GIT_CONFIG_GLOBAL,
+  nosystem: process.env.GIT_CONFIG_NOSYSTEM,
+};
+
+before(() => {
+  process.env.GIT_CONFIG_GLOBAL = os.devNull;
+  process.env.GIT_CONFIG_NOSYSTEM = '1';
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'helpers-'));
+  fs.mkdirSync(path.join(tmp, 'bin'));
+  ghLog = path.join(tmp, 'gh.log');
+  fs.writeFileSync(
+    path.join(tmp, 'bin', 'gh'),
+    `#!/bin/sh
+echo "$*" >> "$GH_LOG"
+case "$1 $2" in
+  "pr view") echo "\${GH_HEAD:-release/x}" ;;
+  "pr merge") [ -n "$GH_FAIL" ] && { echo "boom from gh" >&2; exit 1; }; echo merged ;;
+  "release create") echo "https://github.com/x/y/releases/tag/v1" ;;
+esac
+`,
+    { mode: 0o755 }
+  );
+  process.env.GH_LOG = ghLog;
+  process.env.PATH = `${path.join(tmp, 'bin')}${path.delimiter}${originalPath}`;
+});
+
+after(() => {
+  process.env.PATH = originalPath;
+  delete process.env.GH_LOG;
+  if (originalGitConfig.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+  else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
+  if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+  else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+describe('mergePullRequest', () => {
+  it('defaults to a merge commit and keeps the branch', () => {
+    fs.rmSync(ghLog, { force: true });
+    assert.equal(githubOps.mergePullRequest(1), true);
+    assert.equal(fs.readFileSync(ghLog, 'utf8').trim(), 'pr merge 1 --merge');
+  });
+
+  it('refuses to delete a protected branch', () => {
+    process.env.GH_HEAD = 'develop';
+    try {
+      assert.throws(
+        () => githubOps.mergePullRequest(1, { deleteAfter: true }),
+        /Refusing to delete protected branch 'develop'/
+      );
+    } finally {
+      delete process.env.GH_HEAD;
+    }
+  });
+
+  it('rejects an invalid method', () => {
+    assert.throws(
+      () => githubOps.mergePullRequest(1, { method: 'fast-forward' }),
+      /Invalid merge method/
+    );
+  });
+
+  it('propagates the gh error', () => {
+    process.env.GH_FAIL = '1';
+    try {
+      assert.throws(() => githubOps.mergePullRequest(1), /boom from gh/);
+    } finally {
+      delete process.env.GH_FAIL;
+    }
+  });
+});
+
+describe('createGitHubRelease', () => {
+  it('rejects a body over the limit with its length', () => {
+    assert.throws(
+      () => githubOps.createGitHubRelease({ tag: 'v1', body: 'x'.repeat(125001) }),
+      /125001 characters/
+    );
+  });
+});
+
+describe('createTag', () => {
+  it('creates an annotated tag and reports a duplicate', () => {
+    const dir = fs.mkdtempSync(path.join(tmp, 'tag-'));
+    try {
+      cp.execFileSync('git', ['init', '-q'], { cwd: dir });
+      cp.execFileSync('git', ['config', 'user.email', 'a@b'], { cwd: dir });
+      cp.execFileSync('git', ['config', 'user.name', 'a'], { cwd: dir });
+      fs.writeFileSync(path.join(dir, 'f'), 'x');
+      cp.execFileSync('git', ['add', '-A'], { cwd: dir });
+      cp.execFileSync('git', ['commit', '-qm', 'x'], { cwd: dir });
+
+      assert.equal(gitOps.createTag('v9.9.9', '', dir), true);
+      assert.equal(
+        cp.execFileSync('git', ['cat-file', '-t', 'v9.9.9'], { cwd: dir, encoding: 'utf8' }).trim(),
+        'tag',
+        'annotated tag object, not a lightweight ref'
+      );
+      assert.throws(() => gitOps.createTag('v9.9.9', 'again', dir), /already exists/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

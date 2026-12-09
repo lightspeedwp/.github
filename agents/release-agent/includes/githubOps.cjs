@@ -245,26 +245,39 @@ function createPullRequest(options = {}, execOptions = {}) {
 }
 
 /**
- * Merge a pull request
+ * Merge a pull request.
+ * Defaults to a merge commit and keeps the source branch: a squash of a
+ * develop -> main release would delete the integration branch's history.
  * @param {number|string} prNumber
- * @param {Object} options - { method, squash, delete }
+ * @param {Object} options - { method, deleteAfter }
  * @returns {boolean}
+ * @throws {Error} If the method is invalid, the branch is protected, or gh fails
  */
 function mergePullRequest(prNumber, options = {}) {
-  try {
-    const { method = 'squash', deleteAfter = true } = options;
-
-    const args = ['pr', 'merge', String(prNumber), `--${method}`];
-
-    if (deleteAfter) {
-      args.push('--delete-branch');
-    }
-
-    executeGhSafe(args);
-    return true;
-  } catch {
-    return false;
+  const { method = 'merge', deleteAfter = false } = options;
+  if (!['merge', 'squash', 'rebase'].includes(method)) {
+    throw new Error(`Invalid merge method '${method}': use merge, squash or rebase`);
   }
+  const args = ['pr', 'merge', String(prNumber), `--${method}`];
+  if (deleteAfter) {
+    const head = executeGhSafe([
+      'pr',
+      'view',
+      String(prNumber),
+      '--json',
+      'headRefName',
+      '-q',
+      '.headRefName',
+    ]);
+    if (['develop', 'main', 'master'].includes(head)) {
+      throw new Error(
+        `Refusing to delete protected branch '${head}' after merging PR #${prNumber}`
+      );
+    }
+    args.push('--delete-branch');
+  }
+  executeGhSafe(args);
+  return true;
 }
 
 /**
@@ -294,6 +307,14 @@ function createGitHubRelease(options = {}) {
       args.push('--prerelease');
     }
 
+    // GitHub rejects a release body over 125,000 characters with HTTP 422.
+    if (body.length > 125000) {
+      throw new Error(
+        `Release notes are ${body.length} characters; GitHub accepts at most 125000. ` +
+          'Condense the changelog section and link to the full changelog.'
+      );
+    }
+
     const output = executeGhSafe(args);
 
     // Parse release URL from output
@@ -304,7 +325,7 @@ function createGitHubRelease(options = {}) {
       url: urlMatch ? urlMatch[0] : output,
     };
   } catch (error) {
-    return null;
+    throw new Error(`Failed to create the GitHub release: ${error.message}`, { cause: error });
   }
 }
 
