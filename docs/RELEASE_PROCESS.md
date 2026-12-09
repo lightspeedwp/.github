@@ -45,6 +45,7 @@ references:
   - Hard gate on lint (`linting.yml` reuse).
   - Runs schema + unreleased validation before invoking `release.agent.js`.
   - Uses `release.agent.js` for Phase 1 (release branch + PR) and Phase 2 (production merge, tag on the merge commit, GitHub Release with compiled notes).
+  - Phase 2 is invoked manually after the Phase 1 PR merges: `releasePhase2({ prNumber, integrationBranch, productionBranch })`; see the example in `agents/release-agent/README.md`.
 - **Required checks before merging release PR**
   - Lint/test green.
   - Changelog validation green.
@@ -78,7 +79,7 @@ node scripts/agents/release.agent.js --scope=minor --dry-run
 4. **Commit & push**: commit release bump; push the release branch.
 5. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
 6. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`).
-7. **Tag & release**: annotated tag `vX.Y.Z` on the production merge commit; GitHub Release with notes compiled from changelog + merged PRs (highlights, breaking changes, contributors).
+7. **Tag & release**: annotated tag `vX.Y.Z` on the production merge commit; GitHub Release with notes from the version's changelog section plus a compare link (condensed to fit GitHub's 125,000-character limit).
 8. **Post-merge**: sync `main` back into `develop`; prep next cycle if needed.
 
 ## Changelog governance
@@ -95,17 +96,15 @@ node scripts/agents/release.agent.js --scope=minor --dry-run
 
 `release.agent.js` compiles notes using:
 
-- Changelog sections (ordered).
-- Highlights (prioritising Added/Changed/Security).
-- Breaking changes callout.
-- Contributors from merged PRs between previous tag and new tag.
-- Full changelog compare link.
+- The version's section from `CHANGELOG.md`, read at the release commit.
+- A full changelog compare link (previous tag...new tag).
+- Condensing when the result would exceed GitHub's 125,000-character limit; the compare link is always kept.
 
 ## Troubleshooting
 
 - **Changelog validation fails:** run `node scripts/validation/validate-changelog.cjs CHANGELOG.md` and fix schema violations/empty sections.
 - **No unreleased changes:** add entries under `[Unreleased]` before running release agent.
-- **PR not created:** ensure `gh` CLI and `GITHUB_TOKEN` available; otherwise create PR from `release/vX.Y.Z` → `main` manually.
+- **PR not created:** ensure `gh` CLI and `GITHUB_TOKEN` available; otherwise open the Phase 1 PR from `release/vX.Y.Z` → `develop` manually, and keep `main` for the separate production PR.
 - **Tag conflicts:** the agent never moves a tag. If it is wrong, inspect it and delete it deliberately before rerunning; ensure the working tree is clean.
 
 ---

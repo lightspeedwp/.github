@@ -174,7 +174,8 @@ function createTag(tagName, message = '', workDir = process.cwd(), target = '') 
  * @returns {boolean} true; throws with the git error on failure
  */
 function pushTag(tagName, remote = 'origin', workDir = process.cwd()) {
-  executeGit(['push', remote, `refs/tags/${tagName}`], workDir);
+  // Explicit destination, so a remote.push mapping cannot redirect the tag.
+  executeGit(['push', remote, `refs/tags/${tagName}:refs/tags/${tagName}`], workDir);
   return true;
 }
 
@@ -196,7 +197,8 @@ function revParse(ref, workDir = process.cwd()) {
  * @returns {boolean}
  */
 function fetchBranch(branch, remote = 'origin', workDir = process.cwd()) {
-  executeGit(['fetch', remote, `${branch}:refs/remotes/${remote}/${branch}`], workDir);
+  // --no-tags: a fetch must not import tags into the checkout (a dry run changes nothing else).
+  executeGit(['fetch', '--no-tags', remote, `${branch}:refs/remotes/${remote}/${branch}`], workDir);
   return true;
 }
 

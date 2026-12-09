@@ -254,12 +254,16 @@ function createPullRequest(options = {}, execOptions = {}) {
  * @throws {Error} If the method is invalid, the branch is protected, or gh fails
  */
 function mergePullRequest(prNumber, options = {}) {
-  const { method = 'merge', deleteAfter = false, cwd } = options;
+  const { method = 'merge', deleteAfter = false, matchHeadCommit, cwd } = options;
   const execOptions = cwd ? { cwd } : {};
   if (!['merge', 'squash', 'rebase'].includes(method)) {
     throw new Error(`Invalid merge method '${method}': use merge, squash or rebase`);
   }
   const args = ['pr', 'merge', String(prNumber), `--${method}`];
+  if (matchHeadCommit) {
+    // Server-side precondition: GitHub rejects the merge if the head moved.
+    args.push('--match-head-commit', String(matchHeadCommit));
+  }
   if (deleteAfter) {
     const head = executeGhSafe(
       ['pr', 'view', String(prNumber), '--json', 'headRefName', '-q', '.headRefName'],
@@ -296,18 +300,99 @@ function getPullRequestState(prNumber, options = {}) {
 }
 
 /**
+ * List pull requests, optionally filtered by base, head and state.
+ * @param {Object} options - { base, head, state, cwd }
+ * @returns {Array} Array of { number, url, title, state, mergeCommit, mergedAt, baseRefName, headRefName }
+ * @throws {Error} With the gh error
+ */
+function findPullRequest(options = {}) {
+  const { base, head, cwd, state = 'open' } = options;
+  const args = [
+    'pr',
+    'list',
+    '--state',
+    state,
+    '--json',
+    'number,url,title,state,mergeCommit,mergedAt,baseRefName,headRefName',
+    '--limit',
+    '10',
+  ];
+  if (base) args.push('--base', base);
+  if (head) args.push('--head', head);
+  const output = executeGhSafe(args, cwd ? { cwd } : {});
+  return JSON.parse(output || '[]');
+}
+
+/**
  * Find open pull requests, optionally filtered by base and head branch.
  * @param {Object} options - { base, head, cwd }
  * @returns {Array} Array of { number, url, title }
  * @throws {Error} With the gh error
  */
 function findOpenPullRequest(options = {}) {
-  const { base, head, cwd } = options;
-  const args = ['pr', 'list', '--state', 'open', '--json', 'number,url,title', '--limit', '10'];
-  if (base) args.push('--base', base);
-  if (head) args.push('--head', head);
-  const output = executeGhSafe(args, cwd ? { cwd } : {});
-  return JSON.parse(output || '[]');
+  return findPullRequest({ ...options, state: 'open' });
+}
+
+/**
+ * owner/name of the repository a git remote points at.
+ * @param {string} remote - Default: 'origin'
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function remoteRepo(remote = 'origin', cwd) {
+  try {
+    const url = execFileSync('git', ['remote', 'get-url', '--push', remote], {
+      cwd,
+      encoding: 'utf8',
+    }).trim();
+    const match = url.match(
+      /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
+    );
+    return match ? `${match[2]}/${match[3]}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Parse concatenated JSON values: `gh api --paginate` emits one object per page.
+ * @param {string} output
+ * @returns {Array}
+ */
+function parseJsonPages(output) {
+  const pages = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < output.length; i++) {
+    const ch = output[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{' || ch === '[') {
+      if (depth === 0) {
+        start = i;
+      }
+      depth++;
+    } else if (ch === '}' || ch === ']') {
+      depth--;
+      if (depth === 0 && start !== -1) {
+        pages.push(JSON.parse(output.slice(start, i + 1)));
+        start = -1;
+      }
+    }
+  }
+  return pages;
 }
 
 /**
@@ -319,20 +404,16 @@ function findOpenPullRequest(options = {}) {
  */
 function getCommitChecks(sha, options = {}) {
   const opts = options.cwd ? { cwd: options.cwd } : {};
-  const runs = JSON.parse(
+  const runs = parseJsonPages(
     executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/check-runs`, '--paginate'], opts) ||
-      '{}'
-  );
-  const status = JSON.parse(
-    executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/status`], opts) || '{}'
-  );
+      ''
+  ).flatMap((page) => page.check_runs || []);
+  const statuses = parseJsonPages(
+    executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/status`], opts) || ''
+  ).flatMap((page) => page.statuses || []);
   return [
-    ...(runs.check_runs || []).map((run) => ({
-      name: run.name,
-      status: run.status,
-      conclusion: run.conclusion,
-    })),
-    ...(status.statuses || []).map((entry) => ({ context: entry.context, state: entry.state })),
+    ...runs.map((run) => ({ name: run.name, status: run.status, conclusion: run.conclusion })),
+    ...statuses.map((entry) => ({ context: entry.context, state: entry.state })),
   ];
 }
 
@@ -351,8 +432,8 @@ function getRelease(tag, options = {}) {
     );
     return JSON.parse(output);
   } catch (error) {
-    // gh prints "release not found" for a missing tag; anything else is a real error.
-    if (/not found/i.test(error.message)) return null;
+    // Only gh's missing-release diagnostic is "absent"; other 404s are real errors.
+    if (/release not found/i.test(error.message)) return null;
     throw error;
   }
 }
@@ -535,6 +616,8 @@ module.exports = {
   listPullRequests,
   getPullRequest,
   getCommitChecks,
+  findPullRequest,
+  remoteRepo,
   addPRComment,
   isAuthenticated,
 };

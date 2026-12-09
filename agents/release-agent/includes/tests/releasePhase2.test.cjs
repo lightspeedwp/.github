@@ -39,8 +39,27 @@ const originalGitConfig = {
   global: process.env.GIT_CONFIG_GLOBAL,
   nosystem: process.env.GIT_CONFIG_NOSYSTEM,
 };
+const STUB_ENV = [
+  'GH_PR_JSON',
+  'GH_PR_LIST',
+  'GH_MERGE_FAIL',
+  'GH_RELEASE_EXISTS',
+  'GH_CHECK_RUNS_JSON',
+  'GH_STATUS_JSON',
+  'GH_DEFAULT_BRANCH',
+  'BARE',
+  'WORK',
+  'GH_PRODUCTION',
+  'GH_INTEGRATION',
+];
+const originalStubEnv = {};
 
 before(() => {
+  // Isolate the stub from environment variables inherited from the parent process.
+  for (const key of STUB_ENV) {
+    originalStubEnv[key] = process.env[key];
+    delete process.env[key];
+  }
   // Ignore a developer's global Git settings (hooks, signing, aliases).
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
@@ -56,7 +75,10 @@ merge_sha() { git --git-dir="$BARE" rev-parse "$GH_PRODUCTION" 2>/dev/null || ec
 case "$1 $2" in
   "pr view")
     log "$*"
-    if [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$(merge_sha)/"; fi ;;
+    if [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else
+      if [ "$3" = "10" ]; then target=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION"); else target=$(merge_sha); fi
+      printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$target/"
+    fi ;;
   "pr list")
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
   "pr create")
@@ -81,7 +103,7 @@ case "$1 $2" in
     echo "\${2##*/}" ;;
   "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
     case "$*" in
-      *check-runs*) if [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[]}'; fi ;;
+      *check-runs*) if [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
       *status*) if [ -n "$GH_STATUS_JSON" ]; then printf '%s\\n' "$GH_STATUS_JSON"; else echo '{"statuses":[]}'; fi ;;
     esac ;;
 esac
@@ -94,6 +116,10 @@ esac
 after(() => {
   process.env.PATH = originalPath;
   delete process.env.GH_LOG;
+  for (const key of STUB_ENV) {
+    if (originalStubEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = originalStubEnv[key];
+  }
   if (originalGitConfig.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
   else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
   if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
@@ -192,6 +218,7 @@ describe('releasePhase2', () => {
     const log = ghCalls();
     assert.match(log, /pr create .*--base main .*--head develop/);
     assert.match(log, /pr merge 11 --merge/);
+    assert.match(log, /--match-head-commit [0-9a-f]+/);
     assert.doesNotMatch(log, /--delete-branch/);
     assert.match(log, /release create v1\.1\.0 /);
 
@@ -236,6 +263,16 @@ describe('releasePhase2', () => {
       assert.match(result.message, /CI is red on the integration head: tests/);
     });
     assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses when the integration head has no CI results', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('no-ci');
+    await withEnv({ GH_CHECK_RUNS_JSON: '{"check_runs":[]}' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /No CI results/);
+    });
   });
 
   it('refuses when VERSION does not match the version being released', async () => {
@@ -363,6 +400,14 @@ describe('releasePhase2 decisions', () => {
 
     const mismatch = agent.decidePhase2Readiness({ ...base, repoVersion: '1.0.0' });
     assert.match(mismatch.errors.join(' '), /VERSION is 1\.0\.0/);
+
+    const noResults = agent.decidePhase2Readiness({ ...base, integrationChecks: [] });
+    assert.match(noResults.errors.join(' '), /No CI results/);
+    const redHead = agent.decidePhase2Readiness({
+      ...base,
+      integrationChecks: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }],
+    });
+    assert.match(redHead.errors.join(' '), /CI is red on the integration head/);
   });
 
   it('classifies status contexts and check runs', () => {

@@ -71,7 +71,10 @@ function extractChangelogSection(changelog, version) {
 function buildCompareLink({ repo = '', previousTag = '', tag = '' } = {}) {
   if (!repo || !tag) return '';
   const base = `https://github.com/${repo}`;
-  return previousTag ? `${base}/compare/${previousTag}...${tag}` : `${base}/compare/${tag}`;
+  const to = encodeURIComponent(tag);
+  return previousTag
+    ? `${base}/compare/${encodeURIComponent(previousTag)}...${to}`
+    : `${base}/compare/${to}`;
 }
 
 /**
@@ -99,7 +102,7 @@ function condenseReleaseNotes(body, options = {}) {
   const {
     maxLength = GITHUB_RELEASE_BODY_LIMIT,
     fullChangelogUrl = '',
-    requiredLinks = [],
+    compareLink = '',
   } = options;
   const kept = [];
 
@@ -116,22 +119,28 @@ function condenseReleaseNotes(body, options = {}) {
     // Anything else is continuation text or prose: dropped.
   }
 
-  // The required links and the changelog footer sit outside the truncatable content,
-  // so the published notes always keep them.
-  const isRequired = (line) => requiredLinks.some((link) => link && line.includes(link));
-  const items = kept.filter((line) => !isRequired(line));
-  const fixed = kept.filter(isRequired);
+  // The compare link and the changelog footer are built here, outside the
+  // truncatable content, so the published notes always keep them.
+  const compareLine = compareLink ? `**Full Changelog**: ${compareLink}` : '';
   const footer =
     fullChangelogUrl && !kept.some((line) => line.includes(fullChangelogUrl))
       ? `Full changelog: ${fullChangelogUrl}`
       : '';
-  const tail = [...fixed, footer].filter(Boolean).join('\n');
+  const items = kept.filter(
+    (line) => !(compareLink && line.includes(compareLink)) && !(footer && line.includes(footer))
+  );
+  const tail = [compareLine, footer].filter(Boolean).join('\n\n');
   const separator = tail ? '\n\n' : '';
 
+  const marker = '\n\n[Notes truncated: see the full changelog for every entry.]';
   let condensed = items.join('\n');
   if (condensed.length + separator.length + tail.length > maxLength) {
-    const marker = '\n\n[Notes truncated: see the full changelog for every entry.]';
-    const budget = Math.max(0, maxLength - separator.length - tail.length - marker.length);
+    if (marker.length + separator.length + tail.length > maxLength) {
+      throw new Error(
+        `The compare link and changelog footer need ${marker.length + separator.length + tail.length} characters, more than the ${maxLength} limit.`
+      );
+    }
+    const budget = maxLength - separator.length - tail.length - marker.length;
     condensed = `${condensed.slice(0, budget).trimEnd()}${marker}`;
   }
   return `${condensed}${separator}${tail}`;
@@ -184,7 +193,7 @@ function compileReleaseNotes(options = {}) {
   const body = condenseReleaseNotes(original, {
     maxLength: limit,
     fullChangelogUrl: fullChangelogUrl || compareLink,
-    requiredLinks: [compareLink],
+    compareLink,
   });
   return {
     body,
