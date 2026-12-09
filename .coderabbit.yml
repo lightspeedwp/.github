@@ -65,16 +65,10 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
-    # Belt-and-braces: pause automatic reviews after the first reviewed commit,
-    # so later agentic CI-fix pushes cannot start (and supersede) further
-    # automatic reviews. The first review can still be superseded by a push;
-    # batch commits and request one review once the branch is stable.
-    auto_pause_after_reviewed_commits: 1
     # Re-review each push incrementally (only the new commits), so fixes are
     # checked without re-opening findings on untouched lines. The plan allows
     # 1 review an hour: batch pushes to avoid superseding a queued review.
     # The pause below still limits automatic reviews; `@coderabbitai review`
-    # is incremental regardless.
     auto_incremental_review: true
     # Regex patterns (schema: "Accepts regex patterns"), in addition to the
     # default branch (develop). Every PR must be reviewed before merge,
