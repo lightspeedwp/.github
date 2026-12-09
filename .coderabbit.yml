@@ -18,13 +18,12 @@ language: 'en-GB' # UK English, matching AGENTS.md
 reviews:
   # === Review Workflow Settings ===
   # Automatic Approvals replaces the legacy `request_changes_workflow` alias.
-  # Only Critical findings request changes; Major and lower findings stay
-  # advisory, so one nitpick cannot force CHANGES_REQUESTED and burn the quota.
+  # No severity threshold: every actionable finding blocks approval, including
+  # Minor and Trivial, so nothing is approved with feedback outstanding.
   # See docs.coderabbit.ai/pr-reviews/automatic-approvals (November 2026).
   auto_approvals:
     enabled: true
-    min_blocking_severity: critical
-  profile: assertive # not `quiet`: surface all valid findings among REVIEWED files; `path_filters` excludes build/**,node_modules,docs/drafts/**,locks,..., so excluded paths are NOT reviewed
+  profile: chill # not `quiet`: surface all valid findings among REVIEWED files; `path_filters` excludes build/**,node_modules,docs/drafts/**,locks,..., so excluded paths are NOT reviewed
   high_level_summary: true # Provide high-level summary in reviews
   poem: false # Disable poem output in reviews
   review_status: true # Show review status in output
@@ -71,11 +70,12 @@ reviews:
     # automatic reviews. The first review can still be superseded by a push;
     # batch commits and request one review once the branch is stable.
     auto_pause_after_reviewed_commits: 1
-    # Review a new PR once, automatically; do not re-review on every push.
-    # The plan allows 1 review an hour, and push-triggered re-reviews used it
-    # up before queued PRs got a turn (#3517). Re-reviews after fixes are
-    # requested with `@coderabbitai review` (the review queue does this).
-    auto_incremental_review: false
+    # Re-review each push incrementally (only the new commits), so fixes are
+    # checked without re-opening findings on untouched lines. The plan allows
+    # 1 review an hour: batch pushes to avoid superseding a queued review.
+    # The pause below still limits automatic reviews; `@coderabbitai review`
+    # is incremental regardless.
+    auto_incremental_review: true
     # Regex patterns (schema: "Accepts regex patterns"), in addition to the
     # default branch (develop). Every PR must be reviewed before merge,
     # including stacked PRs whose base is another feature branch.
