@@ -775,6 +775,18 @@ async function releasePhase2(options = {}) {
       );
     }
 
+    // Only PRs whose head is the configured integration repository are used.
+    // An unknown identity (e.g. a local path remote) keeps the previous behaviour.
+    const integrationRepo = gitRepo ? gitRepo.toLowerCase() : '';
+    const inIntegrationRepo = (pull) => {
+      if (!integrationRepo) return true;
+      const head =
+        pull && pull.headRepository && pull.headRepository.nameWithOwner
+          ? String(pull.headRepository.nameWithOwner).toLowerCase()
+          : '';
+      return head === integrationRepo;
+    };
+
     // 1. Version: the integration head is the revision being promoted
     step('Read and validate VERSION');
     git.fetchBranch(integrationBranch, remote, repoRoot);
@@ -859,6 +871,13 @@ async function releasePhase2(options = {}) {
       productionPr = gh.getPullRequestState(productionPrNumber, { cwd: repoRoot });
       if (!productionPr) {
         throw new Error(`Production PR #${productionPrNumber} could not be read.`);
+      }
+      if (!inIntegrationRepo(productionPr)) {
+        throw new Error(
+          `PR #${productionPrNumber} head repository is ` +
+            `${(productionPr.headRepository && productionPr.headRepository.nameWithOwner) || 'unknown'}, ` +
+            `not ${gitRepo}; refusing to use it.`
+        );
       }
       if (
         productionPr.baseRefName !== productionBranch ||
@@ -1035,26 +1054,29 @@ async function releasePhase2(options = {}) {
     );
 
     // A missing changelog section must stop the release before production changes.
+    // A verified promotion is checked at its confirmed merge instead.
     let integrationChangelog = '';
-    try {
-      git.executeGit(
-        ['--no-replace-objects', 'cat-file', '-e', `${integrationSha}:CHANGELOG.md`],
-        repoRoot
-      );
-      integrationChangelog = git.executeGit(
-        ['--no-replace-objects', 'show', `${integrationSha}:CHANGELOG.md`],
-        repoRoot,
-        {
-          maxBuffer: 64 * 1024 * 1024,
-        }
-      );
-    } catch {
-      // Absent file: the section cannot exist.
-    }
-    if (!releaseNotes.extractChangelogSection(integrationChangelog, version)) {
-      throw new Error(
-        `No changelog section for ${version} at ${integrationSha}; add it before promoting to ${productionBranch}.`
-      );
+    if (!promotionRecovered) {
+      try {
+        git.executeGit(
+          ['--no-replace-objects', 'cat-file', '-e', `${integrationSha}:CHANGELOG.md`],
+          repoRoot
+        );
+        integrationChangelog = git.executeGit(
+          ['--no-replace-objects', 'show', `${integrationSha}:CHANGELOG.md`],
+          repoRoot,
+          {
+            maxBuffer: 64 * 1024 * 1024,
+          }
+        );
+      } catch {
+        // Absent file: the section cannot exist.
+      }
+      if (!releaseNotes.extractChangelogSection(integrationChangelog, version)) {
+        throw new Error(
+          `No changelog section for ${version} at ${integrationSha}; add it before promoting to ${productionBranch}.`
+        );
+      }
     }
 
     // Resolve the compare base against the checked production head before any
@@ -1096,20 +1118,24 @@ async function releasePhase2(options = {}) {
     step(`Merge ${integrationBranch} into ${productionBranch} with a merge commit`);
     if (!productionPr) {
       productionPr =
-        gh.findOpenPullRequest({
-          base: productionBranch,
-          head: integrationBranch,
-          cwd: repoRoot,
-        })[0] || null;
+        gh
+          .findOpenPullRequest({
+            base: productionBranch,
+            head: integrationBranch,
+            cwd: repoRoot,
+          })
+          .find(inIntegrationRepo) || null;
       if (!productionPr && commitsToPromote === 0 && typeof gh.findPullRequest === 'function') {
         // Recover the completed production PR instead of trusting the branch tip.
         productionPr =
-          gh.findPullRequest({
-            base: productionBranch,
-            head: integrationBranch,
-            state: 'merged',
-            cwd: repoRoot,
-          })[0] || null;
+          gh
+            .findPullRequest({
+              base: productionBranch,
+              head: integrationBranch,
+              state: 'merged',
+              cwd: repoRoot,
+            })
+            .find(inIntegrationRepo) || null;
       }
     }
 
@@ -1377,22 +1403,31 @@ async function releasePhase2(options = {}) {
             : `Tag ${result.tag} will be created on the merge commit after the merge.`,
       };
     } else {
-      if (!productionPr && !promotionRecovered && commitsToPromote === 0 && !remoteTagCommit) {
+      // An existing remote tag is not proof of a verified promotion: without a
+      // completed promotion, only an existing release is reported untouched.
+      const noPromotion = !productionPr && !promotionRecovered && commitsToPromote === 0;
+      const existingRelease = noPromotion ? gh.getRelease(result.tag, { cwd: repoRoot }) : null;
+      if (noPromotion && !existingRelease) {
         throw new Error(
           localTagCommit
             ? `Tag ${result.tag} exists only locally and no production PR verifies the promotion; ` +
                 'pass productionPrNumber or remove the tag.'
-            : 'No production PR could be recovered for this release and no tag exists; ' +
+            : 'No production PR could be recovered and no completed promotion verifies this release; ' +
                 'pass productionPrNumber to identify the merge commit.'
         );
       }
-      tagDecision = decideTagAction({
-        tag: result.tag,
-        targetCommit: mergeSha,
-        existingCommit: localTagCommit,
-        remoteCommit: remoteTagCommit,
-        remoteAnnotated: remoteTag ? remoteTag.annotated : undefined,
-      });
+      tagDecision = existingRelease
+        ? {
+            action: 'report',
+            message: `Release ${result.tag} already exists; leaving its tag and release unchanged.`,
+          }
+        : decideTagAction({
+            tag: result.tag,
+            targetCommit: mergeSha,
+            existingCommit: localTagCommit,
+            remoteCommit: remoteTagCommit,
+            remoteAnnotated: remoteTag ? remoteTag.annotated : undefined,
+          });
     }
     result.tag = {
       name: result.tag,
@@ -1491,6 +1526,8 @@ async function releasePhase2(options = {}) {
         const published = gh.publishRelease(result.tag.name, {
           body: result.releaseNotes.body,
           prerelease,
+          // Constrain any recreated tag to the checked commit.
+          target: result.tag.commit,
           cwd: repoRoot,
         });
         // The edit and the verification read are separate outcomes.

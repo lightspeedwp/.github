@@ -293,12 +293,13 @@ function mergePullRequest(prNumber, options = {}) {
  * @param {number|string} prNumber
  * @param {Object} options - Optional { cwd }
  * @returns {Object} gh JSON: number, title, state, mergedAt, mergeCommit,
- *   headRefOid, headRefName, baseRefName, url, statusCheckRollup
+ *   headRefOid, headRefName, headRepository, headRepositoryOwner, baseRefName,
+ *   url, statusCheckRollup
  * @throws {Error} With the gh error
  */
 function getPullRequestState(prNumber, options = {}) {
   const fields =
-    'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,baseRefName,url,statusCheckRollup';
+    'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,url,statusCheckRollup';
   const output = executeGhSafe(
     ['pr', 'view', String(prNumber), '--json', fields],
     options.cwd ? { cwd: options.cwd } : {}
@@ -309,7 +310,8 @@ function getPullRequestState(prNumber, options = {}) {
 /**
  * List pull requests, optionally filtered by base, head and state.
  * @param {Object} options - { base, head, state, cwd }
- * @returns {Array} Array of { number, url, title, state, mergeCommit, mergedAt, baseRefName, headRefName }
+ * @returns {Array} Array of { number, url, title, state, mergeCommit, mergedAt,
+ *   baseRefName, headRefName, headRepository, headRepositoryOwner }
  * @throws {Error} With the gh error
  */
 function findPullRequest(options = {}) {
@@ -320,7 +322,7 @@ function findPullRequest(options = {}) {
     '--state',
     state,
     '--json',
-    'number,url,title,state,mergeCommit,mergedAt,baseRefName,headRefName',
+    'number,url,title,state,mergeCommit,mergedAt,baseRefName,headRefName,headRepository,headRepositoryOwner',
     '--limit',
     '10',
   ];
@@ -615,7 +617,7 @@ function createGitHubRelease(options = {}, execOptions = {}) {
  * inconclusive read never turns a successful edit into a failure, and never
  * confirms a publication it did not see.
  * @param {string} tag
- * @param {Object} options - Optional { body, prerelease, cwd }
+ * @param {Object} options - Optional { body, prerelease, target, cwd }
  * @returns {{edited: boolean, verified: boolean, release: Object|null, verificationError?: string}}
  *   edited is true when `gh release edit` succeeded; verified is true only when
  *   the follow-up read returned a published release with the requested
@@ -623,7 +625,7 @@ function createGitHubRelease(options = {}, execOptions = {}) {
  * @throws {Error} With the gh error when the edit itself fails
  */
 function publishRelease(tag, options = {}) {
-  const { body = '', prerelease = false, cwd } = options;
+  const { body = '', prerelease = false, target = '', cwd } = options;
   const execOptions = cwd ? { cwd } : {};
   const publish = (notesFile) => {
     const args = ['release', 'edit', String(tag), '--draft=false'];
@@ -632,6 +634,10 @@ function publishRelease(tag, options = {}) {
     }
     // Explicit in both directions, so a stable release clears a stale flag.
     args.push(prerelease ? '--prerelease' : '--prerelease=false');
+    if (target) {
+      // Constrain any recreated tag to the checked merge commit.
+      args.push('--target', target);
+    }
     executeGhSafe(args, execOptions);
   };
   if (body) {

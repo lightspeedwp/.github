@@ -402,7 +402,12 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'v1.1.0'], root);
     const before = git(['rev-parse', 'v1.1.0^{commit}'], root);
 
-    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
     assert.equal(result.status, 'success', result.message);
     assert.equal(result.tag.existing, true);
     assert.equal(result.tag.created, false);
@@ -577,7 +582,12 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'v1.1.0'], root);
     git(['tag', '-d', 'v1.1.0'], root);
 
-    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
     assert.equal(result.status, 'failed');
     assert.match(result.message, /lightweight tag/);
   });

@@ -186,7 +186,16 @@ function pushTag(tagName, remote = 'origin', workDir = process.cwd()) {
   const objectId = executeGit(['rev-parse', `refs/tags/${tagName}`], workDir).trim();
   // Explicit destination, so a remote.push mapping cannot redirect the tag,
   // and no-follow-tags, so no other tag is pushed along with it.
-  executeGit(['push', '--no-follow-tags', remote, `${objectId}:refs/tags/${tagName}`], workDir);
+  executeGit(
+    [
+      'push',
+      '--no-follow-tags',
+      '--recurse-submodules=no',
+      remote,
+      `${objectId}:refs/tags/${tagName}`,
+    ],
+    workDir
+  );
   const remoteRef = executeGit(['ls-remote', '--tags', remote, `refs/tags/${tagName}`], workDir)
     .split('\n')
     .filter(Boolean)

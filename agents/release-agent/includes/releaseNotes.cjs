@@ -31,6 +31,8 @@ function plainVersion(version) {
 function nextFence(fence, line) {
   // Up to three leading spaces; four-space-indented code is not a fence.
   const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  // A backtick fence's info string cannot contain backticks (CommonMark).
+  const opener = match && !(match[1][0] === '`' && match[2].includes('`')) ? match : null;
   if (fence) {
     if (
       match &&
@@ -42,7 +44,7 @@ function nextFence(fence, line) {
     }
     return fence;
   }
-  return match ? { char: match[1][0], length: match[1].length } : null;
+  return opener ? { char: opener[1][0], length: opener[1].length } : null;
 }
 
 /**
@@ -158,11 +160,10 @@ function condenseReleaseNotes(body, options = {}) {
 
   for (const line of String(body).split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const inside = Boolean(fence);
-    const isFenceLine = /^ {0,3}(`{3,}|~{3,})/.test(line);
+    const before = fence;
     fence = nextFence(fence, line);
-    // Fenced examples are code, not headings or items.
-    if (inside || isFenceLine) continue;
+    // Fenced examples are code, not headings or items (opening, inside or closing).
+    if (before || fence) continue;
     // Classify the original line, so indented code is not structure.
     const heading = line.match(/^ {0,3}#{2,4}\s/);
     // Ordered items (1. Enable the setting) are list items too.
