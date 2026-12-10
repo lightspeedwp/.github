@@ -44,6 +44,7 @@ const STUB_ENV = [
   'GH_PR_LIST',
   'GH_MERGE_FAIL',
   'GH_RELEASE_EXISTS',
+  'GH_RELEASE_DRAFT',
   'GH_CHECK_RUNS_JSON',
   'GH_STATUS_JSON',
   'GH_DEFAULT_BRANCH',
@@ -94,9 +95,18 @@ case "$1 $2" in
     echo merged ;;
   "release view")
     log "$*"
-    if [ -n "$GH_RELEASE_EXISTS" ]; then echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0"}'; else echo "release not found" >&2; exit 1; fi ;;
+    if [ -n "$GH_RELEASE_EXISTS" ]; then
+      if [ -n "$GH_RELEASE_DRAFT" ] && [ ! -f "$GH_LOG.published" ]; then
+        echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true}'
+      else
+        echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":false}'
+      fi
+    else echo "release not found" >&2; exit 1; fi ;;
+  "release edit")
+    log "$*"; touch "$GH_LOG.published"; echo "https://github.com/x/y/releases/tag/v1.1.0" ;;
   "release create")
-    echo "release create $3 title=$5 notes_len=\${#7}" >> "$GH_LOG" ;;
+    log "release create $3 title=$5 notes_file=$7"
+    if [ "$6" = "--notes-file" ]; then cp "$7" "$GH_LOG.notes"; fi ;;
   "repo view")
     case "$*" in *nameWithOwner*) echo "x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
   "api repos/x/y/branches/"*)
@@ -146,7 +156,11 @@ async function withEnv(vars, fn) {
 }
 
 const ghCalls = () => (fs.existsSync(ghLog) ? fs.readFileSync(ghLog, 'utf8') : '');
-const resetGhLog = () => fs.rmSync(ghLog, { force: true });
+const resetGhLog = () => {
+  fs.rmSync(ghLog, { force: true });
+  fs.rmSync(`${ghLog}.notes`, { force: true });
+  fs.rmSync(`${ghLog}.published`, { force: true });
+};
 
 /**
  * Create a repository with a bare origin: main at v1.0.0, develop at the release
@@ -357,7 +371,11 @@ describe('releasePhase2', () => {
     assert.equal(result.releaseNotes.condensed, true);
     assert.match(result.message, /condensed/);
     assert.ok(result.releaseNotes.length <= 125000);
-    assert.match(ghCalls(), /release create v1\.1\.0 .*notes_len=[0-9]+/);
+    const log = ghCalls();
+    assert.match(log, /release create v1\.1\.0 /);
+    const notesPath = log.match(/notes_file=(\S+)/)[1];
+    assert.equal(fs.readFileSync(`${ghLog}.notes`, 'utf8'), result.releaseNotes.body);
+    assert.equal(fs.existsSync(notesPath), false, 'the temporary notes file is cleaned up');
   });
 
   it('finds the previous release on the remote when no local tag exists', async () => {
@@ -373,6 +391,109 @@ describe('releasePhase2', () => {
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
     assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+  });
+
+  it('ignores a local-only tag when choosing the compare base', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('local-only-tag');
+    // The tag exists in this checkout but was never published.
+    git(['push', '-q', 'origin', ':refs/tags/v1.0.0'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.equal(result.releaseNotes.compareLink, 'https://github.com/o/r/compare/v1.1.0');
+  });
+
+  it('does not report a reused local tag as created', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-push-retry');
+    // Production already contains the release; only the tag push is missing.
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'local only'], root);
+
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.equal(result.tag.existing, true);
+    assert.equal(result.tag.created, false);
+    assert.match(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('refuses conflicting local and remote tags before merging production', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-conflict');
+    // The remote tag is on the first release, the local tag on the new one.
+    git(['tag', '-a', 'v1.1.0', '-m', 'remote', 'v1.0.0^{commit}'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
+    git(['tag', '-d', 'v1.1.0'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'local', 'origin/develop'], root);
+
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /refusing to merge production/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses to report a draft release as published', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-release');
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /exists as a draft/);
+      assert.match(result.message, /--draft=false/);
+    });
+  });
+
+  it('publishes a draft release when asked', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-publish');
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        publishDraft: true,
+      });
+      assert.equal(result.status, 'success', result.message);
+      assert.match(ghCalls(), /release edit v1\.1\.0 --draft=false/);
+      assert.equal(result.release.published, true);
+    });
+  });
+
+  it('builds release links for the repository receiving the release', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('fork-links');
+    const githubOps = require('../githubOps.cjs');
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        remoteRepo: () => 'upstream-owner/upstream-repo',
+        originRepo: () => 'fork-owner/fork-repo',
+        createPullRequest: () => ({ number: 11, url: 'https://github.com/x/y/pull/11' }),
+      },
+    };
+    await withEnv({ GH_REPO: 'upstream-owner/upstream-repo' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, deps });
+      assert.equal(result.status, 'success', result.message);
+      assert.match(
+        result.releaseNotes.compareLink,
+        /^https:\/\/github\.com\/upstream-owner\/upstream-repo\/compare\//
+      );
+    });
+  });
+
+  it('resolves fetched branches by full ref names, not local tags', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('ref-shadow');
+    // refs/tags wins over refs/remotes for a short name; the branch must still win.
+    git(['tag', 'origin/develop', 'v1.0.0^{commit}'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.equal(result.version, '1.1.0');
   });
 
   it('dryRun merges, tags and releases nothing', async () => {
@@ -451,6 +572,11 @@ describe('releasePhase2 decisions', () => {
     assert.equal(drift.drifted, true);
     assert.match(drift.message, /2 commit\(s\)/);
     assert.match(drift.resolution, /Merge main into develop/);
+    assert.match(drift.resolution, /git merge origin\/main/);
+    assert.match(drift.resolution, /push origin develop/);
+    const upstream = agent.decideDrift({ productionAhead: 1, remote: 'upstream' });
+    assert.match(upstream.resolution, /git merge upstream\/main/);
+    assert.match(upstream.resolution, /push upstream develop/);
   });
 
   it('creates, pushes, reports or refuses a tag without ever moving it', () => {

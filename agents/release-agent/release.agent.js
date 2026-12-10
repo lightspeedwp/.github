@@ -406,7 +406,7 @@ function readVersionAt(git, sha, repoRoot) {
 
 /**
  * Decide what commits on production that integration lacks mean. Pure.
- * @param {Object} input - { productionAhead, commits, integrationBranch, productionBranch }
+ * @param {Object} input - { productionAhead, commits, integrationBranch, productionBranch, remote }
  * @returns {{ drifted: boolean, message: string, resolution: string }}
  */
 function decideDrift({
@@ -414,6 +414,7 @@ function decideDrift({
   commits = [],
   integrationBranch = 'develop',
   productionBranch = 'main',
+  remote = 'origin',
 } = {}) {
   if (!productionAhead) {
     return { drifted: false, message: '', resolution: '' };
@@ -424,7 +425,8 @@ function decideDrift({
     message: `${productionBranch} has ${productionAhead} commit(s) that ${integrationBranch} does not${listed}.`,
     resolution:
       `Merge ${productionBranch} into ${integrationBranch} (git checkout ${integrationBranch} && ` +
-      `git merge origin/${productionBranch}), resolve any conflicts, push ${integrationBranch}, ` +
+      `git merge ${remote}/${productionBranch}), resolve any conflicts, ` +
+      `push ${remote} ${integrationBranch}, ` +
       'then run Phase 2 again. Do not tag or release until both branches agree.',
   };
 }
@@ -477,39 +479,43 @@ function decideTagAction({ tag, targetCommit, existingCommit, remoteCommit } = {
 }
 
 /**
- * Latest version-like tag reachable from a ref, newest first. Falls back to the
- * remote's tags when none are local (fetches no longer import tags).
+ * Latest version-like tag reachable from a ref, newest first. The remote is the
+ * source of truth when one is given (fetches no longer import tags); local tags
+ * are only a fallback when the remote cannot be listed.
  * @param {Object} git - gitOps (or a stub)
  * @param {string} repoRoot
  * @param {string} ref
  * @param {string} excludeTag
- * @param {string} [remote] - Remote to list when there is no local tag
+ * @param {string} [remote] - Remote whose published tags are authoritative
  * @returns {string}
  * @throws {Error} When a remote tag cannot be verified because the clone is shallow
  */
 function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
   const versionLike = (tag) => Boolean(tag) && tag !== excludeTag && /^v?\d+\.\d+\.\d+/.test(tag);
-  try {
-    const local = git
-      .executeGit(['tag', '--merged', ref, '--sort=-v:refname'], repoRoot)
-      .split('\n')
-      .map((tag) => tag.trim())
-      .find(versionLike);
-    if (local) {
-      return local;
+  const localTag = () => {
+    try {
+      return (
+        git
+          .executeGit(['tag', '--merged', ref, '--sort=-v:refname'], repoRoot)
+          .split('\n')
+          .map((tag) => tag.trim())
+          .find(versionLike) || ''
+      );
+    } catch {
+      return '';
     }
-  } catch {
-    // Fall through to the remote listing.
-  }
+  };
   if (!remote) {
-    return '';
+    return localTag();
   }
+  let listed = false;
   let unverified = '';
   try {
     const lines = git
       .executeGit(['ls-remote', '--tags', remote], repoRoot)
       .split('\n')
       .filter(Boolean);
+    listed = true;
     const direct = new Map();
     const peeled = new Map();
     for (const line of lines) {
@@ -552,7 +558,7 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
       }
     }
   } catch {
-    // The remote listing failed: no previous tag can be determined.
+    // The remote listing failed: fall back to the tags in the checkout.
   }
   if (unverified) {
     let shallow = false;
@@ -569,7 +575,7 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
       );
     }
   }
-  return '';
+  return listed ? '' : localTag();
 }
 
 /**
@@ -592,6 +598,7 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
  * @param {string} [options.previousTag] - Compare base (default: latest tag on production)
  * @param {number|string} [options.productionPrNumber] - Reuse an integration → production PR
  * @param {Object} [options.deps] - Test injection: { githubOps, gitOps }
+ * @param {boolean} [options.publishDraft=false] - Publish a draft release found for the tag
  * @returns {Promise<Object>} Result with version, tag, productionPr, mergeCommit,
  *   release, releaseNotes, drift, status, message and steps
  */
@@ -607,6 +614,7 @@ async function releasePhase2(options = {}) {
     repo = '',
     previousTag: requestedPreviousTag = '',
     productionPrNumber,
+    publishDraft = false,
     deps = {},
   } = options;
 
@@ -652,7 +660,7 @@ async function releasePhase2(options = {}) {
     // 1. Version: the integration head is the revision being promoted
     step('Read and validate VERSION');
     git.fetchBranch(integrationBranch, remote, repoRoot);
-    const integrationSha = git.revParse(`${remote}/${integrationBranch}`, repoRoot);
+    const integrationSha = git.revParse(`refs/remotes/${remote}/${integrationBranch}`, repoRoot);
     const integrationVersion = readVersionAt(git, integrationSha, repoRoot);
     if (!integrationVersion) {
       throw new Error(
@@ -717,8 +725,10 @@ async function releasePhase2(options = {}) {
     // 3. Drift: production must not hold commits integration lacks
     step(`Check ${productionBranch} for commits missing from ${integrationBranch}`);
     git.fetchBranch(productionBranch, remote, repoRoot);
-    const productionHead = git.revParse(`${remote}/${productionBranch}`, repoRoot);
-    const range = `${remote}/${integrationBranch}..${remote}/${productionBranch}`;
+    // Full ref names: a local tag such as origin/main must not shadow the branch.
+    const productionHead = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
+    // The range starts from the validated integration head, not the live ref.
+    const range = `${integrationSha}..${productionHead}`;
     const productionAhead = Number(
       git.executeGit(['rev-list', '--count', range], repoRoot).trim() || 0
     );
@@ -734,19 +744,30 @@ async function releasePhase2(options = {}) {
       commits: driftCommits,
       integrationBranch,
       productionBranch,
+      remote,
     });
     if (result.drift.drifted) {
       throw new Error(`${result.drift.message} ${result.drift.resolution}`);
     }
     const commitsToPromote = Number(
       git
-        .executeGit(
-          ['rev-list', '--count', `${remote}/${productionBranch}..${integrationSha}`],
-          repoRoot
-        )
+        .executeGit(['rev-list', '--count', `${productionHead}..${integrationSha}`], repoRoot)
         .trim() || 0
     );
     completeLastStep(result.steps);
+
+    // A local and a remote tag that disagree cannot be reconciled by the merge:
+    // refuse before production is changed.
+    const preMergeLocalTag = git.tagExists(result.tag, repoRoot)
+      ? git.revParse(`refs/tags/${result.tag}^{commit}`, repoRoot)
+      : null;
+    const preMergeRemoteTag = git.remoteTagCommit(result.tag, remote, repoRoot);
+    if (preMergeLocalTag && preMergeRemoteTag && preMergeLocalTag !== preMergeRemoteTag) {
+      throw new Error(
+        `Tag ${result.tag} is at ${preMergeLocalTag} locally but ${preMergeRemoteTag} on the ` +
+          'remote; refusing to merge production until the tag conflict is resolved.'
+      );
+    }
 
     // 4. Merge integration into production: merge commit, keep the branch
     step(`Merge ${integrationBranch} into ${productionBranch} with a merge commit`);
@@ -832,7 +853,7 @@ async function releasePhase2(options = {}) {
       } else {
         // Pin both heads: the merge must promote exactly the validated revision.
         git.fetchBranch(integrationBranch, remote, repoRoot);
-        const current = git.revParse(`${remote}/${integrationBranch}`, repoRoot);
+        const current = git.revParse(`refs/remotes/${remote}/${integrationBranch}`, repoRoot);
         if (current !== integrationSha) {
           throw new Error(
             `${integrationBranch} moved from ${integrationSha} to ${current} after validation; ` +
@@ -840,7 +861,10 @@ async function releasePhase2(options = {}) {
           );
         }
         git.fetchBranch(productionBranch, remote, repoRoot);
-        const currentProduction = git.revParse(`${remote}/${productionBranch}`, repoRoot);
+        const currentProduction = git.revParse(
+          `refs/remotes/${remote}/${productionBranch}`,
+          repoRoot
+        );
         if (currentProduction !== productionHead) {
           throw new Error(
             `${productionBranch} moved from ${productionHead} to ${currentProduction} after the ` +
@@ -864,7 +888,7 @@ async function releasePhase2(options = {}) {
 
     // The tag targets the confirmed PR merge commit, not a later production head.
     git.fetchBranch(productionBranch, remote, repoRoot);
-    const productionSha = git.revParse(`${remote}/${productionBranch}`, repoRoot);
+    const productionSha = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
     const mergeSha =
       productionPr && productionPr.mergeCommit && productionPr.mergeCommit.oid
         ? productionPr.mergeCommit.oid
@@ -899,10 +923,18 @@ async function releasePhase2(options = {}) {
         maxBuffer: 64 * 1024 * 1024,
       });
     }
-    const repoSlug = repo || (gh.originRepo ? gh.originRepo(repoRoot) : '') || '';
+    // Links belong to the repository that receives the release (the selected
+    // remote), not to origin, which may be a fork. An explicit repo wins.
+    const repoSlug = repo || gitRepo || (gh.originRepo ? gh.originRepo(repoRoot) : '') || '';
     const previousTag =
       requestedPreviousTag ||
-      latestVersionTag(git, repoRoot, `${remote}/${productionBranch}`, result.tag, remote);
+      latestVersionTag(
+        git,
+        repoRoot,
+        `refs/remotes/${remote}/${productionBranch}`,
+        result.tag,
+        remote
+      );
     const notes = releaseNotes.compileReleaseNotes({
       changelog,
       version,
@@ -978,23 +1010,50 @@ async function releasePhase2(options = {}) {
           git.createTag(result.tag.name, `Release ${result.tag.name}`, repoRoot, mergeSha);
         }
         git.pushTag(result.tag.name, remote, repoRoot);
-        result.tag.created = true;
+        // A push-only retry reuses an existing tag: it is not created by this run.
+        result.tag.created = tagDecision.action === 'create';
         completeLastStep(result.steps);
       }
     } else {
       step(tagDecision.message, dryRun ? 'pending' : 'complete');
     }
 
-    // 7. GitHub release; an existing release is reported, not duplicated
+    // 7. GitHub release; a published release is reported, a draft is handled
     step(`Publish GitHub release ${result.tag.name}`);
     const existingRelease = gh.getRelease(result.tag.name, { cwd: repoRoot });
-    if (existingRelease) {
+    if (existingRelease && !existingRelease.isDraft) {
       result.release = {
         id: existingRelease.tagName,
         url: existingRelease.url,
         existing: true,
       };
       step(`Release ${result.tag.name} already exists; leaving it unchanged`, 'complete');
+    } else if (existingRelease) {
+      // A draft matching the tag is not a published release.
+      if (dryRun) {
+        result.release = {
+          id: existingRelease.tagName,
+          url: existingRelease.url,
+          existing: true,
+          draft: true,
+        };
+        step(`Would publish draft release ${result.tag.name}`, 'pending');
+      } else if (publishDraft) {
+        const published = gh.publishRelease(result.tag.name, { cwd: repoRoot });
+        result.release = {
+          id: (published && published.tagName) || existingRelease.tagName,
+          url: (published && published.url) || existingRelease.url,
+          existing: true,
+          published: true,
+        };
+        step(`Published draft release ${result.tag.name}`, 'complete');
+      } else {
+        throw new Error(
+          `Release ${result.tag.name} exists as a draft, not a published release; ` +
+            `publish it with 'gh release edit ${result.tag.name} --draft=false' or pass ` +
+            'publishDraft: true.'
+        );
+      }
     } else if (dryRun) {
       step(
         `Would publish release ${result.tag.name} with ${result.releaseNotes.length}-character notes`,
@@ -1026,8 +1085,16 @@ async function releasePhase2(options = {}) {
     if (result.tag.existing) {
       summary.push(`Tag ${result.tag.name} already existed and was not moved.`);
     }
-    if (result.release && result.release.existing) {
+    if (
+      result.release &&
+      result.release.existing &&
+      !result.release.published &&
+      !result.release.draft
+    ) {
       summary.push(`Release ${result.tag.name} already existed and was left unchanged.`);
+    }
+    if (result.release && result.release.published) {
+      summary.push(`Draft release ${result.tag.name} was published.`);
     }
     result.status = 'success';
     result.message = summary.join(' ');

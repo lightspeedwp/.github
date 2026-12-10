@@ -108,7 +108,7 @@ agents/release-agent/
 const { releaseWorkflow } = require('./release.agent.js');
 
 const result = await releaseWorkflow({
-  scope: 'patch',  // 'patch', 'minor', or 'major'
+  scope: 'patch', // 'patch', 'minor', or 'major'
   message: 'Bug fixes and improvements',
   repoRoot: process.cwd(),
 });
@@ -364,6 +364,7 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
   repo: string,                     // owner/name override for links
   previousTag: string,              // Compare base; default: latest tag on production
   productionPrNumber: number,       // Reuse an integration → production PR
+  publishDraft: boolean,            // Default: false; publish a draft release found for the tag
 }
 ```
 
@@ -614,7 +615,7 @@ const result = await releaseWorkflow({ scope: 'patch' });
 
 if (result.status === 'failed') {
   console.error(result.message);
-  console.error(result.steps);  // See which step failed
+  console.error(result.steps); // See which step failed
 }
 ```
 
@@ -669,10 +670,10 @@ Run `gh auth login` to authenticate with GitHub CLI.
 
 ---
 
-*Maintained by the 🤖 LightSpeedWP Automation Team*
+_Maintained by the 🤖 LightSpeedWP Automation Team_
 
 ## Contributing
 
 Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
-*Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP*
+_Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP_

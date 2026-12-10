@@ -4,6 +4,9 @@
  */
 
 const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 /**
  * Execute gh (GitHub CLI) command with arguments array
@@ -446,6 +449,9 @@ function getRelease(tag, options = {}) {
  * @throws {Error} With the gh error, including GitHub's reason for a rejected body
  */
 function createGitHubRelease(options = {}, execOptions = {}) {
+  // The notes go through a file: one huge argv element can exceed the OS limit
+  // (E2BIG) even when the body is under GitHub's character limit.
+  let notesDir = '';
   try {
     const { tag = '', title = '', body = '', draft = false, prerelease = false } = options;
 
@@ -456,7 +462,10 @@ function createGitHubRelease(options = {}, execOptions = {}) {
     }
 
     if (body) {
-      args.push('--notes', body);
+      notesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-notes-'));
+      const notesFile = path.join(notesDir, 'notes.md');
+      fs.writeFileSync(notesFile, body, 'utf8');
+      args.push('--notes-file', notesFile);
     }
 
     if (draft) {
@@ -486,7 +495,26 @@ function createGitHubRelease(options = {}, execOptions = {}) {
     };
   } catch (error) {
     throw new Error(`Failed to create the GitHub release: ${error.message}`, { cause: error });
+  } finally {
+    if (notesDir) {
+      fs.rmSync(notesDir, { recursive: true, force: true });
+    }
   }
+}
+
+/**
+ * Publish a draft release.
+ * @param {string} tag
+ * @param {Object} options - Optional { cwd }
+ * @returns {Object|null} The published release, shaped like getRelease()
+ * @throws {Error} With the gh error
+ */
+function publishRelease(tag, options = {}) {
+  executeGhSafe(
+    ['release', 'edit', String(tag), '--draft=false'],
+    options.cwd ? { cwd: options.cwd } : {}
+  );
+  return getRelease(tag, options);
 }
 
 /**
@@ -611,6 +639,7 @@ module.exports = {
   findOpenPullRequest,
   createGitHubRelease,
   getRelease,
+  publishRelease,
   deleteGitHubRelease,
   getGitHubUser,
   listPullRequests,
