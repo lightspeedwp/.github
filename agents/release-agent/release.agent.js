@@ -756,16 +756,18 @@ async function releasePhase2(options = {}) {
     );
     completeLastStep(result.steps);
 
-    // A local and a remote tag that disagree cannot be reconciled by the merge:
-    // refuse before production is changed.
+    // A tag that already exists cannot point at the merge commit this run will
+    // create: refuse before production changes. When production already contains
+    // the revision, the final tag decision below handles retries instead.
     const preMergeLocalTag = git.tagExists(result.tag, repoRoot)
       ? git.revParse(`refs/tags/${result.tag}^{commit}`, repoRoot)
       : null;
     const preMergeRemoteTag = git.remoteTagCommit(result.tag, remote, repoRoot);
-    if (preMergeLocalTag && preMergeRemoteTag && preMergeLocalTag !== preMergeRemoteTag) {
+    if (commitsToPromote > 0 && (preMergeLocalTag || preMergeRemoteTag)) {
       throw new Error(
-        `Tag ${result.tag} is at ${preMergeLocalTag} locally but ${preMergeRemoteTag} on the ` +
-          'remote; refusing to merge production until the tag conflict is resolved.'
+        `Tag ${result.tag} already exists at ${preMergeLocalTag || preMergeRemoteTag} but this ` +
+          'run would create a new production merge commit; refusing to merge production ' +
+          'until the tag is removed or moved.'
       );
     }
 
@@ -878,6 +880,15 @@ async function releasePhase2(options = {}) {
           cwd: repoRoot,
         });
         productionPr = gh.getPullRequestState(productionPr.number, { cwd: repoRoot });
+        const mergedState = String((productionPr && productionPr.state) || '').toUpperCase();
+        const mergedOid = productionPr && productionPr.mergeCommit && productionPr.mergeCommit.oid;
+        if (mergedState !== 'MERGED' || !mergedOid) {
+          // Never fall back to the production tip: it may include unrelated commits.
+          throw new Error(
+            `PR #${productionPr && productionPr.number} is not merged yet; refusing to tag ` +
+              `${productionBranch}'s tip. Re-run Phase 2 once the merge completes.`
+          );
+        }
         completeLastStep(result.steps);
       }
     } else if (productionMerged) {
@@ -1008,10 +1019,22 @@ async function releasePhase2(options = {}) {
       } else {
         if (tagDecision.action === 'create') {
           git.createTag(result.tag.name, `Release ${result.tag.name}`, repoRoot, mergeSha);
+          // Record the creation immediately: a later push failure must not hide it.
+          result.tag.created = true;
+        } else {
+          // A push-only retry may reuse an annotated tag left by a failed push;
+          // a lightweight tag is refused rather than pushed or moved.
+          const type = git
+            .executeGit(['cat-file', '-t', `refs/tags/${result.tag.name}`], repoRoot)
+            .trim();
+          if (type !== 'tag') {
+            throw new Error(
+              `Tag ${result.tag.name} exists locally as a lightweight ${type}; refusing to push it. ` +
+                'Recreate it as an annotated tag.'
+            );
+          }
         }
         git.pushTag(result.tag.name, remote, repoRoot);
-        // A push-only retry reuses an existing tag: it is not created by this run.
-        result.tag.created = tagDecision.action === 'create';
         completeLastStep(result.steps);
       }
     } else {
@@ -1037,9 +1060,18 @@ async function releasePhase2(options = {}) {
           existing: true,
           draft: true,
         };
-        step(`Would publish draft release ${result.tag.name}`, 'pending');
+        step(
+          publishDraft
+            ? `Would publish draft release ${result.tag.name}`
+            : `Draft release ${result.tag.name} exists; publication requires publishDraft: true ` +
+                `or 'gh release edit ${result.tag.name} --draft=false'`,
+          'pending'
+        );
       } else if (publishDraft) {
-        const published = gh.publishRelease(result.tag.name, { cwd: repoRoot });
+        const published = gh.publishRelease(result.tag.name, {
+          body: result.releaseNotes.body,
+          cwd: repoRoot,
+        });
         result.release = {
           id: (published && published.tagName) || existingRelease.tagName,
           url: (published && published.url) || existingRelease.url,

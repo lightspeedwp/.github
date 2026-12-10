@@ -38,6 +38,8 @@ The Release Agent automates both halves of a release.
 5. **Publish** a GitHub Release from the changelog section plus a compare link, condensed to fit GitHub's 125,000-character limit
 6. **Dry run** with `dryRun: true`: read-only checks and planned actions, no merge, tag or release
 
+> Phase 2 requires `VERSION` on the integration head, even when `options.version` is supplied. This does not change Phase 1's optional-`VERSION` guidance for plugins and themes.
+
 ```mermaid
 flowchart TD
   accTitle: Release workflow
@@ -60,18 +62,18 @@ Phase 2 continues after that PR is merged:
 ```mermaid
 flowchart TD
   accTitle: Phase 2 release execution
-  accDescr: Verify the merged release PR, green CI and matching VERSION, stop on production drift, merge integration into production with a merge commit, tag the merge commit, and publish the release.
+  accDescr: Verify the merged release PR, green CI and matching VERSION, stop on production drift, merge integration into production with a merge commit, compile and validate the release notes, tag the merge commit, and publish the release.
   A[Merged Phase 1 PR + green CI + VERSION match] -->|not ready| X[Refuse and report]
   A --> B{Production has commits integration lacks?}
   B -->|yes| Y[Stop: suggest merging production into integration]
   B -->|no| C[Open or reuse integration to production PR]
   C --> D[Merge with a merge commit; keep integration branch]
-  D --> E[Annotated tag vX.Y.Z on the merge commit]
-  E --> F[Compile notes + compare link; condense above 125,000 chars]
+  D --> E[Compile notes + compare link; condense above 125,000 chars]
+  E --> F[Annotated tag vX.Y.Z on the merge commit]
   F --> G[Create GitHub Release]
 ```
 
-Text alternative: verify the Phase 1 pull request is merged, the CI checks are green and `VERSION` matches; stop when production has commits integration lacks; otherwise open or reuse the integration-to-production pull request, merge it with a merge commit while keeping the integration branch, tag the production merge commit, compile and condense the release notes, then publish the GitHub Release.
+Text alternative: verify the Phase 1 pull request is merged, the CI checks are green and `VERSION` matches; stop when production has commits integration lacks; otherwise open or reuse the integration-to-production pull request, merge it with a merge commit while keeping the integration branch, compile and validate the release notes, tag the production merge commit, then publish the GitHub Release.
 
 Supports:
 
@@ -81,7 +83,7 @@ Supports:
 
 ## Architecture
 
-```
+```text
 agents/release-agent/
 ├── release.agent.js          # Main orchestrator (CommonJS)
 ├── package.json
@@ -137,24 +139,30 @@ const result = await releaseWorkflow({
 ```javascript
 const { releasePhase2 } = require('./release.agent.js');
 
-const result = await releasePhase2({
-  repoRoot: process.cwd(),
-  prNumber: 42, // the merged Phase 1 release PR
-  integrationBranch: 'develop',
-  productionBranch: 'main', // or 'master'
-  dryRun: false,
-});
+(async () => {
+  const result = await releasePhase2({
+    repoRoot: process.cwd(),
+    prNumber: 42, // the merged Phase 1 release PR
+    integrationBranch: 'develop',
+    productionBranch: 'main', // or 'master'
+    dryRun: false,
+  });
 
-if (result.status === 'failed') {
-  console.error(result.message); // the real gh/git error, not a swallowed one
-}
+  if (result.status === 'failed') {
+    console.error(result.message); // the real gh/git error, not a swallowed one
+  }
+})();
 ```
 
 ### Dry Run (No Side Effects)
 
 ```javascript
-const result = await releasePhase2({ prNumber: 42, dryRun: true });
-// Read-only checks and planned actions: nothing is merged, tagged or released.
+const { releasePhase2 } = require('./release.agent.js');
+
+(async () => {
+  const result = await releasePhase2({ prNumber: 42, dryRun: true });
+  // Read-only checks and planned actions: nothing is merged, tagged or released.
+})();
 ```
 
 ### Validate Before Release
@@ -389,12 +397,14 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
     existing?: boolean,
     planned?: boolean,              // dry run
   },
-  mergeCommit: string,              // production head after the merge
+  mergeCommit: string | null,       // production merge commit; null when a dry run could not create it
   release: {
     id: string,
     url: string,
     existing?: boolean,
-  },
+    draft?: boolean,                // a draft was found and not published
+    published?: boolean,            // a draft was published in this run
+  } | null,                         // null when absent (e.g. a dry run with no release)
   releaseNotes: {
     condensed: boolean,             // true when GitHub's 125,000 limit forced condensing
     originalLength: number,
@@ -415,6 +425,8 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
   ],
 }
 ```
+
+Fields are filled as the flow reaches them: a successful dry run can return `release: null` when no release exists, a pending dry run cannot provide a future `mergeCommit`, and an early failure may leave later fields unset or null. Check each field you use instead of inferring its availability from `status` alone.
 
 ### `validateRelease(options)`
 
@@ -534,8 +546,11 @@ npm run test:unit
 
 ### Run Integration Tests
 
+Phase 2 (merge, tag and release) runs against real git repositories, a bare remote and a stub `gh`:
+
 ```bash
-npm run test:integration
+node --test includes/tests/releasePhase2.test.cjs
+# or: npm run test:integration
 ```
 
 **Test coverage:**
@@ -647,7 +662,7 @@ Commit or stash uncommitted changes before running `releaseWorkflow()`.
 
 ### "main has N commit(s) that develop does not"
 
-Production drifted from integration. Merge production into integration (`git checkout develop && git merge origin/main`), resolve any conflicts, push `develop`, then run Phase 2 again. Do not tag or release until both branches agree.
+Production drifted from integration. Follow the resolution Phase 2 prints, which uses your configured remote and branch names (`git merge <remote>/<productionBranch>`, then push the integration branch). Resolve any conflicts, push the integration branch, and run Phase 2 again. Do not tag or release until both branches agree.
 
 ### "Tag vX.Y.Z already exists at ...; refusing to move it"
 

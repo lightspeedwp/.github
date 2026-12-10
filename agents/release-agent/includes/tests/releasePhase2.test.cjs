@@ -39,10 +39,12 @@ const originalGitConfig = {
   global: process.env.GIT_CONFIG_GLOBAL,
   nosystem: process.env.GIT_CONFIG_NOSYSTEM,
 };
+const savedCommandConfig = {};
 const STUB_ENV = [
   'GH_PR_JSON',
   'GH_PR_LIST',
   'GH_MERGE_FAIL',
+  'GH_MERGE_UNMERGED',
   'GH_RELEASE_EXISTS',
   'GH_RELEASE_DRAFT',
   'GH_CHECK_RUNS_JSON',
@@ -64,6 +66,13 @@ before(() => {
   // Ignore a developer's global Git settings (hooks, signing, aliases).
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
+  // Command-scope settings (GIT_CONFIG_COUNT and its entries) override the isolation.
+  for (const key of Object.keys(process.env)) {
+    if (/^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(key)) {
+      savedCommandConfig[key] = process.env[key];
+      delete process.env[key];
+    }
+  }
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-phase2-'));
   fs.mkdirSync(path.join(tmp, 'bin'));
   ghLog = path.join(tmp, 'gh.log');
@@ -78,7 +87,11 @@ case "$1 $2" in
     log "$*"
     if [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else
       if [ "$3" = "10" ]; then target=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION"); else target=$(merge_sha); fi
-      printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$target/"
+      json=$(printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$target/")
+      if [ -n "$GH_MERGE_UNMERGED" ] && [ -f "$GH_LOG.merged" ]; then
+        json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+      fi
+      printf '%s\\n' "$json"
     fi ;;
   "pr list")
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
@@ -92,6 +105,7 @@ case "$1 $2" in
     tree=$(git --git-dir="$BARE" rev-parse "$head^{tree}")
     sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11")
     git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha"
+    [ -n "$GH_MERGE_UNMERGED" ] && touch "$GH_LOG.merged"
     echo merged ;;
   "release view")
     log "$*"
@@ -103,10 +117,12 @@ case "$1 $2" in
       fi
     else echo "release not found" >&2; exit 1; fi ;;
   "release edit")
-    log "$*"; touch "$GH_LOG.published"; echo "https://github.com/x/y/releases/tag/v1.1.0" ;;
+    log "$*"
+    if [ "$5" = "--notes-file" ]; then cp "$6" "$GH_LOG.notes"; fi
+    touch "$GH_LOG.published"; echo "https://github.com/x/y/releases/tag/v1.1.0" ;;
   "release create")
-    log "release create $3 title=$5 notes_file=$7"
-    if [ "$6" = "--notes-file" ]; then cp "$7" "$GH_LOG.notes"; fi ;;
+    log "release create $3 title=$5"
+    if [ "$6" = "--notes-file" ]; then printf '%s' "$7" > "$GH_LOG.notespath"; cp "$7" "$GH_LOG.notes"; fi ;;
   "repo view")
     case "$*" in *nameWithOwner*) echo "x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
   "api repos/x/y/branches/"*)
@@ -134,6 +150,9 @@ after(() => {
   else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
   if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
   else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
+  for (const [key, value] of Object.entries(savedCommandConfig)) {
+    process.env[key] = value;
+  }
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -159,7 +178,9 @@ const ghCalls = () => (fs.existsSync(ghLog) ? fs.readFileSync(ghLog, 'utf8') : '
 const resetGhLog = () => {
   fs.rmSync(ghLog, { force: true });
   fs.rmSync(`${ghLog}.notes`, { force: true });
+  fs.rmSync(`${ghLog}.notespath`, { force: true });
   fs.rmSync(`${ghLog}.published`, { force: true });
+  fs.rmSync(`${ghLog}.merged`, { force: true });
 };
 
 /**
@@ -366,14 +387,19 @@ describe('releasePhase2', () => {
   it('condenses oversized release notes and says so in the result', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('huge-notes', { items: 3000 });
-    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    // A TMPDIR with spaces must survive into the notes path.
+    const spacedTmp = path.join(tmp, 'tmp dir with spaces');
+    fs.mkdirSync(spacedTmp, { recursive: true });
+    const result = await withEnv({ TMPDIR: spacedTmp }, () =>
+      agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' })
+    );
     assert.equal(result.status, 'success', result.message);
     assert.equal(result.releaseNotes.condensed, true);
     assert.match(result.message, /condensed/);
     assert.ok(result.releaseNotes.length <= 125000);
-    const log = ghCalls();
-    assert.match(log, /release create v1\.1\.0 /);
-    const notesPath = log.match(/notes_file=(\S+)/)[1];
+    assert.match(ghCalls(), /release create v1\.1\.0 /);
+    const notesPath = fs.readFileSync(`${ghLog}.notespath`, 'utf8');
+    assert.ok(notesPath.startsWith(spacedTmp), notesPath);
     assert.equal(fs.readFileSync(`${ghLog}.notes`, 'utf8'), result.releaseNotes.body);
     assert.equal(fs.existsSync(notesPath), false, 'the temporary notes file is cleaned up');
   });
@@ -422,6 +448,35 @@ describe('releasePhase2', () => {
     assert.match(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
   });
 
+  it('refuses to push a lightweight tag', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-lightweight');
+    // Production already contains the release; only a lightweight tag exists.
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', 'v1.1.0'], root);
+
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /lightweight commit/);
+    assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('stops when the production PR is not merged after the merge call', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('merge-unconfirmed');
+    await withEnv({ GH_MERGE_UNMERGED: '1' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /not merged yet/);
+    });
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+  });
+
   it('refuses conflicting local and remote tags before merging production', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('tag-conflict');
@@ -461,6 +516,7 @@ describe('releasePhase2', () => {
       assert.equal(result.status, 'success', result.message);
       assert.match(ghCalls(), /release edit v1\.1\.0 --draft=false/);
       assert.equal(result.release.published, true);
+      assert.equal(fs.readFileSync(`${ghLog}.notes`, 'utf8'), result.releaseNotes.body);
     });
   });
 

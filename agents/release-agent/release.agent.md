@@ -73,12 +73,10 @@ permissions:
   - shell
 metadata:
   guardrails: Never publish incomplete or broken releases. Abort and notify if any validation fails. Always lint and test before release. Support dry-run mode. Log all actions for audit trails. Default to read-only analysis unless user explicitly requests changes.
-implementation: "agents/release-agent/"
+implementation: 'agents/release-agent/'
 language: en
 created_date: '2026-08-29'
 ---
-
-
 
 # Role
 
@@ -130,6 +128,8 @@ You are the **Release Manager Agent** for `lightspeedwp/.github`. Automate relea
 ## Phase 2: Release Execution (integration → production)
 
 Implemented by `releasePhase2()` in `release.agent.js`; it runs after the Phase 1 release PR is merged.
+
+Tests: `includes/tests/releasePhase2.test.cjs` covers this flow with real git repositories, a bare remote and a stub `gh` (`node --test includes/tests/releasePhase2.test.cjs`).
 
 1. **Readiness (refuses otherwise)**: the Phase 1 PR is merged (`gh pr view`), every CI check on the release head is green, and `VERSION` matches the version being released.
 2. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests merging production into integration, resolving conflicts, pushing and re-running.
@@ -265,4 +265,4 @@ On every new conversation:
 - GitHub Release link.
 - Audit log.
 
-*Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP*
+_Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP_

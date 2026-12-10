@@ -442,6 +442,29 @@ function getRelease(tag, options = {}) {
 }
 
 /**
+ * Run fn with a temporary notes file holding body, removed afterwards.
+ * Cleanup failures are reported separately and never replace fn's result.
+ * @param {string} body - Release notes
+ * @param {Function} fn - Receives the notes file path
+ * @returns {*} fn's result
+ */
+function withNotesFile(body, fn) {
+  const notesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-notes-'));
+  const notesFile = path.join(notesDir, 'notes.md');
+  try {
+    fs.writeFileSync(notesFile, body, 'utf8');
+    return fn(notesFile);
+  } finally {
+    try {
+      fs.rmSync(notesDir, { recursive: true, force: true });
+    } catch (cleanupError) {
+      // Never let cleanup replace the release result or the original gh error.
+      console.warn(`Could not remove temporary release notes: ${cleanupError.message}`);
+    }
+  }
+}
+
+/**
  * Create a GitHub release
  * @param {Object} options - { tag, title, body, draft, prerelease }
  * @param {Object} execOptions - Optional { cwd }
@@ -449,32 +472,8 @@ function getRelease(tag, options = {}) {
  * @throws {Error} With the gh error, including GitHub's reason for a rejected body
  */
 function createGitHubRelease(options = {}, execOptions = {}) {
-  // The notes go through a file: one huge argv element can exceed the OS limit
-  // (E2BIG) even when the body is under GitHub's character limit.
-  let notesDir = '';
   try {
     const { tag = '', title = '', body = '', draft = false, prerelease = false } = options;
-
-    const args = ['release', 'create', tag];
-
-    if (title) {
-      args.push('--title', title);
-    }
-
-    if (body) {
-      notesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-notes-'));
-      const notesFile = path.join(notesDir, 'notes.md');
-      fs.writeFileSync(notesFile, body, 'utf8');
-      args.push('--notes-file', notesFile);
-    }
-
-    if (draft) {
-      args.push('--draft');
-    }
-
-    if (prerelease) {
-      args.push('--prerelease');
-    }
 
     // GitHub rejects a release body over 125,000 characters with HTTP 422.
     if (body.length > 125000) {
@@ -484,7 +483,26 @@ function createGitHubRelease(options = {}, execOptions = {}) {
       );
     }
 
-    const output = executeGhSafe(args, execOptions.cwd ? { cwd: execOptions.cwd } : {});
+    const publish = (notesFile) => {
+      const args = ['release', 'create', tag];
+      if (title) {
+        args.push('--title', title);
+      }
+      if (notesFile) {
+        args.push('--notes-file', notesFile);
+      }
+      if (draft) {
+        args.push('--draft');
+      }
+      if (prerelease) {
+        args.push('--prerelease');
+      }
+      return executeGhSafe(args, execOptions.cwd ? { cwd: execOptions.cwd } : {});
+    };
+
+    // The notes go through a file: one huge argv element can exceed the OS
+    // limit (E2BIG) even when the body is under GitHub's character limit.
+    const output = body ? withNotesFile(body, publish) : publish('');
 
     // Parse release URL from output
     const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\/[^\s]+/);
@@ -495,26 +513,32 @@ function createGitHubRelease(options = {}, execOptions = {}) {
     };
   } catch (error) {
     throw new Error(`Failed to create the GitHub release: ${error.message}`, { cause: error });
-  } finally {
-    if (notesDir) {
-      fs.rmSync(notesDir, { recursive: true, force: true });
-    }
   }
 }
 
 /**
- * Publish a draft release.
+ * Publish a draft release, replacing its notes with the compiled body.
  * @param {string} tag
- * @param {Object} options - Optional { cwd }
+ * @param {Object} options - Optional { body, cwd }
  * @returns {Object|null} The published release, shaped like getRelease()
  * @throws {Error} With the gh error
  */
 function publishRelease(tag, options = {}) {
-  executeGhSafe(
-    ['release', 'edit', String(tag), '--draft=false'],
-    options.cwd ? { cwd: options.cwd } : {}
-  );
-  return getRelease(tag, options);
+  const { body = '', cwd } = options;
+  const execOptions = cwd ? { cwd } : {};
+  const publish = (notesFile) => {
+    const args = ['release', 'edit', String(tag), '--draft=false'];
+    if (notesFile) {
+      args.push('--notes-file', notesFile);
+    }
+    executeGhSafe(args, execOptions);
+  };
+  if (body) {
+    withNotesFile(body, publish);
+  } else {
+    publish('');
+  }
+  return getRelease(tag, execOptions);
 }
 
 /**
