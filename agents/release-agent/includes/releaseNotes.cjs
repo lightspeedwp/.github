@@ -128,6 +128,20 @@ function buildCompareLink({
 }
 
 /**
+ * Move a cut index back when it would split a UTF-16 surrogate pair.
+ * @param {string} text
+ * @param {number} index
+ * @returns {number}
+ */
+function safeCut(text, index) {
+  if (index <= 0 || index >= text.length) return index;
+  const before = text.charCodeAt(index - 1);
+  const after = text.charCodeAt(index);
+  const splitsPair = before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
+  return splitsPair ? index - 1 : index;
+}
+
+/**
  * Shorten one line to a maximum length, marking the cut with an ellipsis.
  * @param {string} line
  * @param {number} max
@@ -135,7 +149,7 @@ function buildCompareLink({
  */
 function shorten(line, max) {
   if (line.length <= max) return line;
-  return `${line.slice(0, max - 1).trimEnd()}…`;
+  return `${line.slice(0, safeCut(line, max - 1)).trimEnd()}…`;
 }
 
 /**
@@ -205,7 +219,7 @@ function condenseReleaseNotes(body, options = {}) {
       );
     }
     const budget = maxLength - separator.length - tail.length - marker.length;
-    condensed = `${condensed.slice(0, budget).trimEnd()}${marker}`;
+    condensed = `${condensed.slice(0, safeCut(condensed, budget)).trimEnd()}${marker}`;
   }
   return `${condensed}${separator}${tail}`;
 }

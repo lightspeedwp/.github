@@ -104,6 +104,8 @@ case "$1 $2" in
     fi ;;
   "pr list")
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
+  "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
+    : ;;
   "pr create")
     log "$*"; echo "\${GH_PR_CREATE_URL:-https://github.com/x/y/pull/11}" ;;
   "pr merge")
@@ -651,7 +653,7 @@ describe('releasePhase2', () => {
     resetGhLog();
     const { root } = makeReleaseRepo('ghes-links');
     await withEnv({ GH_REPO: 'ghes.example.com/o/r' }, async () => {
-      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
       assert.equal(result.status, 'success', result.message);
       assert.match(
         result.releaseNotes.compareLink,
@@ -704,6 +706,19 @@ describe('releasePhase2', () => {
     } finally {
       git(['replace', '-d', releaseHead], root);
     }
+  });
+
+  it('reports only an observed remote tag when the release already exists', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('release-report-only');
+    // Production already contains the release and the release exists, but no tag does.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.equal(result.release.existing, true);
+      assert.equal(result.tag.commit, null);
+    });
   });
 
   it('refuses a local-only tag without a verified production merge', async () => {

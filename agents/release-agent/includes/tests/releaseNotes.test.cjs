@@ -227,6 +227,18 @@ describe('compileReleaseNotes', () => {
     assert.match(out.body, /^1\. Enable the setting$/m);
   });
 
+  it('does not split a surrogate pair when shortening', () => {
+    const item = `- ${'a'.repeat(156)}😀${'x'.repeat(10)}`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 100000,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    // The emoji sits on the cut boundary and is removed whole.
+    assert.equal(out.includes('😀'), false);
+    assert.doesNotMatch(out, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
   it('keeps bullets that reference the compare URL when condensing', () => {
     const items = Array.from(
       { length: 900 },

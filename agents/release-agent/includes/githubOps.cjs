@@ -309,27 +309,42 @@ function getPullRequestState(prNumber, options = {}) {
 
 /**
  * List pull requests, optionally filtered by base, head and state.
- * @param {Object} options - { base, head, state, cwd }
+ * The REST list filters by head repository server-side, before any page limit,
+ * so a fork PR cannot crowd out the matching same-repository PR.
+ * @param {Object} options - { base, head, headRepository, state, cwd }
  * @returns {Array} Array of { number, url, title, state, mergeCommit, mergedAt,
  *   baseRefName, headRefName, headRepository, headRepositoryOwner }
  * @throws {Error} With the gh error
  */
 function findPullRequest(options = {}) {
-  const { base, head, cwd, state = 'open' } = options;
-  const args = [
-    'pr',
-    'list',
-    '--state',
-    state,
-    '--json',
-    'number,url,title,state,mergeCommit,mergedAt,baseRefName,headRefName,headRepository,headRepositoryOwner',
-    '--limit',
-    '10',
-  ];
-  if (base) args.push('--base', base);
-  if (head) args.push('--head', head);
-  const output = executeGhSafe(args, cwd ? { cwd } : {});
-  return JSON.parse(output || '[]');
+  const { base, head, cwd, state = 'open', headRepository = '' } = options;
+  const params = new URLSearchParams({ per_page: '100' });
+  params.set('state', state === 'merged' ? 'closed' : state);
+  if (head) {
+    // The REST head filter is owner:branch; the owner is the head repository's.
+    const owner = headRepository ? String(headRepository).split('/')[0] : '';
+    params.set('head', owner ? `${owner}:${head}` : head);
+  }
+  if (base) params.set('base', base);
+  const select = [
+    '.[]',
+    state === 'merged' ? '| select(.merged_at != null)' : '',
+    '| {number, url: .html_url, title, state, mergedAt: .merged_at,',
+    'mergeCommit: (if .merge_commit_sha then {oid: .merge_commit_sha} else null end),',
+    'baseRefName: .base.ref, headRefName: .head.ref,',
+    'headRepository: (if .head.repo then {nameWithOwner: .head.repo.full_name} else null end),',
+    'headRepositoryOwner: (if .head.repo then {login: .head.repo.owner.login} else null end)}',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const output = executeGhSafe(
+    ['api', `repos/{owner}/{repo}/pulls?${params.toString()}`, '--paginate', '--jq', select],
+    cwd ? { cwd } : {}
+  );
+  return output
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 }
 
 /**

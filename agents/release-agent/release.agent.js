@@ -1122,6 +1122,7 @@ async function releasePhase2(options = {}) {
           .findOpenPullRequest({
             base: productionBranch,
             head: integrationBranch,
+            headRepository: gitRepo || '',
             cwd: repoRoot,
           })
           .find(inIntegrationRepo) || null;
@@ -1132,6 +1133,7 @@ async function releasePhase2(options = {}) {
             .findPullRequest({
               base: productionBranch,
               head: integrationBranch,
+              headRepository: gitRepo || '',
               state: 'merged',
               cwd: repoRoot,
             })
@@ -1359,8 +1361,11 @@ async function releasePhase2(options = {}) {
       );
     }
     // Links belong to the repository that receives the release (the selected
-    // remote), not to origin, which may be a fork. An explicit repo wins.
-    const repoSlug = repo || gitRepo || (gh.originRepo ? gh.originRepo(repoRoot) : '') || '';
+    // remote), not to origin, which may be a fork. An explicit repo wins, then
+    // the remote, then origin, then the CLI's GH_REPO slug.
+    const cliSlug = process.env.GH_REPO ? process.env.GH_REPO.split('/').slice(-2).join('/') : '';
+    const repoSlug =
+      repo || gitRepo || (gh.originRepo ? gh.originRepo(repoRoot) : '') || cliSlug || '';
     const notes = releaseNotes.compileReleaseNotes({
       changelog,
       version,
@@ -1485,6 +1490,8 @@ async function releasePhase2(options = {}) {
     const prerelease = version.split('+')[0].includes('-');
     const existingRelease = gh.getRelease(result.tag.name, { cwd: repoRoot });
     if (existingRelease && !existingRelease.isDraft) {
+      // Report only what the remote tag showed; no local or merge fallback.
+      result.tag.commit = remoteTagCommit || null;
       result.release = {
         id: existingRelease.tagName,
         url: existingRelease.url,
