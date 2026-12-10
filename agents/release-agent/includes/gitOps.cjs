@@ -230,6 +230,7 @@ function fetchBranch(branch, remote = 'origin', workDir = process.cwd()) {
       '--no-tags',
       '--refmap=',
       '--recurse-submodules=no',
+      '--no-write-fetch-head',
       remote,
       `refs/heads/${branch}:refs/remotes/${remote}/${branch}`,
     ],

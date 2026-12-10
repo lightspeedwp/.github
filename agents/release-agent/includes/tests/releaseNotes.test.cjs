@@ -186,6 +186,28 @@ describe('compileReleaseNotes', () => {
     assert.match(out.body, /- Item 0$/m);
   });
 
+  it('keeps nested list items but not indented code when condensing', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge =
+      `## [2.0.0]\n\n### Added\n\n` +
+      `    ## Indented heading\n    - Indented code item\n\n` +
+      `- Parent\n  - Nested item\n\n` +
+      `${items.join('\n')}\n`;
+    const out = notes.compileReleaseNotes({
+      changelog: huge,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, true);
+    assert.match(out.body, /- Nested item/);
+    assert.doesNotMatch(out.body, /Indented heading/);
+    assert.doesNotMatch(out.body, /Indented code item/);
+  });
+
   it('keeps bullets that reference the compare URL when condensing', () => {
     const items = Array.from(
       { length: 900 },

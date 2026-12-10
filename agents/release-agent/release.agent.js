@@ -518,19 +518,26 @@ function decideTagAction({
  * @returns {number} Negative when a < b, positive when a > b, 0 when equal
  */
 function compareSemVer(a, b) {
+  // Exact decimal comparison: Number would round large identifiers together.
+  const compareNumeric = (p, q) => {
+    const x = String(p).replace(/^0+(?=\d)/, '');
+    const y = String(q).replace(/^0+(?=\d)/, '');
+    if (x.length !== y.length) return x.length - y.length;
+    if (x === y) return 0;
+    return x < y ? -1 : 1;
+  };
   const parse = (value) => {
     const [core, ...pre] = String(value).replace(/^v/i, '').split('+')[0].split('-');
     return {
-      core: core.split('.').map((n) => parseInt(n, 10) || 0),
+      core: core.split('.'),
       pre: pre.length ? pre.join('-').split('.') : [],
     };
   };
   const x = parse(a);
   const y = parse(b);
   for (let i = 0; i < 3; i++) {
-    if ((x.core[i] || 0) !== (y.core[i] || 0)) {
-      return (x.core[i] || 0) - (y.core[i] || 0);
-    }
+    const order = compareNumeric(x.core[i] || '0', y.core[i] || '0');
+    if (order) return order;
   }
   if (!x.pre.length || !y.pre.length) {
     // A release ranks after any of its pre-releases; both releases are equal.
@@ -544,7 +551,8 @@ function compareSemVer(a, b) {
     const pNumeric = /^\d+$/.test(p);
     const qNumeric = /^\d+$/.test(q);
     if (pNumeric && qNumeric) {
-      if (Number(p) !== Number(q)) return Number(p) - Number(q);
+      const order = compareNumeric(p, q);
+      if (order) return order;
     } else if (pNumeric !== qNumeric) {
       return pNumeric ? -1 : 1; // numeric identifiers rank lower
     } else if (p !== q) {
@@ -968,12 +976,19 @@ async function releasePhase2(options = {}) {
       requestedPreviousTag || latestVersionTag(git, repoRoot, productionHead, result.tag, remote);
 
     // A tag that already exists cannot point at the merge commit this run will
-    // create. It is refused at the merge below; the final tag decision handles
-    // retries where production already contains the revision.
+    // create: refuse before the production PR is planned or opened, in preview
+    // and live runs alike. The final tag decision handles recovered merges.
     const preMergeLocalTag = git.tagExists(result.tag, repoRoot)
       ? git.revParse(`refs/tags/${result.tag}`, repoRoot)
       : null;
     const preMergeRemoteTag = git.remoteTagCommit(result.tag, remote, repoRoot);
+    if (commitsToPromote > 0 && !promotionRecovered && (preMergeLocalTag || preMergeRemoteTag)) {
+      throw new Error(
+        `Tag ${result.tag} already exists at ${preMergeLocalTag || preMergeRemoteTag} but this ` +
+          'run would create a new production merge commit; refusing to merge production ' +
+          'until the tag is removed or moved.'
+      );
+    }
 
     // 4. Merge integration into production: merge commit, keep the branch
     step(`Merge ${integrationBranch} into ${productionBranch} with a merge commit`);
@@ -1080,12 +1095,16 @@ async function releasePhase2(options = {}) {
               `not ${integrationBranch} → ${productionBranch}; refusing to merge it.`
           );
         }
-        if (preMergeLocalTag || preMergeRemoteTag) {
-          throw new Error(
-            `Tag ${result.tag} already exists at ${preMergeLocalTag || preMergeRemoteTag} but this ` +
-              'run would create a new production merge commit; refusing to merge production ' +
-              'until the tag is removed or moved.'
-          );
+        // The repository setting can delete the head branch even without --delete-branch.
+        if (typeof gh.getBranchMergeSafety === 'function') {
+          const safety = gh.getBranchMergeSafety(integrationBranch, { cwd: repoRoot });
+          if (safety.deleteOnMerge && !safety.protectedBranch) {
+            throw new Error(
+              `${integrationBranch} could be deleted when the production PR merges: ` +
+                'delete_branch_on_merge is enabled and the branch is not protected. ' +
+                'Protect the branch or disable the setting first.'
+            );
+          }
         }
         gh.mergePullRequest(productionPr.number, {
           method: 'merge',

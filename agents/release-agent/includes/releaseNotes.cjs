@@ -139,19 +139,29 @@ function condenseReleaseNotes(body, options = {}) {
   } = options;
   const kept = [];
   let fence = null;
+  let listIndents = [];
 
   for (const line of String(body).split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
+    if (!line.trim()) continue;
     const inside = Boolean(fence);
     const isFenceLine = /^ {0,3}(`{3,}|~{3,})/.test(line);
     fence = nextFence(fence, line);
     // Fenced examples are code, not headings or items.
     if (inside || isFenceLine) continue;
-    if (/^#{2,4}\s/.test(trimmed)) {
+    // Classify the original line, so indented code is not structure.
+    const heading = line.match(/^ {0,3}#{2,4}\s/);
+    const item = line.match(/^( *)[-*]\s+/);
+    const trimmed = line.trim();
+    if (heading) {
       kept.push(trimmed);
-    } else if (/^[-*]\s+/.test(trimmed)) {
-      kept.push(shorten(trimmed, CONDENSED_ITEM_LENGTH));
+      listIndents = [];
+    } else if (item) {
+      const indent = item[1].length;
+      // A deeply indented item is nested only under a shallower one.
+      if (indent < 4 || listIndents.some((seen) => seen < indent)) {
+        kept.push(shorten(trimmed, CONDENSED_ITEM_LENGTH));
+        listIndents.push(indent);
+      }
     } else if (trimmed.startsWith('**Full Changelog**') || /^https?:\/\//.test(trimmed)) {
       kept.push(trimmed);
     }

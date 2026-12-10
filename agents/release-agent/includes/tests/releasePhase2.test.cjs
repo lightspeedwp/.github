@@ -58,6 +58,8 @@ const STUB_ENV = [
   'GH_REPO',
   'GH_PR_CREATE_URL',
   'GH_RED_CI_SHA',
+  'GH_DELETE_BRANCH_ON_MERGE',
+  'GH_BRANCH_PROTECTED',
 ];
 const originalStubEnv = {};
 
@@ -139,8 +141,10 @@ case "$1 $2" in
     echo "https://github.com/x/y/releases/tag/$3" ;;
   "repo view")
     case "$*" in *nameWithOwner*) echo "x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
-  "api repos/x/y/branches/"*)
-    echo "\${2##*/}" ;;
+  "api repos/x/y" | "api repos/{owner}/{repo}")
+    echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"'}' ;;
+  "api repos/x/y/branches/"* | "api repos/{owner}/{repo}/branches/"*)
+    if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
   "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
     case "$*" in
       *check-runs*) if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
@@ -206,8 +210,8 @@ function makeReleaseRepo(name, options = {}) {
   const root = path.join(tmp, name);
   const bare = path.join(tmp, `${name}.git`);
   fs.mkdirSync(root);
-  git(['init', '-q', '--bare', '-b', 'main', bare]);
-  git(['init', '-q', '-b', 'main', root]);
+  git(['init', '-q', '--template=', '--bare', '-b', 'main', bare]);
+  git(['init', '-q', '--template=', '-b', 'main', root]);
   git(['config', 'user.email', 't@example.com'], root);
   git(['config', 'user.name', 'T'], root);
   git(['config', 'commit.gpgsign', 'false'], root);
@@ -453,6 +457,24 @@ describe('releasePhase2', () => {
     assert.match(result.releaseNotes.compareLink, /compare\/v1\.1\.0-rc\.2\.\.\.v1\.1\.0/);
   });
 
+  it('compares large pre-release identifiers exactly', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('prerelease-big');
+    git(['tag', '-a', 'v1.1.0-rc.18446744073709551616', '-m', 'low', 'v1.0.0^{commit}'], root);
+    git(['tag', '-a', 'v1.1.0-rc.18446744073709551617', '-m', 'high', 'v1.0.0^{commit}'], root);
+    git(['push', '-q', 'origin', '--tags'], root);
+    git(
+      ['tag', '-d', 'v1.0.0', 'v1.1.0-rc.18446744073709551616', 'v1.1.0-rc.18446744073709551617'],
+      root
+    );
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(
+      result.releaseNotes.compareLink,
+      /compare\/v1\.1\.0-rc\.18446744073709551617\.\.\.v1\.1\.0/
+    );
+  });
+
   it('ignores a local-only tag when choosing the compare base', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('local-only-tag');
@@ -601,7 +623,18 @@ describe('releasePhase2', () => {
     const { root } = makeReleaseRepo('prerelease', { version: '1.1.0-rc.1' });
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.match(ghCalls(), /release create v1\.1\.0-rc\.1 .*--prerelease/);
+    assert.match(ghCalls(), /release create v1\.1\.0-rc\.1 .*--prerelease(?:\s|$)/);
+  });
+
+  it('refuses to merge when the integration branch could be deleted', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('delete-on-merge');
+    await withEnv({ GH_DELETE_BRANCH_ON_MERGE: '1', GH_BRANCH_PROTECTED: 'false' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /could be deleted/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
   it('refuses a remote with more than one push destination', async () => {

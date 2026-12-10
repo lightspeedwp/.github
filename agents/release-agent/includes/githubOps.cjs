@@ -407,7 +407,10 @@ function webBaseUrl(remote = 'origin', cwd) {
   if (!host) {
     host = originParts(cwd)?.host || 'github.com';
   }
-  return `https://${resolveApiHost(host)}`;
+  // Keep a known web host: SSH may rewrite github.com to ssh.github.com.
+  const resolved = resolveApiHost(host);
+  const webHost = resolved.toLowerCase() === 'ssh.github.com' ? 'github.com' : resolved;
+  return `https://${webHost}`;
 }
 
 /**
@@ -474,6 +477,25 @@ function getCommitChecks(sha, options = {}) {
     (page) => (page.statuses || []).map(({ context, state }) => ({ context, state }))
   ).flat();
   return [...runs, ...statuses];
+}
+
+/**
+ * Whether merging a PR can delete its head branch, and whether that branch is protected.
+ * @param {string} branch - Head branch of the production PR
+ * @param {Object} options - Optional { cwd }
+ * @returns {{deleteOnMerge: boolean, protectedBranch: boolean}}
+ * @throws {Error} With the gh error
+ */
+function getBranchMergeSafety(branch, options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  const repo = JSON.parse(executeGhSafe(['api', 'repos/{owner}/{repo}'], opts));
+  const branchInfo = JSON.parse(
+    executeGhSafe(['api', `repos/{owner}/{repo}/branches/${encodeURIComponent(branch)}`], opts)
+  );
+  return {
+    deleteOnMerge: Boolean(repo.delete_branch_on_merge),
+    protectedBranch: Boolean(branchInfo.protected),
+  };
 }
 
 /**
@@ -751,6 +773,7 @@ module.exports = {
   listPullRequests,
   getPullRequest,
   getCommitChecks,
+  getBranchMergeSafety,
   findPullRequest,
   remoteRepo,
   webBaseUrl,
