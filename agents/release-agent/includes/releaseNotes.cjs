@@ -58,7 +58,7 @@ function extractChangelogSection(changelog, version) {
   }
 
   if (!found) return null;
-  const body = section.join('\n').replace(/\s+$/, '');
+  const body = section.join('\n').trimEnd();
   return body.trim() ? body : null;
 }
 

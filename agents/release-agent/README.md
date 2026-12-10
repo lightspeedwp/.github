@@ -36,7 +36,7 @@ The Release Agent automates both halves of a release.
 3. **Merge** integration → production through a PR with a merge commit (never squash, never deleting the integration branch)
 4. **Tag** the production merge commit with an annotated `vX.Y.Z` (an existing tag is never moved)
 5. **Publish** a GitHub Release from the changelog section plus a compare link, condensed to fit GitHub's 125,000-character limit
-6. **Dry run** with `dryRun: true`: read-only checks and planned actions, no merge, tag or release
+6. **Dry run** with `dryRun: true`: fetches both branches (updating local remote-tracking refs) and reports planned actions, but does not merge, tag or publish
 
 > Phase 2 requires `VERSION` on the integration head, even when `options.version` is supplied. This does not change Phase 1's optional-`VERSION` guidance for plugins and themes.
 
@@ -161,7 +161,8 @@ const { releasePhase2 } = require('./release.agent.js');
 
 (async () => {
   const result = await releasePhase2({ prNumber: 42, dryRun: true });
-  // Read-only checks and planned actions: nothing is merged, tagged or released.
+  // Fetches both branches (updating local remote-tracking refs) and reports
+  // planned actions: nothing is merged, tagged or published.
 })();
 ```
 
@@ -382,9 +383,9 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
 {
   dryRun: boolean,
   version: string,                  // e.g. "1.2.4" (no leading v)
-  tag: {
+  tag: {                            // null before VERSION is read; a string (vX.Y.Z) if readiness fails after it
     name: string,                   // e.g. "v1.2.4"
-    commit: string,
+    commit: string | null,          // null until the merge or tag exists
     created: boolean,
     existing: boolean,              // reported, never moved
     message: string,

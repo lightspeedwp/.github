@@ -88,6 +88,9 @@ case "$1 $2" in
     if [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else
       if [ "$3" = "10" ]; then target=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION"); else target=$(merge_sha); fi
       json=$(printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$target/")
+      if [ "$3" != "10" ]; then
+        json=$(printf '%s' "$json" | sed 's/"baseRefName":"develop"/"baseRefName":"main"/; s|"headRefName":"release/1.1.0"|"headRefName":"develop"|')
+      fi
       if [ -n "$GH_MERGE_UNMERGED" ] && [ -f "$GH_LOG.merged" ]; then
         json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
       fi
@@ -121,7 +124,7 @@ case "$1 $2" in
     if [ "$5" = "--notes-file" ]; then cp "$6" "$GH_LOG.notes"; fi
     touch "$GH_LOG.published"; echo "https://github.com/x/y/releases/tag/v1.1.0" ;;
   "release create")
-    log "release create $3 title=$5"
+    log "release create $*"
     if [ "$6" = "--notes-file" ]; then printf '%s' "$7" > "$GH_LOG.notespath"; cp "$7" "$GH_LOG.notes"; fi ;;
   "repo view")
     case "$*" in *nameWithOwner*) echo "x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
@@ -256,6 +259,7 @@ describe('releasePhase2', () => {
     assert.match(log, /--match-head-commit [0-9a-f]+/);
     assert.doesNotMatch(log, /--delete-branch/);
     assert.match(log, /release create v1\.1\.0 /);
+    assert.match(log, /--verify-tag/);
 
     // Annotated tag on the production merge commit, integration branch kept.
     assert.equal(git(['cat-file', '-t', 'v1.1.0'], root), 'tag');
@@ -460,10 +464,114 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'develop'], root);
     git(['tag', 'v1.1.0'], root);
 
+    // A preview reports the same refusal without pushing anything.
+    const preview = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      dryRun: true,
+    });
+    assert.equal(preview.status, 'failed');
+    assert.match(preview.message, /lightweight commit/);
+
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'failed');
     assert.match(result.message, /lightweight commit/);
     assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('refuses a lightweight tag on the remote', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('remote-lightweight');
+    // Production already contains the release, so no new merge is created.
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', 'v1.1.0'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
+    git(['tag', '-d', 'v1.1.0'], root);
+
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /lightweight tag/);
+  });
+
+  it('resumes tagging after a tag-push failure with the production PR number', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-push-retry-after-failure');
+    const gitOps = require('../gitOps.cjs');
+    const failingPush = {
+      ...gitOps,
+      pushTag: () => {
+        throw new Error('network down');
+      },
+    };
+    const first = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      deps: { gitOps: failingPush },
+    });
+    assert.equal(first.status, 'failed');
+    assert.match(first.message, /network down/);
+    // The annotated tag exists locally but never reached the remote.
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), 'v1.1.0');
+
+    const second = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(second.status, 'success', second.message);
+    assert.equal(second.tag.existing, true);
+    assert.equal(second.tag.created, false);
+    assert.match(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('stops before production when the changelog section is missing', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('missing-section');
+    fs.writeFileSync(
+      path.join(root, 'CHANGELOG.md'),
+      '# Changelog\n\n## [1.0.0] - 2026-08-24\n\n### Added\n\n- First release.\n'
+    );
+    git(['add', 'CHANGELOG.md'], root);
+    git(['commit', '-qm', 'chore: drop the release section'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /No changelog section for 1\.1\.0/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('reports an inconclusive verification after un-drafting', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-unverified');
+    const githubOps = require('../githubOps.cjs');
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        publishRelease: () => ({ edited: true, verified: false, release: null }),
+      },
+    };
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        publishDraft: true,
+        deps,
+      });
+      assert.equal(result.status, 'success', result.message);
+      assert.equal(result.release.published, true);
+      assert.equal(result.release.verified, false);
+      assert.match(result.message, /could not be verified/);
+    });
   });
 
   it('stops when the production PR is not merged after the merge call', async () => {
@@ -566,6 +674,7 @@ describe('releasePhase2', () => {
     assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
     assert.equal(result.tag.created, false);
     assert.equal(result.productionPr.planned, true);
+    assert.equal(result.mergeCommit, null);
   });
 
   it('reports a real helper error in the workflow result', async () => {
@@ -664,5 +773,13 @@ describe('releasePhase2 decisions', () => {
       remoteCommit: 'b',
     });
     assert.equal(conflicting.action, 'refuse');
+    const lightweightRemote = agent.decideTagAction({
+      tag: 'v1',
+      targetCommit: 'a',
+      remoteCommit: 'a',
+      remoteAnnotated: false,
+    });
+    assert.equal(lightweightRemote.action, 'refuse');
+    assert.match(lightweightRemote.message, /lightweight/);
   });
 });

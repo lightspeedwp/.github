@@ -176,8 +176,12 @@ function createTag(tagName, message = '', workDir = process.cwd(), target = '') 
  * @returns {boolean} true; throws with the git error on failure
  */
 function pushTag(tagName, remote = 'origin', workDir = process.cwd()) {
-  // Explicit destination, so a remote.push mapping cannot redirect the tag.
-  executeGit(['push', remote, `refs/tags/${tagName}:refs/tags/${tagName}`], workDir);
+  // Explicit destination, so a remote.push mapping cannot redirect the tag,
+  // and no-follow-tags, so no other tag is pushed along with it.
+  executeGit(
+    ['push', '--no-follow-tags', remote, `refs/tags/${tagName}:refs/tags/${tagName}`],
+    workDir
+  );
   return true;
 }
 
@@ -200,7 +204,11 @@ function revParse(ref, workDir = process.cwd()) {
  */
 function fetchBranch(branch, remote = 'origin', workDir = process.cwd()) {
   // --no-tags: a fetch must not import tags into the checkout (a dry run changes nothing else).
-  executeGit(['fetch', '--no-tags', remote, `${branch}:refs/remotes/${remote}/${branch}`], workDir);
+  // refs/heads: the source is the branch, never a tag that happens to share its name.
+  executeGit(
+    ['fetch', '--no-tags', remote, `refs/heads/${branch}:refs/remotes/${remote}/${branch}`],
+    workDir
+  );
   return true;
 }
 
@@ -217,14 +225,15 @@ function remoteTagExists(tagName, remote = 'origin', workDir = process.cwd()) {
 }
 
 /**
- * The commit a tag points at on a remote, peeled for annotated tags.
+ * The target and annotation status of a tag on a remote.
  * @param {string} tagName
  * @param {string} remote - Default: 'origin'
  * @param {string} workDir - Working directory for git operations
- * @returns {string|null} The commit SHA, or null when the remote has no such tag
+ * @returns {{commit: string, annotated: boolean}|null} Peeled commit and whether
+ *   the remote tag is annotated, or null when the remote has no such tag
  * @throws {Error} On authentication or transport failures (only an absent ref is null)
  */
-function remoteTagCommit(tagName, remote = 'origin', workDir = process.cwd()) {
+function remoteTagInfo(tagName, remote = 'origin', workDir = process.cwd()) {
   // No ref pattern: only the full listing includes the peeled "^{}" line for annotated tags.
   const output = executeGit(['ls-remote', '--tags', remote], workDir);
   const refs = output
@@ -236,7 +245,20 @@ function remoteTagCommit(tagName, remote = 'origin', workDir = process.cwd()) {
     return null;
   }
   const peeled = refs.find(([, ref]) => ref === `refs/tags/${tagName}^{}`);
-  return (peeled || direct)[0];
+  return { commit: (peeled || direct)[0], annotated: Boolean(peeled) };
+}
+
+/**
+ * The commit a tag points at on a remote, peeled for annotated tags.
+ * @param {string} tagName
+ * @param {string} remote - Default: 'origin'
+ * @param {string} workDir - Working directory for git operations
+ * @returns {string|null} The commit SHA, or null when the remote has no such tag
+ * @throws {Error} On authentication or transport failures (only an absent ref is null)
+ */
+function remoteTagCommit(tagName, remote = 'origin', workDir = process.cwd()) {
+  const info = remoteTagInfo(tagName, remote, workDir);
+  return info ? info.commit : null;
 }
 
 /**
@@ -384,4 +406,5 @@ module.exports = {
   branchExists,
   tagExists,
   remoteTagCommit,
+  remoteTagInfo,
 };

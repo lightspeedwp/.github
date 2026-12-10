@@ -466,14 +466,21 @@ function withNotesFile(body, fn) {
 
 /**
  * Create a GitHub release
- * @param {Object} options - { tag, title, body, draft, prerelease }
+ * @param {Object} options - { tag, title, body, draft, prerelease, verifyTag }
  * @param {Object} execOptions - Optional { cwd }
  * @returns {Object} { id, url }
  * @throws {Error} With the gh error, including GitHub's reason for a rejected body
  */
 function createGitHubRelease(options = {}, execOptions = {}) {
   try {
-    const { tag = '', title = '', body = '', draft = false, prerelease = false } = options;
+    const {
+      tag = '',
+      title = '',
+      body = '',
+      draft = false,
+      prerelease = false,
+      verifyTag = false,
+    } = options;
 
     // GitHub rejects a release body over 125,000 characters with HTTP 422.
     if (body.length > 125000) {
@@ -497,6 +504,10 @@ function createGitHubRelease(options = {}, execOptions = {}) {
       if (prerelease) {
         args.push('--prerelease');
       }
+      if (verifyTag) {
+        // Fail instead of creating the tag when the caller already pushed it.
+        args.push('--verify-tag');
+      }
       return executeGhSafe(args, execOptions.cwd ? { cwd: execOptions.cwd } : {});
     };
 
@@ -518,10 +529,15 @@ function createGitHubRelease(options = {}, execOptions = {}) {
 
 /**
  * Publish a draft release, replacing its notes with the compiled body.
+ * The edit and the follow-up read are reported separately: a failed or
+ * inconclusive read never turns a successful edit into a failure, and never
+ * confirms a publication it did not see.
  * @param {string} tag
  * @param {Object} options - Optional { body, cwd }
- * @returns {Object|null} The published release, shaped like getRelease()
- * @throws {Error} With the gh error
+ * @returns {{edited: boolean, verified: boolean, release: Object|null, verificationError?: string}}
+ *   edited is true when `gh release edit` succeeded; verified is true only when
+ *   the follow-up read returned a published release
+ * @throws {Error} With the gh error when the edit itself fails
  */
 function publishRelease(tag, options = {}) {
   const { body = '', cwd } = options;
@@ -538,7 +554,15 @@ function publishRelease(tag, options = {}) {
   } else {
     publish('');
   }
-  return getRelease(tag, execOptions);
+  try {
+    const release = getRelease(tag, execOptions);
+    if (!release || release.isDraft) {
+      return { edited: true, verified: false, release: release || null };
+    }
+    return { edited: true, verified: true, release };
+  } catch (error) {
+    return { edited: true, verified: false, release: null, verificationError: error.message };
+  }
 }
 
 /**

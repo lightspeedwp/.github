@@ -1,25 +1,25 @@
 ---
-version: "v2.1.0"
-last_updated: "2026-09-22""
-owners: ["lightspeedwp"]
-file_type: "process-guide"
-category: "release-management"
-description: "Authoritative release process for lightspeedwp/.github: develop → main flow, gating, changelog validation, release PRs, tags, and GitHub Releases."
+version: 'v2.2.0'
+last_updated: '2026-12-10'
+owners: ['lightspeedwp']
+file_type: 'process-guide'
+category: 'release-management'
+description: 'Authoritative release process for lightspeedwp/.github: develop → main flow, gating, changelog validation, release PRs, tags, and GitHub Releases.'
 references:
-  - path: "../agents/release.agent.md"
-    description: "Release agent specification"
-  - path: "../scripts/agents/release.agent.js"
-    description: "Release automation implementation"
-  - path: "../.github/workflows/release.yml"
-    description: "Release workflow (develop → main)"
-  - path: "../.github/workflows/changelog.yml"
-    description: "Changelog validation on every PR"
-  - path: "../.schemas/changelog.schema.json"
-    description: "Keep a Changelog schema"
-  - path: "../scripts/validation/validate-changelog.cjs"
-    description: "Schema validation script"
-  - path: "../CHANGELOG.md"
-    description: "Keep a Changelog source of truth"
+  - path: '../agents/release.agent.md'
+    description: 'Release agent specification'
+  - path: '../scripts/agents/release.agent.js'
+    description: 'Release automation implementation'
+  - path: '../.github/workflows/release.yml'
+    description: 'Release workflow (develop → main)'
+  - path: '../.github/workflows/changelog.yml'
+    description: 'Changelog validation on every PR'
+  - path: '../.schemas/changelog.schema.json'
+    description: 'Keep a Changelog schema'
+  - path: '../scripts/validation/validate-changelog.cjs'
+    description: 'Schema validation script'
+  - path: '../CHANGELOG.md'
+    description: 'Keep a Changelog source of truth'
 ---
 
 # Release Process (develop → main)
@@ -33,6 +33,27 @@ references:
 3. Agent creates `release/vX.Y.Z`, bumps `VERSION`, updates `CHANGELOG.md`, pushes the branch and opens a PR to the integration branch (`develop`).
 4. Merge the PR to `develop` after gates are green (Phase 1).
 5. Phase 2 merges `develop` → `main` with a merge commit, tags that production merge commit `vX.Y.Z`, and publishes the GitHub Release with compiled notes (sections, highlights, contributors).
+
+## Promotion flow
+
+```mermaid
+flowchart TD
+  accTitle: Release promotion from develop to main
+  accDescr: Phase 1 bumps the version on a release branch and merges its pull request into develop. Phase 2 then checks readiness and drift, validates the changelog section, merges develop into main with a merge commit, tags that merge commit and publishes the GitHub Release.
+  A[Phase 1: release branch bumps VERSION and CHANGELOG] --> B[Release PR merged into develop]
+  B --> C{Readiness: CI green and VERSION matches?}
+  C -->|no| X[Stop and report]
+  C -->|yes| D{Production has commits develop lacks?}
+  D -->|yes| Y[Stop: merge production back into develop, then rerun]
+  D -->|no| E{Changelog section exists on develop?}
+  E -->|no| Z[Stop before production changes]
+  E -->|yes| F[Open or reuse develop to main PR]
+  F --> G[Merge with a merge commit; keep develop]
+  G --> H[Verify the merge commit parents]
+  H --> I[Compile notes at the merge commit]
+  I --> J[Tag the merge commit vX.Y.Z]
+  J --> K[Publish the GitHub Release]
+```
 
 ## Automation & gates
 
@@ -55,12 +76,25 @@ references:
 
 - Single source of truth: `VERSION` file.
 - Scope values: `patch` (default), `minor`, `major`.
-- Agent command examples:
+- Agent invocation examples:
 
-```bash
-node scripts/agents/release.agent.js --scope=patch
-node scripts/agents/release.agent.js --scope=minor --dry-run
+```javascript
+const { releaseWorkflow } = require('./agents/release-agent/release.agent.js');
+
+(async () => {
+  // Preparation: clean working tree, a checked-out release branch (never the
+  // base branch or a detached HEAD) and consistent version files.
+  const result = await releaseWorkflow({
+    scope: 'patch', // 'patch', 'minor' or 'major'
+    baseBranch: 'develop', // the Phase 1 PR must target develop
+  });
+  if (result.status === 'failed') {
+    console.error(result.message);
+  }
+})();
 ```
+
+Add `dryRun: true` for a preview: no commits or PRs are created.
 
 ## Pre-release checklist (run on develop)
 
@@ -109,6 +143,6 @@ node scripts/agents/release.agent.js --scope=minor --dry-run
 
 ---
 
-*This document is authoritative for the release flow, gating, and automation alignment in `lightspeedwp/.github`.*
+_This document is authoritative for the release flow, gating, and automation alignment in `lightspeedwp/.github`._
 
-*Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP*
+_Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP_
