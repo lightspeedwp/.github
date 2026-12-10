@@ -370,7 +370,7 @@ function decidePhase2Readiness({ pr, version, repoVersion, integrationChecks } =
       errors.push(`The Phase 1 release PR #${pr.number} is not merged (state: ${pr.state}).`);
     }
     if (integrationChecks === undefined) {
-      if (!((pr && pr.statusCheckRollup) || []).length) {
+      if (!(pr.statusCheckRollup || []).length) {
         errors.push('No CI results were found for the release head; cannot confirm it is green.');
       }
       if (checks.fail.length) {
