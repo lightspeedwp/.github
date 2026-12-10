@@ -128,7 +128,8 @@ case "$1 $2" in
     touch "$GH_LOG.published"; echo "https://github.com/x/y/releases/tag/v1.1.0" ;;
   "release create")
     log "release create $*"
-    if [ "$6" = "--notes-file" ]; then printf '%s' "$7" > "$GH_LOG.notespath"; cp "$7" "$GH_LOG.notes"; fi ;;
+    if [ "$6" = "--notes-file" ]; then printf '%s' "$7" > "$GH_LOG.notespath"; cp "$7" "$GH_LOG.notes"; fi
+    echo "https://github.com/x/y/releases/tag/$3" ;;
   "repo view")
     case "$*" in *nameWithOwner*) echo "x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
   "api repos/x/y/branches/"*)
@@ -263,11 +264,15 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(log, /--delete-branch/);
     assert.match(log, /release create v1\.1\.0 /);
     assert.match(log, /--verify-tag/);
+    // A normal release is public and its URL reaches the result.
+    assert.doesNotMatch(log, /--draft/);
+    assert.equal(result.release.url, 'https://github.com/x/y/releases/tag/v1.1.0');
 
     // Annotated tag on the production merge commit, integration branch kept.
     assert.equal(git(['cat-file', '-t', 'v1.1.0'], root), 'tag');
     const tagged = git(['rev-parse', 'v1.1.0^{commit}'], root);
     assert.equal(tagged, git(['rev-parse', 'origin/main'], root));
+    assert.equal(result.tag.object, git(['rev-parse', 'v1.1.0'], root));
     // A real merge commit: two parents, and not the integration head itself.
     assert.equal(git(['rev-list', '--parents', '-n', '1', tagged], root).split(' ').length, 3);
     assert.notEqual(tagged, git(['rev-parse', 'origin/develop'], root));
@@ -516,6 +521,38 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
+  it('uses the selected repository host for release links', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('ghes-links');
+    await withEnv({ GH_REPO: 'ghes.example.com/o/r' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.match(
+        result.releaseNotes.compareLink,
+        /^https:\/\/ghes\.example\.com\/o\/r\/compare\//
+      );
+    });
+  });
+
+  it('marks a SemVer pre-release as a GitHub pre-release', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('prerelease', { version: '1.1.0-rc.1' });
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(ghCalls(), /release create v1\.1\.0-rc\.1 .*--prerelease/);
+  });
+
+  it('refuses a remote with more than one push destination', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('multi-push');
+    git(['remote', 'set-url', '--push', 'origin', 'https://github.com/a/one.git'], root);
+    git(['remote', 'set-url', '--add', '--push', 'origin', 'https://github.com/b/two.git'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /multiple push destinations/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
   it('resumes tagging after a tag-push failure with the production PR number', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('tag-push-retry-after-failure');
@@ -536,6 +573,11 @@ describe('releasePhase2', () => {
     assert.match(first.message, /network down/);
     // The annotated tag exists locally but never reached the remote.
     assert.equal(git(['tag', '--list', 'v1.1.0'], root), 'v1.1.0');
+    // Develop moves on: the retry resumes the recorded promotion revision.
+    fs.appendFileSync(path.join(root, 'README.md'), 'later work\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'feat: later work'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
 
     const second = await agent.releasePhase2({
       repoRoot: root,
@@ -741,6 +783,12 @@ describe('releasePhase2 decisions', () => {
 
     const noResults = agent.decidePhase2Readiness({ ...base, integrationChecks: [] });
     assert.match(noResults.errors.join(' '), /No CI results/);
+    const emptyRollup = agent.decidePhase2Readiness({
+      ...base,
+      pr: { ...MERGED_PR, statusCheckRollup: [] },
+    });
+    assert.equal(emptyRollup.ready, false);
+    assert.match(emptyRollup.errors.join(' '), /No CI results/);
     const redHead = agent.decidePhase2Readiness({
       ...base,
       integrationChecks: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }],
@@ -763,10 +811,10 @@ describe('releasePhase2 decisions', () => {
     assert.equal(drift.drifted, true);
     assert.match(drift.message, /2 commit\(s\)/);
     assert.match(drift.resolution, /Merge main into develop/);
-    assert.match(drift.resolution, /git merge origin\/main/);
+    assert.match(drift.resolution, /git merge refs\/remotes\/origin\/main/);
     assert.match(drift.resolution, /push origin develop/);
     const upstream = agent.decideDrift({ productionAhead: 1, remote: 'upstream' });
-    assert.match(upstream.resolution, /git merge upstream\/main/);
+    assert.match(upstream.resolution, /git merge refs\/remotes\/upstream\/main/);
     assert.match(upstream.resolution, /push upstream develop/);
   });
 

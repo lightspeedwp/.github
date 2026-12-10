@@ -116,7 +116,8 @@ const { releaseWorkflow } = require('./release.agent.js');
 const result = await releaseWorkflow({
   scope: 'patch', // 'patch', 'minor', or 'major'
   message: 'Bug fixes and improvements',
-  repoRoot: process.cwd(),
+  // The root of the repository being released, not the release-agent directory.
+  repoRoot: '/path/to/the/repository-being-released',
 });
 
 console.log(result);
@@ -135,6 +136,7 @@ console.log(result);
 const result = await releaseWorkflow({
   scope: 'minor',
   dryRun: true, // No commits or PRs created
+  repoRoot: '/path/to/the/repository-being-released',
 });
 ```
 
@@ -390,6 +392,7 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
   tag: {                            // null before VERSION is read; a string (vX.Y.Z) if readiness fails after it
     name: string,                   // e.g. "v1.2.4"
     commit: string | null,          // null until the merge or tag exists
+    object?: string,                // the tag object pushed, when one was
     created: boolean,
     existing: boolean,              // reported, never moved
     message: string,

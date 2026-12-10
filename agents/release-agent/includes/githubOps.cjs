@@ -341,28 +341,79 @@ function findOpenPullRequest(options = {}) {
  * @param {string} remote - Default: 'origin'
  * @param {string} [cwd]
  * @returns {string|null}
+ * @throws {Error} When the remote has more than one distinct push destination
  */
 function remoteRepo(remote = 'origin', cwd) {
+  let urls;
+  try {
+    urls = execFileSync('git', ['remote', 'get-url', '--push', '--all', remote], {
+      cwd,
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .map((url) => url.trim())
+      .filter(Boolean);
+  } catch {
+    return null;
+  }
+  const repos = urls
+    .map((url) => {
+      const match = url.match(
+        /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
+      );
+      return match ? `${match[2]}/${match[3]}` : null;
+    })
+    .filter(Boolean);
+  const distinct = [...new Set(repos.map((name) => name.toLowerCase()))];
+  if (distinct.length > 1) {
+    // git push may use any configured destination: refuse before production changes.
+    throw new Error(
+      `The '${remote}' remote has multiple push destinations (${distinct.join(', ')}); ` +
+        'configure exactly one so the release tag cannot go to an unvalidated repository.'
+    );
+  }
+  return repos[0] || null;
+}
+
+/**
+ * Web base URL of the repository a remote points at, e.g. https://github.com.
+ * Falls back to GH_REPO's host, then origin's host, then GitHub.com.
+ * @param {string} remote - Default: 'origin'
+ * @param {string} [cwd]
+ * @returns {string}
+ */
+function webBaseUrl(remote = 'origin', cwd) {
+  let host = '';
   try {
     const url = execFileSync('git', ['remote', 'get-url', '--push', remote], {
       cwd,
       encoding: 'utf8',
     }).trim();
-    const match = url.match(
-      /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
-    );
-    return match ? `${match[2]}/${match[3]}` : null;
+    const match = url.match(/^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]/i);
+    host = match ? match[1] : '';
   } catch {
-    return null;
+    // No remote URL: fall back below.
   }
+  if (!host && process.env.GH_REPO) {
+    const parts = process.env.GH_REPO.split('/');
+    if (parts.length === 3) {
+      host = parts[0];
+    }
+  }
+  if (!host) {
+    host = originParts(cwd)?.host || 'github.com';
+  }
+  return `https://${resolveApiHost(host)}`;
 }
 
 /**
  * Parse concatenated JSON values: `gh api --paginate` emits one object per page.
+ * Each page is mapped as it is parsed, so only the selected fields are kept.
  * @param {string} output
+ * @param {Function} [select] - Maps one parsed page before it is collected
  * @returns {Array}
  */
-function parseJsonPages(output) {
+function parseJsonPages(output, select = (page) => page) {
   const pages = [];
   let depth = 0;
   let start = -1;
@@ -390,7 +441,7 @@ function parseJsonPages(output) {
     } else if (ch === '}' || ch === ']') {
       depth--;
       if (depth === 0 && start !== -1) {
-        pages.push(JSON.parse(output.slice(start, i + 1)));
+        pages.push(select(JSON.parse(output.slice(start, i + 1))));
         start = -1;
       }
     }
@@ -407,17 +458,18 @@ function parseJsonPages(output) {
  */
 function getCommitChecks(sha, options = {}) {
   const opts = options.cwd ? { cwd: options.cwd } : {};
+  // Keep only the fields needed, page by page, instead of buffering whole API pages.
   const runs = parseJsonPages(
     executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/check-runs`, '--paginate'], opts) ||
-      ''
-  ).flatMap((page) => page.check_runs || []);
+      '',
+    (page) =>
+      (page.check_runs || []).map(({ name, status, conclusion }) => ({ name, status, conclusion }))
+  ).flat();
   const statuses = parseJsonPages(
-    executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/status`, '--paginate'], opts) || ''
-  ).flatMap((page) => page.statuses || []);
-  return [
-    ...runs.map((run) => ({ name: run.name, status: run.status, conclusion: run.conclusion })),
-    ...statuses.map((entry) => ({ context: entry.context, state: entry.state })),
-  ];
+    executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/status`, '--paginate'], opts) || '',
+    (page) => (page.statuses || []).map(({ context, state }) => ({ context, state }))
+  ).flat();
+  return [...runs, ...statuses];
 }
 
 /**
@@ -695,6 +747,7 @@ module.exports = {
   getCommitChecks,
   findPullRequest,
   remoteRepo,
+  webBaseUrl,
   addPRComment,
   isAuthenticated,
 };

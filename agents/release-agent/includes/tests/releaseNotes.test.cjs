@@ -52,6 +52,22 @@ describe('extractChangelogSection', () => {
     assert.equal(notes.extractChangelogSection('', '1.1.0'), null);
   });
 
+  it('keeps a shorter fence inside a longer one', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '````md',
+      '```',
+      '## Still content',
+      '```',
+      '````',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Still content/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
   it('ignores level-2 headings inside fenced code blocks', () => {
     const changelog = [
       '# Changelog',

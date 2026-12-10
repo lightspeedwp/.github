@@ -173,30 +173,44 @@ function createTag(tagName, message = '', workDir = process.cwd(), target = '') 
 }
 
 /**
- * Push one tag to a remote
+ * Push one tag to a remote and verify the pushed object.
  * @param {string} tagName
  * @param {string} remote - Default: 'origin'
  * @param {string} workDir - Working directory for git operations
- * @returns {boolean} true; throws with the git error on failure
+ * @returns {string} The pushed tag object ID
+ * @throws {Error} On a git failure or when the remote tag is not the pushed object
  */
 function pushTag(tagName, remote = 'origin', workDir = process.cwd()) {
+  // Push the validated tag object, not the mutable ref: a tag moved between
+  // validation and push cannot publish a different commit.
+  const objectId = executeGit(['rev-parse', `refs/tags/${tagName}`], workDir).trim();
   // Explicit destination, so a remote.push mapping cannot redirect the tag,
   // and no-follow-tags, so no other tag is pushed along with it.
-  executeGit(
-    ['push', '--no-follow-tags', remote, `refs/tags/${tagName}:refs/tags/${tagName}`],
-    workDir
-  );
-  return true;
+  executeGit(['push', '--no-follow-tags', remote, `${objectId}:refs/tags/${tagName}`], workDir);
+  const remoteRef = executeGit(['ls-remote', '--tags', remote], workDir)
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.split('\t'))
+    .find(([, ref]) => ref === `refs/tags/${tagName}`);
+  if (!remoteRef || remoteRef[0] !== objectId) {
+    throw new Error(
+      `The remote tag ${tagName} is ${remoteRef ? remoteRef[0] : 'missing'} after pushing ${objectId}; refusing the release.`
+    );
+  }
+  return objectId;
 }
 
 /**
- * Resolve a ref to a commit SHA
+ * Resolve a ref to a commit SHA.
  * @param {string} ref
  * @param {string} workDir - Working directory for git operations
  * @returns {string}
+ * @throws {Error} When the ref does not resolve to exactly one commit
  */
 function revParse(ref, workDir = process.cwd()) {
-  return executeGit(['rev-parse', ref], workDir);
+  // --verify: exactly one object; --end-of-options: an option-like ref is data;
+  // ^{commit}: peel tags and reject trees, blobs and paths.
+  return executeGit(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`], workDir);
 }
 
 /**

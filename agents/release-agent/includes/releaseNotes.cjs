@@ -38,14 +38,25 @@ function extractChangelogSection(changelog, version) {
   const lines = String(changelog).split(/\r?\n/);
   const section = [];
   let found = false;
-  let inFence = false;
+  let fence = null; // { char, length } of the open fenced block
 
   for (const line of lines) {
-    // Headings inside a fenced block are content, not section boundaries.
-    if (/^\s*(```|~~~)/.test(line)) {
-      inFence = !inFence;
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      // Close only on a matching fence at least as long, with no trailing content.
+      if (
+        fenceMatch &&
+        fenceMatch[1][0] === fence.char &&
+        fenceMatch[1].length >= fence.length &&
+        !fenceMatch[2].trim()
+      ) {
+        fence = null;
+      }
+    } else if (fenceMatch) {
+      fence = { char: fenceMatch[1][0], length: fenceMatch[1].length };
     }
-    const heading = !inFence && /^##\s/.test(line);
+    // Headings inside a fenced block are content, not section boundaries.
+    const heading = !fence && /^##\s/.test(line);
     // Any level-2 heading ends the section, including "## Contributors" and "## Reference".
     if (found && heading) break;
     if (heading) {
@@ -70,12 +81,17 @@ function extractChangelogSection(changelog, version) {
 /**
  * Compare link for a release, or an empty string when the repository is unknown.
  * Without a previous tag GitHub compares the tag with the default branch.
- * @param {Object} options - { repo, previousTag, tag }
+ * @param {Object} options - { repo, previousTag, tag, webBaseUrl }
  * @returns {string}
  */
-function buildCompareLink({ repo = '', previousTag = '', tag = '' } = {}) {
+function buildCompareLink({
+  repo = '',
+  previousTag = '',
+  tag = '',
+  webBaseUrl = 'https://github.com',
+} = {}) {
   if (!repo || !tag) return '';
-  const base = `https://github.com/${repo}`;
+  const base = `${String(webBaseUrl).replace(/\/+$/, '')}/${repo}`;
   const to = encodeURIComponent(tag);
   return previousTag
     ? `${base}/compare/${encodeURIComponent(previousTag)}...${to}`
@@ -159,6 +175,7 @@ function condenseReleaseNotes(body, options = {}) {
  * @param {string} [options.tag] - Tag name (default: v<version>)
  * @param {string} [options.repo] - owner/name for links
  * @param {string} [options.previousTag] - Compare base
+ * @param {string} [options.webBaseUrl='https://github.com'] - Web base of the repository host
  * @param {number} [options.limit] - Body limit (default: GitHub's 125,000)
  * @returns {Object} { body, condensed, originalLength, length, compareLink, sectionFound }
  */
@@ -169,12 +186,14 @@ function compileReleaseNotes(options = {}) {
     tag = `v${plainVersion(version)}`,
     repo = '',
     previousTag = '',
+    webBaseUrl = 'https://github.com',
     limit = GITHUB_RELEASE_BODY_LIMIT,
   } = options;
 
   const section = extractChangelogSection(changelog, version);
-  const compareLink = buildCompareLink({ repo, previousTag, tag });
-  const fullChangelogUrl = repo ? `https://github.com/${repo}/blob/HEAD/CHANGELOG.md` : '';
+  const compareLink = buildCompareLink({ repo, previousTag, tag, webBaseUrl });
+  const webBase = String(webBaseUrl).replace(/\/+$/, '');
+  const fullChangelogUrl = repo ? `${webBase}/${repo}/blob/HEAD/CHANGELOG.md` : '';
 
   const parts = [`## ${tag}`];
   parts.push(section || `No changelog section found for ${plainVersion(version)}.`);

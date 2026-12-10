@@ -370,6 +370,9 @@ function decidePhase2Readiness({ pr, version, repoVersion, integrationChecks } =
       errors.push(`The Phase 1 release PR #${pr.number} is not merged (state: ${pr.state}).`);
     }
     if (integrationChecks === undefined) {
+      if (!((pr && pr.statusCheckRollup) || []).length) {
+        errors.push('No CI results were found for the release head; cannot confirm it is green.');
+      }
       if (checks.fail.length) {
         errors.push(`CI is red on the release head: ${checks.fail.join(', ')}.`);
       }
@@ -442,7 +445,7 @@ function decideDrift({
     message: `${productionBranch} has ${productionAhead} commit(s) that ${integrationBranch} does not${listed}.`,
     resolution:
       `Merge ${productionBranch} into ${integrationBranch} (git checkout ${integrationBranch} && ` +
-      `git merge ${remote}/${productionBranch}), resolve any conflicts, ` +
+      `git merge refs/remotes/${remote}/${productionBranch}), resolve any conflicts, ` +
       `push ${remote} ${integrationBranch}, ` +
       'then run Phase 2 again. Do not tag or release until both branches agree.',
   };
@@ -792,9 +795,11 @@ async function releasePhase2(options = {}) {
         : [];
     // A merged production PR whose merge commit is the production head may
     // explain the drift, but only when that merge is this promotion: its
-    // integration parent must be the validated revision and its production
-    // parent must be an ancestor of it. Otherwise drift is still refused.
+    // production parent must be an ancestor of the validated revision and its
+    // integration parent must be a recorded revision of it (the release
+    // version). Otherwise drift is still refused.
     let promotionHead = '';
+    let promotionRevision = '';
     if (
       productionPr &&
       (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
@@ -813,17 +818,25 @@ async function releasePhase2(options = {}) {
       } catch {
         parents = [];
       }
-      let productionParentOk = false;
-      if (parents[0]) {
+      const isAncestor = (ancestor) => {
+        if (!ancestor) return false;
         try {
-          git.executeGit(['merge-base', '--is-ancestor', parents[0], integrationSha], repoRoot);
-          productionParentOk = true;
+          git.executeGit(['merge-base', '--is-ancestor', ancestor, integrationSha], repoRoot);
+          return true;
         } catch {
-          productionParentOk = false;
+          return false;
         }
-      }
-      if (productionParentOk && parents[1] === integrationSha) {
+      };
+      // The recorded integration parent carries the version being released;
+      // newer integration commits stay out of this retried release.
+      const recordedVersion = parents[1] ? readVersionAt(git, parents[1], repoRoot) : null;
+      if (
+        isAncestor(parents[0]) &&
+        isAncestor(parents[1]) &&
+        releaseNotes.plainVersion(recordedVersion || '') === version
+      ) {
         promotionHead = candidate;
+        promotionRevision = parents[1];
       }
     }
     result.drift = decideDrift({
@@ -836,9 +849,11 @@ async function releasePhase2(options = {}) {
     if (result.drift.drifted) {
       throw new Error(`${result.drift.message} ${result.drift.resolution}`);
     }
+    // Settle the drift step before recording the recovered promotion.
+    completeLastStep(result.steps);
     if (promotionHead) {
       step(
-        `PR #${productionPr.number} already promoted ${integrationSha} as ${promotionHead}`,
+        `PR #${productionPr.number} already promoted ${promotionRevision} as ${promotionHead}`,
         'complete'
       );
     }
@@ -847,7 +862,6 @@ async function releasePhase2(options = {}) {
         .executeGit(['rev-list', '--count', `${productionHead}..${integrationSha}`], repoRoot)
         .trim() || 0
     );
-    completeLastStep(result.steps);
 
     // A missing changelog section must stop the release before production changes.
     let integrationChangelog = '';
@@ -881,10 +895,10 @@ async function releasePhase2(options = {}) {
     // create: refuse before production changes. When production already contains
     // the revision, the final tag decision below handles retries instead.
     const preMergeLocalTag = git.tagExists(result.tag, repoRoot)
-      ? git.revParse(`refs/tags/${result.tag}^{commit}`, repoRoot)
+      ? git.revParse(`refs/tags/${result.tag}`, repoRoot)
       : null;
     const preMergeRemoteTag = git.remoteTagCommit(result.tag, remote, repoRoot);
-    if (commitsToPromote > 0 && (preMergeLocalTag || preMergeRemoteTag)) {
+    if (!promotionHead && commitsToPromote > 0 && (preMergeLocalTag || preMergeRemoteTag)) {
       throw new Error(
         `Tag ${result.tag} already exists at ${preMergeLocalTag || preMergeRemoteTag} but this ` +
           'run would create a new production merge commit; refusing to merge production ' +
@@ -917,7 +931,7 @@ async function releasePhase2(options = {}) {
       productionPr &&
       (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
         Boolean(productionPr.mergedAt));
-    if (productionMerged && commitsToPromote > 0) {
+    if (productionMerged && commitsToPromote > 0 && !promotionHead) {
       throw new Error(
         `PR #${productionPr.number} is already merged but ${integrationBranch} has ` +
           `${commitsToPromote} commit(s) ${productionBranch} does not; it is not this release's ` +
@@ -1107,6 +1121,8 @@ async function releasePhase2(options = {}) {
       tag: result.tag,
       repo: repoSlug,
       previousTag,
+      // The selected repository's web base (GHES hosts included); default GitHub.com.
+      webBaseUrl: typeof gh.webBaseUrl === 'function' ? gh.webBaseUrl(remote, repoRoot) : undefined,
     });
     if (!notes.sectionFound) {
       throw new Error(
@@ -1126,7 +1142,7 @@ async function releasePhase2(options = {}) {
     // 6. Annotated tag on the production merge commit; an existing tag is never moved
     step(`Create annotated tag ${result.tag}`);
     const localTagCommit = git.tagExists(result.tag, repoRoot)
-      ? git.revParse(`refs/tags/${result.tag}^{commit}`, repoRoot)
+      ? git.revParse(`refs/tags/${result.tag}`, repoRoot)
       : null;
     // The remote's peeled target and annotation status decide reuse or refusal.
     const remoteTag = git.remoteTagInfo(result.tag, remote, repoRoot);
@@ -1193,7 +1209,8 @@ async function releasePhase2(options = {}) {
           // Record the creation immediately: a later push failure must not hide it.
           result.tag.created = true;
         }
-        git.pushTag(result.tag.name, remote, repoRoot);
+        const pushedObject = git.pushTag(result.tag.name, remote, repoRoot);
+        result.tag.object = pushedObject;
         completeLastStep(result.steps);
       }
     } else {
@@ -1280,6 +1297,9 @@ async function releasePhase2(options = {}) {
         `Would publish release ${result.tag.name} with ${result.releaseNotes.length}-character notes`
       );
     } else {
+      // A SemVer pre-release component (1.2.0-rc.1) marks the GitHub release
+      // as a pre-release; build metadata (1.2.0+build.1) does not.
+      const prerelease = version.split('+')[0].includes('-');
       result.release = gh.createGitHubRelease(
         {
           tag: result.tag.name,
@@ -1287,6 +1307,7 @@ async function releasePhase2(options = {}) {
           body: result.releaseNotes.body,
           // The tag is pushed already: fail instead of creating another.
           verifyTag: true,
+          prerelease,
         },
         { cwd: repoRoot }
       );
