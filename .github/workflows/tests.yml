@@ -155,6 +155,16 @@ jobs:
             exit 1
           fi
 
+      - name: Run the theme-validation Vitest suites
+        # The wordpress-theme-validation validator has its own Vitest runner
+        # (test:wordpress-theme-validation in package.json). Jest excludes its files.
+        if: matrix.target == 'head' && needs.scope.outputs.mode != 'prose'
+        run: |
+          if ! npm run test:wordpress-theme-validation; then
+            echo "::error::The theme-validation Vitest suites failed."
+            exit 1
+          fi
+
       - name: Run the node:test suites
         # CommonJS suites that Jest cannot run (see test:cjs-node in package.json). They are not
         # part of the head and base comparison, so only head runs them, and they pass as a set.
