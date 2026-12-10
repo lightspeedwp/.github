@@ -349,6 +349,24 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('refuses a Phase 1 PR that did not introduce the release version', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('version-inherited');
+    // A later merge commit whose base already carried 1.1.0.
+    fs.appendFileSync(path.join(root, 'README.md'), 'later\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: later'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const inherited = git(['rev-parse', 'develop'], root);
+
+    await withEnv({ GH_PHASE1_MERGE: inherited }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
   it('refuses when VERSION does not match the version being released', async () => {
     const { root } = makeReleaseRepo('version-mismatch');
     const result = await agent.releasePhase2({

@@ -84,6 +84,18 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /Boundary/);
   });
 
+  it('keeps comment markers inside inline code spans', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      'Use `<!-- marker -->` in templates.',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /`<!-- marker -->`/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
   it('keeps a shorter fence inside a longer one', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',

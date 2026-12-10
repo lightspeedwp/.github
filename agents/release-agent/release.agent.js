@@ -933,6 +933,13 @@ async function releasePhase2(options = {}) {
             `${mergeVersion || 'missing'} but the version being released is ${version}.`
         );
       }
+      // The supplied PR must have introduced it, not inherited it from its base.
+      const baseVersion = readVersionAt(git, `${mergeOid}^1`, repoRoot);
+      if (releaseNotes.plainVersion(baseVersion || '') === version) {
+        throw new Error(
+          `Phase 1 PR #${prNumber} did not introduce VERSION ${version}: its base already had it.`
+        );
+      }
     }
     const integrationChecks = gh.getCommitChecks(readinessSha, { cwd: repoRoot });
     const readiness = decidePhase2Readiness({
@@ -1497,6 +1504,8 @@ async function releasePhase2(options = {}) {
         }
         const pushedObject = git.pushTag(result.tag.name, remote, repoRoot);
         result.tag.object = pushedObject;
+        // Report the commit the pushed tag actually carries.
+        result.tag.commit = git.revParse(`refs/tags/${result.tag.name}`, repoRoot);
         completeLastStep(result.steps);
       }
     } else {
@@ -1610,6 +1619,15 @@ async function releasePhase2(options = {}) {
         },
         { cwd: repoRoot }
       );
+      // verifyTag/target cannot pin an existing tag: confirm it after creation.
+      const publishedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
+      if (!publishedTag || publishedTag.commit !== mergeSha) {
+        throw new Error(
+          `The release ${result.tag.name} was created but its remote tag ` +
+            `${publishedTag ? `points at ${publishedTag.commit}` : 'is missing'}, not ${mergeSha}; ` +
+            'check it on GitHub.'
+        );
+      }
       completeLastStep(result.steps);
     }
 

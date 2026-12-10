@@ -90,6 +90,18 @@ function stripHtmlComments(text) {
         rest = '';
       } else {
         const start = rest.indexOf('<!--');
+        const tick = rest.match(/`+/);
+        if (tick && (start === -1 || tick.index < start)) {
+          const run = tick[0];
+          const close = rest.indexOf(run, tick.index + run.length);
+          if (close !== -1) {
+            // Inline code span: markers inside it are literal.
+            const end = close + run.length;
+            visible += rest.slice(0, end);
+            rest = rest.slice(end);
+            continue;
+          }
+        }
         if (start === -1) {
           visible += rest;
           fence = nextFence(fence, rest);
