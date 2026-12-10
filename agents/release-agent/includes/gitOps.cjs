@@ -187,7 +187,7 @@ function pushTag(tagName, remote = 'origin', workDir = process.cwd()) {
   // Explicit destination, so a remote.push mapping cannot redirect the tag,
   // and no-follow-tags, so no other tag is pushed along with it.
   executeGit(['push', '--no-follow-tags', remote, `${objectId}:refs/tags/${tagName}`], workDir);
-  const remoteRef = executeGit(['ls-remote', '--tags', remote], workDir)
+  const remoteRef = executeGit(['ls-remote', '--tags', remote, `refs/tags/${tagName}`], workDir)
     .split('\n')
     .filter(Boolean)
     .map((line) => line.split('\t'))
@@ -261,8 +261,11 @@ function remoteTagExists(tagName, remote = 'origin', workDir = process.cwd()) {
  * @throws {Error} On authentication or transport failures (only an absent ref is null)
  */
 function remoteTagInfo(tagName, remote = 'origin', workDir = process.cwd()) {
-  // No ref pattern: only the full listing includes the peeled "^{}" line for annotated tags.
-  const output = executeGit(['ls-remote', '--tags', remote], workDir);
+  // Exact patterns for the tag and its peeled ref: no other tag is listed.
+  const output = executeGit(
+    ['ls-remote', '--tags', remote, `refs/tags/${tagName}`, `refs/tags/${tagName}^{}`],
+    workDir
+  );
   const refs = output
     .split('\n')
     .filter(Boolean)

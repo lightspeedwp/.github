@@ -497,7 +497,12 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'develop'], root);
     git(['tag', '-a', 'v1.1.0', '-m', 'local only'], root);
 
-    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
     assert.equal(result.status, 'success', result.message);
     assert.equal(result.tag.existing, true);
     assert.equal(result.tag.created, false);
@@ -521,12 +526,18 @@ describe('releasePhase2', () => {
       repoRoot: root,
       prNumber: 10,
       repo: 'o/r',
+      productionPrNumber: 11,
       dryRun: true,
     });
     assert.equal(preview.status, 'failed');
     assert.match(preview.message, /lightweight commit/);
 
-    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
     assert.equal(result.status, 'failed');
     assert.match(result.message, /lightweight commit/);
     assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
@@ -630,11 +641,50 @@ describe('releasePhase2', () => {
     resetGhLog();
     const { root } = makeReleaseRepo('delete-on-merge');
     await withEnv({ GH_DELETE_BRANCH_ON_MERGE: '1', GH_BRANCH_PROTECTED: 'false' }, async () => {
+      // The preview refuses too, not only the live merge.
+      const preview = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        dryRun: true,
+      });
+      assert.equal(preview.status, 'failed');
+      assert.match(preview.message, /could be deleted/);
+
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'failed');
       assert.match(result.message, /could be deleted/);
     });
     assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('ignores local replacement objects when reading the release', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('replace-objects');
+    const releaseHead = git(['rev-parse', 'develop'], root);
+    // A replacement commit whose tree has no 1.1.0 changelog section.
+    fs.writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'chore: replacement'], root);
+    git(['replace', releaseHead, git(['rev-parse', 'HEAD'], root)], root);
+    try {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+    } finally {
+      git(['replace', '-d', releaseHead], root);
+    }
+  });
+
+  it('refuses a local-only tag without a verified production merge', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('local-tag-no-promotion');
+    // main fast-forwards to develop: nothing to promote, no production PR.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'local only'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /exists only locally/);
+    assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
   });
 
   it('refuses a remote with more than one push destination', async () => {

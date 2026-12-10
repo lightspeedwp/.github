@@ -64,7 +64,7 @@ Plain-text alternative: Phase 1 bumps `VERSION` on a release branch and merges i
 - **Changelog validation ([`.github/workflows/changelog-unified.yml`](../.github/workflows/changelog-unified.yml))**
   - Runs on pull requests targeting `develop` and `main` to ensure:
     - `CHANGELOG.md` conforms to `changelog.schema.json`.
-    - Unreleased section exists and is populated.
+    - Unreleased section exists; it may be empty right after a release rollover.
 - **Release execution is manual**: no active workflow invokes the release agent. ([`release-agent-tests.yml`](../.github/workflows/release-agent-tests.yml) only runs its tests.)
   - Phase 1: `releaseWorkflow({ baseBranch: 'develop' })` on a checked-out release branch, then the release PR is merged by a maintainer.
   - Phase 2 after the Phase 1 PR merges: `releasePhase2({ prNumber, integrationBranch, productionBranch })`; see the example in `agents/release-agent/README.md`.

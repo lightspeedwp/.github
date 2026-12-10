@@ -150,7 +150,8 @@ function condenseReleaseNotes(body, options = {}) {
     if (inside || isFenceLine) continue;
     // Classify the original line, so indented code is not structure.
     const heading = line.match(/^ {0,3}#{2,4}\s/);
-    const item = line.match(/^( *)[-*]\s+/);
+    // Ordered items (1. Enable the setting) are list items too.
+    const item = line.match(/^( *)(?:[-*]|\d+[.)])\s+/);
     const trimmed = line.trim();
     if (heading) {
       kept.push(trimmed);

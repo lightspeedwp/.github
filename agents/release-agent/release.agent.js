@@ -412,15 +412,31 @@ function decidePhase2Readiness({ pr, version, repoVersion, integrationChecks } =
  * @returns {string|null}
  */
 function readVersionAt(git, sha, repoRoot) {
+  let commit;
+  try {
+    commit = git.revParse(sha, repoRoot);
+  } catch (error) {
+    throw new Error(`Could not resolve ${sha} to read VERSION: ${error.message}`, { cause: error });
+  }
+  const revision = `${commit}:VERSION`;
+  try {
+    git.executeGit(['--no-replace-objects', 'cat-file', '-e', revision], repoRoot);
+  } catch (error) {
+    // A missing path is confirmed absence; any other git failure is not.
+    if (/does not exist in/i.test(error.message)) {
+      return null;
+    }
+    throw new Error(`Could not check VERSION at ${sha}: ${error.message}`, { cause: error });
+  }
   try {
     return (
       git
-        .executeGit(['show', `${sha}:VERSION`], repoRoot)
+        .executeGit(['--no-replace-objects', 'show', revision], repoRoot)
         .trim()
         .replace(/^v/i, '') || null
     );
-  } catch {
-    return null;
+  } catch (error) {
+    throw new Error(`Could not read VERSION at ${sha}: ${error.message}`, { cause: error });
   }
 }
 
@@ -573,7 +589,10 @@ function compareSemVer(a, b) {
 function isAncestor(git, ancestor, descendant, repoRoot) {
   if (!ancestor || !descendant) return false;
   try {
-    git.executeGit(['merge-base', '--is-ancestor', ancestor, descendant], repoRoot);
+    git.executeGit(
+      ['--no-replace-objects', 'merge-base', '--is-ancestor', ancestor, descendant],
+      repoRoot
+    );
     return true;
   } catch {
     return false;
@@ -598,7 +617,10 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
     try {
       return (
         git
-          .executeGit(['tag', '--merged', ref, '--sort=-v:refname'], repoRoot)
+          .executeGit(
+            ['--no-replace-objects', 'tag', '--merged', ref, '--sort=-v:refname'],
+            repoRoot
+          )
           .split('\n')
           .map((tag) => tag.trim())
           .find(versionLike) || ''
@@ -613,33 +635,31 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
   let listed = false;
   let unverified = '';
   try {
+    // --refs halves the listing (no peeled duplicates) and maxBuffer bounds it;
+    // cat-file and merge-base peel a tag object to its commit below.
     const lines = git
-      .executeGit(['ls-remote', '--tags', remote], repoRoot)
+      .executeGit(['--no-replace-objects', 'ls-remote', '--tags', '--refs', remote], repoRoot, {
+        maxBuffer: 64 * 1024 * 1024,
+      })
       .split('\n')
       .filter(Boolean);
     listed = true;
     const direct = new Map();
-    const peeled = new Map();
     for (const line of lines) {
       const [sha, tagRef] = line.split('\t');
-      if (!tagRef || !tagRef.startsWith('refs/tags/')) {
-        continue;
-      }
-      if (tagRef.endsWith('^{}')) {
-        peeled.set(tagRef.slice('refs/tags/'.length, -3), sha);
-      } else {
+      if (tagRef && tagRef.startsWith('refs/tags/')) {
         direct.set(tagRef.slice('refs/tags/'.length), sha);
       }
     }
     // Newest first, by full SemVer precedence (pre-releases included).
     const tags = [...direct.keys()].filter(versionLike).sort((a, b) => compareSemVer(b, a));
     for (const tag of tags) {
-      // Peeled target for annotated tags, so the commit is compared, not the tag object.
-      const sha = peeled.get(tag) || direct.get(tag);
+      // cat-file and merge-base peel an annotated tag object to its commit.
+      const sha = direct.get(tag);
       try {
         // Production was fetched, so a tag on its history is already present locally.
-        git.executeGit(['cat-file', '-e', `${sha}^{commit}`], repoRoot);
-        git.executeGit(['merge-base', '--is-ancestor', sha, ref], repoRoot);
+        git.executeGit(['--no-replace-objects', 'cat-file', '-e', `${sha}^{commit}`], repoRoot);
+        git.executeGit(['--no-replace-objects', 'merge-base', '--is-ancestor', sha, ref], repoRoot);
         return tag;
       } catch {
         // Not reachable from production, or its commit is not available: try the next.
@@ -653,7 +673,9 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
     let shallow = false;
     try {
       shallow =
-        git.executeGit(['rev-parse', '--is-shallow-repository'], repoRoot).trim() === 'true';
+        git
+          .executeGit(['--no-replace-objects', 'rev-parse', '--is-shallow-repository'], repoRoot)
+          .trim() === 'true';
     } catch {
       // Unknown history depth: treat it as complete.
     }
@@ -786,7 +808,10 @@ async function releasePhase2(options = {}) {
         );
       }
       try {
-        git.executeGit(['cat-file', '-e', `${mergeOid}^{commit}`], repoRoot);
+        git.executeGit(
+          ['--no-replace-objects', 'cat-file', '-e', `${mergeOid}^{commit}`],
+          repoRoot
+        );
       } catch {
         // Without the merge commit, ancestry cannot be verified: stop instead
         // of promoting the integration head unverified.
@@ -796,7 +821,10 @@ async function releasePhase2(options = {}) {
         );
       }
       try {
-        git.executeGit(['merge-base', '--is-ancestor', mergeOid, integrationSha], repoRoot);
+        git.executeGit(
+          ['--no-replace-objects', 'merge-base', '--is-ancestor', mergeOid, integrationSha],
+          repoRoot
+        );
       } catch {
         throw new Error(
           `Phase 1 PR #${prNumber} merge commit ${mergeOid} is not part of ` +
@@ -853,12 +881,15 @@ async function releasePhase2(options = {}) {
     // The range starts from the validated integration head, not the live ref.
     const range = `${integrationSha}..${productionHead}`;
     const productionAhead = Number(
-      git.executeGit(['rev-list', '--count', range], repoRoot).trim() || 0
+      git.executeGit(['--no-replace-objects', 'rev-list', '--count', range], repoRoot).trim() || 0
     );
     const driftCommits =
       productionAhead > 0
         ? git
-            .executeGit(['log', '--oneline', '--no-decorate', '-n', '5', range], repoRoot)
+            .executeGit(
+              ['--no-replace-objects', 'log', '--oneline', '--no-decorate', '-n', '5', range],
+              repoRoot
+            )
             .split('\n')
             .filter(Boolean)
         : [];
@@ -882,7 +913,10 @@ async function releasePhase2(options = {}) {
       let parents = [];
       try {
         parents = git
-          .executeGit(['rev-list', '--parents', '-n', '1', candidate], repoRoot)
+          .executeGit(
+            ['--no-replace-objects', 'rev-list', '--parents', '-n', '1', candidate],
+            repoRoot
+          )
           .trim()
           .split(/\s+/)
           .slice(1);
@@ -950,17 +984,27 @@ async function releasePhase2(options = {}) {
     }
     const commitsToPromote = Number(
       git
-        .executeGit(['rev-list', '--count', `${productionHead}..${integrationSha}`], repoRoot)
+        .executeGit(
+          ['--no-replace-objects', 'rev-list', '--count', `${productionHead}..${integrationSha}`],
+          repoRoot
+        )
         .trim() || 0
     );
 
     // A missing changelog section must stop the release before production changes.
     let integrationChangelog = '';
     try {
-      git.executeGit(['cat-file', '-e', `${integrationSha}:CHANGELOG.md`], repoRoot);
-      integrationChangelog = git.executeGit(['show', `${integrationSha}:CHANGELOG.md`], repoRoot, {
-        maxBuffer: 64 * 1024 * 1024,
-      });
+      git.executeGit(
+        ['--no-replace-objects', 'cat-file', '-e', `${integrationSha}:CHANGELOG.md`],
+        repoRoot
+      );
+      integrationChangelog = git.executeGit(
+        ['--no-replace-objects', 'show', `${integrationSha}:CHANGELOG.md`],
+        repoRoot,
+        {
+          maxBuffer: 64 * 1024 * 1024,
+        }
+      );
     } catch {
       // Absent file: the section cannot exist.
     }
@@ -988,6 +1032,21 @@ async function releasePhase2(options = {}) {
           'run would create a new production merge commit; refusing to merge production ' +
           'until the tag is removed or moved.'
       );
+    }
+    // The repository setting can delete the head branch even without --delete-branch.
+    if (
+      commitsToPromote > 0 &&
+      !promotionRecovered &&
+      typeof gh.getBranchMergeSafety === 'function'
+    ) {
+      const safety = gh.getBranchMergeSafety(integrationBranch, { cwd: repoRoot });
+      if (safety.deleteOnMerge && !safety.protectedBranch) {
+        throw new Error(
+          `${integrationBranch} could be deleted when the production PR merges: ` +
+            'delete_branch_on_merge is enabled and the branch is not protected. ' +
+            'Protect the branch or disable the setting first.'
+        );
+      }
     }
 
     // 4. Merge integration into production: merge commit, keep the branch
@@ -1095,17 +1154,6 @@ async function releasePhase2(options = {}) {
               `not ${integrationBranch} → ${productionBranch}; refusing to merge it.`
           );
         }
-        // The repository setting can delete the head branch even without --delete-branch.
-        if (typeof gh.getBranchMergeSafety === 'function') {
-          const safety = gh.getBranchMergeSafety(integrationBranch, { cwd: repoRoot });
-          if (safety.deleteOnMerge && !safety.protectedBranch) {
-            throw new Error(
-              `${integrationBranch} could be deleted when the production PR merges: ` +
-                'delete_branch_on_merge is enabled and the branch is not protected. ' +
-                'Protect the branch or disable the setting first.'
-            );
-          }
-        }
         gh.mergePullRequest(productionPr.number, {
           method: 'merge',
           deleteAfter: false,
@@ -1131,6 +1179,9 @@ async function releasePhase2(options = {}) {
         'complete',
         `Production PR #${productionPr.number} is already merged`
       );
+    } else if (dryRun && commitsToPromote > 0) {
+      // A merge is planned but no PR exists yet: its step stays pending.
+      finishLastStep(result.steps, 'pending');
     } else {
       completeLastStep(result.steps);
     }
@@ -1153,7 +1204,10 @@ async function releasePhase2(options = {}) {
     }
     if (mergeSha) {
       try {
-        git.executeGit(['cat-file', '-e', `${mergeSha}^{commit}`], repoRoot);
+        git.executeGit(
+          ['--no-replace-objects', 'cat-file', '-e', `${mergeSha}^{commit}`],
+          repoRoot
+        );
       } catch {
         throw new Error(
           `The production merge commit ${mergeSha} is not in this checkout; fetch ${productionBranch} and retry.`
@@ -1161,7 +1215,10 @@ async function releasePhase2(options = {}) {
       }
       // Also for a recovered commit: production may have advanced or dropped it.
       try {
-        git.executeGit(['merge-base', '--is-ancestor', mergeSha, productionSha], repoRoot);
+        git.executeGit(
+          ['--no-replace-objects', 'merge-base', '--is-ancestor', mergeSha, productionSha],
+          repoRoot
+        );
       } catch {
         throw new Error(
           `The production merge commit ${mergeSha} is not contained in ${productionBranch} ` +
@@ -1172,7 +1229,10 @@ async function releasePhase2(options = {}) {
         // The merge must have joined exactly the validated heads, even when
         // branch protection required the branches to be up to date.
         const parents = git
-          .executeGit(['rev-list', '--parents', '-n', '1', mergeSha], repoRoot)
+          .executeGit(
+            ['--no-replace-objects', 'rev-list', '--parents', '-n', '1', mergeSha],
+            repoRoot
+          )
           .trim()
           .split(/\s+/)
           .slice(1);
@@ -1199,7 +1259,10 @@ async function releasePhase2(options = {}) {
     let changelog = '';
     let hasChangelog = false;
     try {
-      git.executeGit(['cat-file', '-e', `${releaseRevision}:CHANGELOG.md`], repoRoot);
+      git.executeGit(
+        ['--no-replace-objects', 'cat-file', '-e', `${releaseRevision}:CHANGELOG.md`],
+        repoRoot
+      );
       hasChangelog = true;
     } catch {
       // Only a missing CHANGELOG.md at that revision is an absent section.
@@ -1207,9 +1270,13 @@ async function releasePhase2(options = {}) {
     }
     if (hasChangelog) {
       // A large changelog exceeds Node's 1 MiB execFileSync default.
-      changelog = git.executeGit(['show', `${releaseRevision}:CHANGELOG.md`], repoRoot, {
-        maxBuffer: 64 * 1024 * 1024,
-      });
+      changelog = git.executeGit(
+        ['--no-replace-objects', 'show', `${releaseRevision}:CHANGELOG.md`],
+        repoRoot,
+        {
+          maxBuffer: 64 * 1024 * 1024,
+        }
+      );
     }
     // Links belong to the repository that receives the release (the selected
     // remote), not to origin, which may be a fork. An explicit repo wins.
@@ -1256,10 +1323,13 @@ async function releasePhase2(options = {}) {
             : `Tag ${result.tag} will be created on the merge commit after the merge.`,
       };
     } else {
-      if (!productionPr && commitsToPromote === 0 && !localTagCommit && !remoteTagCommit) {
+      if (!productionPr && !promotionRecovered && commitsToPromote === 0 && !remoteTagCommit) {
         throw new Error(
-          'No production PR could be recovered for this release and no tag exists; ' +
-            'pass productionPrNumber to identify the merge commit.'
+          localTagCommit
+            ? `Tag ${result.tag} exists only locally and no production PR verifies the promotion; ` +
+                'pass productionPrNumber or remove the tag.'
+            : 'No production PR could be recovered for this release and no tag exists; ' +
+                'pass productionPrNumber to identify the merge commit.'
         );
       }
       tagDecision = decideTagAction({
@@ -1287,7 +1357,10 @@ async function releasePhase2(options = {}) {
         // A push-only retry may reuse an annotated tag left by a failed push;
         // a lightweight tag is refused rather than pushed or moved.
         const type = git
-          .executeGit(['cat-file', '-t', `refs/tags/${result.tag.name}`], repoRoot)
+          .executeGit(
+            ['--no-replace-objects', 'cat-file', '-t', `refs/tags/${result.tag.name}`],
+            repoRoot
+          )
           .trim();
         if (type !== 'tag') {
           throw new Error(
