@@ -770,26 +770,38 @@ async function releasePhase2(options = {}) {
     }
     const prMerged =
       pr && (String(pr.state || '').toUpperCase() === 'MERGED' || Boolean(pr.mergedAt));
-    if (prMerged && pr.mergeCommit && pr.mergeCommit.oid) {
+    if (prMerged) {
+      const mergeOid = pr.mergeCommit && pr.mergeCommit.oid;
+      if (!mergeOid) {
+        throw new Error(
+          `Phase 1 PR #${prNumber} has no confirmed merge commit; cannot verify it belongs to this promotion.`
+        );
+      }
       try {
-        git.executeGit(['cat-file', '-e', `${pr.mergeCommit.oid}^{commit}`], repoRoot);
+        git.executeGit(['cat-file', '-e', `${mergeOid}^{commit}`], repoRoot);
       } catch {
         // Without the merge commit, ancestry cannot be verified: stop instead
         // of promoting the integration head unverified.
         throw new Error(
-          `Phase 1 PR #${prNumber} merge commit ${pr.mergeCommit.oid} is not in this checkout; ` +
+          `Phase 1 PR #${prNumber} merge commit ${mergeOid} is not in this checkout; ` +
             `fetch ${integrationBranch} with its full history and retry.`
         );
       }
       try {
-        git.executeGit(
-          ['merge-base', '--is-ancestor', pr.mergeCommit.oid, integrationSha],
-          repoRoot
-        );
+        git.executeGit(['merge-base', '--is-ancestor', mergeOid, integrationSha], repoRoot);
       } catch {
         throw new Error(
-          `Phase 1 PR #${prNumber} merge commit ${pr.mergeCommit.oid} is not part of ` +
+          `Phase 1 PR #${prNumber} merge commit ${mergeOid} is not part of ` +
             `${integrationBranch} (${integrationSha}); the PR does not belong to this promotion.`
+        );
+      }
+      // The merge commit must carry this release's version. Ancestry (not
+      // equality) stays the check, so a later notes commit can still pass.
+      const mergeVersion = readVersionAt(git, mergeOid, repoRoot);
+      if (releaseNotes.plainVersion(mergeVersion || '') !== version) {
+        throw new Error(
+          `Phase 1 PR #${prNumber} merge commit ${mergeOid}: VERSION is ` +
+            `${mergeVersion || 'missing'} but the version being released is ${version}.`
         );
       }
     }
@@ -849,12 +861,14 @@ async function releasePhase2(options = {}) {
     // version). Otherwise drift is still refused.
     let promotionHead = '';
     let promotionRevision = '';
+    let promotionRecovered = false;
+    let promotionInvalid = '';
     if (
       productionPr &&
       (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
         Boolean(productionPr.mergedAt)) &&
       productionPr.mergeCommit &&
-      productionPr.mergeCommit.oid === productionHead
+      productionPr.mergeCommit.oid
     ) {
       const candidate = productionPr.mergeCommit.oid;
       let parents = [];
@@ -879,17 +893,29 @@ async function releasePhase2(options = {}) {
         !recoveredChecks.pending.length &&
         !recoveredChecks.fail.length &&
         recoveredChecks.pass.length > 0;
-      if (
+      const valid =
         // Production's parent must be contained in integration's parent, or
         // the promotion brought commits integration never had.
         isAncestor(git, parents[0], parents[1], repoRoot) &&
         isAncestor(git, parents[1], integrationSha, repoRoot) &&
         releaseNotes.plainVersion(recordedVersion || '') === version &&
         recoveredCiGreen &&
-        (!phase1Merge || isAncestor(git, phase1Merge, parents[1], repoRoot))
-      ) {
-        promotionHead = candidate;
+        (!phase1Merge || isAncestor(git, phase1Merge, parents[1], repoRoot));
+      if (valid) {
+        promotionRecovered = true;
         promotionRevision = parents[1];
+        // Only this exact head explains production drift.
+        if (candidate === productionHead) {
+          promotionHead = candidate;
+        }
+      } else {
+        promotionInvalid =
+          `The recovered production merge ${candidate} for PR #${productionPr.number} failed ` +
+          'validation (parents, VERSION, CI or Phase 1 ancestry); refusing to tag it.';
+        if (candidate !== productionHead) {
+          // Not this head: drift cannot explain it, so stop now.
+          throw new Error(promotionInvalid);
+        }
       }
     }
     result.drift = decideDrift({
@@ -902,11 +928,15 @@ async function releasePhase2(options = {}) {
     if (result.drift.drifted) {
       throw new Error(`${result.drift.message} ${result.drift.resolution}`);
     }
+    // Even with no drift, an unvalidated recovered merge is never tagged.
+    if (promotionInvalid) {
+      throw new Error(promotionInvalid);
+    }
     // Settle the drift step before recording the recovered promotion.
     completeLastStep(result.steps);
-    if (promotionHead) {
+    if (promotionRecovered) {
       step(
-        `PR #${productionPr.number} already promoted ${promotionRevision} as ${promotionHead}`,
+        `PR #${productionPr.number} already promoted ${promotionRevision} as ${productionPr.mergeCommit.oid}`,
         'complete'
       );
     }
@@ -935,29 +965,15 @@ async function releasePhase2(options = {}) {
     // Resolve the compare base against the checked production head before any
     // production change: missing tag history must stop the release here.
     const previousTag =
-      requestedPreviousTag ||
-      latestVersionTag(
-        git,
-        repoRoot,
-        `refs/remotes/${remote}/${productionBranch}`,
-        result.tag,
-        remote
-      );
+      requestedPreviousTag || latestVersionTag(git, repoRoot, productionHead, result.tag, remote);
 
     // A tag that already exists cannot point at the merge commit this run will
-    // create: refuse before production changes. When production already contains
-    // the revision, the final tag decision below handles retries instead.
+    // create. It is refused at the merge below; the final tag decision handles
+    // retries where production already contains the revision.
     const preMergeLocalTag = git.tagExists(result.tag, repoRoot)
       ? git.revParse(`refs/tags/${result.tag}`, repoRoot)
       : null;
     const preMergeRemoteTag = git.remoteTagCommit(result.tag, remote, repoRoot);
-    if (!promotionHead && commitsToPromote > 0 && (preMergeLocalTag || preMergeRemoteTag)) {
-      throw new Error(
-        `Tag ${result.tag} already exists at ${preMergeLocalTag || preMergeRemoteTag} but this ` +
-          'run would create a new production merge commit; refusing to merge production ' +
-          'until the tag is removed or moved.'
-      );
-    }
 
     // 4. Merge integration into production: merge commit, keep the branch
     step(`Merge ${integrationBranch} into ${productionBranch} with a merge commit`);
@@ -984,7 +1000,7 @@ async function releasePhase2(options = {}) {
       productionPr &&
       (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
         Boolean(productionPr.mergedAt));
-    if (productionMerged && commitsToPromote > 0 && !promotionHead) {
+    if (productionMerged && commitsToPromote > 0 && !promotionRecovered) {
       throw new Error(
         `PR #${productionPr.number} is already merged but ${integrationBranch} has ` +
           `${commitsToPromote} commit(s) ${productionBranch} does not; it is not this release's ` +
@@ -1062,6 +1078,13 @@ async function releasePhase2(options = {}) {
             `PR #${productionPr.number} is ` +
               `${refreshedPr ? `${refreshedPr.headRefName} → ${refreshedPr.baseRefName}` : 'unreadable'}, ` +
               `not ${integrationBranch} → ${productionBranch}; refusing to merge it.`
+          );
+        }
+        if (preMergeLocalTag || preMergeRemoteTag) {
+          throw new Error(
+            `Tag ${result.tag} already exists at ${preMergeLocalTag || preMergeRemoteTag} but this ` +
+              'run would create a new production merge commit; refusing to merge production ' +
+              'until the tag is removed or moved.'
           );
         }
         gh.mergePullRequest(productionPr.number, {

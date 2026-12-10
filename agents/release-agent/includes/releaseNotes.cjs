@@ -29,7 +29,8 @@ function plainVersion(version) {
  * @returns {{char: string, length: number}|null} The open fence after this line
  */
 function nextFence(fence, line) {
-  const match = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+  // Up to three leading spaces; four-space-indented code is not a fence.
+  const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
   if (fence) {
     if (
       match &&
@@ -66,12 +67,13 @@ function extractChangelogSection(changelog, version) {
   for (const line of lines) {
     fence = nextFence(fence, line);
     // Headings inside a fenced block are content, not section boundaries.
-    const heading = !fence && /^##\s/.test(line);
+    // ATX headings allow up to three leading spaces.
+    const heading = !fence && /^ {0,3}##\s/.test(line);
     // Any level-2 heading ends the section, including "## Contributors" and "## Reference".
     if (found && heading) break;
     if (heading) {
-      const bracketed = line.match(/^##\s+\[([^\]]+)\]/);
-      const bare = bracketed ? null : line.match(/^##\s+(v?\d[^\s]*)/);
+      const bracketed = line.match(/^ {0,3}##\s+\[([^\]]+)\]/);
+      const bare = bracketed ? null : line.match(/^ {0,3}##\s+(v?\d[^\s]*)/);
       if (bracketed || bare) {
         const label = plainVersion(bracketed ? bracketed[1] : bare[1]);
         if (label === wanted) {
@@ -142,7 +144,7 @@ function condenseReleaseNotes(body, options = {}) {
     const trimmed = line.trim();
     if (!trimmed) continue;
     const inside = Boolean(fence);
-    const isFenceLine = /^\s*(`{3,}|~{3,})/.test(line);
+    const isFenceLine = /^ {0,3}(`{3,}|~{3,})/.test(line);
     fence = nextFence(fence, line);
     // Fenced examples are code, not headings or items.
     if (inside || isFenceLine) continue;

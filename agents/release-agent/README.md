@@ -161,7 +161,7 @@ const { releasePhase2 } = require('./release.agent.js');
 })();
 ```
 
-### Dry Run (No Side Effects)
+### Phase 2 dry run
 
 ```javascript
 const { releasePhase2 } = require('./release.agent.js');
@@ -378,7 +378,7 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
   prNumber: number | string,        // Required: merged Phase 1 release PR
   version: string,                  // Default: VERSION
   integrationBranch: string,        // Default: 'develop'
-  productionBranch: string,         // Default: 'main' (or 'master')
+  productionBranch: string,         // Default: 'main'; pass 'master' for master-only repositories
   remote: string,                   // Default: 'origin'
   dryRun: boolean,                  // Default: false; nothing is merged, tagged or released
   repo: string,                     // owner/name override for links
@@ -416,7 +416,9 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
     url: string,
     existing?: boolean,
     draft?: boolean,                // a draft was found and not published
-    published?: boolean,            // a draft was published in this run
+    published?: boolean,            // the draft edit succeeded; not proof of publication
+    verified?: boolean,             // the follow-up read confirmed a published release
+    verificationError?: string,     // why the follow-up read was inconclusive
   } | null,                         // null when absent (e.g. a dry run with no release)
   releaseNotes: {
     condensed: boolean,             // true when GitHub's 125,000 limit forced condensing
@@ -440,6 +442,8 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
 ```
 
 Fields are filled as the flow reaches them: a successful dry run can return `release: null` when no release exists, a pending dry run cannot provide a future `mergeCommit`, and an early failure may leave later fields unset or null. Check each field you use instead of inferring its availability from `status` alone.
+
+A successful draft edit can return `published: true`, `verified: false` and `status: 'success'` when the verification read is inconclusive. `published` records the edit, not confirmed publication, so do not treat it alone as confirmation.
 
 ### `validateRelease(options)`
 

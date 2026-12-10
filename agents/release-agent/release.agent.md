@@ -129,13 +129,13 @@ You are the **Release Manager Agent** for `lightspeedwp/.github`. Automate relea
 
 Implemented by `releasePhase2()` in `release.agent.js`; it runs after the Phase 1 release PR is merged.
 
-Tests: `includes/tests/releasePhase2.test.cjs` covers this flow with real git repositories, a bare remote and a stub `gh` (`node --test includes/tests/releasePhase2.test.cjs`).
+Tests: `includes/tests/releasePhase2.test.cjs` covers this flow with real git repositories, a bare remote and a stub `gh` (`node --test includes/tests/releasePhase2.test.cjs`, run from `agents/release-agent/`).
 
 1. **Readiness (refuses otherwise)**: the Phase 1 PR is merged (`gh pr view`), every CI check on the release head is green, and `VERSION` matches the version being released.
 2. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests merging production into integration, resolving conflicts, pushing and re-running. If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of merging production back first.
 3. **Production merge**: open or reuse the integration → production PR and merge it through `mergePullRequest()`: a merge commit, never a squash, and never deleting the integration branch.
-4. **Tag**: create an annotated `vX.Y.Z` tag on the production merge commit and push it. An existing tag is reported, never moved; a tag on another commit stops the run.
-5. **Release notes**: compile the version's changelog section plus a compare link. When they would exceed GitHub's 125,000-character limit, condense them to section headings and item titles with a link to the full changelog, and say so in the result.
+4. **Release notes**: compile the version's changelog section plus a compare link. When they would exceed GitHub's 125,000-character limit, condense them to section headings and item titles with a link to the full changelog, and say so in the result. A missing section stops the run before a tag is created.
+5. **Tag**: create an annotated `vX.Y.Z` tag on the production merge commit and push it. An existing tag is reported, never moved; a tag on another commit stops the run.
 6. **Release**: publish the GitHub Release. A published release is reported, not duplicated. A draft for the tag is not published: a live run fails unless `publishDraft: true` is supplied (the production merge and tag may already exist at that point), and a dry run only reports it.
 7. **Dry run**: `dryRun: true` fetches both branches (updating their remote-tracking refs) and reports each planned action, but does not merge, tag or release.
 8. **Errors**: helper failures carry the real `gh`/git message into the workflow result (`status: 'failed'`, `message`).

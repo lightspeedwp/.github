@@ -557,9 +557,8 @@ function createGitHubRelease(options = {}, execOptions = {}) {
       if (draft) {
         args.push('--draft');
       }
-      if (prerelease) {
-        args.push('--prerelease');
-      }
+      // Explicit in both directions, so a stable release clears a stale flag.
+      args.push(prerelease ? '--prerelease' : '--prerelease=false');
       if (verifyTag) {
         // Fail instead of creating the tag when the caller already pushed it.
         args.push('--verify-tag');
@@ -592,7 +591,8 @@ function createGitHubRelease(options = {}, execOptions = {}) {
  * @param {Object} options - Optional { body, prerelease, cwd }
  * @returns {{edited: boolean, verified: boolean, release: Object|null, verificationError?: string}}
  *   edited is true when `gh release edit` succeeded; verified is true only when
- *   the follow-up read returned a published release
+ *   the follow-up read returned a published release with the requested
+ *   pre-release state
  * @throws {Error} With the gh error when the edit itself fails
  */
 function publishRelease(tag, options = {}) {
@@ -603,9 +603,8 @@ function publishRelease(tag, options = {}) {
     if (notesFile) {
       args.push('--notes-file', notesFile);
     }
-    if (prerelease) {
-      args.push('--prerelease');
-    }
+    // Explicit in both directions, so a stable release clears a stale flag.
+    args.push(prerelease ? '--prerelease' : '--prerelease=false');
     executeGhSafe(args, execOptions);
   };
   if (body) {
@@ -615,7 +614,7 @@ function publishRelease(tag, options = {}) {
   }
   try {
     const release = getRelease(tag, execOptions);
-    if (!release || release.isDraft) {
+    if (!release || release.isDraft || Boolean(release.isPrerelease) !== Boolean(prerelease)) {
       return { edited: true, verified: false, release: release || null };
     }
     return { edited: true, verified: true, release };

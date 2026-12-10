@@ -57,6 +57,7 @@ const STUB_ENV = [
   'GH_PHASE1_MERGE',
   'GH_REPO',
   'GH_PR_CREATE_URL',
+  'GH_RED_CI_SHA',
 ];
 const originalStubEnv = {};
 
@@ -106,6 +107,9 @@ case "$1 $2" in
   "pr merge")
     log "$*"
     if [ -n "$GH_MERGE_FAIL" ]; then echo "boom from gh merge" >&2; exit 1; fi
+    if [ "$5" = "--match-head-commit" ] && [ "$6" != "$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")" ]; then
+      echo "match-head-commit mismatch: $6" >&2; exit 1
+    fi
     if [ -n "$GH_MERGE_UNMERGED" ]; then
       # A queued merge returns success before the merge lands.
       touch "$GH_LOG.merged"; echo queued; exit 0
@@ -120,9 +124,9 @@ case "$1 $2" in
     log "$*"
     if [ -n "$GH_RELEASE_EXISTS" ]; then
       if [ -n "$GH_RELEASE_DRAFT" ] && [ ! -f "$GH_LOG.published" ]; then
-        echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true}'
+        echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true,"isPrerelease":false}'
       else
-        echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":false}'
+        echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":false,"isPrerelease":false}'
       fi
     else echo "release not found" >&2; exit 1; fi ;;
   "release edit")
@@ -139,7 +143,7 @@ case "$1 $2" in
     echo "\${2##*/}" ;;
   "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
     case "$*" in
-      *check-runs*) if [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
+      *check-runs*) if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
       *status*) if [ -n "$GH_STATUS_JSON" ]; then printf '%s\\n' "$GH_STATUS_JSON"; else echo '{"statuses":[]}'; fi ;;
     esac ;;
 esac
@@ -259,13 +263,14 @@ describe('releasePhase2', () => {
   it('merges with a merge commit, keeps develop, tags production and publishes a release', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('happy');
+    const expectedIntegration = git(['rev-parse', 'origin/develop'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
 
     assert.equal(result.status, 'success', result.message);
     const log = ghCalls();
     assert.match(log, /pr create .*--base main .*--head develop/);
     assert.match(log, /pr merge 11 --merge/);
-    assert.match(log, /--match-head-commit [0-9a-f]+/);
+    assert.match(log, new RegExp(`--match-head-commit ${expectedIntegration}`));
     assert.doesNotMatch(log, /--delete-branch/);
     assert.match(log, /release create v1\.1\.0 /);
     assert.match(log, /--verify-tag/);
@@ -524,6 +529,36 @@ describe('releasePhase2', () => {
     assert.match(result.message, /lightweight tag/);
   });
 
+  it('validates a recovered promotion even after the branches are synced', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('recovered-red-ci');
+    // A production merge whose integration parent has red CI...
+    git(['checkout', '-q', '-b', 'red', 'develop'], root);
+    fs.appendFileSync(path.join(root, 'README.md'), 'red ci\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'test: red ci'], root);
+    const redSha = git(['rev-parse', 'HEAD'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'red', '-m', 'Merge red'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    // ...then synced back, so the drift check sees nothing.
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main', '-m', 'Sync main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    await withEnv({ GH_RED_CI_SHA: redSha }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /failed validation/);
+      assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+    });
+  });
+
   it('does not exempt a production PR whose head is not this promotion', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('fake-promotion', { drift: true });
@@ -720,6 +755,7 @@ describe('releasePhase2', () => {
       assert.equal(result.status, 'success', result.message);
       assert.match(ghCalls(), /release edit v1\.1\.0 --draft=false/);
       assert.equal(result.release.published, true);
+      assert.equal(result.release.verified, true);
       assert.equal(fs.readFileSync(`${ghLog}.notes`, 'utf8'), result.releaseNotes.body);
     });
   });
