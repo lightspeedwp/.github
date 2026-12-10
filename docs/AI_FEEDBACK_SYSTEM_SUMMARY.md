@@ -39,6 +39,12 @@ When AI tools provide feedback on PRs:
 ✅ **Transparent tracking** — Decisions (addressed/deferred/rejected) visible in history  
 ✅ **Process enforcement** — Workflow prevents merge without proper tracking
 
+### AI reviewers covered
+
+- **CodeRabbit**: the primary automatic reviewer.
+
+Feedback from CodeRabbit follows the same `FEEDBACK_RESPONSE.md` process.
+
 ---
 
 ## Complete File Inventory

@@ -3,7 +3,7 @@ name: improve-prompt
 title: Generate Prompt Improvements
 description: Generate actionable improvement suggestions for prompts with trade-off analysis
 skill_type: generation
-version: 1.0.1
+version: 1.0.2
 created: '2026-08-12'
 ---
 
@@ -186,7 +186,7 @@ Before:
 
 After:
 "Update the theme.json color palette:
-1. Add new color token: spacing-lg with value 2rem
+1. Add the spacing-lg colour token with value 2rem
 2. Update existing: color-primary from #0066cc to #0052a3 (WCAG AAA compliant)
 3. Remove deprecated: color-legacy-gray (not used in any pattern)
 4. Document usage in patterns/color-palette.md

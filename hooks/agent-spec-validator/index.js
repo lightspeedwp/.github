@@ -8,14 +8,25 @@
  * @module hooks/agent-spec-validator
  */
 
-const fs = require("fs");
-const path = require("path");
-const yaml = require("js-yaml");
+const fs = require('fs');
+const path = require('path');
+const yaml = require('js-yaml');
 
-const REQUIRED_FIELDS = ["name", "description", "providers", "capabilities"];
-const VALID_PROVIDERS = ["claude", "copilot", "openai", "gemini"];
-const VALID_STATUSES = ["active", "deprecated", "draft", "experimental"];
+const REQUIRED_FIELDS = ['name', 'description', 'providers', 'capabilities'];
+const VALID_PROVIDERS = ['claude', 'copilot', 'openai', 'gemini'];
+const VALID_STATUSES = ['active', 'deprecated', 'draft', 'experimental'];
 const SEMVER = /^[0-9]+\.[0-9]+\.[0-9]+$/;
+
+/**
+ * Render a frontmatter value for a diagnostic without implicit coercion.
+ * Non-string values (e.g. {toString: null}) throw on String()/template
+ * conversion, so they are reported with a fixed label instead.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function diagnosticValue(value) {
+  return typeof value === 'string' ? value : '<non-string>';
+}
 
 /**
  * Validate the AGENT.md file inside an agent directory.
@@ -25,16 +36,17 @@ const SEMVER = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 function validate(agentPath) {
   const errors = [];
   const warnings = [];
-  const agentMdPath = path.join(agentPath, "AGENT.md");
+  const agentMdPath = path.join(agentPath, 'AGENT.md');
 
   if (!fs.existsSync(agentMdPath)) {
-    return { valid: false, errors: ["AGENT.md not found"], warnings };
+    return { valid: false, errors: ['AGENT.md not found'], warnings };
   }
 
-  const content = fs.readFileSync(agentMdPath, "utf8");
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
+  const content = fs.readFileSync(agentMdPath, 'utf8');
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) {
-    return { valid: false, errors: ["No YAML frontmatter found"], warnings };
+    return { valid: false, errors: ['No YAML frontmatter found'], warnings };
   }
 
   let frontmatter;
@@ -48,38 +60,53 @@ function validate(agentPath) {
     };
   }
 
+  if (Object.prototype.toString.call(frontmatter) !== '[object Object]') {
+    return { valid: false, errors: ['YAML frontmatter must be a mapping'], warnings };
+  }
+
   for (const field of REQUIRED_FIELDS) {
-    const value = frontmatter ? frontmatter[field] : undefined;
-    if (value === undefined || value === null || value === "") {
+    const value = frontmatter[field];
+    if (value === undefined || value === null || value === '') {
       errors.push(`Missing required field: ${field}`);
     }
   }
 
+  for (const field of ['name', 'description']) {
+    const value = frontmatter[field];
+    if (value !== undefined && value !== null && value !== '' && typeof value !== 'string') {
+      errors.push(`Field '${field}' must be a string`);
+    }
+  }
+
   if (Array.isArray(frontmatter.providers)) {
-    const invalid = frontmatter.providers.filter(
-      (p) => !VALID_PROVIDERS.includes(p),
-    );
+    const invalid = frontmatter.providers.filter((p) => !VALID_PROVIDERS.includes(p));
     if (invalid.length > 0) {
       errors.push(
-        `Invalid providers: ${invalid.join(", ")} (allowed: ${VALID_PROVIDERS.join(", ")})`,
+        `Invalid providers: ${invalid.map(diagnosticValue).join(', ')} (allowed: ${VALID_PROVIDERS.join(', ')})`
       );
     }
     if (frontmatter.providers.length < 1) {
-      errors.push("At least one provider is required");
+      errors.push('At least one provider is required');
     }
   } else if (frontmatter.providers !== undefined) {
     errors.push("Field 'providers' must be an array");
   }
 
-  if (frontmatter.version && !SEMVER.test(String(frontmatter.version))) {
+  if (
+    frontmatter.version !== undefined &&
+    (typeof frontmatter.version !== 'string' || !SEMVER.test(frontmatter.version))
+  ) {
     errors.push(
-      `Invalid version '${frontmatter.version}' (expected semantic version X.Y.Z)`,
+      `Invalid version '${diagnosticValue(frontmatter.version)}' (expected semantic version X.Y.Z)`
     );
   }
 
-  if (frontmatter.status && !VALID_STATUSES.includes(frontmatter.status)) {
+  if (
+    frontmatter.status !== undefined &&
+    (typeof frontmatter.status !== 'string' || !VALID_STATUSES.includes(frontmatter.status))
+  ) {
     errors.push(
-      `Invalid status '${frontmatter.status}' (allowed: ${VALID_STATUSES.join(", ")})`,
+      `Invalid status '${diagnosticValue(frontmatter.status)}' (allowed: ${VALID_STATUSES.join(', ')})`
     );
   }
 
@@ -87,7 +114,7 @@ function validate(agentPath) {
     if (!Array.isArray(frontmatter.capabilities)) {
       errors.push("Field 'capabilities' must be an array");
     } else if (frontmatter.capabilities.length === 0) {
-      errors.push("At least one capability is required");
+      errors.push('At least one capability is required');
     }
   }
 
@@ -95,8 +122,8 @@ function validate(agentPath) {
 }
 
 module.exports = {
-  name: "agent-spec-validator",
-  description: "Validates agent AGENT.md YAML frontmatter",
+  name: 'agent-spec-validator',
+  description: 'Validates agent AGENT.md YAML frontmatter',
   validate,
 };
 

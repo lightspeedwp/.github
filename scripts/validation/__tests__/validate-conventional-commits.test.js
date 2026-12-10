@@ -1,6 +1,42 @@
-const { validateCommit } = require('../validate-conventional-commits');
+jest.mock('child_process', () => ({ execFileSync: jest.fn() }));
+
+const { execFileSync } = require('child_process');
+const { validateCommit, getGitLog, validateGitLog } = require('../validate-conventional-commits');
 
 describe('validate-conventional-commits', () => {
+  describe('git reference validation', () => {
+    it('rejects option-like references before invoking git', () => {
+      expect(() => getGitLog('--help')).toThrow('Invalid git reference format');
+      expect(() => validateGitLog('-C')).toThrow('Invalid git reference format');
+    });
+  });
+
+  describe('commit limit validation', () => {
+    it.each([0, -1, 1.5, '1; exit 0'])('rejects invalid limit %p', (limit) => {
+      expect(() => getGitLog(undefined, limit)).toThrow('Invalid commit limit');
+      expect(() => validateGitLog(undefined, limit)).toThrow('Invalid commit limit');
+    });
+
+    it('accepts a positive integer limit and parses controlled Git output', () => {
+      execFileSync.mockReturnValue(
+        'abc123\nTest Author\ntest@example.com\nfeat: test commit\n---END-COMMIT---\n'
+      );
+      expect(getGitLog(undefined, 1)).toEqual([
+        {
+          hash: 'abc123',
+          author: 'Test Author',
+          email: 'test@example.com',
+          message: 'feat: test commit',
+        },
+      ]);
+      expect(execFileSync).toHaveBeenCalledWith(
+        'git',
+        ['log', expect.stringContaining('--format='), '-n', '1'],
+        { encoding: 'utf8', stdio: 'pipe' }
+      );
+    });
+  });
+
   describe('validateCommit', () => {
     it('validates proper feat commit', () => {
       const result = validateCommit('feat: add new feature');

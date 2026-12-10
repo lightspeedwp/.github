@@ -3,7 +3,7 @@ title: 'Changelog'
 description: 'All notable changes to this project, formatted per Keep a Changelog 1.1.0 and Semantic Versioning'
 file_type: 'documentation'
 created_date: '2025-09-20'
-last_updated: '2026-10-02'
+last_updated: '2026-12-07'
 consolidation_phase: 'Phase 1 (merged sections)'
 owners:
   - LightSpeed Team
@@ -26,9 +26,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Node.js** — the runtime pins and cloud setup move from Node 24.20.0 to the latest stable Node 26.14.0 long-term support release; `.nvmrc`, `engines.node` and the setup scripts are aligned. (#4197)
+
+- **Release agent** — Pull request base follows the default branch, not develop. Themes/plugins need no separate version file, bumps preserve layout, and invalid versions name the file and format (non-version readme tags are ignored). (#4194)
+
+- **specification 028** — rule-enforcement across nine standards documents. (#4189)
+
+- **spec028** — source verification record `.github/specs/028-agent-skill-standards-docs/sources.md`. (#4186)
+
+- **CodeRabbit** — `reviews.profile` `quiet`->`assertive` for more feedback; does not guarantee that every finding is shown. (PR #4181)
+
+- **Renovate auto-merge via Mergify** — `.github/mergify.yml` adds `app/renovate`/`renovate[bot]` to `auto_merge_conditions`, so green Renovate PRs are queued once GitHub branch protection is satisfied. Does not weaken `develop-branch-ruleset`. (#4172)
+
 ### Added
 
 - **Requirements Checklist Engine** — The checklist engine now registers all eight dimension evaluators and judges each template item from its dimension, so results depend on the specification instead of passing every item. (#3371)
+- **Theme Validator Script** — `wordpress-theme-validation` now checks a block theme from its files: theme.json, styles, patterns, templates, block markup and alt text, with an allow-list for recorded debt. (#4070)
+- **Pull Request Preflight** — `npm run pr:preflight` checks a pull request's template sections, changelog entry and spec audit before it is opened, using the CI rules. ([#4103](https://github.com/lightspeedwp/.github/issues/4103))
+- **Agent and Skill Standards Specification** — Plans the rewrite of the nine agent and skill standards documents around one verified file and folder structure. ([#3464](https://github.com/lightspeedwp/.github/issues/3464))
+- **Site to Block Theme Skill** — Rebuilds live-site templates, parts and patterns in a block theme: measures live, maps values to theme.json tokens and diffs live with local. ([PR #4059](https://github.com/lightspeedwp/.github/pull/4059))
+- **Theme Screenshot Skill** — Makes a theme's 1200 by 900 `screenshot.png` from the site's logo, the theme.json palette and an industry line, rendered with Puppeteer. ([#4010](https://github.com/lightspeedwp/.github/issues/4010))
+- **Site to Figma Components Skill** — Rebuilds a live site's components, patterns and templates in Figma after the reviewer approves an inventory. ([#3992](https://github.com/lightspeedwp/.github/issues/3992))
+- **Site to Design Tokens Skill** — For rebuilds: proposes design tokens from a live site, then creates the Figma variables and a theme.json export once approved. ([#3990](https://github.com/lightspeedwp/.github/issues/3990))
+- **Figma to Block Theme Skill** — One skill turns Figma variables into theme.json presets, Figma frames into block patterns, and fills theme.json gaps. ([#3989](https://github.com/lightspeedwp/.github/issues/3989))
+
+- **WordPress Schema Audit Agent** — Checks the structured data a WordPress site publishes against schema.org and Google's rules, then writes a client report and a spreadsheet of fixes. ([PR #3962](https://github.com/lightspeedwp/.github/pull/3962))
+- **Specification Allocation Lifecycle** — Adds an offline pending/materialised/retired ledger and coordinated audit/allocation checks, preserving 020, 023 and 024 without renumbering. ([#3891](https://github.com/lightspeedwp/.github/issues/3891))
+- **Studio Migration Import Choices** — The agent asks about the table prefix, local accounts, tables to skip and the Studio site URL. Wordfence tables are skipped by default. ([PR #3961](https://github.com/lightspeedwp/.github/pull/3961))
+- **WordPress Studio Migration Agent** — Moves sites between Studio and staging or live: fixes exports Studio rejects, checks exports and replaces the site URL safely. ([PR #3959](https://github.com/lightspeedwp/.github/pull/3959))
 - **Label Inventory Evidence** — Adds the redacted label inventory for every organisation repository, with private repositories reduced to counts. ([#3832](https://github.com/lightspeedwp/.github/issues/3832))
 - **Drift Check Inventory** — The weekly label drift check now also writes the redacted label inventory, with private repositories reduced to counts. ([#3832](https://github.com/lightspeedwp/.github/issues/3832))
 - **Label Import Requests** — Every imported label now names the request that approves it, and the request is open as an issue. ([#3834](https://github.com/lightspeedwp/.github/issues/3834))
@@ -51,6 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Linear Merge Status Caveat** — The guide now records that a Linear issue left in Triage is silently skipped by the merge automation, and that ready-to-merge needs a stable check state. (#3593)
 - **Verifiable Code Intelligence Guidance** — Guidance for Linear now covers all repository families, not just `.github`, and is validated and fingerprinted so drift and Enterprise-only advice are detectable. (#3596)
 - **Shared Review and Phase Workflows** — Other repositories can now reuse the review-feedback check (warnings only by default) and the automatic phase-label workflow, which now really applies labels. (#3480)
+- **Qodo PR-Agent Pilot** — Pull requests now get an automatic summary and improvement suggestions alongside CodeRabbit, and a maintainer can ask a question on the pull request. ([PR #3532](https://github.com/lightspeedwp/.github/pull/3532))
+- **Qodo PR-Agent Model and Image Verified** — The model, fallback and image digest are verified against their sources. Sonnet 5 stays until a release bundles a litellm knowing 5.5. ([#3532](https://github.com/lightspeedwp/.github/pull/3532))
+- **Qodo PR-Agent Spend Limit Lowered to $20** — The pilot's monthly cap is now $20, with a per-run cost estimate and the inputs behind it in the guide. ([#3532](https://github.com/lightspeedwp/.github/pull/3532))
+- **Qodo PR-Agent Credential Boundary** — A pull request author can no longer reach the model key before review, and the pilot never waits for a human approval to do so. (#3532)
 - **Shared Claude Code Cloud Environment** — One cloud setup for the whole team. The branch guard now refuses covered shell commands that would break the branching strategy, including commands hidden in a nested shell. (#3524)
 - **Claude Guard Merge Queue Coverage** — The branch guard's contract tests now run for merge-queue batches as well as pull requests, so the check can be required without blocking every queued merge. (#3524)
 - **Branch-Guard Gaps Closed** — Fixed six request shapes the branch guard mishandled: five let protected-branch writes through and one wrongly refused a compliant `--input` variables map. (#3745)
@@ -62,6 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **CommonJS test suites now run** — 15 of the 20 `*.test.cjs` suites run in `npm test` and CI: 7 in Jest and 8 through `node --test`. Five that only test mocks are excluded. ([#4112](https://github.com/lightspeedwp/.github/issues/4112))
+- **Test folder rule** — The repository rules, spec 014 and the agent structure checker now accept `tests/` or `__tests__/`, matching what Jest already runs. ([#3469](https://github.com/lightspeedwp/.github/issues/3469))
+- **Renovate Node and Composer updates no longer request reviewers** — Their manifests and lock files have no code owner, so updates that touch only those files skip the review request. ([#4086](https://github.com/lightspeedwp/.github/pull/4086))
+
+- **CI Check Scope** — Lint, typecheck, workflow lint and test checks now skip their work when a push changes no file they read. ([PR #4069](https://github.com/lightspeedwp/.github/pull/4069))
+- **Spec Kit Upgrade** — Spec Kit is now on v1.4.4. The `speckit-taskstoissues` skill is removed, as it is no longer in the core. Specifications still go to `.github/specs/`. ([PR #4064](https://github.com/lightspeedwp/.github/pull/4064))
+- **Site Skills Setup Notes** — The site skills say to run `npm ci`, and `npx puppeteer browsers install chrome` if the browser fails to launch. ([#4009](https://github.com/lightspeedwp/.github/issues/4009))
 - **Label inventory token** — The organisation label inventory now needs its own dedicated token, refuses the GitHub Actions token and fails when private repositories are missing. (#3734)
 - **Private Repositories Stay Out Of Public Reports** — The label inventory and the weekly drift report now count private repositories without naming them or listing their labels. Detail goes to a private repository when one is set. (#3734)
 - **Dependabot Merge Queue Fixed** — Dependabot pull requests no longer fail the Mergify queue check, because the queue now tests each pull request in place. ([PR #3817](https://github.com/lightspeedwp/.github/pull/3817))
@@ -96,6 +134,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Dependabot Retired** — Dependabot no longer opens update pull requests for this repository; Renovate now handles them. Dependabot security alerts stay on. ([PR #4090](https://github.com/lightspeedwp/.github/pull/4090))
+- **Qodo PR-Agent Pilot Removed** — The unused Qodo PR-Agent pilot, with its workflows, skill, guide and tests, is removed. CodeRabbit remains the automated reviewer. ([PR #4075](https://github.com/lightspeedwp/.github/pull/4075))
+- **Separate Figma Theme Skills** — The ten Figma theme skills are replaced by `figma-to-block-theme`. ([#3989](https://github.com/lightspeedwp/.github/issues/3989))
 - **Unused Workflow Stubs** — Removed 7 placeholder workflows that ran echo-only steps on every event, plus a dead reusable trigger and stale directory readme. (#3381)
 - **Orphaned Footer Utility Removed** — Deleted an unused duplicate footer-generation script and its test, and corrected the stale documentation that pointed at it. (#3462)
 - **Inert Workflow Test Harness** — Deleted two files that declared workflow triggers but sat outside `.github/workflows/`, the only directory GitHub registers, so neither had ever run. (#3570)
@@ -103,6 +144,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Release agent** — Merge helpers keep the integration branch, refuse to delete protected branches, and report the real error from `gh` or `git`. (#4277)
+- **PR checklist guidance** — Fixed repository lint warnings raised by the pre-commit checklist. ([PR #4158](https://github.com/lightspeedwp/.github/pull/4158))
+- **PR label ownership** — The syncing labeler no longer removes router-owned PR type labels, ending add/remove churn while preserving one repository-classified type. ([#3545](https://github.com/lightspeedwp/.github/issues/3545))
+- **Agent validation safeguards** — Restored frontmatter, registry, validator and security-auditor checks in the agent-standards revert without reapplying the unapproved profile migration. ([#4146](https://github.com/lightspeedwp/.github/pull/4146))
+- **Changelog rule errors** — A rule that cannot run now fails validation as an error instead of being skipped, so a broken rule can no longer pass every entry. ([#4118](https://github.com/lightspeedwp/.github/issues/4118))
+- **Changelog validator command** — It now exits 0 when an entry passes, 1 when it fails and 2 for an operational error. The rule loader no longer reuses another file's rules. ([#4118](https://github.com/lightspeedwp/.github/issues/4118))
+- **Readme metadata reader** — `readMetadata` returned no plugin name or fields for a real `readme.txt`. It now reads the header between the title and the first section. ([#4112](https://github.com/lightspeedwp/.github/issues/4112))
+- **Changelog emoji check** — The emoji rule could not compile, so it never ran. The pattern engine now compiles emoji ranges in unicode mode. ([#4112](https://github.com/lightspeedwp/.github/issues/4112))
+
+- **Changelog gate exempts Renovate** — Renovate PRs skip the changelog check like Dependabot, so a racing `meta:needs-changelog` label no longer fails them. ([#4083](https://github.com/lightspeedwp/.github/pull/4083))
+
+- **CI Check Scope** — Test and workflow checks now also run when a local action's metadata changes, and the list of tests that depend on Markdown is complete. ([PR #4075](https://github.com/lightspeedwp/.github/pull/4075))
+- **Site Tokens Numeric Slugs** — `site-to-design-tokens` exports the scaffold's numeric slugs for font sizes, radius and shadows, and radius uses bare size names. ([#4004](https://github.com/lightspeedwp/.github/issues/4004))
+- **Orphaned Refs Scan Scope** — `theme-orphaned-refs` skips `node_modules`, build and agent folders, checks radius presets, suggests numeric steps, and is now TypeScript with tests. ([#4037](https://github.com/lightspeedwp/.github/pull/4037))
+- **Site Tokens Palette Order** — `site-to-design-tokens` exports the colour ramps in the LightSpeed order (neutral, primary, brand, cta), so the theme palette follows the convention. ([#4035](https://github.com/lightspeedwp/.github/pull/4035))
+- **Figma Tokens Layout Widths** — `figma-to-block-theme` maps content and wide width to `settings.layout` in px, not unitless custom values. ([#4034](https://github.com/lightspeedwp/.github/pull/4034))
+- **Figma Tokens Monospace Stack** — `figma-to-block-theme` keeps the declared system stack for a generic family such as Monospace. ([#4033](https://github.com/lightspeedwp/.github/pull/4033))
+- **Figma Tokens Font Stacks** — `figma-to-block-theme` starts font stacks with the clean family name, not the live `@font-face` name, and keeps the fallbacks. ([#4032](https://github.com/lightspeedwp/.github/pull/4032))
+- **Site Tokens Spacing Minimums** — `site-to-design-tokens` keeps mobile spacing values in order up the ladder and lists any it raises. ([#4024](https://github.com/lightspeedwp/.github/pull/4024))
+- **Site Tokens Action Text** — `site-to-design-tokens` takes each action's text colour from the buttons that have its fill, so text and fill are a pair the site really shows. ([#4023](https://github.com/lightspeedwp/.github/pull/4023))
+- **Site Tokens Crawl Redirects** — `site-to-design-tokens` records where each page landed, warns about redirects, and leaves out pages that land on one already captured. ([#4022](https://github.com/lightspeedwp/.github/pull/4022))
+- **Site Tokens Action Colours** — `site-to-design-tokens` uses the live button colour for actions and moves defaults that fail contrast to the nearest passing step. ([#4008](https://github.com/lightspeedwp/.github/issues/4008))
+- **Site Tokens Font Roles** — `site-to-design-tokens` cleans font names, keeps the CSS stack, and outputs heading, body, monospace and (when used) accent roles. ([#4007](https://github.com/lightspeedwp/.github/issues/4007))
+- **Site Tokens Content Width** — `site-to-design-tokens` measures content width from running text, takes a `--layout` override, and flags unlikely widths. ([#4006](https://github.com/lightspeedwp/.github/issues/4006))
+- **Site Tokens Spacing Ladder** — `site-to-design-tokens` fills the whole spacing ladder from `5` by shifting values down before it drops one, so 11 distinct values all get a step. ([#4005](https://github.com/lightspeedwp/.github/issues/4005))
+- **Studio Imports From Live Sites** — Live site exports now import into Studio sites that already have WordPress content; files in the wrong format are refused with a reason. ([PR #3961](https://github.com/lightspeedwp/.github/pull/3961))
+
+- **Qodo PR-Agent Eligibility and Comment Binding** — A closed pull request is refused on every request path, and both receivers resolve the exact maintainer comment by id. ([PR #3532](https://github.com/lightspeedwp/.github/pull/3532))
+
+- **Qodo PR-Agent No-Credential Path Is Asserted** — That check only asserted nothing threw, which any failure satisfies. It now asserts the exit code and the result. ([#3532](https://github.com/lightspeedwp/.github/pull/3532))
+- **Qodo PR-Agent Model Declared Once** — The model id was restated in five executable places. The repository config is the only declaration now, and a test fails on drift. ([#3532](https://github.com/lightspeedwp/.github/pull/3532))
+- **Qodo PR-Agent Invocation Documented** — The research, contracts, plan and guide still described the old entry point, contradicting the workflows. Each now describes what the step passes. ([#3532](https://github.com/lightspeedwp/.github/pull/3532))
+- **Qodo PR-Agent Pilot Validation Corrected** — The report described the key as a repository secret and used the pre-opt-in rule, contradicting the spec. ([#3532](https://github.com/lightspeedwp/.github/pull/3532))
+
+- **Pilot Run Record** — An event whose preflight job errors is now recorded as `skipped:preflight-error` instead of a bare `skipped:`, which the pilot report listed as its own row. (#3532)
+- **Pilot Upstream Claims** — Three Qodo PR-Agent descriptions that did not match its source are corrected: the token cap is one global limit, `/similar_issue` cannot run in the pinned image, and a rate limit records a failure. (#3532)
+- **Pilot Report Completeness** — The report now reads every workflow run since the requested date instead of stopping at 1,000, so a longer pilot window is no longer silently truncated. (#3532)
+- **Pilot Report Flags** — Non-numeric or negative cost flags are now rejected instead of rendering the spend estimate as `$NaN`. (#3532)
+- **Pilot Preflight Tool Reporting** — A refused `/command` request now records the command it asked for instead of `none`, and an unrecognised or unauthorised command can no longer write an arbitrary value into the pilot report. (#3532)
+- **Pilot PR-Mode Results** — Agents asking the shared Qodo PR-Agent skill about an open pull request now get its review, description and improvement results back instead of an error. This mode needs Docker. (#3532)
+- **Pilot Command Settings** — A comment command can no longer change the pilot's protected settings, such as the model or output language; a command that tries is refused with a notice. (#3532)
+- **Pilot Command Queue** — Ordinary PR comments can no longer cancel a maintainer's queued Qodo PR-Agent command. (#3532)
+- **Pilot Report Arguments** — The report now rejects a flag given without a value instead of silently reading the next flag as its value. (#3532)
+- **Pilot Fork Check** — A pull request whose head repository is unknown is now treated as a fork and skipped, so a deleted fork cannot enable the automatic path. (#3532)
+- **Pilot Config Ref** — The shared configuration is loaded from `develop`, the branch that carries it, instead of a ref where it is absent. (#3532)
+- **No Federation Token for the Pilot** — Keyless sign-in is removed, so the Qodo PR-Agent job can no longer request an identity token. The stored key is its only model credential; the GitHub token still posts comments. (#3532)
+- **Pilot Receiver Inlines Its Privileged Run** — The pilot receiver holds no reference to the reusable workflow, so a pull request has no local reference to repoint and there is no caller to pin to a commit hash. (#3532)
+- **Pilot Off Until Switched On** — The pilot now runs only after its enable setting is switched on, so it cannot spend before its limit is confirmed, and a command on a closed pull request is skipped. (#3532)
+- **Pilot Run Origin** — Run records now name the pull request or comment event that started a run and when it arrived, and manual runs are left out of the 10-minute response rate. (#3532)
 - **Label Churn Stopped** — The labeler no longer removes the default priority and review labels the labeling agent adds. ([PR #3840](https://github.com/lightspeedwp/.github/pull/3840))
 - **One Type on Docs Bot Pull Requests** — The automated documentation regeneration and maintenance pull requests no longer get a second, non-canonical `type:documentation` label. ([PR #3839](https://github.com/lightspeedwp/.github/pull/3839))
 - **Security Updates Unblocked** — The lockfile moves `smol-toml` to 1.9.0, and a new override moves `katex` to 0.19, which `mermaid` and its tools do not yet allow. ([PR #3850](https://github.com/lightspeedwp/.github/pull/3850))
@@ -324,6 +414,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Changelog-Agent Skills and Index Aligned** — Stale links repointed; `validate-changelog` finished as a real skill; skill versions moved into `metadata`; Claude definitions generated; the agent index regenerates clean. (#3814)
 
 ### Security
+
+- **Security** — Updated the npm toolchain in the root and agent projects so known vulnerabilities in bundled libraries are patched. `npm audit` now reports zero vulnerabilities in all four projects. (#4312)
 
 ## [1.0.0] - 2026-08-24
 

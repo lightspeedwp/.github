@@ -27,5 +27,3 @@ Prereq: ensure `gh` is authenticated (for example, run `gh auth login` once), th
 Notes:
 
 - If gh hits auth/rate issues mid-run, prompt the user to re-authenticate with `gh auth login`, then retry.
-
-_Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_

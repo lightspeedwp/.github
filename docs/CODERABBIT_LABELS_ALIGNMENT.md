@@ -315,6 +315,10 @@ When `.github/labels.yml` or `.github/issue-types.yml` changes:
 
 ---
 
+## Review verdict
+
+CodeRabbit is the organisation's **primary automatic reviewer**, and supplies automated findings on every pull request. **The review verdict is owned by human reviewers, not by the tool**: CodeRabbit posts findings for a person to judge, and it does not merge, approve or block.
+
 ## Related Documentation
 
 - [.github/labels.yml](./.github/labels.yml) — **Source of truth** for 158 canonical labels (LOCKED)

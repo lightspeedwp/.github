@@ -83,7 +83,11 @@ function checkoutBranch(branchName, workDir = process.cwd()) {
  */
 function getCurrentBranch(workDir = process.cwd()) {
   try {
-    return executeGit(['rev-parse', '--abbrev-ref', 'HEAD'], workDir);
+    // symbolic-ref names the branch itself; rev-parse --abbrev-ref can return
+    // `heads/main` when a tag shares the branch's short name.
+    const ref = executeGit(['symbolic-ref', 'HEAD'], workDir).trim();
+    const prefix = 'refs/heads/';
+    return ref.startsWith(prefix) ? ref.slice(prefix.length) : null;
   } catch {
     return null;
   }
@@ -128,7 +132,11 @@ function stageFiles(files, workDir = process.cwd()) {
  */
 function commitChanges(message, options = {}) {
   try {
-    const { name = 'Release Bot', email = 'bot@lightspeedwp.agency', workDir = process.cwd() } = options;
+    const {
+      name = 'Release Bot',
+      email = 'bot@lightspeedwp.agency',
+      workDir = process.cwd(),
+    } = options;
 
     executeGit(['commit', '-m', message, `--author=${name} <${email}>`], workDir);
 
@@ -150,15 +158,9 @@ function commitChanges(message, options = {}) {
  * @returns {boolean}
  */
 function createTag(tagName, message = '', workDir = process.cwd()) {
-  try {
-    const args = message
-      ? ['tag', '-a', tagName, '-m', message]
-      : ['tag', tagName];
-    executeGit(args, workDir);
-    return true;
-  } catch {
-    return false;
-  }
+  // Always annotated: a lightweight tag carries no message or date for the release.
+  executeGit(['tag', '-a', tagName, '-m', message || tagName], workDir);
+  return true;
 }
 
 /**
@@ -201,7 +203,8 @@ function deleteRemoteTag(tagName, remote = 'origin', workDir = process.cwd()) {
  */
 function push(branch, remote = 'origin', workDir = process.cwd()) {
   try {
-    executeGit(['push', '-u', remote, branch], workDir);
+    // Explicit source and destination, so a remote.push mapping cannot publish another branch.
+    executeGit(['push', '-u', remote, `refs/heads/${branch}:refs/heads/${branch}`], workDir);
     return true;
   } catch {
     return false;
@@ -230,10 +233,7 @@ function getLatestTag(workDir = process.cwd()) {
  */
 function getCommitsSince(tag, workDir = process.cwd()) {
   try {
-    const output = executeGit(
-      ['log', `${tag}..HEAD`, '--pretty=format:%H|%s'],
-      workDir
-    );
+    const output = executeGit(['log', `${tag}..HEAD`, '--pretty=format:%H|%s'], workDir);
 
     if (!output) return [];
 
