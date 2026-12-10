@@ -81,7 +81,9 @@ function apiHostname(cwd) {
  */
 function withHost(args, cwd) {
   const host = apiHostname(cwd);
-  return host ? [...args, '--hostname', host] : args;
+  // ssh.github.com is the SSH transport endpoint for github.com, not a host.
+  const apiHost = host && host.toLowerCase() === 'ssh.github.com' ? 'github.com' : host;
+  return apiHost ? [...args, '--hostname', apiHost] : args;
 }
 
 /**

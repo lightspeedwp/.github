@@ -63,6 +63,50 @@ function closeOpenFence(text) {
 }
 
 /**
+ * Remove HTML comments while leaving fenced code untouched.
+ * Comment text in a fence is literal content, not a comment.
+ * @param {string} text
+ * @returns {string} Text with comments removed (their newlines kept)
+ */
+function stripHtmlComments(text) {
+  const out = [];
+  let fence = null;
+  let inComment = false;
+  for (const line of String(text).split(/\r?\n/)) {
+    let rest = line;
+    let visible = '';
+    while (rest.length) {
+      if (inComment) {
+        const end = rest.indexOf('-->');
+        if (end === -1) {
+          break;
+        }
+        inComment = false;
+        rest = rest.slice(end + 3);
+      } else if (fence) {
+        // Inside a fence everything is literal, including comment markers.
+        visible += rest;
+        fence = nextFence(fence, rest);
+        rest = '';
+      } else {
+        const start = rest.indexOf('<!--');
+        if (start === -1) {
+          visible += rest;
+          fence = nextFence(fence, rest);
+          rest = '';
+        } else {
+          visible += rest.slice(0, start);
+          inComment = true;
+          rest = rest.slice(start + 4);
+        }
+      }
+    }
+    out.push(visible);
+  }
+  return out.join('\n');
+}
+
+/**
  * Extract one version's section from a Keep a Changelog file.
  *
  * Matches `## [1.2.3] - 2026-01-01`, `## [1.2.3]` and `## v1.2.3`, and stops at
@@ -76,12 +120,7 @@ function extractChangelogSection(changelog, version) {
   const wanted = plainVersion(version);
   if (!changelog || !wanted) return null;
 
-  // HTML comments are invisible: keep their newlines but drop their text, so a
-  // heading inside a comment is not a section boundary.
-  const source = String(changelog)
-    .replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ''))
-    .replace(/<!--[\s\S]*$/, (comment) => comment.replace(/[^\n]/g, ''));
-  const lines = source.split(/\r?\n/);
+  const lines = stripHtmlComments(changelog).split(/\r?\n/);
   const section = [];
   let found = false;
   let fence = null; // { char, length } of the open fenced block

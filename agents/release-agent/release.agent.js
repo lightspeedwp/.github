@@ -797,7 +797,7 @@ async function releasePhase2(options = {}) {
         `No VERSION at ${integrationBranch} (${integrationSha}); refusing to promote an unversioned revision.`
       );
     }
-    const version = releaseNotes.plainVersion(requestedVersion || integrationVersion);
+    let version = releaseNotes.plainVersion(requestedVersion || integrationVersion);
     if (!version) {
       throw new Error('No version to release: set VERSION or pass options.version.');
     }
@@ -817,52 +817,10 @@ async function releasePhase2(options = {}) {
           `pass the release PR that merged into ${integrationBranch}.`
       );
     }
-    const prMerged =
-      pr && (String(pr.state || '').toUpperCase() === 'MERGED' || Boolean(pr.mergedAt));
-    if (prMerged) {
-      const mergeOid = pr.mergeCommit && pr.mergeCommit.oid;
-      if (!mergeOid) {
-        throw new Error(
-          `Phase 1 PR #${prNumber} has no confirmed merge commit; cannot verify it belongs to this promotion.`
-        );
-      }
-      try {
-        git.executeGit(
-          ['--no-replace-objects', 'cat-file', '-e', `${mergeOid}^{commit}`],
-          repoRoot
-        );
-      } catch {
-        // Without the merge commit, ancestry cannot be verified: stop instead
-        // of promoting the integration head unverified.
-        throw new Error(
-          `Phase 1 PR #${prNumber} merge commit ${mergeOid} is not in this checkout; ` +
-            `fetch ${integrationBranch} with its full history and retry.`
-        );
-      }
-      try {
-        git.executeGit(
-          ['--no-replace-objects', 'merge-base', '--is-ancestor', mergeOid, integrationSha],
-          repoRoot
-        );
-      } catch {
-        throw new Error(
-          `Phase 1 PR #${prNumber} merge commit ${mergeOid} is not part of ` +
-            `${integrationBranch} (${integrationSha}); the PR does not belong to this promotion.`
-        );
-      }
-      // The merge commit must carry this release's version. Ancestry (not
-      // equality) stays the check, so a later notes commit can still pass.
-      const mergeVersion = readVersionAt(git, mergeOid, repoRoot);
-      if (releaseNotes.plainVersion(mergeVersion || '') !== version) {
-        throw new Error(
-          `Phase 1 PR #${prNumber} merge commit ${mergeOid}: VERSION is ` +
-            `${mergeVersion || 'missing'} but the version being released is ${version}.`
-        );
-      }
-    }
     // A retry of a completed promotion validates the recorded revision's CI;
     // a new promotion validates the current integration head.
     let readinessSha = integrationSha;
+    let readinessRepoVersion = integrationVersion;
     let productionHead = '';
     let productionPr = null;
     if (productionPrNumber) {
@@ -917,14 +875,70 @@ async function releasePhase2(options = {}) {
         // The recorded integration parent is the revision this promotion released.
         if (parents[1]) {
           readinessSha = parents[1];
+          const recordedVersion = readVersionAt(git, parents[1], repoRoot);
+          if (recordedVersion) {
+            readinessRepoVersion = recordedVersion;
+            if (!requestedVersion) {
+              // Resume the recorded release even when develop has advanced.
+              version = releaseNotes.plainVersion(recordedVersion);
+              if (!versionManager.isValidSemVer(version)) {
+                throw new Error(`Invalid recorded release version '${version}'.`);
+              }
+              result.version = version;
+              result.tag = `v${version}`;
+            }
+          }
         }
+      }
+    }
+    const prMerged =
+      pr && (String(pr.state || '').toUpperCase() === 'MERGED' || Boolean(pr.mergedAt));
+    if (prMerged) {
+      const mergeOid = pr.mergeCommit && pr.mergeCommit.oid;
+      if (!mergeOid) {
+        throw new Error(
+          `Phase 1 PR #${prNumber} has no confirmed merge commit; cannot verify it belongs to this promotion.`
+        );
+      }
+      try {
+        git.executeGit(
+          ['--no-replace-objects', 'cat-file', '-e', `${mergeOid}^{commit}`],
+          repoRoot
+        );
+      } catch {
+        // Without the merge commit, ancestry cannot be verified: stop instead
+        // of promoting the integration head unverified.
+        throw new Error(
+          `Phase 1 PR #${prNumber} merge commit ${mergeOid} is not in this checkout; ` +
+            `fetch ${integrationBranch} with its full history and retry.`
+        );
+      }
+      try {
+        git.executeGit(
+          ['--no-replace-objects', 'merge-base', '--is-ancestor', mergeOid, integrationSha],
+          repoRoot
+        );
+      } catch {
+        throw new Error(
+          `Phase 1 PR #${prNumber} merge commit ${mergeOid} is not part of ` +
+            `${integrationBranch} (${integrationSha}); the PR does not belong to this promotion.`
+        );
+      }
+      // The merge commit must carry this release's version. Ancestry (not
+      // equality) stays the check, so a later notes commit can still pass.
+      const mergeVersion = readVersionAt(git, mergeOid, repoRoot);
+      if (releaseNotes.plainVersion(mergeVersion || '') !== version) {
+        throw new Error(
+          `Phase 1 PR #${prNumber} merge commit ${mergeOid}: VERSION is ` +
+            `${mergeVersion || 'missing'} but the version being released is ${version}.`
+        );
       }
     }
     const integrationChecks = gh.getCommitChecks(readinessSha, { cwd: repoRoot });
     const readiness = decidePhase2Readiness({
       pr,
       version,
-      repoVersion: integrationVersion,
+      repoVersion: readinessRepoVersion,
       integrationChecks,
     });
     if (!readiness.ready) {
@@ -1273,8 +1287,12 @@ async function releasePhase2(options = {}) {
     const productionSha = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
     // In a dry run the future merge commit does not exist yet.
     const promotionPending = dryRun && !productionMerged && commitsToPromote > 0;
+    const productionPrMerged =
+      productionPr &&
+      (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
+        Boolean(productionPr.mergedAt));
     const mergeSha =
-      productionPr && productionPr.mergeCommit && productionPr.mergeCommit.oid
+      productionPrMerged && productionPr.mergeCommit && productionPr.mergeCommit.oid
         ? productionPr.mergeCommit.oid
         : productionPr || promotionPending
           ? null

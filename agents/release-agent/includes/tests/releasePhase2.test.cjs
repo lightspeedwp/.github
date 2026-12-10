@@ -627,6 +627,46 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('resumes a recorded promotion after develop moves to a new version', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-retry-next-version');
+    const gitOps = require('../gitOps.cjs');
+    const failingPush = {
+      ...gitOps,
+      pushTag: () => {
+        throw new Error('network down');
+      },
+    };
+    const first = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      deps: { gitOps: failingPush },
+    });
+    assert.equal(first.status, 'failed');
+
+    // develop moves on to the next release.
+    fs.writeFileSync(path.join(root, 'VERSION'), '1.2.0\n');
+    fs.appendFileSync(
+      path.join(root, 'CHANGELOG.md'),
+      '\n## [1.2.0] - 2027-01-01\n\n### Added\n\n- Next.\n'
+    );
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'chore: start 1.2.0'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    const second = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(second.status, 'success', second.message);
+    // The recorded release is resumed, not the new develop head.
+    assert.equal(second.version, '1.1.0');
+    assert.match(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
   it('does not exempt a production PR whose head is not this promotion', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('fake-promotion', { drift: true });

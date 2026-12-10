@@ -134,9 +134,12 @@ Tests: `includes/tests/releasePhase2.test.cjs` covers this flow with real git re
 ```mermaid
 flowchart TD
   accTitle: Phase 2 release promotion
-  accDescr: Verify the merged release PR, CI and VERSION, stop on production drift, validate the changelog section, merge integration into production, verify the merge parents, compile notes, tag the merge commit and publish the GitHub Release.
-  A[Merged Phase 1 PR + green CI + VERSION match] --> B{Production drift?}
-  B -->|yes| X[Stop: merge production into integration and rerun]
+  accDescr: Verify the merged release PR, CI on the checked commit and VERSION; stop on production drift unless a completed promotion can be resumed; validate the changelog before production changes; merge, verify the merge parents, compile notes, tag and publish.
+  A[Merged Phase 1 PR + CI green on the checked commit + VERSION match] --> B{Production drift?}
+  B -->|yes| X{Production merge already completed?}
+  X -->|yes| R[Rerun with the completed productionPrNumber]
+  X -->|no| Y[Stop: merge production into integration and rerun]
+  R --> G
   B -->|no| C[Validate the changelog section on integration]
   C --> D[Open or reuse the integration to production PR]
   D --> E[Merge with a merge commit; keep the integration branch]
@@ -146,7 +149,9 @@ flowchart TD
   H --> I[Publish the GitHub Release]
 ```
 
-1. **Readiness (refuses otherwise)**: the Phase 1 PR is merged (`gh pr view`), every CI check on the release head is green, and `VERSION` matches the version being released.
+Plain-text alternative: verify the merged release PR, green CI on the checked commit and a matching VERSION; on production drift, rerun with the completed `productionPrNumber` when the production merge already landed, otherwise merge production into integration first; validate the version's changelog section on integration before any production change; open or reuse the integration-to-production PR, merge it with a merge commit while keeping the integration branch, verify the merge commit's parents, compile the release notes and compare link at the merge commit, tag it with an annotated `vX.Y.Z` and publish the GitHub Release.
+
+1. **Readiness (refuses otherwise)**: the Phase 1 PR is merged (`gh pr view`), every CI check is green on the integration head for a new promotion (or on the recorded integration parent when retrying a completed promotion with `productionPrNumber`), and `VERSION` matches the version being released.
 2. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests merging production into integration, resolving conflicts, pushing and re-running. If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of merging production back first.
 3. **Production merge**: open or reuse the integration → production PR and merge it through `mergePullRequest()`: a merge commit, never a squash, and never deleting the integration branch.
 4. **Release notes**: compile the version's changelog section plus a compare link. When they would exceed GitHub's 125,000-character limit, condense them to section headings and item titles with a link to the full changelog, and say so in the result. A missing section stops the run before a tag is created.

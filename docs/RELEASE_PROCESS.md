@@ -46,7 +46,10 @@ flowchart TD
   B --> C{Readiness: CI green and VERSION matches?}
   C -->|no| X[Stop and report]
   C -->|yes| D{Production has commits develop lacks?}
-  D -->|yes| Y[Stop: merge production back into develop, then rerun]
+  D -->|yes| D2{Production merge already completed?}
+  D2 -->|yes| R[Rerun with the completed productionPrNumber]
+  D2 -->|no| Y[Stop: merge production back into develop, then rerun]
+  R --> I
   D -->|no| E{Changelog section exists on develop?}
   E -->|no| Z[Stop before production changes]
   E -->|yes| F[Open or reuse develop to main PR]
@@ -57,7 +60,7 @@ flowchart TD
   J --> K[Publish the GitHub Release]
 ```
 
-Plain-text alternative: Phase 1 bumps `VERSION` on a release branch and merges its pull request into `develop`. Phase 2 checks readiness (CI green and `VERSION` matches) and stops on production drift, asking for production to be merged back into `develop` first. It stops again if the version's changelog section is missing from `develop`. Otherwise it opens or reuses the `develop` → `main` pull request, merges it with a merge commit while keeping `develop`, verifies the merge commit parents, compiles the release notes at that commit, tags it `vX.Y.Z` and publishes the GitHub Release.
+Plain-text alternative: Phase 1 bumps `VERSION` on a release branch and merges its pull request into `develop`. Phase 2 checks readiness (CI green on the checked commit and `VERSION` matches). On production drift it stops, unless the production merge already completed (for example after a failed tag push), in which case it is rerun with the completed `productionPrNumber`; otherwise production must be merged back into `develop` first. It stops again if the version's changelog section is missing from `develop`. Otherwise it opens or reuses the `develop` → `main` pull request, merges it with a merge commit while keeping `develop`, verifies the merge commit parents, compiles the release notes at that commit, tags it `vX.Y.Z` and publishes the GitHub Release.
 
 ## Automation & gates
 
@@ -65,6 +68,7 @@ Plain-text alternative: Phase 1 bumps `VERSION` on a release branch and merges i
   - Runs on pull requests targeting `develop` and `main` to ensure:
     - `CHANGELOG.md` conforms to `changelog.schema.json`.
     - Unreleased section exists; it may be empty right after a release rollover.
+  - Validation is skipped for docs-only pull requests and those labelled `meta:no-changelog` when they do not change `CHANGELOG.md`; the schema and Unreleased-section checks above apply whenever it runs.
 - **Release execution is manual**: no active workflow invokes the release agent. ([`release-agent-tests.yml`](../.github/workflows/release-agent-tests.yml) only runs its tests.)
   - Phase 1: `releaseWorkflow({ baseBranch: 'develop' })` on a checked-out release branch, then the release PR is merged by a maintainer.
   - Phase 2 after the Phase 1 PR merges: `releasePhase2({ prNumber, integrationBranch, productionBranch })`; see the example in `agents/release-agent/README.md`.
@@ -111,7 +115,7 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 1. **Validate readiness**: VERSION + changelog schema + unreleased content; warn if dirty working tree.
 2. **Create branch**: operator creates and checks out `release/vX.Y.Z` from `develop`.
 3. **Bump & document**: the agent updates `VERSION`; the release manager moves `CHANGELOG.md` `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD` and recreates an empty `[Unreleased]` section in the same change (in the release PR or a follow-up on `develop`) before Phase 2.
-4. **Commit & push**: commit release bump; push the release branch.
+4. **Commit & push**: `releaseWorkflow()` already committed and pushed the `VERSION` bump; the release manager separately stages, commits and pushes the `CHANGELOG.md` change (to the release PR or its follow-up) before Phase 2.
 5. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
 6. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`).
 7. **Tag & release**: annotated tag `vX.Y.Z` on the production merge commit; GitHub Release with notes from the version's changelog section plus a compare link (condensed to fit GitHub's 125,000-character limit).
