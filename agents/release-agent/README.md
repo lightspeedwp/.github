@@ -39,6 +39,8 @@ The Release Agent automates both halves of a release.
 6. **Dry run** with `dryRun: true`: fetches both branches (updating local remote-tracking refs) and reports planned actions, but does not merge, tag or publish
 
 > Phase 2 requires `VERSION` on the integration head, even when `options.version` is supplied. This does not change Phase 1's optional-`VERSION` guidance for plugins and themes.
+>
+> When Phase 2 will follow, run Phase 1 with `baseBranch: 'develop'`: Phase 2 promotes `develop` to production, so the release PR must target `develop`, not the repository's default `main`.
 
 ```mermaid
 flowchart TD
@@ -103,6 +105,8 @@ agents/release-agent/
 ```
 
 ## Usage
+
+All examples in this section run from this directory (`agents/release-agent/`), so `require('./release.agent.js')` resolves; adjust the path if you run them elsewhere.
 
 ### Basic Release (Patch Version)
 
@@ -664,6 +668,8 @@ Commit or stash uncommitted changes before running `releaseWorkflow()`.
 ### "main has N commit(s) that develop does not"
 
 Production drifted from integration. Follow the resolution Phase 2 prints, which uses your configured remote and branch names (`git merge <remote>/<productionBranch>`, then push the integration branch). Resolve any conflicts, push the integration branch, and run Phase 2 again. Do not tag or release until both branches agree.
+
+If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of merging production back first: Phase 2 recognises the verified promotion and resumes tagging and publication.
 
 ### "Tag vX.Y.Z already exists at ...; refusing to move it"
 

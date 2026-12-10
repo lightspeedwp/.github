@@ -38,11 +38,15 @@ function executeGit(args, workDir = process.cwd(), options = {}) {
   validateDirectory(workDir);
 
   try {
-    return execFileSync('git', args, {
+    const output = execFileSync('git', args, {
       encoding: 'utf8',
       ...options,
       cwd: workDir,
-    }).trim();
+    });
+    // A caller-supplied option (encoding, stdio) can make the output a Buffer or null.
+    const text =
+      typeof output === 'string' ? output : Buffer.isBuffer(output) ? output.toString('utf8') : '';
+    return text.trim();
   } catch (error) {
     throw new Error(`Git command failed: ${error.message}`, { cause: error });
   }

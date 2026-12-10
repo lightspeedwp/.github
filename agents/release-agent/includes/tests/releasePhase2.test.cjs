@@ -89,7 +89,7 @@ case "$1 $2" in
       if [ "$3" = "10" ]; then target=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION"); else target=$(merge_sha); fi
       json=$(printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$target/")
       if [ "$3" != "10" ]; then
-        json=$(printf '%s' "$json" | sed 's/"baseRefName":"develop"/"baseRefName":"main"/; s|"headRefName":"release/1.1.0"|"headRefName":"develop"|')
+        json=$(printf '%s' "$json" | sed 's/"baseRefName":"develop"/"baseRefName":"'"$GH_PRODUCTION"'"/; s|"headRefName":"release/1.1.0"|"headRefName":"develop"|')
       fi
       if [ -n "$GH_MERGE_UNMERGED" ] && [ -f "$GH_LOG.merged" ]; then
         json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
@@ -103,12 +103,15 @@ case "$1 $2" in
   "pr merge")
     log "$*"
     if [ -n "$GH_MERGE_FAIL" ]; then echo "boom from gh merge" >&2; exit 1; fi
+    if [ -n "$GH_MERGE_UNMERGED" ]; then
+      # A queued merge returns success before the merge lands.
+      touch "$GH_LOG.merged"; echo queued; exit 0
+    fi
     base=$(git --git-dir="$BARE" rev-parse "$GH_PRODUCTION")
     head=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")
     tree=$(git --git-dir="$BARE" rev-parse "$head^{tree}")
     sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11")
     git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha"
-    [ -n "$GH_MERGE_UNMERGED" ] && touch "$GH_LOG.merged"
     echo merged ;;
   "release view")
     log "$*"
@@ -596,12 +599,15 @@ describe('releasePhase2', () => {
 
   it('stops when the production PR is not merged after the merge call', async () => {
     resetGhLog();
-    const { root } = makeReleaseRepo('merge-unconfirmed');
+    const { root, bare } = makeReleaseRepo('merge-unconfirmed');
+    const productionBefore = git(['--git-dir', bare, 'rev-parse', 'main'], root);
     await withEnv({ GH_MERGE_UNMERGED: '1' }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'failed');
       assert.match(result.message, /not merged yet/);
     });
+    // The queued merge did not land: production keeps its original head.
+    assert.equal(git(['--git-dir', bare, 'rev-parse', 'main'], root), productionBefore);
     assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
   });
 

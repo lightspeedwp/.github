@@ -22,8 +22,8 @@ Related files:
 
 - [Release agent specification](../agents/release-agent/release.agent.md)
 - [Release agent implementation](../agents/release-agent/release.agent.js)
-- [Release workflow](../.github/workflows/release.yml)
-- [Changelog validation workflow](../.github/workflows/changelog.yml)
+- [Changelog validation workflow](../.github/workflows/changelog-unified.yml)
+- [Release agent tests](../.github/workflows/release-agent-tests.yml)
 - [Changelog schema](../.schemas/changelog.schema.json)
 - [Changelog source of truth](../CHANGELOG.md)
 
@@ -31,10 +31,10 @@ Related files:
 
 1. Work on `develop`.
 2. When ready, run the release agent (default scope `patch`).
-3. Agent creates `release/vX.Y.Z`, bumps `VERSION`, pushes the branch and opens a PR to the integration branch (`develop`).
+3. Operator creates and checks out `release/vX.Y.Z` from `develop`; the agent then bumps `VERSION`, pushes the branch and opens a PR to the integration branch (`develop`).
 4. The release manager adds the versioned `CHANGELOG.md` section (`## [X.Y.Z] - YYYY-MM-DD`, rolled from `[Unreleased]`) in that PR or a follow-up on `develop`; it must exist on `develop` before Phase 2 runs.
 5. Merge the PR to `develop` after gates are green (Phase 1).
-6. Phase 2 merges `develop` → `main` with a merge commit, tags that production merge commit `vX.Y.Z`, and publishes the GitHub Release with compiled notes (sections, highlights, contributors).
+6. Phase 2 merges `develop` → `main` with a merge commit, tags that production merge commit `vX.Y.Z`, and publishes the GitHub Release with the version's changelog section and a compare link.
 
 ## Promotion flow
 
@@ -61,16 +61,13 @@ Plain-text alternative: Phase 1 bumps `VERSION` on a release branch and merges i
 
 ## Automation & gates
 
-- **Changelog validation (`.github/workflows/changelog.yml`)**
-  - Runs on **every PR** (all branches) and on `develop` pushes to ensure:
+- **Changelog validation ([`.github/workflows/changelog-unified.yml`](../.github/workflows/changelog-unified.yml))**
+  - Runs on pull requests and on `develop` pushes to ensure:
     - `CHANGELOG.md` conforms to `changelog.schema.json`.
     - Unreleased section exists and is populated.
-- **Release workflow (`.github/workflows/release.yml`)**
-  - Manual `workflow_dispatch` (scope input, default patch).
-  - Hard gate on lint (`linting.yml` reuse).
-  - Runs schema + unreleased validation before invoking `release.agent.js`.
-  - Uses `release.agent.js` for Phase 1 (release branch + PR) and Phase 2 (production merge, tag on the merge commit, GitHub Release with compiled notes).
-  - Phase 2 is invoked manually after the Phase 1 PR merges: `releasePhase2({ prNumber, integrationBranch, productionBranch })`; see the example in `agents/release-agent/README.md`.
+- **Release execution is manual**: no active workflow invokes the release agent. ([`release-agent-tests.yml`](../.github/workflows/release-agent-tests.yml) only runs its tests.)
+  - Phase 1: `releaseWorkflow({ baseBranch: 'develop' })` on a checked-out release branch, then the release PR is merged by a maintainer.
+  - Phase 2 after the Phase 1 PR merges: `releasePhase2({ prNumber, integrationBranch, productionBranch })`; see the example in `agents/release-agent/README.md`.
 - **Required checks before merging release PR**
   - Lint/test green.
   - Changelog validation green.
@@ -102,17 +99,17 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 
 ## Pre-release checklist (run on develop)
 
-- [ ] `CHANGELOG.md` has unreleased entries and passes schema validation (`changelog.yml`).
+- [ ] `CHANGELOG.md` has unreleased entries and passes schema validation (`changelog-unified.yml`).
 - [ ] `VERSION` matches intended bump source.
 - [ ] Lint/tests green.
-- [ ] Agent/workflow alignment: `release.agent.js`, `release.agent.md`, `release.yml`, `changelog.yml`.
+- [ ] Agent/workflow alignment: `release.agent.js`, `release.agent.md`, `release-agent-tests.yml`, `changelog-unified.yml`.
 - [ ] Documentation current (links valid, branch flow accurate).
 - [ ] No uncommitted changes in working tree.
 
 ## Release execution (agent-driven)
 
 1. **Validate readiness**: VERSION + changelog schema + unreleased content; warn if dirty working tree.
-2. **Create branch**: `release/vX.Y.Z` from `develop`.
+2. **Create branch**: operator creates and checks out `release/vX.Y.Z` from `develop`.
 3. **Bump & document**: the agent updates `VERSION`; the release manager rolls `CHANGELOG.md` `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD` (in the release PR or a follow-up on `develop`) before Phase 2.
 4. **Commit & push**: commit release bump; push the release branch.
 5. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
@@ -144,6 +141,7 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 - **No unreleased changes:** add entries under `[Unreleased]` before running release agent.
 - **PR not created:** ensure `gh` CLI and `GITHUB_TOKEN` available; otherwise open the Phase 1 PR from `release/vX.Y.Z` → `develop` manually, and keep `main` for the separate production PR.
 - **Tag conflicts:** the agent never moves a tag. If it is wrong, inspect it and delete it deliberately before rerunning; ensure the working tree is clean.
+- **Tag push failed after the production merge:** retry with the completed `productionPrNumber` (for example `releasePhase2({ prNumber, productionPrNumber: 11 })`) instead of merging `main` back into `develop` first; Phase 2 recognises the verified promotion and resumes. A remote lightweight tag is refused, so recreate it as an annotated tag if needed.
 
 ---
 

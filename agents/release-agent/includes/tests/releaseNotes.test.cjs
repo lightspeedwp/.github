@@ -51,6 +51,24 @@ describe('extractChangelogSection', () => {
     assert.equal(notes.extractChangelogSection(CHANGELOG, '9.9.9'), null);
     assert.equal(notes.extractChangelogSection('', '1.1.0'), null);
   });
+
+  it('ignores level-2 headings inside fenced code blocks', () => {
+    const changelog = [
+      '# Changelog',
+      '## [1.1.0] - 2026-12-04',
+      '### Added',
+      '- Example:',
+      '```md',
+      '## Contributors',
+      '```',
+      '- After the fence.',
+      '## Contributors',
+      '- Real boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /After the fence/);
+    assert.doesNotMatch(section, /Real boundary/);
+  });
 });
 
 describe('buildCompareLink', () => {
@@ -129,6 +147,28 @@ describe('compileReleaseNotes', () => {
       /Full changelog: https:\/\/github\.com\/o\/r\/blob\/HEAD\/CHANGELOG\.md/
     );
     assert.doesNotMatch(out.body, /detail detail detail detail detail detail/);
+  });
+
+  it('keeps bullets that reference the compare URL when condensing', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge =
+      `## [2.0.0]\n\n### Added\n\n` +
+      `- See https://github.com/o/r/compare/v1.0.0...v2.0.0 for context\n` +
+      `${items.join('\n')}\n`;
+    const out = notes.compileReleaseNotes({
+      changelog: huge,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, true);
+    assert.match(
+      out.body,
+      /- See https:\/\/github\.com\/o\/r\/compare\/v1\.0\.0\.\.\.v2\.0\.0 for context/
+    );
   });
 
   it('never returns more than the limit when even the condensed notes overflow', () => {

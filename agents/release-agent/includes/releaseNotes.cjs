@@ -38,9 +38,14 @@ function extractChangelogSection(changelog, version) {
   const lines = String(changelog).split(/\r?\n/);
   const section = [];
   let found = false;
+  let inFence = false;
 
   for (const line of lines) {
-    const heading = /^##\s/.test(line);
+    // Headings inside a fenced block are content, not section boundaries.
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence;
+    }
+    const heading = !inFence && /^##\s/.test(line);
     // Any level-2 heading ends the section, including "## Contributors" and "## Reference".
     if (found && heading) break;
     if (heading) {
@@ -126,9 +131,7 @@ function condenseReleaseNotes(body, options = {}) {
     fullChangelogUrl && !kept.some((line) => line.includes(fullChangelogUrl))
       ? `Full changelog: ${fullChangelogUrl}`
       : '';
-  const items = kept.filter(
-    (line) => !(compareLink && line.includes(compareLink)) && !(footer && line.includes(footer))
-  );
+  const items = kept.filter((line) => line !== compareLine && line !== footer);
   const tail = [compareLine, footer].filter(Boolean).join('\n\n');
   const separator = tail ? '\n\n' : '';
 

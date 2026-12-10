@@ -865,6 +865,18 @@ async function releasePhase2(options = {}) {
       );
     }
 
+    // Resolve the compare base against the checked production head before any
+    // production change: missing tag history must stop the release here.
+    const previousTag =
+      requestedPreviousTag ||
+      latestVersionTag(
+        git,
+        repoRoot,
+        `refs/remotes/${remote}/${productionBranch}`,
+        result.tag,
+        remote
+      );
+
     // A tag that already exists cannot point at the merge commit this run will
     // create: refuse before production changes. When production already contains
     // the revision, the final tag decision below handles retries instead.
@@ -946,7 +958,11 @@ async function releasePhase2(options = {}) {
     let mergedThisRun = false;
     if (productionPr && !productionMerged) {
       if (dryRun) {
-        step(`Would merge PR #${productionPr.number} with --merge (no branch deletion)`, 'pending');
+        finishLastStep(
+          result.steps,
+          'pending',
+          `Would merge PR #${productionPr.number} with --merge (no branch deletion)`
+        );
       } else {
         // Pin both heads: the merge must promote exactly the validated revision.
         git.fetchBranch(integrationBranch, remote, repoRoot);
@@ -966,6 +982,19 @@ async function releasePhase2(options = {}) {
           throw new Error(
             `${productionBranch} moved from ${productionHead} to ${currentProduction} after the ` +
               'drift check; re-run Phase 2 to inspect the new production head.'
+          );
+        }
+        // The merge request carries no base guard: re-read and refuse a wrong PR.
+        const refreshedPr = gh.getPullRequestState(productionPr.number, { cwd: repoRoot });
+        if (
+          !refreshedPr ||
+          refreshedPr.baseRefName !== productionBranch ||
+          refreshedPr.headRefName !== integrationBranch
+        ) {
+          throw new Error(
+            `PR #${productionPr.number} is ` +
+              `${refreshedPr ? `${refreshedPr.headRefName} → ${refreshedPr.baseRefName}` : 'unreadable'}, ` +
+              `not ${integrationBranch} → ${productionBranch}; refusing to merge it.`
           );
         }
         gh.mergePullRequest(productionPr.number, {
@@ -988,7 +1017,11 @@ async function releasePhase2(options = {}) {
         completeLastStep(result.steps);
       }
     } else if (productionMerged) {
-      step(`Production PR #${productionPr.number} is already merged`, 'complete');
+      finishLastStep(
+        result.steps,
+        'complete',
+        `Production PR #${productionPr.number} is already merged`
+      );
     } else {
       completeLastStep(result.steps);
     }
@@ -1015,6 +1048,15 @@ async function releasePhase2(options = {}) {
       } catch {
         throw new Error(
           `The production merge commit ${mergeSha} is not in this checkout; fetch ${productionBranch} and retry.`
+        );
+      }
+      // Also for a recovered commit: production may have advanced or dropped it.
+      try {
+        git.executeGit(['merge-base', '--is-ancestor', mergeSha, productionSha], repoRoot);
+      } catch {
+        throw new Error(
+          `The production merge commit ${mergeSha} is not contained in ${productionBranch} ` +
+            `(${productionSha}); refusing to tag it.`
         );
       }
       if (mergedThisRun) {
@@ -1059,15 +1101,6 @@ async function releasePhase2(options = {}) {
     // Links belong to the repository that receives the release (the selected
     // remote), not to origin, which may be a fork. An explicit repo wins.
     const repoSlug = repo || gitRepo || (gh.originRepo ? gh.originRepo(repoRoot) : '') || '';
-    const previousTag =
-      requestedPreviousTag ||
-      latestVersionTag(
-        git,
-        repoRoot,
-        `refs/remotes/${remote}/${productionBranch}`,
-        result.tag,
-        remote
-      );
     const notes = releaseNotes.compileReleaseNotes({
       changelog,
       version,
@@ -1199,6 +1232,16 @@ async function releasePhase2(options = {}) {
                 `or 'gh release edit ${result.tag.name} --draft=false'`
         );
       } else if (publishDraft) {
+        // The tag step ran first, but never un-draft a release onto an
+        // unchecked target: the remote tag must be the expected commit.
+        const verifiedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
+        if (!verifiedTag || verifiedTag.commit !== result.tag.commit) {
+          throw new Error(
+            `Release ${result.tag.name} is a draft but its remote tag ` +
+              `${verifiedTag ? `points at ${verifiedTag.commit}, not ${result.tag.commit}` : 'is missing'}; ` +
+              'refusing to publish it.'
+          );
+        }
         const published = gh.publishRelease(result.tag.name, {
           body: result.releaseNotes.body,
           cwd: repoRoot,
@@ -1251,8 +1294,14 @@ async function releasePhase2(options = {}) {
     }
 
     const summary = [];
+    const unverifiedPublication =
+      result.release && result.release.published && result.release.verified === false;
     summary.push(
-      dryRun ? 'Dry run: nothing was merged, tagged or released.' : `Released ${result.tag.name}.`
+      dryRun
+        ? 'Dry run: nothing was merged, tagged or released.'
+        : unverifiedPublication
+          ? `Un-drafted ${result.tag.name}, but its publication could not be verified.`
+          : `Released ${result.tag.name}.`
     );
     if (result.releaseNotes.condensed) {
       summary.push(
@@ -1272,12 +1321,8 @@ async function releasePhase2(options = {}) {
     ) {
       summary.push(`Release ${result.tag.name} already existed and was left unchanged.`);
     }
-    if (result.release && result.release.published) {
-      summary.push(
-        result.release.verified
-          ? `Draft release ${result.tag.name} was published.`
-          : `Draft release ${result.tag.name} was un-drafted, but its publication could not be verified.`
-      );
+    if (result.release && result.release.published && result.release.verified) {
+      summary.push(`Draft release ${result.tag.name} was published.`);
     }
     result.status = 'success';
     result.message = summary.join(' ');
@@ -1285,6 +1330,8 @@ async function releasePhase2(options = {}) {
   } catch (error) {
     result.status = 'failed';
     result.message = error.message;
+    // Do not leave a step in-progress when the workflow returns failed.
+    finishLastStep(result.steps, 'failed');
     result.steps.push({ step: `Error: ${error.message}`, status: 'failed' });
     return result;
   }
