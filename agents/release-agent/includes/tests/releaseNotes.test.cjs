@@ -59,11 +59,28 @@ describe('extractChangelogSection', () => {
       '<!--',
       '## Contributors',
       '-->',
+      '- Visible bullet.',
       '## Contributors',
       '- Boundary.',
     ].join('\n');
     const section = notes.extractChangelogSection(changelog, '1.1.0');
     assert.match(section, /Item/);
+    assert.match(section, /Visible bullet/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
+  it('keeps comment markers inside fenced examples', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '```html',
+      '<!-- example -->',
+      '```',
+      '- After.',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /<!-- example -->/);
     assert.doesNotMatch(section, /Boundary/);
   });
 
