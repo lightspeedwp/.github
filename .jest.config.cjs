@@ -90,6 +90,9 @@ module.exports = {
     // Runs under the changelog package's own node:test runner.
     '<rootDir>/.github/validation/changelog/test/unit/check-run-annotations.test.js',
     '<rootDir>/.github/validation/changelog/test/integration/check-run-annotations.test.js',
+    // Run under Vitest: npm run test:wordpress-theme-validation.
+    '<rootDir>/skills/wordpress-theme-validation/scripts/__tests__/checks.test.ts',
+    '<rootDir>/skills/wordpress-theme-validation/scripts/__tests__/core.test.ts',
     // CommonJS suites written for `node:test` or with their own test()/assert harness. Jest
     // reports "must contain at least one test" for them, so `npm run test:cjs-node` runs them.
     '<rootDir>/agents/changelog-agent/includes/tests/changelogValidator.test.cjs',
