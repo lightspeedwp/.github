@@ -1391,6 +1391,7 @@ async function releasePhase2(options = {}) {
     completeLastStep(result.steps);
 
     // 6. Annotated tag on the production merge commit; an existing tag is never moved
+    let noPromotionPath = false;
     step(`Create annotated tag ${result.tag}`);
     const localTagCommit = git.tagExists(result.tag, repoRoot)
       ? git.revParse(`refs/tags/${result.tag}`, repoRoot)
@@ -1411,6 +1412,7 @@ async function releasePhase2(options = {}) {
       // An existing remote tag is not proof of a verified promotion: without a
       // completed promotion, only an existing release is reported untouched.
       const noPromotion = !productionPr && !promotionRecovered && commitsToPromote === 0;
+      noPromotionPath = noPromotion;
       const existingRelease = noPromotion ? gh.getRelease(result.tag, { cwd: repoRoot }) : null;
       if (noPromotion && !existingRelease) {
         throw new Error(
@@ -1571,6 +1573,12 @@ async function releasePhase2(options = {}) {
         `Would publish release ${result.tag.name} with ${result.releaseNotes.length}-character notes`
       );
     } else {
+      if (noPromotionPath) {
+        throw new Error(
+          `Release ${result.tag.name} existed at the first read but is gone now, and no ` +
+            'production merge verifies it; refusing to recreate it.'
+        );
+      }
       result.release = gh.createGitHubRelease(
         {
           tag: result.tag.name,

@@ -245,7 +245,8 @@ function fetchBranch(branch, remote = 'origin', workDir = process.cwd()) {
       '--recurse-submodules=no',
       '--no-write-fetch-head',
       remote,
-      `refs/heads/${branch}:refs/remotes/${remote}/${branch}`,
+      // A leading + lets the remote-tracking ref follow a rewound branch.
+      `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`,
     ],
     workDir
   );

@@ -492,9 +492,11 @@ describe('releasePhase2', () => {
     git(['config', 'user.name', 'T'], clone);
     git(['config', 'commit.gpgsign', 'false'], clone);
     // A local clone hardlinks tag objects even with --no-tags: remove them too.
-    const tagObject = git(['rev-parse', 'v1.0.0'], clone);
-    git(['tag', '-d', 'v1.0.0'], clone);
-    cp.execFileSync('git', ['gc', '--prune=now', '--quiet'], { cwd: clone });
+    const tagObject = git(['rev-parse', 'v1.0.0'], bare);
+    if (git(['tag', '--list', 'v1.0.0'], clone)) {
+      git(['tag', '-d', 'v1.0.0'], clone);
+      cp.execFileSync('git', ['gc', '--prune=now', '--quiet'], { cwd: clone });
+    }
     assert.throws(() => git(['cat-file', '-e', tagObject], clone));
 
     const result = await agent.releasePhase2({ repoRoot: clone, prNumber: 10, repo: 'o/r' });

@@ -52,6 +52,21 @@ describe('extractChangelogSection', () => {
     assert.equal(notes.extractChangelogSection('', '1.1.0'), null);
   });
 
+  it('ignores headings inside Markdown comment blocks', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Item.',
+      '<!--',
+      '## Contributors',
+      '-->',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Item/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
   it('keeps a shorter fence inside a longer one', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',

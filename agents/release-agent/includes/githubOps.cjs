@@ -74,6 +74,17 @@ function apiHostname(cwd) {
 }
 
 /**
+ * Append --hostname when the checkout resolves to a GitHub host.
+ * @param {string[]} args
+ * @param {string} [cwd]
+ * @returns {string[]}
+ */
+function withHost(args, cwd) {
+  const host = apiHostname(cwd);
+  return host ? [...args, '--hostname', host] : args;
+}
+
+/**
  * Verify a branch exists on origin, or on the repository gh targets for the PR.
  * @param {string} base
  * @param {string} [cwd]
@@ -338,7 +349,10 @@ function findPullRequest(options = {}) {
     .filter(Boolean)
     .join(' ');
   const output = executeGhSafe(
-    ['api', `repos/{owner}/{repo}/pulls?${params.toString()}`, '--paginate', '--jq', select],
+    withHost(
+      ['api', `repos/{owner}/{repo}/pulls?${params.toString()}`, '--paginate', '--jq', select],
+      cwd
+    ),
     cwd ? { cwd } : {}
   );
   return output
@@ -484,13 +498,21 @@ function getCommitChecks(sha, options = {}) {
   const opts = options.cwd ? { cwd: options.cwd } : {};
   // Keep only the fields needed, page by page, instead of buffering whole API pages.
   const runs = parseJsonPages(
-    executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/check-runs`, '--paginate'], opts) ||
-      '',
+    executeGhSafe(
+      withHost(
+        ['api', `repos/{owner}/{repo}/commits/${sha}/check-runs`, '--paginate'],
+        options.cwd
+      ),
+      opts
+    ) || '',
     (page) =>
       (page.check_runs || []).map(({ name, status, conclusion }) => ({ name, status, conclusion }))
   ).flat();
   const statuses = parseJsonPages(
-    executeGhSafe(['api', `repos/{owner}/{repo}/commits/${sha}/status`, '--paginate'], opts) || '',
+    executeGhSafe(
+      withHost(['api', `repos/{owner}/{repo}/commits/${sha}/status`, '--paginate'], options.cwd),
+      opts
+    ) || '',
     (page) => (page.statuses || []).map(({ context, state }) => ({ context, state }))
   ).flat();
   return [...runs, ...statuses];
@@ -505,9 +527,14 @@ function getCommitChecks(sha, options = {}) {
  */
 function getBranchMergeSafety(branch, options = {}) {
   const opts = options.cwd ? { cwd: options.cwd } : {};
-  const repo = JSON.parse(executeGhSafe(['api', 'repos/{owner}/{repo}'], opts));
+  const repo = JSON.parse(
+    executeGhSafe(withHost(['api', 'repos/{owner}/{repo}'], options.cwd), opts)
+  );
   const branchInfo = JSON.parse(
-    executeGhSafe(['api', `repos/{owner}/{repo}/branches/${encodeURIComponent(branch)}`], opts)
+    executeGhSafe(
+      withHost(['api', `repos/{owner}/{repo}/branches/${encodeURIComponent(branch)}`], options.cwd),
+      opts
+    )
   );
   return {
     deleteOnMerge: Boolean(repo.delete_branch_on_merge),

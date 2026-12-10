@@ -76,7 +76,12 @@ function extractChangelogSection(changelog, version) {
   const wanted = plainVersion(version);
   if (!changelog || !wanted) return null;
 
-  const lines = String(changelog).split(/\r?\n/);
+  // HTML comments are invisible: keep their newlines but drop their text, so a
+  // heading inside a comment is not a section boundary.
+  const source = String(changelog)
+    .replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ''))
+    .replace(/<!--[\s\S]*$/, (comment) => comment.replace(/[^\n]/g, ''));
+  const lines = source.split(/\r?\n/);
   const section = [];
   let found = false;
   let fence = null; // { char, length } of the open fenced block
