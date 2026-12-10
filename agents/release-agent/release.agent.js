@@ -635,27 +635,34 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
   let listed = false;
   let unverified = '';
   try {
-    // --refs halves the listing (no peeled duplicates) and maxBuffer bounds it;
-    // cat-file and merge-base peel a tag object to its commit below.
+    // The peeled refs name commits that are present without importing tags;
+    // maxBuffer bounds a large tag history.
     const lines = git
-      .executeGit(['--no-replace-objects', 'ls-remote', '--tags', '--refs', remote], repoRoot, {
+      .executeGit(['--no-replace-objects', 'ls-remote', '--tags', remote], repoRoot, {
         maxBuffer: 64 * 1024 * 1024,
       })
       .split('\n')
       .filter(Boolean);
     listed = true;
     const direct = new Map();
+    const peeled = new Map();
     for (const line of lines) {
       const [sha, tagRef] = line.split('\t');
-      if (tagRef && tagRef.startsWith('refs/tags/')) {
+      if (!tagRef || !tagRef.startsWith('refs/tags/')) {
+        continue;
+      }
+      if (tagRef.endsWith('^{}')) {
+        peeled.set(tagRef.slice('refs/tags/'.length, -3), sha);
+      } else {
         direct.set(tagRef.slice('refs/tags/'.length), sha);
       }
     }
     // Newest first, by full SemVer precedence (pre-releases included).
     const tags = [...direct.keys()].filter(versionLike).sort((a, b) => compareSemVer(b, a));
     for (const tag of tags) {
-      // cat-file and merge-base peel an annotated tag object to its commit.
-      const sha = direct.get(tag);
+      // Prefer the peeled commit: a tag-object ID is not available locally
+      // when tags were never fetched. cat-file then confirms availability.
+      const sha = peeled.get(tag) || direct.get(tag);
       try {
         // Production was fetched, so a tag on its history is already present locally.
         git.executeGit(['--no-replace-objects', 'cat-file', '-e', `${sha}^{commit}`], repoRoot);
@@ -841,28 +848,14 @@ async function releasePhase2(options = {}) {
         );
       }
     }
-    const integrationChecks = gh.getCommitChecks(integrationSha, { cwd: repoRoot });
-    const readiness = decidePhase2Readiness({
-      pr,
-      version,
-      repoVersion: integrationVersion,
-      integrationChecks,
-    });
-    if (!readiness.ready) {
-      throw new Error(`Phase 2 refused: ${readiness.errors.join(' ')}`);
-    }
-    completeLastStep(result.steps);
-
-    // 3. Drift: production must not hold commits integration lacks
-    step(`Check ${productionBranch} for commits missing from ${integrationBranch}`);
-    git.fetchBranch(productionBranch, remote, repoRoot);
-    // Full ref names: a local tag such as origin/main must not shadow the branch.
-    const productionHead = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
-
-    // A supplied production PR is verified before drift, so its own completed
-    // promotion is not mistaken for drift (e.g. retrying after a tag-push failure).
+    // A retry of a completed promotion validates the recorded revision's CI;
+    // a new promotion validates the current integration head.
+    let readinessSha = integrationSha;
+    let productionHead = '';
     let productionPr = null;
     if (productionPrNumber) {
+      git.fetchBranch(productionBranch, remote, repoRoot);
+      productionHead = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
       productionPr = gh.getPullRequestState(productionPrNumber, { cwd: repoRoot });
       if (!productionPr) {
         throw new Error(`Production PR #${productionPrNumber} could not be read.`);
@@ -876,6 +869,56 @@ async function releasePhase2(options = {}) {
             `not ${integrationBranch} → ${productionBranch}; refusing to use it.`
         );
       }
+      if (
+        (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
+          Boolean(productionPr.mergedAt)) &&
+        productionPr.mergeCommit &&
+        productionPr.mergeCommit.oid
+      ) {
+        let parents = [];
+        try {
+          parents = git
+            .executeGit(
+              [
+                '--no-replace-objects',
+                'rev-list',
+                '--parents',
+                '-n',
+                '1',
+                productionPr.mergeCommit.oid,
+              ],
+              repoRoot
+            )
+            .trim()
+            .split(/\s+/)
+            .slice(1);
+        } catch {
+          parents = [];
+        }
+        // The recorded integration parent is the revision this promotion released.
+        if (parents[1]) {
+          readinessSha = parents[1];
+        }
+      }
+    }
+    const integrationChecks = gh.getCommitChecks(readinessSha, { cwd: repoRoot });
+    const readiness = decidePhase2Readiness({
+      pr,
+      version,
+      repoVersion: integrationVersion,
+      integrationChecks,
+    });
+    if (!readiness.ready) {
+      throw new Error(`Phase 2 refused: ${readiness.errors.join(' ')}`);
+    }
+    completeLastStep(result.steps);
+
+    // 3. Drift: production must not hold commits integration lacks
+    step(`Check ${productionBranch} for commits missing from ${integrationBranch}`);
+    if (!productionHead) {
+      git.fetchBranch(productionBranch, remote, repoRoot);
+      // Full ref names: a local tag such as origin/main must not shadow the branch.
+      productionHead = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
     }
 
     // The range starts from the validated integration head, not the live ref.
@@ -1091,9 +1134,10 @@ async function releasePhase2(options = {}) {
     } else if (commitsToPromote === 0) {
       // A previous run already promoted this revision: go on to tag and release.
       result.productionPr = { number: null, url: null, alreadyPromoted: true };
-      step(
-        `Nothing to promote: ${productionBranch} already contains ${integrationSha}`,
-        'complete'
+      finishLastStep(
+        result.steps,
+        'complete',
+        `Nothing to promote: ${productionBranch} already contains ${integrationSha}`
       );
     } else if (dryRun) {
       result.productionPr = { number: null, url: null, planned: true };
@@ -1103,7 +1147,17 @@ async function releasePhase2(options = {}) {
       productionPr = gh.createPullRequest(
         {
           title: `chore: Release ${result.tag}`,
-          body: `Release ${result.tag} from ${integrationBranch} to ${productionBranch}.`,
+          body: [
+            `Release ${result.tag} from ${integrationBranch} to ${productionBranch}.`,
+            '',
+            '## Linked issues & merged PRs',
+            '',
+            `N/A - promotes the merged Phase 1 release PR #${prNumber}.`,
+            '',
+            '## Changelog',
+            '',
+            `See the ${result.tag} section in CHANGELOG.md; the GitHub Release carries the compiled notes.`,
+          ].join('\n'),
           base: productionBranch,
           head: integrationBranch,
         },
@@ -1478,8 +1532,10 @@ async function releasePhase2(options = {}) {
           tag: result.tag.name,
           title: `Release ${result.tag.name}`,
           body: result.releaseNotes.body,
-          // The tag is pushed already: fail instead of creating another.
+          // The tag is pushed already: fail instead of creating another, and
+          // never recreate it somewhere other than the checked merge commit.
           verifyTag: true,
+          target: mergeSha,
           prerelease,
         },
         { cwd: repoRoot }

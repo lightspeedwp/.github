@@ -208,9 +208,13 @@ function pushTag(tagName, remote = 'origin', workDir = process.cwd()) {
  * @throws {Error} When the ref does not resolve to exactly one commit
  */
 function revParse(ref, workDir = process.cwd()) {
+  // --no-replace-objects: a tag resolves to the commit it really references.
   // --verify: exactly one object; --end-of-options: an option-like ref is data;
   // ^{commit}: peel tags and reject trees, blobs and paths.
-  return executeGit(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`], workDir);
+  return executeGit(
+    ['--no-replace-objects', 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`],
+    workDir
+  );
 }
 
 /**

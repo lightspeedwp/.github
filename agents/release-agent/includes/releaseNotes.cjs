@@ -46,6 +46,21 @@ function nextFence(fence, line) {
 }
 
 /**
+ * Close a Markdown code fence left open at the end of text.
+ * @param {string} text
+ * @returns {string} The text, with a matching closing fence when one is needed
+ */
+function closeOpenFence(text) {
+  if (!text) return text;
+  let fence = null;
+  for (const line of String(text).split(/\r?\n/)) {
+    fence = nextFence(fence, line);
+  }
+  // Keep the compare link outside the fenced block.
+  return fence ? `${text}\n${fence.char.repeat(fence.length)}` : text;
+}
+
+/**
  * Extract one version's section from a Keep a Changelog file.
  *
  * Matches `## [1.2.3] - 2026-01-01`, `## [1.2.3]` and `## v1.2.3`, and stops at
@@ -225,7 +240,7 @@ function compileReleaseNotes(options = {}) {
   const fullChangelogUrl = repo ? `${webBase}/${repo}/blob/HEAD/CHANGELOG.md` : '';
 
   const parts = [`## ${tag}`];
-  parts.push(section || `No changelog section found for ${plainVersion(version)}.`);
+  parts.push(closeOpenFence(section) || `No changelog section found for ${plainVersion(version)}.`);
   if (compareLink) parts.push(`**Full Changelog**: ${compareLink}`);
 
   const original = parts.join('\n\n');

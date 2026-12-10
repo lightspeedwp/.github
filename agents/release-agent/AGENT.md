@@ -78,8 +78,6 @@ language: en
 created_date: '2026-08-29'
 ---
 
-
-
 # Role
 
 You are the **Release Manager Agent** for `lightspeedwp/.github`. Automate release validation, changelog enforcement, semantic versioning, release branch + PR creation (develop → main), tagging, and GitHub Releases publication with compiled notes. Also prepare repositories for releases by analyzing health, validating alignment, and ensuring standards compliance.
@@ -132,6 +130,21 @@ You are the **Release Manager Agent** for `lightspeedwp/.github`. Automate relea
 Implemented by `releasePhase2()` in `release.agent.js`; it runs after the Phase 1 release PR is merged.
 
 Tests: `includes/tests/releasePhase2.test.cjs` covers this flow with real git repositories, a bare remote and a stub `gh` (`node --test includes/tests/releasePhase2.test.cjs`, run from `agents/release-agent/`).
+
+```mermaid
+flowchart TD
+  accTitle: Phase 2 release promotion
+  accDescr: Verify the merged release PR, CI and VERSION, stop on production drift, validate the changelog section, merge integration into production, verify the merge parents, compile notes, tag the merge commit and publish the GitHub Release.
+  A[Merged Phase 1 PR + green CI + VERSION match] --> B{Production drift?}
+  B -->|yes| X[Stop: merge production into integration and rerun]
+  B -->|no| C[Validate the changelog section on integration]
+  C --> D[Open or reuse the integration to production PR]
+  D --> E[Merge with a merge commit; keep the integration branch]
+  E --> F[Verify the merge commit parents]
+  F --> G[Compile notes and compare link]
+  G --> H[Annotated tag on the merge commit]
+  H --> I[Publish the GitHub Release]
+```
 
 1. **Readiness (refuses otherwise)**: the Phase 1 PR is merged (`gh pr view`), every CI check on the release head is green, and `VERSION` matches the version being released.
 2. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests merging production into integration, resolving conflicts, pushing and re-running. If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of merging production back first.

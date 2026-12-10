@@ -544,7 +544,7 @@ function withNotesFile(body, fn) {
 
 /**
  * Create a GitHub release
- * @param {Object} options - { tag, title, body, draft, prerelease, verifyTag }
+ * @param {Object} options - { tag, title, body, draft, prerelease, verifyTag, target }
  * @param {Object} execOptions - Optional { cwd }
  * @returns {Object} { id, url }
  * @throws {Error} With the gh error, including GitHub's reason for a rejected body
@@ -558,6 +558,7 @@ function createGitHubRelease(options = {}, execOptions = {}) {
       draft = false,
       prerelease = false,
       verifyTag = false,
+      target = '',
     } = options;
 
     // GitHub rejects a release body over 125,000 characters with HTTP 422.
@@ -584,6 +585,10 @@ function createGitHubRelease(options = {}, execOptions = {}) {
       if (verifyTag) {
         // Fail instead of creating the tag when the caller already pushed it.
         args.push('--verify-tag');
+      }
+      if (target) {
+        // If a tag is ever recreated, it points at the checked commit.
+        args.push('--target', target);
       }
       return executeGhSafe(args, execOptions.cwd ? { cwd: execOptions.cwd } : {});
     };

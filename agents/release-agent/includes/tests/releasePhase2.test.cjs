@@ -475,6 +475,26 @@ describe('releasePhase2', () => {
     );
   });
 
+  it('finds the previous release in a fresh no-tags clone', async () => {
+    resetGhLog();
+    const { bare } = makeReleaseRepo('no-tags-source');
+    const clone = path.join(tmp, 'no-tags-clone');
+    // A real clone with --no-tags: no tag objects exist locally (deleting refs is not enough).
+    cp.execFileSync('git', ['clone', '-q', '--no-tags', '--branch', 'develop', bare, clone]);
+    git(['config', 'user.email', 't@example.com'], clone);
+    git(['config', 'user.name', 'T'], clone);
+    git(['config', 'commit.gpgsign', 'false'], clone);
+    // A local clone hardlinks tag objects even with --no-tags: remove them too.
+    const tagObject = git(['rev-parse', 'v1.0.0'], clone);
+    git(['tag', '-d', 'v1.0.0'], clone);
+    cp.execFileSync('git', ['gc', '--prune=now', '--quiet'], { cwd: clone });
+    assert.throws(() => git(['cat-file', '-e', tagObject], clone));
+
+    const result = await agent.releasePhase2({ repoRoot: clone, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+  });
+
   it('ignores a local-only tag when choosing the compare base', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('local-only-tag');
@@ -587,7 +607,8 @@ describe('releasePhase2', () => {
         productionPrNumber: 11,
       });
       assert.equal(result.status, 'failed');
-      assert.match(result.message, /failed validation/);
+      // The recorded parent's red CI is caught by the readiness gate.
+      assert.match(result.message, /CI is red/);
       assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
     });
   });
