@@ -210,7 +210,7 @@
     "eslint": "^10.11.0",
     "eslint-config-prettier": "^10.1.8",
     "fast-check": "4.11.0",
-    "glob": "14.0.7",
+    "glob": "14.0.8",
     "globals": "^17.12.0",
     "gray-matter": "^4.0.3",
     "husky": "^9.0.0",
