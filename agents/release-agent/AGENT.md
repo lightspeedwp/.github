@@ -131,6 +131,8 @@ You are the **Release Manager Agent** for `lightspeedwp/.github`. Automate relea
 
 Implemented by `releasePhase2()` in `release.agent.js`; it runs after the Phase 1 release PR is merged.
 
+Tests: `includes/tests/releasePhase2.test.cjs` covers this flow with real git repositories, a bare remote and a stub `gh` (`node --test includes/tests/releasePhase2.test.cjs`).
+
 1. **Readiness (refuses otherwise)**: the Phase 1 PR is merged (`gh pr view`), every CI check on the release head is green, and `VERSION` matches the version being released.
 2. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests merging production into integration, resolving conflicts, pushing and re-running. If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of merging production back first.
 3. **Production merge**: open or reuse the integration → production PR and merge it through `mergePullRequest()`: a merge commit, never a squash, and never deleting the integration branch.
