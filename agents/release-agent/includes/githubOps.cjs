@@ -242,8 +242,12 @@ function createPullRequest(options = {}, execOptions = {}) {
   if (draft) args.push('--draft');
 
   const output = executeGhSafe(args, execOptions);
-  const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
+  // Any host: GitHub.com or GitHub Enterprise Server.
+  const urlMatch = output.match(/https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/(\d+)/);
   const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
+  if (number === null) {
+    throw new Error(`Could not read the pull request number from gh output: ${output}`);
+  }
   return { number, url: output, id: number };
 }
 
@@ -585,19 +589,22 @@ function createGitHubRelease(options = {}, execOptions = {}) {
  * inconclusive read never turns a successful edit into a failure, and never
  * confirms a publication it did not see.
  * @param {string} tag
- * @param {Object} options - Optional { body, cwd }
+ * @param {Object} options - Optional { body, prerelease, cwd }
  * @returns {{edited: boolean, verified: boolean, release: Object|null, verificationError?: string}}
  *   edited is true when `gh release edit` succeeded; verified is true only when
  *   the follow-up read returned a published release
  * @throws {Error} With the gh error when the edit itself fails
  */
 function publishRelease(tag, options = {}) {
-  const { body = '', cwd } = options;
+  const { body = '', prerelease = false, cwd } = options;
   const execOptions = cwd ? { cwd } : {};
   const publish = (notesFile) => {
     const args = ['release', 'edit', String(tag), '--draft=false'];
     if (notesFile) {
       args.push('--notes-file', notesFile);
+    }
+    if (prerelease) {
+      args.push('--prerelease');
     }
     executeGhSafe(args, execOptions);
   };

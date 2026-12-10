@@ -511,6 +511,68 @@ function decideTagAction({
 }
 
 /**
+ * Compare two version strings by SemVer precedence, including pre-releases.
+ * Build metadata is ignored; a pre-release ranks before its release.
+ * @param {string} a
+ * @param {string} b
+ * @returns {number} Negative when a < b, positive when a > b, 0 when equal
+ */
+function compareSemVer(a, b) {
+  const parse = (value) => {
+    const [core, ...pre] = String(value).replace(/^v/i, '').split('+')[0].split('-');
+    return {
+      core: core.split('.').map((n) => parseInt(n, 10) || 0),
+      pre: pre.length ? pre.join('-').split('.') : [],
+    };
+  };
+  const x = parse(a);
+  const y = parse(b);
+  for (let i = 0; i < 3; i++) {
+    if ((x.core[i] || 0) !== (y.core[i] || 0)) {
+      return (x.core[i] || 0) - (y.core[i] || 0);
+    }
+  }
+  if (!x.pre.length || !y.pre.length) {
+    // A release ranks after any of its pre-releases; both releases are equal.
+    return y.pre.length - x.pre.length;
+  }
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i];
+    const q = y.pre[i];
+    if (p === undefined) return -1;
+    if (q === undefined) return 1;
+    const pNumeric = /^\d+$/.test(p);
+    const qNumeric = /^\d+$/.test(q);
+    if (pNumeric && qNumeric) {
+      if (Number(p) !== Number(q)) return Number(p) - Number(q);
+    } else if (pNumeric !== qNumeric) {
+      return pNumeric ? -1 : 1; // numeric identifiers rank lower
+    } else if (p !== q) {
+      return p < q ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * True when ancestor is contained in descendant.
+ * @param {Object} git - gitOps (or a stub)
+ * @param {string} ancestor
+ * @param {string} descendant
+ * @param {string} repoRoot
+ * @returns {boolean}
+ */
+function isAncestor(git, ancestor, descendant, repoRoot) {
+  if (!ancestor || !descendant) return false;
+  try {
+    git.executeGit(['merge-base', '--is-ancestor', ancestor, descendant], repoRoot);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Latest version-like tag reachable from a ref, newest first. The remote is the
  * source of truth when one is given (fetches no longer import tags); local tags
  * are only a fallback when the remote cannot be listed.
@@ -561,21 +623,8 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
         direct.set(tagRef.slice('refs/tags/'.length), sha);
       }
     }
-    const value = (tag) =>
-      tag
-        .replace(/^v/i, '')
-        .split('.')
-        .map((n) => parseInt(n, 10) || 0);
-    const tags = [...direct.keys()].filter(versionLike).sort((a, b) => {
-      const x = value(a);
-      const y = value(b);
-      for (let i = 0; i < 3; i++) {
-        if (x[i] !== y[i]) {
-          return y[i] - x[i];
-        }
-      }
-      return 0;
-    });
+    // Newest first, by full SemVer precedence (pre-releases included).
+    const tags = [...direct.keys()].filter(versionLike).sort((a, b) => compareSemVer(b, a));
     for (const tag of tags) {
       // Peeled target for annotated tags, so the commit is compared, not the tag object.
       const sha = peeled.get(tag) || direct.get(tag);
@@ -818,22 +867,26 @@ async function releasePhase2(options = {}) {
       } catch {
         parents = [];
       }
-      const isAncestor = (ancestor) => {
-        if (!ancestor) return false;
-        try {
-          git.executeGit(['merge-base', '--is-ancestor', ancestor, integrationSha], repoRoot);
-          return true;
-        } catch {
-          return false;
-        }
-      };
       // The recorded integration parent carries the version being released;
       // newer integration commits stay out of this retried release.
       const recordedVersion = parents[1] ? readVersionAt(git, parents[1], repoRoot) : null;
+      const phase1Merge = pr && pr.mergeCommit && pr.mergeCommit.oid;
+      const recoveredChecks = parents[1]
+        ? summariseChecks(gh.getCommitChecks(parents[1], { cwd: repoRoot }))
+        : { pass: [], pending: [], fail: [] };
+      const recoveredCiGreen =
+        Boolean(parents[1]) &&
+        !recoveredChecks.pending.length &&
+        !recoveredChecks.fail.length &&
+        recoveredChecks.pass.length > 0;
       if (
-        isAncestor(parents[0]) &&
-        isAncestor(parents[1]) &&
-        releaseNotes.plainVersion(recordedVersion || '') === version
+        // Production's parent must be contained in integration's parent, or
+        // the promotion brought commits integration never had.
+        isAncestor(git, parents[0], parents[1], repoRoot) &&
+        isAncestor(git, parents[1], integrationSha, repoRoot) &&
+        releaseNotes.plainVersion(recordedVersion || '') === version &&
+        recoveredCiGreen &&
+        (!phase1Merge || isAncestor(git, phase1Merge, parents[1], repoRoot))
       ) {
         promotionHead = candidate;
         promotionRevision = parents[1];
@@ -1081,11 +1134,15 @@ async function releasePhase2(options = {}) {
           .trim()
           .split(/\s+/)
           .slice(1);
-        if (parents[0] !== productionHead || parents[1] !== integrationSha) {
+        if (
+          parents[0] !== productionHead ||
+          parents[1] !== integrationSha ||
+          !isAncestor(git, parents[0], parents[1], repoRoot)
+        ) {
           throw new Error(
             `The production merge commit ${mergeSha} has parents ${parents.join(', ') || 'none'}, ` +
-              `not ${productionHead} (${productionBranch}) and ${integrationSha} (${integrationBranch}); ` +
-              'refusing to tag it.'
+              `not ${productionHead} (${productionBranch}) contained in ${integrationSha} ` +
+              `(${integrationBranch}); refusing to tag it.`
           );
         }
       }
@@ -1219,6 +1276,9 @@ async function releasePhase2(options = {}) {
 
     // 7. GitHub release; a published release is reported, a draft is handled
     step(`Publish GitHub release ${result.tag.name}`);
+    // A SemVer pre-release component (1.2.0-rc.1) marks the release as a
+    // pre-release; build metadata (1.2.0+build.1) does not.
+    const prerelease = version.split('+')[0].includes('-');
     const existingRelease = gh.getRelease(result.tag.name, { cwd: repoRoot });
     if (existingRelease && !existingRelease.isDraft) {
       result.release = {
@@ -1261,6 +1321,7 @@ async function releasePhase2(options = {}) {
         }
         const published = gh.publishRelease(result.tag.name, {
           body: result.releaseNotes.body,
+          prerelease,
           cwd: repoRoot,
         });
         // The edit and the verification read are separate outcomes.
@@ -1297,9 +1358,6 @@ async function releasePhase2(options = {}) {
         `Would publish release ${result.tag.name} with ${result.releaseNotes.length}-character notes`
       );
     } else {
-      // A SemVer pre-release component (1.2.0-rc.1) marks the GitHub release
-      // as a pre-release; build metadata (1.2.0+build.1) does not.
-      const prerelease = version.split('+')[0].includes('-');
       result.release = gh.createGitHubRelease(
         {
           tag: result.tag.name,

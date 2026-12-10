@@ -22,6 +22,29 @@ function plainVersion(version) {
 }
 
 /**
+ * Advance fenced-block state for one line.
+ * A fence closes only on a matching character, at least as long, with no trailing content.
+ * @param {{char: string, length: number}|null} fence - Open fence, if any
+ * @param {string} line
+ * @returns {{char: string, length: number}|null} The open fence after this line
+ */
+function nextFence(fence, line) {
+  const match = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+  if (fence) {
+    if (
+      match &&
+      match[1][0] === fence.char &&
+      match[1].length >= fence.length &&
+      !match[2].trim()
+    ) {
+      return null;
+    }
+    return fence;
+  }
+  return match ? { char: match[1][0], length: match[1].length } : null;
+}
+
+/**
  * Extract one version's section from a Keep a Changelog file.
  *
  * Matches `## [1.2.3] - 2026-01-01`, `## [1.2.3]` and `## v1.2.3`, and stops at
@@ -41,20 +64,7 @@ function extractChangelogSection(changelog, version) {
   let fence = null; // { char, length } of the open fenced block
 
   for (const line of lines) {
-    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
-    if (fence) {
-      // Close only on a matching fence at least as long, with no trailing content.
-      if (
-        fenceMatch &&
-        fenceMatch[1][0] === fence.char &&
-        fenceMatch[1].length >= fence.length &&
-        !fenceMatch[2].trim()
-      ) {
-        fence = null;
-      }
-    } else if (fenceMatch) {
-      fence = { char: fenceMatch[1][0], length: fenceMatch[1].length };
-    }
+    fence = nextFence(fence, line);
     // Headings inside a fenced block are content, not section boundaries.
     const heading = !fence && /^##\s/.test(line);
     // Any level-2 heading ends the section, including "## Contributors" and "## Reference".
@@ -126,10 +136,16 @@ function condenseReleaseNotes(body, options = {}) {
     compareLink = '',
   } = options;
   const kept = [];
+  let fence = null;
 
   for (const line of String(body).split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed) continue;
+    const inside = Boolean(fence);
+    const isFenceLine = /^\s*(`{3,}|~{3,})/.test(line);
+    fence = nextFence(fence, line);
+    // Fenced examples are code, not headings or items.
+    if (inside || isFenceLine) continue;
     if (/^#{2,4}\s/.test(trimmed)) {
       kept.push(trimmed);
     } else if (/^[-*]\s+/.test(trimmed)) {

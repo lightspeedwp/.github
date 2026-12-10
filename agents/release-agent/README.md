@@ -147,7 +147,8 @@ const { releasePhase2 } = require('./release.agent.js');
 
 (async () => {
   const result = await releasePhase2({
-    repoRoot: process.cwd(),
+    // The root of the repository being released, not the release-agent directory.
+    repoRoot: '/path/to/the/repository-being-released',
     prNumber: 42, // the merged Phase 1 release PR
     integrationBranch: 'develop',
     productionBranch: 'main', // or 'master'
@@ -166,7 +167,11 @@ const { releasePhase2 } = require('./release.agent.js');
 const { releasePhase2 } = require('./release.agent.js');
 
 (async () => {
-  const result = await releasePhase2({ prNumber: 42, dryRun: true });
+  const result = await releasePhase2({
+    repoRoot: '/path/to/the/repository-being-released',
+    prNumber: 42,
+    dryRun: true,
+  });
   // Fetches both branches (updating local remote-tracking refs) and reports
   // planned actions: nothing is merged, tagged or published.
 })();

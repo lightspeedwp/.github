@@ -54,6 +54,9 @@ const STUB_ENV = [
   'WORK',
   'GH_PRODUCTION',
   'GH_INTEGRATION',
+  'GH_PHASE1_MERGE',
+  'GH_REPO',
+  'GH_PR_CREATE_URL',
 ];
 const originalStubEnv = {};
 
@@ -86,7 +89,7 @@ case "$1 $2" in
   "pr view")
     log "$*"
     if [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else
-      if [ "$3" = "10" ]; then target=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION"); else target=$(merge_sha); fi
+      if [ "$3" = "10" ]; then target=\${GH_PHASE1_MERGE:-$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")}; else target=$(merge_sha); fi
       json=$(printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$target/")
       if [ "$3" != "10" ]; then
         json=$(printf '%s' "$json" | sed 's/"baseRefName":"develop"/"baseRefName":"'"$GH_PRODUCTION"'"/; s|"headRefName":"release/1.1.0"|"headRefName":"develop"|')
@@ -99,7 +102,7 @@ case "$1 $2" in
   "pr list")
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
   "pr create")
-    log "$*"; echo "https://github.com/x/y/pull/11" ;;
+    log "$*"; echo "\${GH_PR_CREATE_URL:-https://github.com/x/y/pull/11}" ;;
   "pr merge")
     log "$*"
     if [ -n "$GH_MERGE_FAIL" ]; then echo "boom from gh merge" >&2; exit 1; fi
@@ -233,6 +236,8 @@ function makeReleaseRepo(name, options = {}) {
   git(['add', '-A'], root);
   git(['commit', '-qm', `chore: release ${version}`], root);
   git(['push', '-q', 'origin', 'develop'], root);
+  // The Phase 1 PR was merged at this develop head; later work builds on it.
+  process.env.GH_PHASE1_MERGE = git(['rev-parse', 'develop'], root);
 
   if (drift) {
     git(['checkout', '-q', 'main'], root);
@@ -431,6 +436,18 @@ describe('releasePhase2', () => {
     assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
   });
 
+  it('orders pre-release tags by full SemVer for the compare base', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('prerelease-tags');
+    git(['tag', '-a', 'v1.1.0-rc.1', '-m', 'rc1', 'v1.0.0^{commit}'], root);
+    git(['tag', '-a', 'v1.1.0-rc.2', '-m', 'rc2', 'v1.0.0^{commit}'], root);
+    git(['push', '-q', 'origin', '--tags'], root);
+    git(['tag', '-d', 'v1.0.0', 'v1.1.0-rc.1', 'v1.1.0-rc.2'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.releaseNotes.compareLink, /compare\/v1\.1\.0-rc\.2\.\.\.v1\.1\.0/);
+  });
+
   it('ignores a local-only tag when choosing the compare base', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('local-only-tag');
@@ -521,6 +538,16 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
+  it('reads the PR number from a GitHub Enterprise URL', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('ghes-pr-url');
+    await withEnv({ GH_PR_CREATE_URL: 'https://ghes.example.com/o/r/pull/11' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.equal(result.productionPr.number, 11);
+    });
+  });
+
   it('uses the selected repository host for release links', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('ghes-links');
@@ -588,6 +615,7 @@ describe('releasePhase2', () => {
     assert.equal(second.status, 'success', second.message);
     assert.equal(second.tag.existing, true);
     assert.equal(second.tag.created, false);
+    assert.equal(second.steps.filter((entry) => entry.status === 'in-progress').length, 0);
     assert.match(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
   });
 

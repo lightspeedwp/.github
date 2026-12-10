@@ -165,6 +165,27 @@ describe('compileReleaseNotes', () => {
     assert.doesNotMatch(out.body, /detail detail detail detail detail detail/);
   });
 
+  it('drops headings and items inside fenced blocks when condensing', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge =
+      `## [2.0.0]\n\n### Added\n\n` +
+      '```md\n## Fenced heading\n- Fenced item\n```\n' +
+      `${items.join('\n')}\n`;
+    const out = notes.compileReleaseNotes({
+      changelog: huge,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, true);
+    assert.doesNotMatch(out.body, /Fenced heading/);
+    assert.doesNotMatch(out.body, /Fenced item/);
+    assert.match(out.body, /- Item 0$/m);
+  });
+
   it('keeps bullets that reference the compare URL when condensing', () => {
     const items = Array.from(
       { length: 900 },
