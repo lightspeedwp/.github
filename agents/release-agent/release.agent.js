@@ -790,16 +790,42 @@ async function releasePhase2(options = {}) {
             .split('\n')
             .filter(Boolean)
         : [];
-    // A merged production PR whose merge commit is the production head explains
-    // the drift: it is this release's completed promotion, so resume tagging.
-    const promotionHead =
+    // A merged production PR whose merge commit is the production head may
+    // explain the drift, but only when that merge is this promotion: its
+    // integration parent must be the validated revision and its production
+    // parent must be an ancestor of it. Otherwise drift is still refused.
+    let promotionHead = '';
+    if (
       productionPr &&
       (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
         Boolean(productionPr.mergedAt)) &&
       productionPr.mergeCommit &&
       productionPr.mergeCommit.oid === productionHead
-        ? productionPr.mergeCommit.oid
-        : '';
+    ) {
+      const candidate = productionPr.mergeCommit.oid;
+      let parents = [];
+      try {
+        parents = git
+          .executeGit(['rev-list', '--parents', '-n', '1', candidate], repoRoot)
+          .trim()
+          .split(/\s+/)
+          .slice(1);
+      } catch {
+        parents = [];
+      }
+      let productionParentOk = false;
+      if (parents[0]) {
+        try {
+          git.executeGit(['merge-base', '--is-ancestor', parents[0], integrationSha], repoRoot);
+          productionParentOk = true;
+        } catch {
+          productionParentOk = false;
+        }
+      }
+      if (productionParentOk && parents[1] === integrationSha) {
+        promotionHead = candidate;
+      }
+    }
     result.drift = decideDrift({
       productionAhead: promotionHead ? 0 : productionAhead,
       commits: driftCommits,
@@ -1186,6 +1212,10 @@ async function releasePhase2(options = {}) {
           published: Boolean(published && published.edited),
           verified,
         };
+        if (published && published.verificationError) {
+          // The edit succeeded; only the follow-up read failed.
+          result.release.verificationError = published.verificationError;
+        }
         finishLastStep(
           result.steps,
           verified ? 'complete' : 'pending',

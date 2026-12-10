@@ -499,6 +499,20 @@ describe('releasePhase2', () => {
     assert.match(result.message, /lightweight tag/);
   });
 
+  it('does not exempt a production PR whose head is not this promotion', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('fake-promotion', { drift: true });
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /has 1 commit\(s\) that develop does not/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
   it('resumes tagging after a tag-push failure with the production PR number', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('tag-push-retry-after-failure');
@@ -556,7 +570,12 @@ describe('releasePhase2', () => {
     const deps = {
       githubOps: {
         ...githubOps,
-        publishRelease: () => ({ edited: true, verified: false, release: null }),
+        publishRelease: () => ({
+          edited: true,
+          verified: false,
+          release: null,
+          verificationError: 'gh read failed',
+        }),
       },
     };
     await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
@@ -570,6 +589,7 @@ describe('releasePhase2', () => {
       assert.equal(result.status, 'success', result.message);
       assert.equal(result.release.published, true);
       assert.equal(result.release.verified, false);
+      assert.equal(result.release.verificationError, 'gh read failed');
       assert.match(result.message, /could not be verified/);
     });
   });

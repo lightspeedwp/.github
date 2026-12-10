@@ -3,7 +3,7 @@ file_type: documentation
 title: Agent Index
 description: Searchable index of all agent specifications
 created_date: 2026-11-30
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 author: Agent Index Generator
 language: en
 status: active
@@ -13,7 +13,7 @@ status: active
 
 Complete searchable index of all 86 agent specifications in the LightSpeed `.github` control plane.
 
-**Generated**: 2026-12-09
+**Generated**: 2026-12-10
 
 ## Quick Stats
 
@@ -112,7 +112,7 @@ release-management
 | Agent | Status | Version | Tags |
 | --- | --- | --- | --- |
 | [Changelog Agent](../agents/changelog-agent/changelog.agent.md) | ✅ Active | v1.0.0 | `changelog`, `keep-a-changelog`, `validation`, `formatting`, `portable`, `release-management` |
-| [Release Manager](../agents/release-agent/release.agent.md) | ✅ Active | v2.2 | `lightspeed`, `release`, `agents`, `github`, `semantic-versioning`, `release-prep`, `health-scan` |
+| [Release Manager](../agents/release-agent/release.agent.md) | ✅ Active | v2.3 | `lightspeed`, `release`, `agents`, `github`, `semantic-versioning`, `release-prep`, `health-scan` |
 | [WordPress Release Utilities](../agents/wordpress-release-utilities-agent/wordpress.agent.md) | ✅ Active | v1.0 | `wordpress`, `release-management`, `versioning`, `plugin-management`, `theme-management` |
 
 
@@ -370,7 +370,7 @@ support
 | [qa-orchestrator](../plugins/lightspeed-quality-assurance/agents/qa-orchestrator.agent.md) | 📦 unknown | ✅ active | v0.1.1 | 2026-08-21 |
 | [quality-playbook](../agents/quality-playbook.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Refine Requirement or Issue](../agents/meta-agent/refine-issue.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [Release Manager](../agents/release-agent/release.agent.md) | 📦 release-management | ✅ active | v2.2 | 2026-08-29 |
+| [Release Manager](../agents/release-agent/release.agent.md) | 📦 release-management | ✅ active | v2.3 | 2026-12-09 |
 | [release-ops-orchestrator](../plugins/lightspeed-release-ops/agents/release-ops-orchestrator.agent.md) | 📦 unknown | ✅ active | v0.1.1 | 2026-08-21 |
 | [Repo Architect Agent](../agents/repo-architect.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Reporting](../agents/reporting-agent/reporting.agent.md) | 🛠️ tooling | ✅ active | v1.1 | 2026-10-06 |
@@ -1359,5 +1359,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-12-09T04:07:32.203Z
+**Generated**: 2026-12-10T08:28:59.908Z
 **Total Agents**: 86
