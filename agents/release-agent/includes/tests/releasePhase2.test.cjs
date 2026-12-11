@@ -440,23 +440,56 @@ describe('releasePhase2', () => {
   it('accepts a rebase-merged Phase 1 PR whose first parent already has the version', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('rebase-merged-version');
-    // The pre-bump base (1.0.0), then a notes commit on top of the bump.
-    const base = git(['rev-parse', 'HEAD~1'], root);
+    // A notes commit on top of the bump: the rebased result keeps both commits.
     fs.appendFileSync(path.join(root, 'README.md'), 'notes\n');
     git(['add', '-A'], root);
     git(['commit', '-qm', 'docs: notes'], root);
     git(['push', '-q', 'origin', 'develop'], root);
     const finalCommit = git(['rev-parse', 'develop'], root);
+    // The PR's commits, oldest first, with the identity a rebase preserves.
+    const commits = git(['log', '--format=%s%x00%ae%x00%at', '-2', 'HEAD'], root)
+      .split('\n')
+      .filter(Boolean)
+      .reverse()
+      .map((entry) => {
+        const [subject, email, at] = entry.split('\u0000');
+        return {
+          oid: 'unused',
+          messageHeadline: subject,
+          authors: [{ email }],
+          authoredDate: new Date(Number(at) * 1000).toISOString(),
+        };
+      });
     const pr = JSON.stringify({
       ...MERGED_PR,
       mergeCommit: { oid: finalCommit },
-      baseRefOid: base,
-      statusCheckRollup: [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+      commits,
     });
     await withEnv({ GH_PR_10_JSON: pr }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'success', result.message);
     });
+  });
+
+  it('rejects a docs-only PR merged after integration bumped the version', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('docs-only-after-bump');
+    fs.appendFileSync(path.join(root, 'README.md'), 'docs only\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: fix a typo'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const merged = git(['rev-parse', 'develop'], root);
+    const pr = JSON.stringify({
+      ...MERGED_PR,
+      mergeCommit: { oid: merged },
+      commits: [{ oid: 'ccc', messageHeadline: 'docs: fix a typo' }],
+    });
+    await withEnv({ GH_PR_10_JSON: pr }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
   it('refuses when VERSION does not match the version being released', async () => {
@@ -1194,6 +1227,23 @@ describe('releasePhase2', () => {
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'failed');
     assert.match(result.message, /No changelog section for 1\.1\.0/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('stops before production when the release notes cannot compile', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('notes-do-not-compile');
+    // A definition used by an item, too large for the release body budget.
+    fs.appendFileSync(
+      path.join(root, 'CHANGELOG.md'),
+      `- See [g][g].\n\n[g]: https://example.com/${'x'.repeat(126000)}\n`
+    );
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: huge definition'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /Release notes for v1\.1\.0 do not compile/);
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 

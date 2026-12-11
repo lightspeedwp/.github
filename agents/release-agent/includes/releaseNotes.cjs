@@ -54,12 +54,11 @@ function nextFence(fence, line) {
  */
 function closeOpenFence(text) {
   if (!text) return text;
-  let fence = null;
-  for (const line of String(text).split(/\r?\n/)) {
-    fence = nextFence(fence, line);
-  }
+  // Block context decides whether a fence is really still open at the end:
+  // one opened in a list item ends with that item.
+  const { openFence } = scanBlocks(text);
   // Keep the compare link outside the fenced block.
-  return fence ? `${text}\n${fence.char.repeat(fence.length)}` : text;
+  return openFence ? `${text}\n${openFence.char.repeat(openFence.length)}` : text;
 }
 
 /**
@@ -175,12 +174,22 @@ function stripHtmlComments(text) {
 }
 
 /**
- * Leading-space count of a line.
+ * Leading indentation of a line in columns, expanding tabs to 4-column stops.
  * @param {string} line
  * @returns {number}
  */
 function indentOf(line) {
-  return line.match(/^ */)[0].length;
+  let column = 0;
+  for (const char of line) {
+    if (char === ' ') {
+      column++;
+    } else if (char === '\t') {
+      column += 4 - (column % 4);
+    } else {
+      break;
+    }
+  }
+  return column;
 }
 
 /**
@@ -197,6 +206,56 @@ function listItemContentIndent(line) {
   if (!match) return null;
   const spaces = match[3].length >= 5 ? 1 : match[3].length;
   return match[1].length + match[2].length + spaces;
+}
+
+/**
+ * Scan Markdown lines with block context: open list items, and a fence scoped
+ * to the container it opened in. A fence opened in a list item ends when the
+ * item ends (CommonMark), so one state serves extraction, repair, rewriting
+ * and condensation.
+ * @param {string} text
+ * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean}>, openFence: Object|null}}
+ */
+function scanBlocks(text) {
+  const scanned = [];
+  const listIndents = [];
+  let fence = null;
+  for (const line of String(text).split(/\r?\n/)) {
+    const blank = !line.trim();
+    const leading = indentOf(line);
+    if (fence) {
+      if (!blank && leading < fence.container) {
+        // The enclosing list item ended: so did its fence.
+        fence = null;
+      } else {
+        fence = nextFence(fence, line);
+        scanned.push({ line, fenced: true, nested: false });
+        continue;
+      }
+    }
+    if (!blank) {
+      // Track open list items; a less-indented line ends the deeper ones.
+      while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
+        listIndents.pop();
+      }
+      const itemIndent = listItemContentIndent(line);
+      if (itemIndent !== null) {
+        listIndents.push(itemIndent);
+      }
+    }
+    const nested = listIndents.length > 0 && leading >= listIndents[listIndents.length - 1];
+    const opener = nextFence(null, line);
+    if (opener) {
+      fence = {
+        ...opener,
+        container: listIndents.length ? listIndents[listIndents.length - 1] : 0,
+      };
+      scanned.push({ line, fenced: true, nested: false });
+      continue;
+    }
+    scanned.push({ line, fenced: false, nested });
+  }
+  return { lines: scanned, openFence: fence };
 }
 
 /**
@@ -217,55 +276,12 @@ function extractChangelogSection(changelog, version) {
   if (!changelog || !wanted) return null;
 
   const sourceText = stripHtmlComments(changelog);
-  const lines = sourceText.split(/\r?\n/);
   const section = [];
   let found = false;
-  // Open list items by content indent. A heading indented into one is content.
-  const listIndents = [];
-  // The open fence, with the content indent of the container it belongs to:
-  // CommonMark ends the fence when that container ends, even unclosed.
-  let fence = null;
 
-  for (const line of lines) {
-    const blank = !line.trim();
-    const leading = indentOf(line);
-
-    if (fence) {
-      if (!blank && leading < fence.container) {
-        // The enclosing list item ended: so did its fence.
-        fence = null;
-      } else {
-        fence = nextFence(fence, line);
-        if (found) section.push(line);
-        continue;
-      }
-    }
-
-    // Track open list items; a less-indented line ends the deeper ones.
-    // Blank lines do not end a list item.
-    if (!blank) {
-      while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
-        listIndents.pop();
-      }
-      const itemIndent = listItemContentIndent(line);
-      if (itemIndent !== null) {
-        listIndents.push(itemIndent);
-      }
-    }
-
-    const opener = nextFence(null, line);
-    if (opener) {
-      fence = {
-        ...opener,
-        container: listIndents.length ? listIndents[listIndents.length - 1] : 0,
-      };
-      if (found) section.push(line);
-      continue;
-    }
-
-    // Only a top-level heading is a boundary; a nested one is content.
-    const nested = listIndents.length > 0 && leading >= listIndents[listIndents.length - 1];
-    const heading = !nested && /^ {0,3}##(?:\s|$)/.test(line);
+  for (const { line, fenced, nested } of scanBlocks(sourceText).lines) {
+    // Only a top-level heading is a boundary; a nested or fenced one is content.
+    const heading = !fenced && !nested && /^ {0,3}##(?:\s|$)/.test(line);
     if (heading) {
       if (found) break;
       const bracketed = line.match(/^ {0,3}##\s+\[([^\]]+)\]/);
@@ -311,19 +327,17 @@ function withReferenceDefinitions(section, changelog) {
  */
 function referenceDefinitions(text) {
   const definitions = new Map();
-  const lines = String(text).split(/\r?\n/);
-  let fence = null;
+  const lines = scanBlocks(text).lines;
   for (let index = 0; index < lines.length; index++) {
-    const line = lines[index];
-    fence = nextFence(fence, line);
-    if (fence) continue;
+    const { line, fenced } = lines[index];
+    if (fenced) continue;
     const match = line.match(/^ {0,3}\[([^\]]+)\]:\s*(.*)$/);
     if (!match) continue;
     const label = match[1].toLowerCase();
     let destination = match[2].trim();
     if (!destination) {
       // A wrapped definition puts the destination on the next line.
-      const next = lines[index + 1] || '';
+      const next = lines[index + 1] ? lines[index + 1].line : '';
       if (/^\s+\S/.test(next)) {
         destination = next.trim();
         index += 1;
@@ -422,8 +436,13 @@ function absolutiseLinks(markdown, options = {}) {
     text
       .replace(
         /(!?)\[([^\]]*)\]\(\s*([^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/g,
-        (whole, bang, label, dest, title) =>
-          `${bang}[${label}](${rewrite(dest, bang ? 'raw' : 'blob')}${title})`
+        (whole, bang, label, dest, title) => {
+          // An angle-delimited destination keeps its delimiters.
+          const angled = dest.startsWith('<') && dest.endsWith('>');
+          const target = angled ? dest.slice(1, -1) : dest;
+          const url = rewrite(target, bang ? 'raw' : 'blob');
+          return `${bang}[${label}](${angled ? `<${url}>` : url}${title})`;
+        }
       )
       .replace(
         /^( {0,3}\[([^\]]+)\]:\s*)(\S+)/,
@@ -455,14 +474,9 @@ function absolutiseLinks(markdown, options = {}) {
   };
 
   // Fenced examples are code: their links are not rewritten.
-  const out = [];
-  let fence = null;
-  for (const line of String(markdown).split(/\r?\n/)) {
-    const before = fence;
-    fence = nextFence(fence, line);
-    out.push(before || fence ? line : rewriteLine(line));
-  }
-  return out.join('\n');
+  return scanBlocks(markdown)
+    .lines.map(({ line, fenced }) => (fenced ? line : rewriteLine(line)))
+    .join('\n');
 }
 
 /**
@@ -578,15 +592,12 @@ function condenseReleaseNotes(body, options = {}) {
     kept.push(text);
     keptLength += text.length + 1;
   };
-  let fence = null;
   let listIndents = [];
 
-  for (const line of String(body).split(/\r?\n/)) {
+  for (const { line, fenced } of scanBlocks(body).lines) {
     if (!line.trim()) continue;
-    const before = fence;
-    fence = nextFence(fence, line);
     // Fenced examples are code, not headings or items (opening, inside or closing).
-    if (before || fence) continue;
+    if (fenced) continue;
     // Classify the original line, so indented code is not structure.
     const heading = line.match(/^ {0,3}#{2,4}\s/);
     // Ordered items (1. Enable the setting) are list items too.

@@ -363,6 +363,21 @@ describe('extractChangelogSection block context', () => {
       includes: [/## Example/, /Step\./],
       excludes: [/First release/],
     },
+    {
+      name: 'counts tab indentation inside a list fence',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Example:',
+        '  ~~~md',
+        '\t[guide](docs/GUIDE.md)',
+        '  ~~~',
+        '- Fixed login',
+        '## [1.0.0] - 2026-08-24',
+        '- First release.',
+      ],
+      includes: [/\[guide\]\(docs\/GUIDE\.md\)/, /- Fixed login/],
+      excludes: [/First release/],
+    },
   ];
 
   for (const testCase of cases) {
@@ -491,6 +506,17 @@ describe('absolutiseLinks', () => {
     );
   });
 
+  it('keeps angle-delimited absolute links and pins relative ones', () => {
+    assert.equal(
+      notes.absolutiseLinks('[guide](<https://example.com/guide>)', options),
+      '[guide](<https://example.com/guide>)'
+    );
+    assert.equal(
+      notes.absolutiseLinks('[guide](<docs/GUIDE.md>)', options),
+      '[guide](<https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md>)'
+    );
+  });
+
   it('does nothing without a repository or ref', () => {
     assert.equal(notes.absolutiseLinks('[a](docs/A.md)', { repo: '' }), '[a](docs/A.md)');
     assert.equal(notes.absolutiseLinks('[a](docs/A.md)', { repo: 'o/r' }), '[a](docs/A.md)');
@@ -598,6 +624,36 @@ describe('compileReleaseNotes', () => {
     assert.doesNotMatch(out.body, /Fenced heading/);
     assert.doesNotMatch(out.body, /Fenced item/);
     assert.match(out.body, /- Item 0$/m);
+  });
+
+  it('does not append a closing fence after a list item fence ended', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Example:',
+      '  ~~~md',
+      '  code',
+      '- Fixed login',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '- First release.',
+    ].join('\n');
+    const out = notes.compileReleaseNotes({ changelog, version: '1.1.0', repo: 'o/r' });
+    assert.match(out.body, /- Fixed login/);
+    // No bare closing fence was appended before the compare link.
+    assert.doesNotMatch(out.body, /^~~~$/m);
+  });
+
+  it('keeps list items after a list-item fence when condensing', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const body = ['## v2.0.0', '- Example:', '  ~~~md', '  code', '- Fixed login', ...items].join(
+      '\n'
+    );
+    const out = notes.condenseReleaseNotes(body, { maxLength: 100000 });
+    assert.match(out, /- Fixed login/);
+    assert.match(out, /- Item 0/);
   });
 
   it('keeps nested list items but not indented code when condensing', () => {

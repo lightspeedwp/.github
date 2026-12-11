@@ -348,7 +348,7 @@ function mergePullRequest(prNumber, options = {}) {
  */
 function getPullRequestState(prNumber, options = {}) {
   const fields =
-    'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,baseRefOid,url,statusCheckRollup';
+    'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,commits,url,statusCheckRollup';
   const output = executeGhSafe(
     ['pr', 'view', String(prNumber), '--json', fields],
     options.cwd ? { cwd: options.cwd } : {}

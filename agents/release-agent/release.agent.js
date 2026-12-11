@@ -438,6 +438,77 @@ function decidePhase2Readiness({
 }
 
 /**
+ * Integration revision immediately before the Phase 1 PR merged.
+ * For a merge commit or a squash the merge commit's first parent is it. A
+ * rebase replays the PR's commits, so the first parent can already carry the
+ * bump: match the PR's commit messages down the first-parent chain instead.
+ * @param {Object} git - gitOps (or a stub)
+ * @param {Object} pr - gh pr view JSON (commits)
+ * @param {string} mergeOid
+ * @param {string} repoRoot
+ * @returns {string}
+ */
+function phase1BaseRevision(git, pr, mergeOid, repoRoot) {
+  const parents = git
+    .executeGit(['--no-replace-objects', 'rev-list', '--parents', '-n', '1', mergeOid], repoRoot)
+    .trim()
+    .split(/\s+/)
+    .slice(1);
+  if (parents.length >= 2) {
+    // A merge commit: the first parent is the integration tip at merge time.
+    return parents[0];
+  }
+  const commits = Array.isArray(pr.commits) ? pr.commits : [];
+  if (commits.length >= 2) {
+    // A rebase preserves each commit's subject, author and author date; a
+    // squash message can be edited to look like one, so all three must match.
+    const chain = git
+      .executeGit(
+        [
+          '--no-replace-objects',
+          'log',
+          '--first-parent',
+          `-n${commits.length}`,
+          '--format=%s%x00%ae%x00%at',
+          mergeOid,
+        ],
+        repoRoot
+      )
+      .split('\n')
+      .filter(Boolean)
+      .map((entry) => {
+        const [subject, email, at] = entry.split('\u0000');
+        return { subject, email, at };
+      });
+    const expected = [...commits].reverse().map((commit) => ({
+      subject: commit.messageHeadline,
+      email: commit.authors && commit.authors[0] ? commit.authors[0].email : '',
+      at: commit.authoredDate
+        ? String(Math.floor(new Date(commit.authoredDate).getTime() / 1000))
+        : '',
+    }));
+    const replayed =
+      chain.length === expected.length &&
+      chain.every(
+        (entry, index) =>
+          entry.subject === expected[index].subject &&
+          entry.email &&
+          entry.email === expected[index].email &&
+          entry.at === expected[index].at
+      );
+    if (replayed) {
+      // The chain is the rebased PR: its parent is the integration revision.
+      try {
+        return git.revParse(`${mergeOid}~${commits.length}`, repoRoot);
+      } catch {
+        // Fall back to the first parent below.
+      }
+    }
+  }
+  return parents[0];
+}
+
+/**
  * Read VERSION at a git revision.
  * @param {Object} git - gitOps (or a stub)
  * @param {string} sha
@@ -833,6 +904,15 @@ async function releasePhase2(options = {}) {
           : '';
       return head === integrationRepo;
     };
+    // Links belong to the repository that receives the release (the selected
+    // remote), not to origin, which may be a fork. An explicit repo wins, then
+    // the remote, then origin, then the CLI's GH_REPO slug. Both the preflight
+    // compile and the final one use the same slug.
+    const cliSlug = process.env.GH_REPO ? process.env.GH_REPO.split('/').slice(-2).join('/') : '';
+    const repoSlug =
+      repo || gitRepo || (gh.originRepo ? gh.originRepo(repoRoot) : '') || cliSlug || '';
+    const webBaseUrl =
+      typeof gh.webBaseUrl === 'function' ? gh.webBaseUrl(remote, repoRoot) : undefined;
 
     // 1. Version: the integration head is the revision being promoted
     step('Read and validate VERSION');
@@ -972,19 +1052,10 @@ async function releasePhase2(options = {}) {
             `${mergeVersion || 'missing'} but the version being released is ${version}.`
         );
       }
-      // The supplied PR must have introduced it: compare the version at its
-      // recorded base with the merged version. The first parent is only a
-      // fallback, because a rebase merge can already carry the bump on it.
-      const baseRevision = pr.baseRefOid || `${mergeOid}^1`;
-      let baseVersion;
-      try {
-        baseVersion = readVersionAt(git, baseRevision, repoRoot);
-      } catch (error) {
-        if (!pr.baseRefOid) throw error;
-        // The recorded base is not in this checkout: use the merge parent.
-        baseVersion = readVersionAt(git, `${mergeOid}^1`, repoRoot);
-      }
-      const basePlain = releaseNotes.plainVersion(baseVersion || '');
+      // The supplied PR must have introduced it: compare the version at the
+      // integration revision just before the merge with the merged version.
+      const baseRevision = phase1BaseRevision(git, pr, mergeOid, repoRoot);
+      const basePlain = releaseNotes.plainVersion(readVersionAt(git, baseRevision, repoRoot) || '');
       if (basePlain && basePlain === releaseNotes.plainVersion(mergeVersion || '')) {
         throw new Error(
           `Phase 1 PR #${prNumber} did not introduce VERSION ${version}: its base already had it.`
@@ -1197,11 +1268,6 @@ async function releasePhase2(options = {}) {
           }
         );
       }
-      if (!releaseNotes.extractChangelogSection(integrationChangelog, version)) {
-        throw new Error(
-          `No changelog section for ${version} at ${integrationSha}; add it before promoting to ${productionBranch}.`
-        );
-      }
     }
 
     // Resolve the compare base against the checked production head before any
@@ -1215,6 +1281,31 @@ async function releasePhase2(options = {}) {
         result.tag,
         remote
       );
+
+    if (!promotionRecovered) {
+      // Compile exactly as the final step will, so a deterministic failure
+      // (for example an oversized footer) stops before production changes.
+      // The final compilation still runs at the confirmed merge commit.
+      try {
+        const preflight = releaseNotes.compileReleaseNotes({
+          changelog: integrationChangelog,
+          version,
+          tag: result.tag,
+          repo: repoSlug,
+          previousTag,
+          webBaseUrl,
+        });
+        if (!preflight.sectionFound) {
+          throw new Error(`No changelog section for ${version} at ${integrationSha}.`);
+        }
+      } catch (error) {
+        throw new Error(
+          `Release notes for ${result.tag} do not compile at ${integrationSha}: ${error.message} ` +
+            `Fix them before promoting to ${productionBranch}.`,
+          { cause: error }
+        );
+      }
+    }
 
     // A tag that already exists cannot point at the merge commit this run will
     // create: refuse before the production PR is planned or opened, in preview
@@ -1534,20 +1625,13 @@ async function releasePhase2(options = {}) {
         }
       );
     }
-    // Links belong to the repository that receives the release (the selected
-    // remote), not to origin, which may be a fork. An explicit repo wins, then
-    // the remote, then origin, then the CLI's GH_REPO slug.
-    const cliSlug = process.env.GH_REPO ? process.env.GH_REPO.split('/').slice(-2).join('/') : '';
-    const repoSlug =
-      repo || gitRepo || (gh.originRepo ? gh.originRepo(repoRoot) : '') || cliSlug || '';
     const notes = releaseNotes.compileReleaseNotes({
       changelog,
       version,
       tag: result.tag,
       repo: repoSlug,
       previousTag,
-      // The selected repository's web base (GHES hosts included); default GitHub.com.
-      webBaseUrl: typeof gh.webBaseUrl === 'function' ? gh.webBaseUrl(remote, repoRoot) : undefined,
+      webBaseUrl,
     });
     if (!notes.sectionFound) {
       throw new Error(
