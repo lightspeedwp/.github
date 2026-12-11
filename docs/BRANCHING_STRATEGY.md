@@ -50,11 +50,11 @@ Apply these GitHub protection rules to `main` (and `develop` if used):
 - Require conversation resolution before merging.
 - Require status checks to pass before merging (lint, tests, build).
 - Require branches to be up to date before merging.
-- Require linear history (squash-merge only).
+- Do not require linear history: the `develop` → `main` promotion and the `main` → `develop` sync use merge commits.
 - Do not allow bypassing (include administrators).
 - Optionally require signed commits.
 
-Enable squash merge only; disable merge commits and rebase merges.
+Enable squash **and** merge commits (the repository setting `allow_merge_commit` must be on): merge commits are required for the approved `develop` → `main` promotion and the `main` → `develop` sync. Squash stays the default for ordinary pull requests; rebase merges are optional.
 
 ---
 

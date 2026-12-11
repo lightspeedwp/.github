@@ -119,7 +119,7 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 5. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
 6. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`).
 7. **Tag & release**: annotated tag `vX.Y.Z` on the production merge commit; GitHub Release with notes from the version's changelog section plus a compare link (condensed to fit GitHub's 125,000-character limit).
-8. **Post-merge**: sync `main` back into `develop`; prep next cycle if needed.
+8. **Post-merge**: sync `main` back into `develop` with a **merge commit** (never squash), so the production merge commit stays in `develop`'s ancestry; this sync is the explicit exception to the squash-only policy. Then prep the next cycle if needed.
 
 ## Changelog governance
 

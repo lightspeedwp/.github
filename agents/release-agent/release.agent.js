@@ -461,9 +461,11 @@ function decideDrift({
     message: `${productionBranch} has ${productionAhead} commit(s) that ${integrationBranch} does not${listed}.`,
     resolution:
       `Merge ${productionBranch} into ${integrationBranch} (git checkout -b ` +
-      `sync/${productionBranch}-into-${integrationBranch} ${integrationBranch} && ` +
+      `chore/sync-${productionBranch}-into-${integrationBranch} ` +
+      `refs/remotes/${remote}/${integrationBranch} && ` +
       `git merge refs/remotes/${remote}/${productionBranch}), resolve any conflicts, ` +
-      `open a pull request to ${integrationBranch} and merge it, ` +
+      `open a pull request to ${integrationBranch} and merge it with a merge commit ` +
+      `(never squash: it must keep ${productionBranch}'s commits in ${integrationBranch}'s ancestry), ` +
       'then run Phase 2 again. Do not tag or release until both branches agree.',
   };
 }
@@ -1603,11 +1605,11 @@ async function releasePhase2(options = {}) {
         // The tag step ran first, but never un-draft a release onto an
         // unchecked target: the remote tag must be the expected commit.
         const verifiedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
-        if (!verifiedTag || verifiedTag.commit !== result.tag.commit) {
+        if (!verifiedTag || !verifiedTag.annotated || verifiedTag.commit !== result.tag.commit) {
           throw new Error(
-            `Release ${result.tag.name} is a draft but its remote tag ` +
-              `${verifiedTag ? `points at ${verifiedTag.commit}, not ${result.tag.commit}` : 'is missing'}; ` +
-              'refusing to publish it.'
+            `Release ${result.tag.name} is a draft but its remote tag is ` +
+              `${verifiedTag ? `${verifiedTag.annotated ? '' : 'lightweight at '}${verifiedTag.commit}` : 'missing'}, ` +
+              `not an annotated tag at ${result.tag.commit}; refusing to publish it.`
           );
         }
         const published = gh.publishRelease(result.tag.name, {

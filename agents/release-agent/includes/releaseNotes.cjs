@@ -188,7 +188,8 @@ function extractChangelogSection(changelog, version) {
   const wanted = plainVersion(version);
   if (!changelog || !wanted) return null;
 
-  const lines = stripHtmlComments(changelog).split(/\r?\n/);
+  const sourceText = stripHtmlComments(changelog);
+  const lines = sourceText.split(/\r?\n/);
   const section = [];
   let found = false;
   let fence = null; // { char, length } of the open fenced block
@@ -216,7 +217,34 @@ function extractChangelogSection(changelog, version) {
 
   if (!found) return null;
   const body = section.join('\n').trimEnd();
-  return body.trim() ? body : null;
+  return body.trim() ? withReferenceDefinitions(body, sourceText) : null;
+}
+
+/**
+ * Append the reference-link definitions the section uses, taken from the full
+ * changelog: a definition may sit below the next release heading.
+ * @param {string} section
+ * @param {string} changelog
+ * @returns {string}
+ */
+function withReferenceDefinitions(section, changelog) {
+  const definitions = new Map();
+  for (const line of String(changelog).split(/\r?\n/)) {
+    const match = line.match(/^ {0,3}\[([^\]]+)\]:\s*(\S+)/);
+    if (match) {
+      definitions.set(match[1].toLowerCase(), line.trim());
+    }
+  }
+  if (!definitions.size) return section;
+  const used = new Set();
+  for (const match of section.matchAll(/\[([^\]]+)\](?:\[([^\]]*)\])?/g)) {
+    const label = (match[2] === undefined || match[2] === '' ? match[1] : match[2]).toLowerCase();
+    if (definitions.has(label)) {
+      used.add(label);
+    }
+  }
+  const needed = [...used].map((label) => definitions.get(label));
+  return needed.length ? `${section}\n\n${needed.join('\n')}` : section;
 }
 
 /**
@@ -302,7 +330,8 @@ function condenseReleaseNotes(body, options = {}) {
       const indent = item[1].length;
       // A deeply indented item is nested only under a shallower one.
       if (indent < 4 || listIndents.some((seen) => seen < indent)) {
-        kept.push(shorten(trimmed, CONDENSED_ITEM_LENGTH));
+        // Keep the list indentation so a qualifier stays under its parent.
+        kept.push(`${item[1]}${shorten(trimmed, CONDENSED_ITEM_LENGTH)}`);
         listIndents.push(indent);
       }
     } else if (trimmed.startsWith('**Full Changelog**') || /^https?:\/\//.test(trimmed)) {

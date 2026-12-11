@@ -125,6 +125,20 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /Boundary/);
   });
 
+  it('keeps reference definitions that sit below the next release heading', () => {
+    const changelog = [
+      '# Changelog',
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [upgrade guide][guide].',
+      '## [1.0.0] - 2026-08-24',
+      '- First.',
+      '[guide]: https://example.com/upgrade',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /\[guide\]: https:\/\/example\.com\/upgrade/);
+    assert.doesNotMatch(section, /First/);
+  });
+
   it('keeps a shorter fence inside a longer one', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -276,7 +290,7 @@ describe('compileReleaseNotes', () => {
       previousTag: 'v1.0.0',
     });
     assert.equal(out.condensed, true);
-    assert.match(out.body, /- Nested item/);
+    assert.match(out.body, /^ {2}- Nested item$/m);
     assert.doesNotMatch(out.body, /Indented heading/);
     assert.doesNotMatch(out.body, /Indented code item/);
   });

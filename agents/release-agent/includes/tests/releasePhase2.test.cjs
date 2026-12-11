@@ -1167,6 +1167,9 @@ describe('releasePhase2 decisions', () => {
     assert.match(drift.message, /2 commit\(s\)/);
     assert.match(drift.resolution, /Merge main into develop/);
     assert.match(drift.resolution, /git merge refs\/remotes\/origin\/main/);
+    assert.match(drift.resolution, /chore\/sync-main-into-develop/);
+    assert.match(drift.resolution, /refs\/remotes\/origin\/develop/);
+    assert.match(drift.resolution, /merge commit/);
     assert.match(drift.resolution, /pull request to develop/);
     assert.doesNotMatch(drift.resolution, /push origin develop/);
     const upstream = agent.decideDrift({ productionAhead: 1, remote: 'upstream' });
