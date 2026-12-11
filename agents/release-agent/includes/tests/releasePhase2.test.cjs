@@ -929,6 +929,28 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('reports a remote tag whose target is unavailable', () => {
+    const { root, bare } = makeReleaseRepo('unavailable-tag');
+    // A commit and tag created in another checkout, pushed to the remote.
+    const other = path.join(tmp, 'unavailable-source');
+    cp.execFileSync('git', ['clone', '-q', bare, other]);
+    git(['config', 'user.email', 't@example.com'], other);
+    git(['config', 'user.name', 'T'], other);
+    fs.writeFileSync(path.join(other, 'remote.txt'), 'x\n');
+    git(['add', '-A'], other);
+    git(['commit', '-qm', 'remote only'], other);
+    git(['tag', '-a', 'remote-only', '-m', 'remote'], other);
+    git(['push', '-q', 'origin', 'HEAD:refs/heads/throwaway', 'remote-only'], other);
+
+    const gitOps = require('../gitOps.cjs');
+    const info = gitOps.remoteTagInfo('remote-only', 'origin', root);
+    assert.equal(info.target, 'unavailable');
+    assert.throws(
+      () => gitOps.remoteTagCommit('remote-only', 'origin', root),
+      /fetch tags and retry/
+    );
+  });
+
   it('distinguishes a non-commit remote tag from an unavailable one', () => {
     const { root } = makeReleaseRepo('non-commit-tag');
     const blob = cp

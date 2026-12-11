@@ -394,7 +394,9 @@ function findPullRequest(options = {}) {
     cwd ? { cwd } : {}
   );
   // One JSON array per page: parse concatenated pages, never line-oriented text.
-  return parseJsonPages(output).flat();
+  const list = parseJsonPages(output).flat();
+  // The server-side owner filter stays; the branch is matched exactly here.
+  return head ? list.filter((pull) => pull.headRefName === head) : list;
 }
 
 /**

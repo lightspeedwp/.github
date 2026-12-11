@@ -549,7 +549,7 @@ Compiles and condenses release notes.
 
 - `extractChangelogSection(changelog, version)` — One version's Keep a Changelog section
 - `buildCompareLink({ repo, previousTag, tag })` — Compare URL
-- `condenseReleaseNotes(body, options)` — Headings and item titles, with a full-changelog link
+- `condenseReleaseNotes(body, options)` — Headings and item titles. A full-changelog link is added only when `options.fullChangelogUrl` (or a link already in `body`) supplies it; `options.compareLink` adds the compare line.
 - `compileReleaseNotes(options)` — Section plus compare link, condensed when over GitHub's limit
 
 ## Testing

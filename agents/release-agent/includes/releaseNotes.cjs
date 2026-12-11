@@ -245,13 +245,26 @@ function withReferenceDefinitions(section, changelog) {
  */
 function referenceDefinitions(text) {
   const definitions = new Map();
+  const lines = String(text).split(/\r?\n/);
   let fence = null;
-  for (const line of String(text).split(/\r?\n/)) {
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
     fence = nextFence(fence, line);
     if (fence) continue;
-    const match = line.match(/^ {0,3}\[([^\]]+)\]:\s*(\S+)/);
-    if (match && !definitions.has(match[1].toLowerCase())) {
-      definitions.set(match[1].toLowerCase(), line.trim());
+    const match = line.match(/^ {0,3}\[([^\]]+)\]:\s*(.*)$/);
+    if (!match) continue;
+    const label = match[1].toLowerCase();
+    let destination = match[2].trim();
+    if (!destination) {
+      // A wrapped definition puts the destination on the next line.
+      const next = lines[index + 1] || '';
+      if (/^\s+\S/.test(next)) {
+        destination = next.trim();
+        index += 1;
+      }
+    }
+    if (destination && !definitions.has(label)) {
+      definitions.set(label, `[${match[1]}]: ${destination}`);
     }
   }
   return definitions;

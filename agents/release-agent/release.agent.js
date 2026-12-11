@@ -419,14 +419,19 @@ function readVersionAt(git, sha, repoRoot) {
     throw new Error(`Could not resolve ${sha} to read VERSION: ${error.message}`, { cause: error });
   }
   const revision = `${commit}:VERSION`;
+  let entry;
   try {
-    git.executeGit(['--no-replace-objects', 'cat-file', '-e', revision], repoRoot);
+    // A tree lookup decides presence; Git's diagnostic text does not.
+    entry = git.executeGit(
+      ['--no-replace-objects', 'ls-tree', '--name-only', commit, '--', 'VERSION'],
+      repoRoot
+    );
   } catch (error) {
-    // A missing path is confirmed absence; any other git failure is not.
-    if (/does not exist in/i.test(error.message)) {
-      return null;
-    }
     throw new Error(`Could not check VERSION at ${sha}: ${error.message}`, { cause: error });
+  }
+  if (!entry) {
+    // The path is absent from this commit: confirmed absence.
+    return null;
   }
   try {
     return (
@@ -1576,14 +1581,14 @@ async function releasePhase2(options = {}) {
         }
         const pushedObject = git.pushTag(result.tag.name, remote, repoRoot);
         result.tag.object = pushedObject;
-        // Report the commit the pushed tag actually carries.
-        result.tag.commit = git.revParse(`refs/tags/${result.tag.name}`, repoRoot);
+        // The tag must carry the production merge commit validated here; a
+        // re-read of the mutable local ref is not the source of truth.
         const pushedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
-        if (!pushedTag || !pushedTag.annotated || pushedTag.commit !== result.tag.commit) {
+        if (!pushedTag || !pushedTag.annotated || pushedTag.commit !== mergeSha) {
           throw new Error(
             `The pushed tag ${result.tag.name} is ` +
               `${pushedTag ? `${pushedTag.annotated ? '' : 'lightweight at '}${pushedTag.commit}` : 'missing'}, ` +
-              `not an annotated tag at ${result.tag.commit}; refusing the release.`
+              `not an annotated tag at ${mergeSha}; refusing the release.`
           );
         }
         completeLastStep(result.steps);
@@ -1643,7 +1648,7 @@ async function releasePhase2(options = {}) {
           body: result.releaseNotes.body,
           prerelease,
           // Constrain any recreated tag to the checked commit.
-          target: result.tag.commit,
+          target: mergeSha,
           cwd: repoRoot,
         });
         // Record the completed edit before checking the tag, so a failed
@@ -1661,11 +1666,11 @@ async function releasePhase2(options = {}) {
         // The edit and the verification read are separate outcomes, and the
         // published release must still name the checked merge commit.
         const publishedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
-        if (!publishedTag || !publishedTag.annotated || publishedTag.commit !== result.tag.commit) {
+        if (!publishedTag || !publishedTag.annotated || publishedTag.commit !== mergeSha) {
           throw new Error(
             `Release ${result.tag.name} was un-drafted but its remote tag is ` +
               `${publishedTag ? `${publishedTag.annotated ? '' : 'lightweight at '}${publishedTag.commit}` : 'missing'}, ` +
-              `not an annotated tag at ${result.tag.commit}; refusing to report success.`
+              `not an annotated tag at ${mergeSha}; refusing to report success.`
           );
         }
         // Both checks passed: only a confirmed read marks it verified.

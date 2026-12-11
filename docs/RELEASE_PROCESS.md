@@ -119,7 +119,7 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 5. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
 6. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`). If the tracked `main` ruleset requires approval, approve the open PR and rerun Phase 2 when the immediate merge attempt fails; Phase 2 reuses the existing PR.
 7. **Tag & release**: annotated tag `vX.Y.Z` on the production merge commit; GitHub Release with notes from the version's changelog section plus a compare link (condensed to fit GitHub's 125,000-character limit).
-8. **Post-merge**: sync `main` back into `develop` with a **merge commit** (never squash), so the production merge commit stays in `develop`'s ancestry; this sync is the explicit exception to the squash-only policy. Then prep the next cycle if needed.
+8. **Post-merge**: sync `main` back into `develop` with a **merge commit** (never squash), so the production merge commit stays in `develop`'s ancestry; this sync is the explicit exception to the squash-only policy. A sync PR may have no changed files and be rejected by the changelog gate: add the eligible `meta:no-changelog` label (and remove `meta:needs-changelog`, as `changelog-unified.yml` refuses both). Then prep the next cycle if needed.
 
 ## Changelog governance
 
