@@ -73,43 +73,53 @@ function stripHtmlComments(text) {
   let fence = null;
   let inComment = false;
   for (const line of String(text).split(/\r?\n/)) {
-    let rest = line;
     let visible = '';
-    while (rest.length) {
+    let cursor = 0;
+    // Cache the next opener; only re-search once the cursor passes it.
+    let nextComment = line.indexOf('<!--');
+    while (cursor < line.length) {
       if (inComment) {
-        const end = rest.indexOf('-->');
+        const end = line.indexOf('-->', cursor);
         if (end === -1) {
           break;
         }
         inComment = false;
-        rest = rest.slice(end + 3);
+        cursor = end + 3;
+        if (nextComment !== -1 && nextComment < cursor) {
+          nextComment = line.indexOf('<!--', cursor);
+        }
       } else if (fence) {
         // Inside a fence everything is literal, including comment markers.
-        visible += rest;
-        fence = nextFence(fence, rest);
-        rest = '';
+        visible += line.slice(cursor);
+        fence = nextFence(fence, line.slice(cursor));
+        cursor = line.length;
       } else {
-        const start = rest.indexOf('<!--');
-        const tick = rest.match(/`+/);
-        if (tick && (start === -1 || tick.index < start)) {
-          const run = tick[0];
-          const close = rest.indexOf(run, tick.index + run.length);
+        const tick = line.indexOf('`', cursor);
+        if (tick !== -1 && (nextComment === -1 || tick < nextComment)) {
+          let runLength = 0;
+          while (line[tick + runLength] === '`') runLength++;
+          const run = '`'.repeat(runLength);
+          const close = line.indexOf(run, tick + runLength);
           if (close !== -1) {
             // Inline code span: markers inside it are literal.
-            const end = close + run.length;
-            visible += rest.slice(0, end);
-            rest = rest.slice(end);
+            const end = close + runLength;
+            visible += line.slice(cursor, end);
+            cursor = end;
+            if (nextComment !== -1 && nextComment < cursor) {
+              nextComment = line.indexOf('<!--', cursor);
+            }
             continue;
           }
         }
-        if (start === -1) {
-          visible += rest;
-          fence = nextFence(fence, rest);
-          rest = '';
+        if (nextComment === -1) {
+          visible += line.slice(cursor);
+          fence = nextFence(fence, line.slice(cursor));
+          cursor = line.length;
         } else {
-          visible += rest.slice(0, start);
+          visible += line.slice(cursor, nextComment);
           inComment = true;
-          rest = rest.slice(start + 4);
+          cursor = nextComment + 4;
+          nextComment = line.indexOf('<!--', cursor);
         }
       }
     }

@@ -983,6 +983,7 @@ async function releasePhase2(options = {}) {
     // version). Otherwise drift is still refused.
     let promotionHead = '';
     let promotionRevision = '';
+    let promotionBase = '';
     let promotionRecovered = false;
     let promotionInvalid = '';
     if (
@@ -1029,6 +1030,7 @@ async function releasePhase2(options = {}) {
       if (valid) {
         promotionRecovered = true;
         promotionRevision = parents[1];
+        promotionBase = parents[0];
         // Only this exact head explains production drift.
         if (candidate === productionHead) {
           promotionHead = candidate;
@@ -1078,11 +1080,18 @@ async function releasePhase2(options = {}) {
     // A verified promotion is checked at its confirmed merge instead.
     let integrationChangelog = '';
     if (!promotionRecovered) {
+      let hasIntegrationChangelog = false;
       try {
         git.executeGit(
           ['--no-replace-objects', 'cat-file', '-e', `${integrationSha}:CHANGELOG.md`],
           repoRoot
         );
+        hasIntegrationChangelog = true;
+      } catch {
+        // Only cat-file confirms absence; a failed read below still throws.
+        hasIntegrationChangelog = false;
+      }
+      if (hasIntegrationChangelog) {
         integrationChangelog = git.executeGit(
           ['--no-replace-objects', 'show', `${integrationSha}:CHANGELOG.md`],
           repoRoot,
@@ -1090,8 +1099,6 @@ async function releasePhase2(options = {}) {
             maxBuffer: 64 * 1024 * 1024,
           }
         );
-      } catch {
-        // Absent file: the section cannot exist.
       }
       if (!releaseNotes.extractChangelogSection(integrationChangelog, version)) {
         throw new Error(
@@ -1103,7 +1110,14 @@ async function releasePhase2(options = {}) {
     // Resolve the compare base against the checked production head before any
     // production change: missing tag history must stop the release here.
     const previousTag =
-      requestedPreviousTag || latestVersionTag(git, repoRoot, productionHead, result.tag, remote);
+      requestedPreviousTag ||
+      latestVersionTag(
+        git,
+        repoRoot,
+        promotionRecovered && promotionBase ? promotionBase : productionHead,
+        result.tag,
+        remote
+      );
 
     // A tag that already exists cannot point at the merge commit this run will
     // create: refuse before the production PR is planned or opened, in preview
@@ -1566,7 +1580,16 @@ async function releasePhase2(options = {}) {
           target: result.tag.commit,
           cwd: repoRoot,
         });
-        // The edit and the verification read are separate outcomes.
+        // The edit and the verification read are separate outcomes, and the
+        // published release must still name the checked merge commit.
+        const publishedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
+        if (!publishedTag || publishedTag.commit !== result.tag.commit) {
+          throw new Error(
+            `Release ${result.tag.name} was un-drafted but its remote tag ` +
+              `${publishedTag ? `points at ${publishedTag.commit}` : 'is missing'}, not ` +
+              `${result.tag.commit}; refusing to report success.`
+          );
+        }
         const verified = Boolean(published && published.verified && published.release);
         result.release = {
           id: verified ? published.release.tagName : result.tag.name,

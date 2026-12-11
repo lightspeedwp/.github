@@ -58,19 +58,41 @@ function resolveApiHost(host) {
 }
 
 /**
- * API host for the checkout's origin, with SSH aliases resolved.
+ * GitHub host for a checkout: GH_REPO's host, else the selected remote's.
+ * SSH aliases are resolved only for SSH remotes; ssh.github.com maps to github.com.
  * @param {string} [cwd]
+ * @param {string} [remote='origin']
  * @returns {string|null}
  */
-function apiHostname(cwd) {
+function githubHost(cwd, remote = 'origin') {
+  let host = '';
+  let ssh = false;
   // GH_REPO may select a repository on another host: [HOST/]OWNER/REPO.
   const envRepo = process.env.GH_REPO;
   if (envRepo) {
     const parts = envRepo.split('/');
-    if (parts.length === 3) return resolveApiHost(parts[0]);
+    if (parts.length === 3) host = parts[0];
   }
-  const host = originParts(cwd)?.host;
-  return host ? resolveApiHost(host) : null;
+  if (!host) {
+    const parts = remoteParts(remote, cwd);
+    if (parts) {
+      host = parts.host;
+      ssh = parts.ssh;
+    }
+  }
+  if (!host) return null;
+  // An HTTPS host is already real; only an SSH alias needs resolving.
+  const resolved = ssh ? resolveApiHost(host) : host;
+  return resolved.toLowerCase() === 'ssh.github.com' ? 'github.com' : resolved;
+}
+
+/**
+ * API host for the checkout, following {@link githubHost}.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function apiHostname(cwd) {
+  return githubHost(cwd);
 }
 
 /**
@@ -169,16 +191,27 @@ function resolveBaseBranch(options = {}) {
  * @returns {string|null}
  */
 function originParts(cwd) {
+  return remoteParts('origin', cwd);
+}
+
+/**
+ * Parse a remote URL into host, owner, repo and whether it is SSH.
+ * @param {string} remote
+ * @param {string} [cwd]
+ * @returns {{host: string, owner: string, repo: string, ssh: boolean}|null}
+ */
+function remoteParts(remote, cwd) {
   try {
-    const url = execFileSync('git', ['remote', 'get-url', '--push', 'origin'], {
+    const url = execFileSync('git', ['remote', 'get-url', '--push', remote], {
       cwd,
       encoding: 'utf8',
     }).trim();
+    const ssh = /^(ssh:\/\/|[^@/]+@[^:/]+:)/i.test(url);
     // Covers https, git@host:owner/repo, ssh://host:port/owner/repo and GHES hosts.
     const match = url.match(
       /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
     );
-    return match ? { host: match[1], owner: match[2], repo: match[3] } : null;
+    return match ? { host: match[1], owner: match[2], repo: match[3], ssh } : null;
   } catch {
     return null;
   }
@@ -420,30 +453,8 @@ function remoteRepo(remote = 'origin', cwd) {
  * @returns {string}
  */
 function webBaseUrl(remote = 'origin', cwd) {
-  let host = '';
-  try {
-    const url = execFileSync('git', ['remote', 'get-url', '--push', remote], {
-      cwd,
-      encoding: 'utf8',
-    }).trim();
-    const match = url.match(/^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]/i);
-    host = match ? match[1] : '';
-  } catch {
-    // No remote URL: fall back below.
-  }
-  if (!host && process.env.GH_REPO) {
-    const parts = process.env.GH_REPO.split('/');
-    if (parts.length === 3) {
-      host = parts[0];
-    }
-  }
-  if (!host) {
-    host = originParts(cwd)?.host || 'github.com';
-  }
-  // Keep a known web host: SSH may rewrite github.com to ssh.github.com.
-  const resolved = resolveApiHost(host);
-  const webHost = resolved.toLowerCase() === 'ssh.github.com' ? 'github.com' : resolved;
-  return `https://${webHost}`;
+  // Same host decision as the API calls, so links and requests agree.
+  return `https://${githubHost(cwd, remote) || 'github.com'}`;
 }
 
 /**
