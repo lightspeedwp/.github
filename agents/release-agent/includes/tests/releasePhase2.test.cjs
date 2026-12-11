@@ -61,7 +61,9 @@ const STUB_ENV = [
   'GH_DELETE_BRANCH_ON_MERGE',
   'GH_BRANCH_PROTECTED',
   'GH_ALLOW_MERGE_COMMIT',
-  'GH_PULLS_JSON',
+  'GH_PULLS_OPEN',
+  'GH_PULLS_MERGED',
+  'GH_MERGE_QUEUE_RULES',
 ];
 const originalStubEnv = {};
 
@@ -107,7 +109,12 @@ case "$1 $2" in
   "pr list")
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
   "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
-    printf '%s\n' "\${GH_PULLS_JSON:-[]}" ;;
+    case "$*" in
+      *state=open*) printf '%s\n' "\${GH_PULLS_OPEN:-[]}" ;;
+      *) printf '%s\n' "\${GH_PULLS_MERGED:-[]}" ;;
+    esac ;;
+  "api repos/x/y/rules/branches/"* | "api repos/{owner}/{repo}/rules/branches/"*)
+    printf '%s\n' "\${GH_MERGE_QUEUE_RULES:-[]}" ;;
   "release list")
     log "$*"
     fields=$(echo "$*" | sed 's/.*--json //; s/ .*//')
@@ -771,7 +778,7 @@ describe('releasePhase2', () => {
       },
     ]);
 
-    await withEnv({ GH_RED_CI_SHA: redSha, GH_PULLS_JSON: discovered }, async () => {
+    await withEnv({ GH_RED_CI_SHA: redSha, GH_PULLS_MERGED: discovered }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'failed');
       assert.match(result.message, /failed validation/);
@@ -914,7 +921,7 @@ describe('releasePhase2', () => {
         headRepositoryOwner: { login: 'x' },
       },
     ]);
-    await withEnv({ GH_PULLS_JSON: openPr }, async () => {
+    await withEnv({ GH_PULLS_OPEN: openPr }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'success', result.message);
       assert.equal(result.productionPr.existing, true);
@@ -937,6 +944,18 @@ describe('releasePhase2', () => {
     const info = gitOps.remoteTagInfo('odd', 'origin', root);
     assert.equal(info.target, 'non-commit');
     assert.throws(() => gitOps.remoteTagCommit('odd', 'origin', root), /not a commit/);
+  });
+
+  it('refuses a merge queue that squashes or rebases', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('squash-queue');
+    const rules = JSON.stringify([{ type: 'merge_queue', parameters: { merge_method: 'SQUASH' } }]);
+    await withEnv({ GH_MERGE_QUEUE_RULES: rules }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /merge queue applies squash/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
   it('refuses a remote with more than one push destination', async () => {

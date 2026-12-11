@@ -1180,6 +1180,16 @@ async function releasePhase2(options = {}) {
             'requires one; enable merge commits first.'
         );
       }
+      const queueMethod =
+        typeof gh.getMergeQueueMethod === 'function'
+          ? gh.getMergeQueueMethod(productionBranch, { cwd: repoRoot })
+          : '';
+      if (queueMethod && queueMethod.toUpperCase() !== 'MERGE') {
+        throw new Error(
+          `The ${productionBranch} merge queue applies ${queueMethod.toLowerCase()} merges, ` +
+            'but the production promotion must be a merge commit; reconfigure the queue first.'
+        );
+      }
     }
 
     // 4. Merge integration into production: merge commit, keep the branch

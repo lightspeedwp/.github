@@ -217,7 +217,7 @@ function extractChangelogSection(changelog, version) {
 
   if (!found) return null;
   const body = section.join('\n').trimEnd();
-  return body.trim() ? withReferenceDefinitions(body, sourceText) : null;
+  return body.trim() ? withReferenceDefinitions(closeOpenFence(body), sourceText) : null;
 }
 
 /**

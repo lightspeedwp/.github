@@ -558,6 +558,50 @@ function getBranchMergeSafety(branch, options = {}) {
 }
 
 /**
+ * Merge method a branch's merge queue applies, or an empty string without one.
+ * @param {string} branch
+ * @param {Object} options - Optional { cwd }
+ * @returns {string} 'MERGE', 'SQUASH', 'REBASE' or ''
+ * @throws {Error} With the gh error
+ */
+function getMergeQueueMethod(branch, options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  // Every page: many rulesets can apply to one branch.
+  const rules = parseJsonPages(
+    executeGhSafe(
+      withHost(
+        ['api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(branch)}`, '--paginate'],
+        options.cwd
+      ),
+      opts
+    ) || ''
+  ).flat();
+  const queue = rules.find((rule) => rule.type === 'merge_queue');
+  if (queue) {
+    return String((queue.parameters && queue.parameters.merge_method) || 'MERGE');
+  }
+  // Classic branch protection can carry its own merge queue settings.
+  try {
+    const protection = JSON.parse(
+      executeGhSafe(
+        withHost(
+          ['api', `repos/{owner}/{repo}/branches/${encodeURIComponent(branch)}/protection`],
+          options.cwd
+        ),
+        opts
+      )
+    );
+    const classic = protection.merge_queue || protection.required_merge_queue;
+    if (classic) {
+      return String(classic.merge_method || 'MERGE');
+    }
+  } catch {
+    // An unprotected branch has no classic protection, hence no queue.
+  }
+  return '';
+}
+
+/**
  * Get a GitHub release by tag.
  * @param {string} tag
  * @param {Object} options - Optional { cwd }
@@ -871,6 +915,7 @@ module.exports = {
   getPullRequest,
   getCommitChecks,
   getBranchMergeSafety,
+  getMergeQueueMethod,
   findPullRequest,
   remoteRepo,
   webBaseUrl,
