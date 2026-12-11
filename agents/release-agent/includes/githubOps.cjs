@@ -348,7 +348,7 @@ function mergePullRequest(prNumber, options = {}) {
  */
 function getPullRequestState(prNumber, options = {}) {
   const fields =
-    'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,commits,url,statusCheckRollup';
+    'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,url,statusCheckRollup';
   const output = executeGhSafe(
     ['pr', 'view', String(prNumber), '--json', fields],
     options.cwd ? { cwd: options.cwd } : {}
@@ -604,6 +604,23 @@ function getMergeQueueMethod(branch, options = {}) {
 }
 
 /**
+ * Git's subject (`%s`): the first paragraph, its lines joined by spaces.
+ * @param {string} message - Full commit message
+ * @returns {string}
+ */
+function commitSubject(message) {
+  const lines = [];
+  for (const line of String(message || '').split(/\r?\n/)) {
+    if (!line.trim()) {
+      if (lines.length) break;
+      continue;
+    }
+    lines.push(line.trim());
+  }
+  return lines.join(' ');
+}
+
+/**
  * Every commit of a pull request, oldest first, from the paginated REST list.
  * `gh pr view --json commits` stops at its first page (100), so it cannot
  * prove a rebased range on a long PR. The REST list itself is capped at 250
@@ -622,7 +639,7 @@ function getPullRequestCommits(prNumber, options = {}) {
     .flat()
     .map((entry) => ({
       oid: entry.sha,
-      messageHeadline: String((entry.commit && entry.commit.message) || '').split('\n')[0],
+      messageHeadline: commitSubject(entry.commit && entry.commit.message),
       // Same shape as `gh pr view --json commits`, so callers see one form.
       authors: entry.commit && entry.commit.author ? [{ email: entry.commit.author.email }] : [],
       authoredDate: entry.commit && entry.commit.author ? entry.commit.author.date : '',

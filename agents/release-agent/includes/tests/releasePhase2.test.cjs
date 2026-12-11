@@ -463,6 +463,35 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('normalises a multiline REST subject to match git %s', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('rebase-multiline-subject');
+    fs.appendFileSync(path.join(root, 'README.md'), 'notes\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: notes'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const finalCommit = git(['rev-parse', 'develop'], root);
+    // The REST list returns raw messages; the newest commit wraps its subject.
+    const commits = git(['log', '--format=%H%x00%s%x00%ae%x00%aI', '-2', 'HEAD'], root)
+      .split('\n')
+      .filter(Boolean)
+      .reverse()
+      .map((entry, index, all) => {
+        const [sha, subject, email, date] = entry.split('\u0000');
+        const words = subject.split(' ');
+        const message =
+          index === all.length - 1
+            ? `${words[0]}\n${words.slice(1).join(' ')}\n\nA body paragraph.\n`
+            : `${subject}\n`;
+        return { sha, commit: { message, author: { email, date } } };
+      });
+    const pr = JSON.stringify({ ...MERGED_PR, mergeCommit: { oid: finalCommit } });
+    await withEnv({ GH_PR_10_JSON: pr, GH_PR_COMMITS_JSON: JSON.stringify(commits) }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+    });
+  });
+
   it('reports when a rebase cannot be verified from an incomplete commit list', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('incomplete-commit-list');

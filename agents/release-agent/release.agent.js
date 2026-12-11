@@ -556,8 +556,9 @@ function readPhase1Commits(gh, pr, prNumber, repoRoot) {
     });
   }
   const commits = Array.isArray(pr.commits) ? pr.commits : [];
-  // gh pr view pages at 100: a full page may be truncated.
-  return commits.length >= 100 ? null : commits;
+  // gh pr view pages at 100, and getPullRequestState() no longer requests
+  // commits: an absent or full page cannot prove a complete list.
+  return commits.length > 0 && commits.length < 100 ? commits : null;
 }
 
 /**
@@ -1831,8 +1832,17 @@ async function releasePhase2(options = {}) {
     const prerelease = version.split('+')[0].includes('-');
     const existingRelease = gh.getRelease(result.tag.name, { cwd: repoRoot });
     if (existingRelease && !existingRelease.isDraft) {
-      // Report the last observed remote tag; no local or merge fallback.
-      result.tag.commit = observedTagCommit || null;
+      // The release is left unchanged, but the reported commit is re-read so a
+      // stale observation is never reported.
+      const currentTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
+      const currentCommit = currentTag ? currentTag.commit : null;
+      if (observedTagCommit && currentCommit && currentCommit !== observedTagCommit) {
+        throw new Error(
+          `Remote tag ${result.tag.name} is at ${currentCommit}, not the observed ` +
+            `${observedTagCommit}; refusing to report a stale commit. Re-check the tag.`
+        );
+      }
+      result.tag.commit = currentCommit;
       result.release = {
         id: existingRelease.tagName,
         url: existingRelease.url,

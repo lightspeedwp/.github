@@ -4,18 +4,31 @@
  * branches.
  */
 
-const allowedPrefixes = ["release/", "hotfix/"];
+const allowedPrefixes = ['release/', 'hotfix/'];
 
 function normaliseBranchName(value) {
-  return String(value || "").trim().replace(/^refs\/heads\//, "");
+  return String(value || '')
+    .trim()
+    .replace(/^refs\/heads\//, '');
 }
 
-function isAllowedBranch(branchName, baseBranch = "") {
+function isAllowedBranch(branchName, baseBranch = '', headRepo = '', currentRepo = '') {
   const normalised = normaliseBranchName(branchName);
+  // A fork can carry the same branch names, so every accepted head branch is
+  // allowed only when the pull request comes from this repository.
+  const head = String(headRepo || '')
+    .trim()
+    .toLowerCase();
+  const current = String(currentRepo || '')
+    .trim()
+    .toLowerCase();
+  if (head && current && head !== current) {
+    return false;
+  }
   // The Phase 2 promotion is the one develop-headed route: releasePhase2()
   // opens develop -> main. Requiring the main base keeps every other
   // develop-headed pull request blocked.
-  if (normalised === "develop" && normaliseBranchName(baseBranch) === "main") {
+  if (normalised === 'develop' && normaliseBranchName(baseBranch) === 'main') {
     return true;
   }
   return allowedPrefixes.some((prefix) => normalised.startsWith(prefix));
@@ -38,19 +51,17 @@ function isHotfixBranch(branchName) {
 
 function validatePullRequestMetadata(pullRequest, branchName) {
   const findings = [];
-  if (!pullRequest || typeof pullRequest !== "object") {
-    return ["Missing pull request payload."];
+  if (!pullRequest || typeof pullRequest !== 'object') {
+    return ['Missing pull request payload.'];
   }
 
   const normalised = normaliseBranchName(branchName);
-  const release = normalised.startsWith("release/");
-  const hotfix = normalised.startsWith("hotfix/");
-  const { draft = false, title = "", body = "" } = pullRequest;
+  const release = normalised.startsWith('release/');
+  const hotfix = normalised.startsWith('hotfix/');
+  const { draft = false, title = '', body = '' } = pullRequest;
 
   if (release && !isReleaseBranch(normalised)) {
-    findings.push(
-      `Release branch must match release/vX.Y.Z format. Received '${normalised}'.`,
-    );
+    findings.push(`Release branch must match release/vX.Y.Z format. Received '${normalised}'.`);
   }
 
   // The title must name the exact version from the branch: a prefix-only
@@ -58,27 +69,26 @@ function validatePullRequestMetadata(pullRequest, branchName) {
   const branchVersion = release ? extractReleaseVersion(normalised) : null;
   if (release && title !== `chore(release): v${branchVersion}`) {
     findings.push(
-      `PR title must exactly match "chore(release): v${branchVersion}" for branch '${normalised}'. Received '${title}'.`,
+      `PR title must exactly match "chore(release): v${branchVersion}" for branch '${normalised}'. Received '${title}'.`
     );
   }
 
   if (hotfix && !/^hotfix:/i.test(title)) {
-    findings.push(
-      `PR title must start with "hotfix:" for hotfix branches. Received '${title}'.`,
-    );
+    findings.push(`PR title must start with "hotfix:" for hotfix branches. Received '${title}'.`);
   }
 
   if (draft) {
-    findings.push("Pull request must be ready for review (not a draft).");
+    findings.push('Pull request must be ready for review (not a draft).');
   }
 
-  const requiredSections = release || !hotfix
-    ? ["Linked issues", "Changelog", "Checklist"]
-    : ["Linked issues", "Incident / Root Cause", "Changelog", "Checklist"];
+  const requiredSections =
+    release || !hotfix
+      ? ['Linked issues', 'Changelog', 'Checklist']
+      : ['Linked issues', 'Incident / Root Cause', 'Changelog', 'Checklist'];
   // Match standalone Markdown headings (allowing suffixes such as
   // "### Checklist (Global DoD / PR)"), not passing mentions in prose:
   // only lines that actually carry heading markers count.
-  const headings = body.split("\n").flatMap((line) => {
+  const headings = body.split('\n').flatMap((line) => {
     const match = line.trim().match(/^#+\s+(.*)$/);
     return match ? [match[1]] : [];
   });
@@ -92,29 +102,36 @@ function validatePullRequestMetadata(pullRequest, branchName) {
 }
 
 function main() {
-  const headRef = process.env.GITHUB_HEAD_REF || process.env.HEAD_REF || "";
-  const baseRef = process.env.GITHUB_BASE_REF || process.env.BASE_REF || "";
-  const eventName = process.env.GITHUB_EVENT_NAME || "";
+  const headRef = process.env.GITHUB_HEAD_REF || process.env.HEAD_REF || '';
+  const baseRef = process.env.GITHUB_BASE_REF || process.env.BASE_REF || '';
+  const eventName = process.env.GITHUB_EVENT_NAME || '';
 
-  if (eventName !== "pull_request") {
-    console.error("This guard only runs on pull_request events.");
+  if (eventName !== 'pull_request') {
+    console.error('This guard only runs on pull_request events.');
     process.exit(1);
   }
 
-  if (baseRef && baseRef !== "main") {
+  if (baseRef && baseRef !== 'main') {
     console.error(`This guard only protects PRs targeting main, not '${baseRef}'.`);
     process.exit(1);
   }
 
   const branchName = normaliseBranchName(headRef);
   if (!branchName) {
-    console.error("Missing pull request head branch name.");
+    console.error('Missing pull request head branch name.');
     process.exit(1);
   }
 
-  if (!isAllowedBranch(branchName, baseRef)) {
+  // The invoking workflow passes the PR head repository; GITHUB_REPOSITORY is
+  // the repository the guard runs in.
+  const headRepo = process.env.HEAD_REPO || process.env.PR_HEAD_REPO || '';
+  const currentRepo = process.env.GITHUB_REPOSITORY || '';
+
+  if (!isAllowedBranch(branchName, baseRef, headRepo, currentRepo)) {
     console.error(
-      `Only release/* or hotfix/* branches (or the develop -> main promotion) may merge into main. Received '${branchName}'.`,
+      headRepo && currentRepo && headRepo.toLowerCase() !== currentRepo.toLowerCase()
+        ? `Pull request head repository '${headRepo}' is not '${currentRepo}': forks cannot merge into main.`
+        : `Only release/* or hotfix/* branches (or the develop -> main promotion) may merge into main. Received '${branchName}'.`
     );
     process.exit(1);
   }

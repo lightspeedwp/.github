@@ -234,12 +234,40 @@ describe('extractChangelogSection', () => {
       '  code',
       '## [1.0.0] - 2026-08-24',
       '- First.',
+      '',
       '[g]: https://example.com/upgrade',
     ].join('\n');
     const section = notes.extractChangelogSection(changelog, '1.1.0');
     // The fence closes inside the item, before the appended definition.
     assert.match(section, / {2}~~~\n\n\[g\]: https:\/\/example\.com\/upgrade/);
     assert.doesNotMatch(section, /^~~~$/m);
+  });
+
+  it('does not open a fence from a fence-like line inside a comment', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Real notes.',
+      '<!--',
+      '```',
+      '-->',
+      '## [1.0.0] - 2026-08-24',
+      '- Old notes.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Real notes/);
+    assert.doesNotMatch(section, /Old notes/);
+  });
+
+  it('keeps comment markers literal inside a fence', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '```md',
+      '<!-- example -->',
+      '```',
+      '## [1.0.0] - 2026-08-24',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /<!-- example -->/);
   });
 
   it('still ends the section at an indented top-level heading', () => {

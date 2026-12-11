@@ -79,6 +79,45 @@ function isEscaped(text, index) {
 }
 
 /**
+ * Advance HTML-comment state across one line. Inline code spans are literal,
+ * and an escaped opener is prose.
+ * @param {string} line
+ * @param {boolean} inComment - Whether a comment was open before this line
+ * @returns {boolean} Whether a comment is still open after it
+ */
+function nextCommentState(line, inComment) {
+  let cursor = 0;
+  while (cursor < line.length) {
+    if (inComment) {
+      const end = line.indexOf('-->', cursor);
+      if (end === -1) return true;
+      inComment = false;
+      cursor = end + 3;
+      continue;
+    }
+    const open = line.indexOf('<!--', cursor);
+    if (open === -1) return false;
+    const tick = line.indexOf('`', cursor);
+    if (tick !== -1 && tick < open) {
+      let runLength = 0;
+      while (line[tick + runLength] === '`') runLength++;
+      const close = line.indexOf('`'.repeat(runLength), tick + runLength);
+      if (close !== -1) {
+        cursor = close + runLength;
+        continue;
+      }
+    }
+    if (isEscaped(line, open)) {
+      cursor = open + 4;
+      continue;
+    }
+    inComment = true;
+    cursor = open + 4;
+  }
+  return inComment;
+}
+
+/**
  * Remove HTML comments while leaving fenced code untouched.
  * Comment text in a fence is literal content, not a comment.
  * @param {string} text
@@ -86,9 +125,11 @@ function isEscaped(text, index) {
  */
 function stripHtmlComments(text) {
   const out = [];
-  let inComment = false;
   // The same block context as extraction: a list-item fence ends with its item.
-  for (const { line, fenced } of scanBlocks(text).lines) {
+  // The comment state comes from scanBlocks, so fence and comment state cannot
+  // disagree.
+  for (const { line, fenced, comment } of scanBlocks(text).lines) {
+    let inComment = comment;
     // Indented code and fenced blocks are literal: a comment marker in them is
     // not a comment. An open comment still wins over both.
     if (!inComment && (fenced || /^( {4,}|\t)/.test(line))) {
@@ -186,6 +227,32 @@ function indentOf(line) {
 }
 
 /**
+ * Remove leading whitespace up to a column count, measuring tabs in columns.
+ * A tab crossing the boundary leaves the remaining columns as spaces.
+ * @param {string} line
+ * @param {number} columns
+ * @returns {string}
+ */
+function dedentColumns(line, columns) {
+  if (!columns) return line;
+  let removed = 0;
+  let index = 0;
+  while (index < line.length && removed < columns) {
+    const char = line[index];
+    if (char === ' ') {
+      removed++;
+      index++;
+    } else if (char === '\t') {
+      removed += 4 - (removed % 4);
+      index++;
+    } else {
+      break;
+    }
+  }
+  return ' '.repeat(Math.max(0, removed - columns)) + line.slice(index);
+}
+
+/**
  * Content indentation of a Markdown list item, or null when the line is not one.
  * A list item's content starts after its marker and following spaces (one space
  * when the marker is followed by five or more, which starts indented code).
@@ -202,17 +269,19 @@ function listItemContentIndent(line) {
 }
 
 /**
- * Scan Markdown lines with block context: open list items, and a fence scoped
- * to the container it opened in. A fence opened in a list item ends when the
- * item ends (CommonMark), so one state serves extraction, repair, rewriting
- * and condensation.
+ * Scan Markdown lines with block context: open list items, a fence scoped to
+ * the container it opened in, and open HTML comments. A fence opened in a list
+ * item ends when the item ends (CommonMark), and a fence marker inside an HTML
+ * comment neither opens nor closes a fence. One state serves extraction,
+ * repair, rewriting and condensation.
  * @param {string} text
- * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean}>, openFence: Object|null}}
+ * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean}>, openFence: Object|null}}
  */
 function scanBlocks(text) {
   const scanned = [];
   const listIndents = [];
   let fence = null;
+  let inComment = false;
   for (const line of String(text).split(/\r?\n/)) {
     const blank = !line.trim();
     const leading = indentOf(line);
@@ -221,11 +290,13 @@ function scanBlocks(text) {
         // The enclosing list item ended: so did its fence.
         fence = null;
       } else {
-        fence = nextFence(fence, line);
-        scanned.push({ line, fenced: true, nested: false });
+        // Inside a fence everything is literal, comment markers included.
+        fence = nextFence(fence, dedentColumns(line, fence.container));
+        scanned.push({ line, fenced: true, nested: false, comment: false });
         continue;
       }
     }
+    const comment = inComment;
     if (!blank) {
       // Track open list items; a less-indented line ends the deeper ones.
       while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
@@ -237,16 +308,21 @@ function scanBlocks(text) {
       }
     }
     const nested = listIndents.length > 0 && leading >= listIndents[listIndents.length - 1];
-    const opener = nextFence(null, line);
+    const container = listIndents.length ? listIndents[listIndents.length - 1] : 0;
+    // Fence markers are relative to the list item's content indentation, and
+    // one inside an open comment is comment text.
+    const opener = inComment ? null : nextFence(null, dedentColumns(line, container));
     if (opener) {
-      fence = {
-        ...opener,
-        container: listIndents.length ? listIndents[listIndents.length - 1] : 0,
-      };
-      scanned.push({ line, fenced: true, nested: false });
+      fence = { ...opener, container };
+      scanned.push({ line, fenced: true, nested: false, comment });
       continue;
     }
-    scanned.push({ line, fenced: false, nested });
+    // Indented code is literal, as in stripHtmlComments(): it cannot open a
+    // comment, but an open comment still closes through it.
+    if (inComment || !/^( {4,}|\t)/.test(line)) {
+      inComment = nextCommentState(line, inComment);
+    }
+    scanned.push({ line, fenced: false, nested, comment });
   }
   return { lines: scanned, openFence: fence };
 }
@@ -428,7 +504,8 @@ function absolutiseLinks(markdown, options = {}) {
   const rewriteText = (text) =>
     text
       .replace(
-        /(!?)\[([^\]]*)\]\(\s*([^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/g,
+        // An angle-delimited destination may contain spaces; try it first.
+        /(!?)\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/g,
         (whole, bang, label, dest, title) => {
           // An angle-delimited destination keeps its delimiters.
           const angled = dest.startsWith('<') && dest.endsWith('>');
