@@ -1594,6 +1594,15 @@ async function releasePhase2(options = {}) {
           target: result.tag.commit,
           cwd: repoRoot,
         });
+        // Record the completed edit before checking the tag, so a failed
+        // verification still leaves the publication visible in the result.
+        result.release = {
+          id: result.tag.name,
+          url: '',
+          existing: true,
+          published: Boolean(published && published.edited),
+          verified: false,
+        };
         // The edit and the verification read are separate outcomes, and the
         // published release must still name the checked merge commit.
         const publishedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
@@ -1604,14 +1613,13 @@ async function releasePhase2(options = {}) {
               `not an annotated tag at ${result.tag.commit}; refusing to report success.`
           );
         }
+        // Both checks passed: only a confirmed read marks it verified.
         const verified = Boolean(published && published.verified && published.release);
-        result.release = {
-          id: verified ? published.release.tagName : result.tag.name,
-          url: verified ? published.release.url : '',
-          existing: true,
-          published: Boolean(published && published.edited),
-          verified,
-        };
+        result.release.verified = verified;
+        if (verified) {
+          result.release.id = published.release.tagName;
+          result.release.url = published.release.url;
+        }
         if (published && published.verificationError) {
           // The edit succeeded; only the follow-up read failed.
           result.release.verificationError = published.verificationError;
