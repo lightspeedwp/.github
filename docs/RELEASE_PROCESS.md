@@ -51,7 +51,7 @@ flowchart TD
   D2 -->|no| Y[Stop: merge production back into develop, then rerun]
   R --> V{Promotion valid, no extra drift?}
   V -->|yes| I
-  V -->|no| Y
+  V -->|no| W[Stop: reconcile tag and drift]
   D -->|no| E{Changelog section exists on develop?}
   E -->|no| Z[Stop before production changes]
   E -->|yes| F[Open or reuse develop to main PR]

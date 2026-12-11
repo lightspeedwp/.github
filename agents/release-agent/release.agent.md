@@ -141,7 +141,7 @@ flowchart TD
   X -->|no| Y[Stop: merge production into integration and rerun]
   R --> V{Promotion valid, no extra drift?}
   V -->|yes| G
-  V -->|no| Y
+  V -->|no| W[Stop: reconcile tag and drift]
   B -->|no| C[Validate the changelog section on integration]
   C --> D[Open or reuse the integration to production PR]
   D --> E[Merge with a merge commit; keep the integration branch]
@@ -154,7 +154,7 @@ flowchart TD
 Plain-text alternative: verify the merged release PR, green CI on the checked commit and a matching VERSION; on production drift, resume notes with the completed `productionPrNumber` only when the production merge already landed and the promotion validates with no extra drift, otherwise merge production into integration first; validate the version's changelog section on integration before any production change; open or reuse the integration-to-production PR, merge it with a merge commit while keeping the integration branch, verify the merge commit's parents, compile the release notes and compare link at the merge commit, tag it with an annotated `vX.Y.Z` and publish the GitHub Release.
 
 1. **Readiness (refuses otherwise)**: the Phase 1 PR is merged (`gh pr view`), every CI check is green on the integration head for a new promotion (or on the recorded integration parent when retrying a completed promotion with `productionPrNumber`), and `VERSION` matches the version being released.
-2. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests the repair: create a sync branch from the fetched integration ref, merge production into it, resolve conflicts, open a pull request to the integration branch and merge it with a merge commit (never squash, so production's commits stay in integration's ancestry), then re-run. If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of syncing first.
+2. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests the repair: create a sync branch from the fetched integration ref, merge production into it, resolve conflicts, open a pull request to the integration branch and merge it with a merge commit (never squash, so production's commits stay in integration's ancestry), then re-run. If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of syncing first; if an additional production commit has landed since, stop and reconcile the existing tag with the production drift manually.
 3. **Production merge**: open or reuse the integration → production PR and merge it through `mergePullRequest()`: a merge commit, never a squash, and never deleting the integration branch.
 4. **Release notes**: compile the version's changelog section plus a compare link. When they would exceed GitHub's 125,000-character limit, condense them to section headings and item titles with a link to the full changelog, and say so in the result. A missing section stops the run before a tag is created.
 5. **Tag**: create an annotated `vX.Y.Z` tag on the production merge commit and push it. An existing tag is reported, never moved; a tag on another commit stops the run.

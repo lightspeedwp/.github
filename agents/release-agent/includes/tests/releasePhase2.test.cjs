@@ -48,7 +48,6 @@ const STUB_ENV = [
   'GH_MERGE_UNMERGED',
   'GH_RELEASE_EXISTS',
   'GH_RELEASE_DRAFT',
-  'GH_RELEASE_DISAPPEARS',
   'GH_CHECK_RUNS_JSON',
   'GH_STATUS_JSON',
   'GH_DEFAULT_BRANCH',
@@ -67,6 +66,7 @@ const STUB_ENV = [
   'GH_PULLS_OPEN',
   'GH_PULLS_MERGED',
   'GH_MERGE_QUEUE_RULES',
+  'GH_PR_COMMITS_JSON',
 ];
 const originalStubEnv = {};
 
@@ -114,6 +114,8 @@ case "$1 $2" in
     fi ;;
   "pr list")
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
+  "api repos/x/y/pulls/"*"/commits"* | "api repos/{owner}/{repo}/pulls/"*"/commits"*)
+    printf '%s\n' "\${GH_PR_COMMITS_JSON:-[]}" ;;
   "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
     case "$*" in
       *state=open*) printf '%s\n' "\${GH_PULLS_OPEN:-[]}" ;;
@@ -145,13 +147,10 @@ case "$1 $2" in
     tree=$(git --git-dir="$BARE" rev-parse "$head^{tree}")
     sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11")
     git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha"
+    case "$*" in *--delete-branch*) git --git-dir="$BARE" update-ref -d "refs/heads/$GH_INTEGRATION" ;; esac
     echo merged ;;
   "release view")
     log "$*"
-    if [ -n "$GH_RELEASE_DISAPPEARS" ]; then
-      if [ -f "$GH_LOG.release-view" ]; then echo "release not found" >&2; exit 1; fi
-      touch "$GH_LOG.release-view"
-    fi
     if [ -n "$GH_RELEASE_EXISTS" ]; then
       if [ -n "$GH_RELEASE_DRAFT" ] && [ ! -f "$GH_LOG.published" ]; then
         echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true,"isPrerelease":false}'
@@ -227,7 +226,6 @@ const resetGhLog = () => {
   fs.rmSync(`${ghLog}.notespath`, { force: true });
   fs.rmSync(`${ghLog}.published`, { force: true });
   fs.rmSync(`${ghLog}.merged`, { force: true });
-  fs.rmSync(`${ghLog}.release-view`, { force: true });
 };
 
 /**
@@ -295,7 +293,7 @@ function makeReleaseRepo(name, options = {}) {
 describe('releasePhase2', () => {
   it('merges with a merge commit, keeps develop, tags production and publishes a release', async () => {
     resetGhLog();
-    const { root } = makeReleaseRepo('happy');
+    const { root, bare } = makeReleaseRepo('happy');
     const expectedIntegration = git(['rev-parse', 'origin/develop'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
 
@@ -320,6 +318,8 @@ describe('releasePhase2', () => {
     assert.equal(git(['rev-list', '--parents', '-n', '1', tagged], root).split(' ').length, 3);
     assert.notEqual(tagged, git(['rev-parse', 'origin/develop'], root));
     assert.match(git(['branch', '--list', 'develop'], root), /develop/);
+    // The remote integration branch is still at the promoted revision.
+    assert.equal(git(['--git-dir', bare, 'rev-parse', 'develop'], root), expectedIntegration);
 
     // Release notes come from the changelog section plus a compare link.
     assert.match(result.releaseNotes.body, /Phase 2|Item 0/);
@@ -446,28 +446,79 @@ describe('releasePhase2', () => {
     git(['commit', '-qm', 'docs: notes'], root);
     git(['push', '-q', 'origin', 'develop'], root);
     const finalCommit = git(['rev-parse', 'develop'], root);
-    // The PR's commits, oldest first, with the identity a rebase preserves.
-    const commits = git(['log', '--format=%s%x00%ae%x00%at', '-2', 'HEAD'], root)
+    // The PR's commits as the REST list returns them, oldest first, with the
+    // identity a rebase preserves.
+    const commits = git(['log', '--format=%H%x00%s%x00%ae%x00%aI', '-2', 'HEAD'], root)
       .split('\n')
       .filter(Boolean)
       .reverse()
       .map((entry) => {
-        const [subject, email, at] = entry.split('\u0000');
-        return {
-          oid: 'unused',
-          messageHeadline: subject,
-          authors: [{ email }],
-          authoredDate: new Date(Number(at) * 1000).toISOString(),
-        };
+        const [sha, subject, email, date] = entry.split('\u0000');
+        return { sha, commit: { message: `${subject}\n`, author: { email, date } } };
       });
-    const pr = JSON.stringify({
-      ...MERGED_PR,
-      mergeCommit: { oid: finalCommit },
-      commits,
-    });
-    await withEnv({ GH_PR_10_JSON: pr }, async () => {
+    const pr = JSON.stringify({ ...MERGED_PR, mergeCommit: { oid: finalCommit } });
+    await withEnv({ GH_PR_10_JSON: pr, GH_PR_COMMITS_JSON: JSON.stringify(commits) }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'success', result.message);
+    });
+  });
+
+  it('reports when a rebase cannot be verified from an incomplete commit list', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('incomplete-commit-list');
+    // A second commit, so the first parent already carries the bump.
+    fs.appendFileSync(path.join(root, 'README.md'), 'later\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: later'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const githubOps = require('../githubOps.cjs');
+    // No paginated lookup: gh pr view caps at 100 commits, so the list may be short.
+    const deps = { githubOps: { ...githubOps, getPullRequestCommits: undefined } };
+    const pr = JSON.stringify({
+      ...MERGED_PR,
+      mergeCommit: { oid: git(['rev-parse', 'develop'], root) },
+      commits: Array.from({ length: 100 }, (_, index) => ({
+        oid: String(index),
+        messageHeadline: `commit ${index}`,
+      })),
+    });
+    await withEnv({ GH_PR_10_JSON: pr }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /complete commit list is unavailable/);
+    });
+  });
+
+  it('treats a commit list at the REST cap as incomplete', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('capped-commit-list');
+    // A second commit, so the first parent already carries the bump.
+    fs.appendFileSync(path.join(root, 'README.md'), 'later\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: later'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const githubOps = require('../githubOps.cjs');
+    // GitHub caps pulls/{n}/commits at 250, so a full list may be truncated.
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        getPullRequestCommits: () =>
+          Array.from({ length: 250 }, (_, index) => ({
+            oid: String(index),
+            messageHeadline: `commit ${index}`,
+            authors: [{ email: 't@example.com' }],
+            authoredDate: '2026-01-01T00:00:00Z',
+          })),
+      },
+    };
+    const pr = JSON.stringify({
+      ...MERGED_PR,
+      mergeCommit: { oid: git(['rev-parse', 'develop'], root) },
+    });
+    await withEnv({ GH_PR_10_JSON: pr }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /complete commit list is unavailable/);
     });
   });
 
@@ -890,7 +941,8 @@ describe('releasePhase2', () => {
     await withEnv({ GH_RED_CI_SHA: redSha, GH_PULLS_MERGED: discovered }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'failed');
-      assert.match(result.message, /failed validation/);
+      // The recorded parent's red CI is caught by the readiness gate.
+      assert.match(result.message, /CI is red/);
     });
   });
 
@@ -1319,23 +1371,56 @@ describe('releasePhase2', () => {
     });
   });
 
-  it('dryRun refuses a vanished release when no promotion verifies it', async () => {
+  it('dryRun reports a draft release instead of refusing it', async () => {
     resetGhLog();
-    const { root } = makeReleaseRepo('dry-run-vanished-release');
-    // Nothing to promote: main already contains develop, so no production PR exists.
-    git(['push', '-q', 'origin', 'develop:main'], root);
-    // The release exists at the first read and is gone at the second.
-    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DISAPPEARS: '1' }, async () => {
+    const { root } = makeReleaseRepo('draft-dry-run');
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
       const result = await agent.releasePhase2({
         repoRoot: root,
         prNumber: 10,
         repo: 'o/r',
         dryRun: true,
       });
-      assert.equal(result.status, 'failed');
-      assert.match(result.message, /refusing to recreate/);
-      assert.doesNotMatch(result.message, /Would publish/);
+      assert.equal(result.status, 'success', result.message);
+      assert.equal(result.release.draft, true);
+      assert.ok(
+        result.steps.some((entry) => /Draft release v1\.1\.0 exists/.test(entry.step)),
+        'a step reports the draft release'
+      );
     });
+  });
+
+  it('dryRun refuses a vanished release when no promotion verifies it', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('dry-run-vanished-release');
+    // Nothing to promote: main already contains develop, so no production PR exists.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    const githubOps = require('../githubOps.cjs');
+    let reads = 0;
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        // Present for the preflight and the tag decision, gone at publication.
+        getRelease: () =>
+          ++reads <= 2
+            ? {
+                tagName: 'v1.1.0',
+                isDraft: false,
+                url: 'https://github.com/x/y/releases/tag/v1.1.0',
+              }
+            : null,
+      },
+    };
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      dryRun: true,
+      deps,
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /refusing to recreate/);
+    assert.doesNotMatch(result.message, /Would publish/);
   });
 
   it('publishes a draft release when asked', async () => {

@@ -604,6 +604,32 @@ function getMergeQueueMethod(branch, options = {}) {
 }
 
 /**
+ * Every commit of a pull request, oldest first, from the paginated REST list.
+ * `gh pr view --json commits` stops at its first page (100), so it cannot
+ * prove a rebased range on a long PR. The REST list itself is capped at 250
+ * commits, so a result of 250 or more cannot prove a complete list either.
+ * @param {number|string} prNumber
+ * @param {Object} options - Optional { cwd }
+ * @returns {Array<{oid: string, messageHeadline: string, authors: Array<{email: string}>, authoredDate: string}>}
+ * @throws {Error} With the gh error
+ */
+function getPullRequestCommits(prNumber, options = {}) {
+  const output = executeGhSafe(
+    withHost(['api', `repos/{owner}/{repo}/pulls/${prNumber}/commits`, '--paginate'], options.cwd),
+    options.cwd ? { cwd: options.cwd } : {}
+  );
+  return parseJsonPages(output)
+    .flat()
+    .map((entry) => ({
+      oid: entry.sha,
+      messageHeadline: String((entry.commit && entry.commit.message) || '').split('\n')[0],
+      // Same shape as `gh pr view --json commits`, so callers see one form.
+      authors: entry.commit && entry.commit.author ? [{ email: entry.commit.author.email }] : [],
+      authoredDate: entry.commit && entry.commit.author ? entry.commit.author.date : '',
+    }));
+}
+
+/**
  * Get a GitHub release by tag.
  * @param {string} tag
  * @param {Object} options - Optional { cwd }
@@ -907,6 +933,7 @@ module.exports = {
   createPullRequest,
   mergePullRequest,
   getPullRequestState,
+  getPullRequestCommits,
   findOpenPullRequest,
   createGitHubRelease,
   getRelease,

@@ -57,8 +57,11 @@ function closeOpenFence(text) {
   // Block context decides whether a fence is really still open at the end:
   // one opened in a list item ends with that item.
   const { openFence } = scanBlocks(text);
-  // Keep the compare link outside the fenced block.
-  return openFence ? `${text}\n${openFence.char.repeat(openFence.length)}` : text;
+  if (!openFence) return text;
+  // Close at the fence's own container: a list-item fence closes inside the
+  // item instead of opening a new top-level fence. A top-level one stays bare.
+  const indent = ' '.repeat(openFence.container || 0);
+  return `${text}\n${indent}${openFence.char.repeat(openFence.length)}`;
 }
 
 /**
@@ -83,11 +86,12 @@ function isEscaped(text, index) {
  */
 function stripHtmlComments(text) {
   const out = [];
-  let fence = null;
   let inComment = false;
-  for (const line of String(text).split(/\r?\n/)) {
-    // Indented code is literal: a comment marker in it is not a comment.
-    if (!inComment && !fence && /^( {4,}|\t)/.test(line)) {
+  // The same block context as extraction: a list-item fence ends with its item.
+  for (const { line, fenced } of scanBlocks(text).lines) {
+    // Indented code and fenced blocks are literal: a comment marker in them is
+    // not a comment. An open comment still wins over both.
+    if (!inComment && (fenced || /^( {4,}|\t)/.test(line))) {
       out.push(line);
       continue;
     }
@@ -110,21 +114,11 @@ function stripHtmlComments(text) {
         if (nextTick !== -1 && nextTick < cursor) {
           nextTick = line.indexOf('`', cursor);
         }
-      } else if (fence) {
+      } else if (fenced) {
         // Inside a fence everything is literal, including comment markers.
         visible += line.slice(cursor);
-        fence = nextFence(fence, line.slice(cursor));
         cursor = line.length;
       } else {
-        // Recognise a fence opener from the original line before scanning its
-        // info string for comment markers.
-        const opener = !line.slice(0, cursor).trim() ? nextFence(null, line) : null;
-        if (opener) {
-          visible += line.slice(cursor);
-          fence = opener;
-          cursor = line.length;
-          continue;
-        }
         if (nextTick !== -1 && nextTick < cursor) {
           nextTick = line.indexOf('`', cursor);
         }
@@ -147,7 +141,6 @@ function stripHtmlComments(text) {
         }
         if (nextComment === -1) {
           visible += line.slice(cursor);
-          fence = nextFence(fence, line.slice(cursor));
           cursor = line.length;
         } else if (nextComment > 0 && isEscaped(line, nextComment)) {
           // Escaped opener: changelog prose, not a comment.
@@ -444,11 +437,13 @@ function absolutiseLinks(markdown, options = {}) {
           return `${bang}[${label}](${angled ? `<${url}>` : url}${title})`;
         }
       )
-      .replace(
-        /^( {0,3}\[([^\]]+)\]:\s*)(\S+)/,
-        (whole, prefix, label, dest) =>
-          `${prefix}${rewrite(dest, imageLabels.has(label.toLowerCase()) ? 'raw' : 'blob')}`
-      );
+      .replace(/^( {0,3}\[([^\]]+)\]:\s*)(<[^>]*>|\S+)/, (whole, prefix, label, dest) => {
+        // An angle-delimited destination keeps its delimiters, as inline links do.
+        const angled = dest.startsWith('<') && dest.endsWith('>');
+        const target = angled ? dest.slice(1, -1) : dest;
+        const url = rewrite(target, imageLabels.has(label.toLowerCase()) ? 'raw' : 'blob');
+        return `${prefix}${angled ? `<${url}>` : url}`;
+      });
 
   // Inline code spans are literal: their link-shaped text is not a link.
   const rewriteLine = (line) => {

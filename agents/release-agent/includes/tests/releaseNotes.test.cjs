@@ -207,6 +207,41 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /First release/);
   });
 
+  it('treats a comment after a list-item fence as a real comment', () => {
+    const changelog = [
+      '## [Unreleased]',
+      '- Example:',
+      '  ~~~md',
+      '  code',
+      '<!--',
+      '## [1.1.0]',
+      'fake notes',
+      '-->',
+      '## [1.1.0] - 2026-12-04',
+      '- Real notes.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Real notes/);
+    assert.doesNotMatch(section, /fake notes/);
+  });
+
+  it('closes a final list-item fence at its content indentation', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '- Example:',
+      '  ~~~md',
+      '  code',
+      '## [1.0.0] - 2026-08-24',
+      '- First.',
+      '[g]: https://example.com/upgrade',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The fence closes inside the item, before the appended definition.
+    assert.match(section, / {2}~~~\n\n\[g\]: https:\/\/example\.com\/upgrade/);
+    assert.doesNotMatch(section, /^~~~$/m);
+  });
+
   it('still ends the section at an indented top-level heading', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -462,6 +497,22 @@ describe('absolutiseLinks', () => {
     );
   });
 
+  it('handles angle-delimited reference definitions', () => {
+    assert.match(
+      notes.absolutiseLinks('[g]: <docs/GUIDE.md>', options),
+      /\[g\]: <https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md>/
+    );
+    assert.equal(
+      notes.absolutiseLinks('[g]: <https://example.com/x>', options),
+      '[g]: <https://example.com/x>'
+    );
+    // CommonMark allows spaces inside angle-delimited destinations.
+    assert.match(
+      notes.absolutiseLinks('[g]: <docs/my guide.md>', options),
+      /\[g\]: <https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/my%20guide\.md>/
+    );
+  });
+
   it('leaves fenced examples unchanged', () => {
     const markdown = '```md\n[g](docs/GUIDE.md)\n```\n[g](docs/GUIDE.md)';
     const out = notes.absolutiseLinks(markdown, options);
@@ -712,7 +763,8 @@ describe('compileReleaseNotes', () => {
   });
 
   it('keeps a complete link when shortening a condensed entry', () => {
-    const item = `- ${'a'.repeat(100)} [guide](https://example.com/guide) ${'b'.repeat(100)}`;
+    // The link crosses the 160-character preferred cut but fits the body budget.
+    const item = `- ${'a'.repeat(150)} [guide](https://example.com/guide) ${'b'.repeat(50)}`;
     const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
       maxLength: 100000,
       fullChangelogUrl: '',

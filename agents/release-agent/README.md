@@ -72,7 +72,7 @@ flowchart TD
   Y -->|no| Z[Stop and report drift]
   R --> V{Promotion valid, no extra drift?}
   V -->|yes| F
-  V -->|no| Z
+  V -->|no| W[Stop: reconcile tag and drift]
   B -->|no| C{Changelog section exists on integration?}
   C -->|no| Z2[Stop before production changes]
   C -->|yes| D[Open or reuse integration to production PR]

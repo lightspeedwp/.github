@@ -438,74 +438,126 @@ function decidePhase2Readiness({
 }
 
 /**
- * Integration revision immediately before the Phase 1 PR merged.
- * For a merge commit or a squash the merge commit's first parent is it. A
- * rebase replays the PR's commits, so the first parent can already carry the
- * bump: match the PR's commit messages down the first-parent chain instead.
+ * Base revision of a rebased Phase 1 PR, or null when the first-parent chain
+ * is not that PR. A rebase preserves each commit's subject, author and author
+ * date; a squash message can be edited to look like one, so all three match.
  * @param {Object} git - gitOps (or a stub)
- * @param {Object} pr - gh pr view JSON (commits)
+ * @param {Array} commits - The PR's commits, oldest first
  * @param {string} mergeOid
  * @param {string} repoRoot
- * @returns {string}
+ * @returns {string|null}
  */
-function phase1BaseRevision(git, pr, mergeOid, repoRoot) {
+function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
+  if (!Array.isArray(commits) || commits.length < 2) return null;
+  const chain = git
+    .executeGit(
+      [
+        '--no-replace-objects',
+        'log',
+        '--first-parent',
+        `-n${commits.length}`,
+        '--format=%s%x00%ae%x00%at',
+        mergeOid,
+      ],
+      repoRoot
+    )
+    .split('\n')
+    .filter(Boolean)
+    .map((entry) => {
+      const [subject, email, at] = entry.split('\u0000');
+      return { subject, email, at };
+    });
+  const expected = [...commits].reverse().map((commit) => ({
+    subject: commit.messageHeadline,
+    email: commit.authors && commit.authors[0] ? commit.authors[0].email : '',
+    at: commit.authoredDate
+      ? String(Math.floor(new Date(commit.authoredDate).getTime() / 1000))
+      : '',
+  }));
+  const replayed =
+    chain.length === expected.length &&
+    chain.every(
+      (entry, index) =>
+        entry.subject === expected[index].subject &&
+        entry.email &&
+        entry.email === expected[index].email &&
+        entry.at === expected[index].at
+    );
+  if (!replayed) return null;
+  // The chain is the rebased PR: its parent is the integration revision.
+  try {
+    return git.revParse(`${mergeOid}~${commits.length}`, repoRoot);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the merged Phase 1 PR introduced the released version.
+ * For a merge commit or a squash the first parent is the integration revision
+ * at merge time. A rebase can already carry the bump on its first parent, so
+ * the replayed range is identified from the PR's full commit list.
+ * @param {Object} git - gitOps (or a stub)
+ * @param {Object} pr - gh pr view JSON
+ * @param {string} mergeOid
+ * @param {string} mergedVersion
+ * @param {string} repoRoot
+ * @param {Function} readCommits - Returns the full PR commit list, or null when unavailable
+ * @returns {boolean}
+ */
+function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommits) {
   const parents = git
     .executeGit(['--no-replace-objects', 'rev-list', '--parents', '-n', '1', mergeOid], repoRoot)
     .trim()
     .split(/\s+/)
     .slice(1);
+  const baseVersion = (sha) => releaseNotes.plainVersion(readVersionAt(git, sha, repoRoot) || '');
   if (parents.length >= 2) {
     // A merge commit: the first parent is the integration tip at merge time.
-    return parents[0];
+    return baseVersion(parents[0]) !== mergedVersion;
+  }
+  if (baseVersion(parents[0]) !== mergedVersion) {
+    return true;
+  }
+  // The first parent already carries it: a rebase may still have introduced it.
+  const commits = readCommits();
+  if (!commits) {
+    throw new Error(
+      `Cannot verify whether PR #${pr.number} was rebase-merged: its complete commit list ` +
+        'is unavailable. Fetch it and retry.'
+    );
+  }
+  const rebasedBase = rebasedBaseRevision(git, commits, mergeOid, repoRoot);
+  if (!rebasedBase) {
+    // A squash (or an unprovable rebase): the merge itself did not introduce it.
+    return false;
+  }
+  return baseVersion(rebasedBase) !== mergedVersion;
+}
+
+/**
+ * Full commit list of the Phase 1 PR, or null when it may be incomplete.
+ * @param {Object} gh - githubOps (or a stub)
+ * @param {Object} pr - gh pr view JSON
+ * @param {number|string} prNumber
+ * @param {string} repoRoot
+ * @returns {Array|null}
+ */
+function readPhase1Commits(gh, pr, prNumber, repoRoot) {
+  try {
+    if (typeof gh.getPullRequestCommits === 'function') {
+      const commits = gh.getPullRequestCommits(prNumber, { cwd: repoRoot });
+      // The REST list caps at 250 commits: a full list may be truncated.
+      return Array.isArray(commits) && commits.length < 250 ? commits : null;
+    }
+  } catch (error) {
+    throw new Error(`Could not read the commits of Phase 1 PR #${prNumber}: ${error.message}`, {
+      cause: error,
+    });
   }
   const commits = Array.isArray(pr.commits) ? pr.commits : [];
-  if (commits.length >= 2) {
-    // A rebase preserves each commit's subject, author and author date; a
-    // squash message can be edited to look like one, so all three must match.
-    const chain = git
-      .executeGit(
-        [
-          '--no-replace-objects',
-          'log',
-          '--first-parent',
-          `-n${commits.length}`,
-          '--format=%s%x00%ae%x00%at',
-          mergeOid,
-        ],
-        repoRoot
-      )
-      .split('\n')
-      .filter(Boolean)
-      .map((entry) => {
-        const [subject, email, at] = entry.split('\u0000');
-        return { subject, email, at };
-      });
-    const expected = [...commits].reverse().map((commit) => ({
-      subject: commit.messageHeadline,
-      email: commit.authors && commit.authors[0] ? commit.authors[0].email : '',
-      at: commit.authoredDate
-        ? String(Math.floor(new Date(commit.authoredDate).getTime() / 1000))
-        : '',
-    }));
-    const replayed =
-      chain.length === expected.length &&
-      chain.every(
-        (entry, index) =>
-          entry.subject === expected[index].subject &&
-          entry.email &&
-          entry.email === expected[index].email &&
-          entry.at === expected[index].at
-      );
-    if (replayed) {
-      // The chain is the rebased PR: its parent is the integration revision.
-      try {
-        return git.revParse(`${mergeOid}~${commits.length}`, repoRoot);
-      } catch {
-        // Fall back to the first parent below.
-      }
-    }
-  }
-  return parents[0];
+  // gh pr view pages at 100: a full page may be truncated.
+  return commits.length >= 100 ? null : commits;
 }
 
 /**
@@ -931,15 +983,25 @@ async function releasePhase2(options = {}) {
           `pass the release PR that merged into ${integrationBranch}.`
       );
     }
-    // A retry of a completed promotion validates the recorded revision's CI;
-    // a new promotion validates the current integration head.
+    // The promotion candidate is selected before readiness: a completed
+    // promotion is validated at its recorded integration parent, whose CI
+    // gated the release, not at a tip that may be a sync merge with CI still
+    // pending. A new promotion validates the current integration head.
     let readinessSha = integrationSha;
     let readinessRepoVersion = integrationVersion;
-    let productionHead = '';
     let productionPr = null;
+    git.fetchBranch(productionBranch, remote, repoRoot);
+    // Full ref names: a local tag such as origin/main must not shadow the branch.
+    const productionHead = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
+    const commitsToPromote = Number(
+      git
+        .executeGit(
+          ['--no-replace-objects', 'rev-list', '--count', `${productionHead}..${integrationSha}`],
+          repoRoot
+        )
+        .trim() || 0
+    );
     if (productionPrNumber) {
-      git.fetchBranch(productionBranch, remote, repoRoot);
-      productionHead = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
       productionPr = gh.getPullRequestState(productionPrNumber, { cwd: repoRoot });
       if (!productionPr) {
         throw new Error(`Production PR #${productionPrNumber} could not be read.`);
@@ -960,9 +1022,42 @@ async function releasePhase2(options = {}) {
             `not ${integrationBranch} → ${productionBranch}; refusing to use it.`
         );
       }
+    } else {
+      productionPr =
+        gh
+          .findOpenPullRequest({
+            base: productionBranch,
+            head: integrationBranch,
+            headRepository: gitRepo || '',
+            cwd: repoRoot,
+          })
+          .find(inIntegrationRepo) || null;
+      if (!productionPr && commitsToPromote === 0 && typeof gh.findPullRequest === 'function') {
+        // Recover the completed production PR instead of trusting the branch tip.
+        productionPr =
+          gh
+            .findPullRequest({
+              base: productionBranch,
+              head: integrationBranch,
+              headRepository: gitRepo || '',
+              state: 'merged',
+              cwd: repoRoot,
+            })
+            .find(inIntegrationRepo) || null;
+      }
+    }
+    // A PR selected for merging must be open or already merged: a closed,
+    // unmerged one would fail only at the merge call, after a preview planned it.
+    if (productionPr) {
+      const productionState = String(productionPr.state || '').toUpperCase();
+      if (productionState === 'CLOSED' && !productionPr.mergedAt) {
+        throw new Error(
+          `PR #${productionPr.number} is closed without being merged; ` +
+            'reopen it or pass an open replacement PR.'
+        );
+      }
       if (
-        (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
-          Boolean(productionPr.mergedAt)) &&
+        (productionState === 'MERGED' || Boolean(productionPr.mergedAt)) &&
         productionPr.mergeCommit &&
         productionPr.mergeCommit.oid
       ) {
@@ -1054,9 +1149,15 @@ async function releasePhase2(options = {}) {
       }
       // The supplied PR must have introduced it: compare the version at the
       // integration revision just before the merge with the merged version.
-      const baseRevision = phase1BaseRevision(git, pr, mergeOid, repoRoot);
-      const basePlain = releaseNotes.plainVersion(readVersionAt(git, baseRevision, repoRoot) || '');
-      if (basePlain && basePlain === releaseNotes.plainVersion(mergeVersion || '')) {
+      const introduced = introducedVersion(
+        git,
+        pr,
+        mergeOid,
+        releaseNotes.plainVersion(mergeVersion || ''),
+        repoRoot,
+        () => readPhase1Commits(gh, pr, prNumber, repoRoot)
+      );
+      if (!introduced) {
         throw new Error(
           `Phase 1 PR #${prNumber} did not introduce VERSION ${version}: its base already had it.`
         );
@@ -1080,57 +1181,6 @@ async function releasePhase2(options = {}) {
 
     // 3. Drift: production must not hold commits integration lacks
     step(`Check ${productionBranch} for commits missing from ${integrationBranch}`);
-    if (!productionHead) {
-      git.fetchBranch(productionBranch, remote, repoRoot);
-      // Full ref names: a local tag such as origin/main must not shadow the branch.
-      productionHead = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
-    }
-    const commitsToPromote = Number(
-      git
-        .executeGit(
-          ['--no-replace-objects', 'rev-list', '--count', `${productionHead}..${integrationSha}`],
-          repoRoot
-        )
-        .trim() || 0
-    );
-    // Discover the production PR before recovery validation, so a discovered
-    // merged PR gets the same checks as one supplied by number.
-    if (!productionPr) {
-      productionPr =
-        gh
-          .findOpenPullRequest({
-            base: productionBranch,
-            head: integrationBranch,
-            headRepository: gitRepo || '',
-            cwd: repoRoot,
-          })
-          .find(inIntegrationRepo) || null;
-      if (!productionPr && commitsToPromote === 0 && typeof gh.findPullRequest === 'function') {
-        // Recover the completed production PR instead of trusting the branch tip.
-        productionPr =
-          gh
-            .findPullRequest({
-              base: productionBranch,
-              head: integrationBranch,
-              headRepository: gitRepo || '',
-              state: 'merged',
-              cwd: repoRoot,
-            })
-            .find(inIntegrationRepo) || null;
-      }
-    }
-    // A PR selected for merging must be open or already merged: a closed,
-    // unmerged one would fail only at the merge call, after a preview planned it.
-    if (productionPr) {
-      const productionState = String(productionPr.state || '').toUpperCase();
-      if (productionState === 'CLOSED' && !productionPr.mergedAt) {
-        throw new Error(
-          `PR #${productionPr.number} is closed without being merged; ` +
-            'reopen it or pass an open replacement PR.'
-        );
-      }
-    }
-
     // The range starts from the validated integration head, not the live ref.
     const range = `${integrationSha}..${productionHead}`;
     const productionAhead = Number(
@@ -1354,6 +1404,18 @@ async function releasePhase2(options = {}) {
             'but the production promotion must be a merge commit; reconfigure the queue first.'
         );
       }
+    }
+
+    // A draft release would only block publication after production changed:
+    // refuse it before the merge. The release step keeps its own draft check.
+    // A dry run merges nothing, so it reports a draft later instead of refusing.
+    const preflightRelease = gh.getRelease(result.tag, { cwd: repoRoot });
+    if (!dryRun && preflightRelease && preflightRelease.isDraft && !publishDraft) {
+      throw new Error(
+        `Release ${result.tag} exists as a draft, not a published release; ` +
+          `publish it with 'gh release edit ${result.tag} --draft=false' or pass ` +
+          'publishDraft: true.'
+      );
     }
 
     // 4. Merge integration into production: merge commit, keep the branch
@@ -1663,6 +1725,8 @@ async function releasePhase2(options = {}) {
       );
     }
     const remoteTagCommit = remoteTag ? remoteTag.commit : null;
+    // The latest remote observation: the pre-push read, then the verified post-push one.
+    let observedTagCommit = remoteTagCommit;
     let tagDecision;
     if (promotionPending) {
       tagDecision = {
@@ -1753,6 +1817,7 @@ async function releasePhase2(options = {}) {
               `not an annotated tag at ${mergeSha}; refusing the release.`
           );
         }
+        observedTagCommit = pushedTag.commit;
         completeLastStep(result.steps);
       }
     } else {
@@ -1766,8 +1831,8 @@ async function releasePhase2(options = {}) {
     const prerelease = version.split('+')[0].includes('-');
     const existingRelease = gh.getRelease(result.tag.name, { cwd: repoRoot });
     if (existingRelease && !existingRelease.isDraft) {
-      // Report only what the remote tag showed; no local or merge fallback.
-      result.tag.commit = remoteTagCommit || null;
+      // Report the last observed remote tag; no local or merge fallback.
+      result.tag.commit = observedTagCommit || null;
       result.release = {
         id: existingRelease.tagName,
         url: existingRelease.url,
