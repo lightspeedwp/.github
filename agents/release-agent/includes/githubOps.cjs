@@ -18,7 +18,10 @@ const path = require('path');
  */
 function executeGhSafe(args, options = {}) {
   try {
-    const execOpts = { encoding: 'utf8' };
+    // Machine-readable reads: no terminal colours or forced TTY formatting.
+    const env = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', CLICOLOR: '0' };
+    delete env.GH_FORCE_TTY;
+    const execOpts = { encoding: 'utf8', env };
     if (options.cwd) execOpts.cwd = options.cwd;
     return execFileSync('gh', args, execOpts).trim();
   } catch (error) {

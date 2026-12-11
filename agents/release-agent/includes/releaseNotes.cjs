@@ -63,6 +63,20 @@ function closeOpenFence(text) {
 }
 
 /**
+ * Whether the character at index is escaped by an odd run of backslashes.
+ * @param {string} text
+ * @param {number} index
+ * @returns {boolean}
+ */
+function isEscaped(text, index) {
+  let count = 0;
+  for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) {
+    count++;
+  }
+  return count % 2 === 1;
+}
+
+/**
  * Remove HTML comments while leaving fenced code untouched.
  * Comment text in a fence is literal content, not a comment.
  * @param {string} text
@@ -122,6 +136,14 @@ function stripHtmlComments(text) {
           visible += line.slice(cursor);
           fence = nextFence(fence, line.slice(cursor));
           cursor = line.length;
+        } else if (nextComment > 0 && isEscaped(line, nextComment)) {
+          // Escaped opener: changelog prose, not a comment.
+          visible += line.slice(cursor, nextComment + 4);
+          cursor = nextComment + 4;
+          nextComment = line.indexOf('<!--', cursor);
+          if (nextTick !== -1 && nextTick < cursor) {
+            nextTick = line.indexOf('`', cursor);
+          }
         } else {
           visible += line.slice(cursor, nextComment);
           inComment = true;
@@ -161,7 +183,7 @@ function extractChangelogSection(changelog, version) {
     fence = nextFence(fence, line);
     // Headings inside a fenced block are content, not section boundaries.
     // ATX headings allow up to three leading spaces.
-    const heading = !fence && /^ {0,3}##\s/.test(line);
+    const heading = !fence && /^ {0,3}##(?:\s|$)/.test(line);
     // Any level-2 heading ends the section, including "## Contributors" and "## Reference".
     if (found && heading) break;
     if (heading) {

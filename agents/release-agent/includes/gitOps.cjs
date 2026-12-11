@@ -262,7 +262,7 @@ function fetchBranch(branch, remote = 'origin', workDir = process.cwd()) {
  * @throws {Error} On authentication or transport failures (only an absent ref is false)
  */
 function remoteTagExists(tagName, remote = 'origin', workDir = process.cwd()) {
-  return remoteTagCommit(tagName, remote, workDir) !== null;
+  return remoteTagInfo(tagName, remote, workDir) !== null;
 }
 
 /**
@@ -270,8 +270,9 @@ function remoteTagExists(tagName, remote = 'origin', workDir = process.cwd()) {
  * @param {string} tagName
  * @param {string} remote - Default: 'origin'
  * @param {string} workDir - Working directory for git operations
- * @returns {{commit: string, annotated: boolean}|null} Peeled commit and whether
- *   the remote tag is annotated, or null when the remote has no such tag
+ * @returns {{object: string, commit: string|null, annotated: boolean}|null} The
+ *   remote object ID, the commit it resolves to locally (null when unverified),
+ *   and whether the remote tag is annotated; null when the remote has no such tag
  * @throws {Error} On authentication or transport failures (only an absent ref is null)
  */
 function remoteTagInfo(tagName, remote = 'origin', workDir = process.cwd()) {
@@ -289,7 +290,15 @@ function remoteTagInfo(tagName, remote = 'origin', workDir = process.cwd()) {
     return null;
   }
   const peeled = refs.find(([, ref]) => ref === `refs/tags/${tagName}^{}`);
-  return { commit: (peeled || direct)[0], annotated: Boolean(peeled) };
+  const object = (peeled || direct)[0];
+  // Only call it a commit once git can verify that locally.
+  let commit = null;
+  try {
+    commit = revParse(object, workDir);
+  } catch {
+    // Not available locally: the caller decides what an unverified target means.
+  }
+  return { object, commit, annotated: Boolean(peeled) };
 }
 
 /**
@@ -298,11 +307,21 @@ function remoteTagInfo(tagName, remote = 'origin', workDir = process.cwd()) {
  * @param {string} remote - Default: 'origin'
  * @param {string} workDir - Working directory for git operations
  * @returns {string|null} The commit SHA, or null when the remote has no such tag
- * @throws {Error} On authentication or transport failures (only an absent ref is null)
+ * @throws {Error} On authentication or transport failures, or when the tag exists
+ *   but its commit is not available locally (only an absent ref is null)
  */
 function remoteTagCommit(tagName, remote = 'origin', workDir = process.cwd()) {
   const info = remoteTagInfo(tagName, remote, workDir);
-  return info ? info.commit : null;
+  if (!info) {
+    return null;
+  }
+  if (!info.commit) {
+    throw new Error(
+      `The remote tag ${tagName} exists at ${info.object} but its commit is not available ` +
+        'locally; fetch tags and retry.'
+    );
+  }
+  return info.commit;
 }
 
 /**

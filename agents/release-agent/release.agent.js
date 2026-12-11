@@ -1125,7 +1125,10 @@ async function releasePhase2(options = {}) {
     const preMergeLocalTag = git.tagExists(result.tag, repoRoot)
       ? git.revParse(`refs/tags/${result.tag}`, repoRoot)
       : null;
-    const preMergeRemoteTag = git.remoteTagCommit(result.tag, remote, repoRoot);
+    const preMergeRemote = git.remoteTagInfo(result.tag, remote, repoRoot);
+    const preMergeRemoteTag = preMergeRemote
+      ? preMergeRemote.commit || preMergeRemote.object
+      : null;
     if (commitsToPromote > 0 && !promotionRecovered && (preMergeLocalTag || preMergeRemoteTag)) {
       throw new Error(
         `Tag ${result.tag} already exists at ${preMergeLocalTag || preMergeRemoteTag} but this ` +
@@ -1443,6 +1446,12 @@ async function releasePhase2(options = {}) {
       : null;
     // The remote's peeled target and annotation status decide reuse or refusal.
     const remoteTag = git.remoteTagInfo(result.tag, remote, repoRoot);
+    if (remoteTag && !remoteTag.commit) {
+      throw new Error(
+        `The remote tag ${result.tag} exists but its commit could not be verified in this ` +
+          'checkout; fetch tags and retry.'
+      );
+    }
     const remoteTagCommit = remoteTag ? remoteTag.commit : null;
     let tagDecision;
     if (promotionPending) {
@@ -1666,11 +1675,13 @@ async function releasePhase2(options = {}) {
       );
       // verifyTag/target cannot pin an existing tag: confirm it after creation.
       const publishedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
-      if (!publishedTag || publishedTag.commit !== mergeSha) {
+      if (!publishedTag || !publishedTag.annotated || publishedTag.commit !== mergeSha) {
+        // A lightweight tag at the same commit is a mismatch too; the release
+        // is not undone, it is reported.
         throw new Error(
-          `The release ${result.tag.name} was created but its remote tag ` +
-            `${publishedTag ? `points at ${publishedTag.commit}` : 'is missing'}, not ${mergeSha}; ` +
-            'check it on GitHub.'
+          `The release ${result.tag.name} was created but its remote tag is ` +
+            `${publishedTag ? `${publishedTag.annotated ? '' : 'lightweight at '}${publishedTag.commit}` : 'missing'}, ` +
+            `not an annotated tag at ${mergeSha}; check it on GitHub.`
         );
       }
       completeLastStep(result.steps);

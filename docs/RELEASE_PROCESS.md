@@ -32,7 +32,7 @@ Related files:
 1. Work on `develop`.
 2. When ready, run the release agent (default scope `patch`).
 3. Operator creates and checks out `release/vX.Y.Z` from `develop`; the agent then bumps `VERSION`, pushes the branch and opens a PR to the integration branch (`develop`).
-4. The release manager moves `[Unreleased]` into the versioned `CHANGELOG.md` section (`## [X.Y.Z] - YYYY-MM-DD`) and recreates an empty `[Unreleased]` section in the same change, in that PR or a follow-up on `develop`; the versioned section must exist on `develop` before Phase 2 runs.
+4. The release manager moves `[Unreleased]` into the versioned `CHANGELOG.md` section (`## [X.Y.Z] - YYYY-MM-DD`) and recreates an empty `[Unreleased]` section in the same change, in that PR or a follow-up on `develop`; the versioned section must exist on `develop` before Phase 2 runs. Update the link definitions too: `[Unreleased]` now compares the new version to `HEAD`, and the new `[X.Y.Z]` entry compares from the preceding tag (for example `[0.7.0]`).
 5. Merge the PR to `develop` after gates are green (Phase 1).
 6. Phase 2 merges `develop` → `main` with a merge commit, tags that production merge commit `vX.Y.Z`, and publishes the GitHub Release with the version's changelog section and a compare link.
 
@@ -114,7 +114,7 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 
 1. **Validate readiness**: VERSION + changelog schema + unreleased content; warn if dirty working tree.
 2. **Create branch**: operator creates and checks out `release/vX.Y.Z` from `develop`.
-3. **Bump & document**: the agent updates `VERSION`; the release manager moves `CHANGELOG.md` `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD` and recreates an empty `[Unreleased]` section in the same change (in the release PR or a follow-up on `develop`) before Phase 2.
+3. **Bump & document**: the agent updates `VERSION`; the release manager moves `CHANGELOG.md` `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`, recreates an empty `[Unreleased]` section and updates the link definitions (`[Unreleased]` from the new version to `HEAD`, and `[X.Y.Z]` against the preceding tag) in the same change (in the release PR or a follow-up on `develop`) before Phase 2.
 4. **Commit & push**: `releaseWorkflow()` already committed and pushed the `VERSION` bump; the release manager separately stages, commits and pushes the `CHANGELOG.md` change (to the release PR or its follow-up) before Phase 2.
 5. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
 6. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`).
