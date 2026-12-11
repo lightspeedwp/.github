@@ -189,6 +189,64 @@ describe('extractChangelogSection', () => {
     assert.match(section, /After the fence/);
     assert.doesNotMatch(section, /Real boundary/);
   });
+
+  it('keeps a heading nested in a list item from ending the section', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Migration steps',
+      '',
+      '  ## Example',
+      '  - Step one.',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '- First release.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /## Example/);
+    assert.match(section, /Step one/);
+    assert.doesNotMatch(section, /First release/);
+  });
+
+  it('still ends the section at an indented top-level heading', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      'Some prose.',
+      '',
+      '  ## Contributors',
+      '- Not release content.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Some prose/);
+    assert.doesNotMatch(section, /Not release content/);
+  });
+
+  it('ends a list before an unindented fenced example', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Item.',
+      '```md',
+      'example',
+      '```',
+      '  ## Contributors',
+      '- Not release content.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /example/);
+    assert.doesNotMatch(section, /Not release content/);
+  });
+
+  it('does not treat a thematic break as a list item', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Item.',
+      '* * *',
+      '  ## Contributors',
+      '- Not release content.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Item\./);
+    assert.doesNotMatch(section, /Not release content/);
+  });
 });
 
 describe('buildCompareLink', () => {
@@ -343,6 +401,41 @@ describe('compileReleaseNotes', () => {
     // The emoji sits on the cut boundary and is removed whole.
     assert.equal(out.includes('😀'), false);
     assert.doesNotMatch(out, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it('keeps a complete link when shortening a condensed entry', () => {
+    const item = `- ${'a'.repeat(100)} [guide](https://example.com/guide) ${'b'.repeat(100)}`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 100000,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.match(out, /\[guide\]\(https:\/\/example\.com\/guide\)/);
+  });
+
+  it('keeps the readable label when a link cannot fit a condensed entry', () => {
+    const longLink = `[Upgrade guide](https://example.com/${'x'.repeat(80)})`;
+    const item = `- ${'a'.repeat(140)} ${longLink} trailing`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 100000,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.match(out, /Upgrade guide…/);
+    assert.doesNotMatch(out, /https:\/\/example\.com\/x/);
+  });
+
+  it('never truncates a link destination in the final condensed cut', () => {
+    const items = Array.from(
+      { length: 40 },
+      (_, index) =>
+        `- Item ${index} [guide ${index}](https://example.com/a/very/long/path/${index})`
+    );
+    const out = notes.condenseReleaseNotes(items.join('\n'), { maxLength: 900 });
+    assert.match(out, /Notes truncated/);
+    assert.ok(out.length <= 900);
+    // No link left open just before the truncation marker.
+    assert.doesNotMatch(out, /\]\([^)]*\[Notes truncated/);
   });
 
   it('keeps definitions used by condensed entries', () => {

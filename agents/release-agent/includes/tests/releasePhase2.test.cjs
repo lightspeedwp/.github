@@ -47,12 +47,14 @@ const STUB_ENV = [
   'GH_MERGE_UNMERGED',
   'GH_RELEASE_EXISTS',
   'GH_RELEASE_DRAFT',
+  'GH_RELEASE_DISAPPEARS',
   'GH_CHECK_RUNS_JSON',
   'GH_STATUS_JSON',
   'GH_DEFAULT_BRANCH',
   'BARE',
   'WORK',
   'GH_PRODUCTION',
+  'GH_PRODUCTION_PR_STATE',
   'GH_INTEGRATION',
   'GH_PHASE1_MERGE',
   'GH_REPO',
@@ -101,6 +103,9 @@ case "$1 $2" in
       if [ "$3" != "10" ]; then
         json=$(printf '%s' "$json" | sed 's/"baseRefName":"develop"/"baseRefName":"'"$GH_PRODUCTION"'"/; s|"headRefName":"release/1.1.0"|"headRefName":"develop"|')
       fi
+      if [ "$3" != "10" ] && [ -n "$GH_PRODUCTION_PR_STATE" ]; then
+        json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"'"$GH_PRODUCTION_PR_STATE"'"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+      fi
       if [ -n "$GH_MERGE_UNMERGED" ] && [ -f "$GH_LOG.merged" ]; then
         json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
       fi
@@ -142,6 +147,10 @@ case "$1 $2" in
     echo merged ;;
   "release view")
     log "$*"
+    if [ -n "$GH_RELEASE_DISAPPEARS" ]; then
+      if [ -f "$GH_LOG.release-view" ]; then echo "release not found" >&2; exit 1; fi
+      touch "$GH_LOG.release-view"
+    fi
     if [ -n "$GH_RELEASE_EXISTS" ]; then
       if [ -n "$GH_RELEASE_DRAFT" ] && [ ! -f "$GH_LOG.published" ]; then
         echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true,"isPrerelease":false}'
@@ -217,6 +226,7 @@ const resetGhLog = () => {
   fs.rmSync(`${ghLog}.notespath`, { force: true });
   fs.rmSync(`${ghLog}.published`, { force: true });
   fs.rmSync(`${ghLog}.merged`, { force: true });
+  fs.rmSync(`${ghLog}.release-view`, { force: true });
 };
 
 /**
@@ -363,6 +373,49 @@ describe('releasePhase2', () => {
       assert.equal(result.status, 'failed');
       assert.match(result.message, /CI is red on the integration head: legacy/);
     });
+  });
+
+  it('refuses when an expected release check is missing on the integration head', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('missing-expected-check');
+    // The release PR reported "tests", but the integration head only has "lint".
+    const onlyLint = JSON.stringify({
+      check_runs: [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+    });
+    await withEnv({ GH_CHECK_RUNS_JSON: onlyLint }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        requiredChecks: ['tests'],
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /missing on the integration head: tests/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('rechecks the expected checks before merging production', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('merge-gate-missing-check');
+    const githubOps = require('../githubOps.cjs');
+    let reads = 0;
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        getCommitChecks: () => {
+          reads += 1;
+          // Readiness sees the release PR's check; the merge gate re-read does not.
+          return reads === 1
+            ? [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+            : [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+        },
+      },
+    };
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /tests \(missing\)/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
   it('refuses a Phase 1 PR that did not introduce the release version', async () => {
@@ -929,6 +982,33 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('refuses a closed, unmerged production PR before planning the merge', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('closed-production-pr');
+    await withEnv({ GH_PRODUCTION_PR_STATE: 'CLOSED' }, async () => {
+      // The preview and the live run refuse alike.
+      const preview = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+        dryRun: true,
+      });
+      assert.equal(preview.status, 'failed');
+      assert.match(preview.message, /closed without being merged/);
+
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /closed without being merged/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
   it('reports a remote tag whose target is unavailable', () => {
     const { root, bare } = makeReleaseRepo('unavailable-tag');
     // A commit and tag created in another checkout, pushed to the remote.
@@ -1119,6 +1199,25 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('dryRun refuses a vanished release when no promotion verifies it', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('dry-run-vanished-release');
+    // Nothing to promote: main already contains develop, so no production PR exists.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    // The release exists at the first read and is gone at the second.
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DISAPPEARS: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        dryRun: true,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /refusing to recreate/);
+      assert.doesNotMatch(result.message, /Would publish/);
+    });
+  });
+
   it('publishes a draft release when asked', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('draft-publish');
@@ -1235,6 +1334,35 @@ describe('releasePhase2 decisions', () => {
       integrationChecks: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }],
     });
     assert.match(redHead.errors.join(' '), /CI is red on the integration head/);
+  });
+
+  it('requires configured checks but not pull-request-only ones', () => {
+    const integrationChecks = [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+    assert.deepEqual(agent.expectedReleaseChecks(['release-gate'], integrationChecks), [
+      'release-gate',
+      'lint',
+    ]);
+    const summary = agent.summariseChecks(integrationChecks, ['lint', 'release-gate']);
+    assert.deepEqual(summary.missing, ['release-gate']);
+
+    const readiness = agent.decidePhase2Readiness({
+      pr: MERGED_PR,
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      integrationChecks,
+      requiredChecks: ['release-gate'],
+    });
+    assert.equal(readiness.ready, false);
+    assert.match(readiness.errors.join(' '), /missing on the integration head: release-gate/);
+
+    // The release PR's own PR-only checks are not required on the integration commit.
+    const portable = agent.decidePhase2Readiness({
+      pr: MERGED_PR,
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      integrationChecks,
+    });
+    assert.equal(portable.ready, true);
   });
 
   it('classifies status contexts and check runs', () => {

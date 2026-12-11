@@ -10,8 +10,14 @@ function normaliseBranchName(value) {
   return String(value || "").trim().replace(/^refs\/heads\//, "");
 }
 
-function isAllowedBranch(branchName) {
+function isAllowedBranch(branchName, baseBranch = "") {
   const normalised = normaliseBranchName(branchName);
+  // The Phase 2 promotion is the one develop-headed route: releasePhase2()
+  // opens develop -> main. Requiring the main base keeps every other
+  // develop-headed pull request blocked.
+  if (normalised === "develop" && normaliseBranchName(baseBranch) === "main") {
+    return true;
+  }
   return allowedPrefixes.some((prefix) => normalised.startsWith(prefix));
 }
 
@@ -106,9 +112,9 @@ function main() {
     process.exit(1);
   }
 
-  if (!isAllowedBranch(branchName)) {
+  if (!isAllowedBranch(branchName, baseRef)) {
     console.error(
-      `Only release/* or hotfix/* branches may merge into main. Received '${branchName}'.`,
+      `Only release/* or hotfix/* branches (or the develop -> main promotion) may merge into main. Received '${branchName}'.`,
     );
     process.exit(1);
   }

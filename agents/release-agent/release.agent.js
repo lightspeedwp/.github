@@ -337,16 +337,45 @@ function classifyCheck(check = {}) {
 }
 
 /**
+ * Checks every release must report as completed and successful on the
+ * integration head, in addition to the ones it already reports there.
+ * Maintainers set these for their repository; empty means none extra.
+ */
+const REQUIRED_RELEASE_CHECKS = Object.freeze([]);
+
+/**
+ * Expected check names for this release: the configured required checks plus
+ * every check the integration head already reported. A check that only runs on
+ * the release PR is not required on the integration commit.
+ * @param {string[]} [requiredChecks] - Explicitly required check names
+ * @param {Array} [integrationChecks] - Checks reported on the integration head
+ * @returns {string[]} Unique check names
+ */
+function expectedReleaseChecks(requiredChecks = [], integrationChecks = []) {
+  const names = new Set(requiredChecks);
+  for (const check of integrationChecks) {
+    const name = check.name || check.context;
+    if (name) names.add(String(name));
+  }
+  return [...names];
+}
+
+/**
  * Group a statusCheckRollup into passing, pending and failing check names.
  * @param {Array} checks
- * @returns {{ pass: string[], pending: string[], fail: string[] }}
+ * @param {string[]} [expected] - Check names that must be present
+ * @returns {{ pass: string[], pending: string[], fail: string[], missing: string[] }}
  */
-function summariseChecks(checks = []) {
-  const summary = { pass: [], pending: [], fail: [] };
+function summariseChecks(checks = [], expected = []) {
+  const summary = { pass: [], pending: [], fail: [], missing: [] };
+  const seen = new Set();
   for (const check of checks) {
     const name = check.name || check.context || 'unnamed check';
+    seen.add(name);
     summary[classifyCheck(check)].push(name);
   }
+  // An expected check with no entry has not reported: that is a blocker.
+  summary.missing = expected.filter((name) => !seen.has(name));
   return summary;
 }
 
@@ -356,9 +385,17 @@ function summariseChecks(checks = []) {
  * @param {Object} input.pr - gh pr view JSON (state, mergedAt, number, statusCheckRollup)
  * @param {string} input.version - Version being released
  * @param {string|null} input.repoVersion - Version in the checkout
+ * @param {Array} [input.integrationChecks] - Checks reported on the integration head
+ * @param {string[]} [input.requiredChecks] - Check names every release must report
  * @returns {{ ready: boolean, errors: string[], checks: Object }}
  */
-function decidePhase2Readiness({ pr, version, repoVersion, integrationChecks } = {}) {
+function decidePhase2Readiness({
+  pr,
+  version,
+  repoVersion,
+  integrationChecks,
+  requiredChecks = REQUIRED_RELEASE_CHECKS,
+} = {}) {
   const errors = [];
   const checks = summariseChecks((pr && pr.statusCheckRollup) || []);
 
@@ -383,7 +420,10 @@ function decidePhase2Readiness({ pr, version, repoVersion, integrationChecks } =
   }
 
   if (integrationChecks !== undefined) {
-    const head = summariseChecks(integrationChecks);
+    const head = summariseChecks(
+      integrationChecks,
+      expectedReleaseChecks(requiredChecks, integrationChecks)
+    );
     if (!integrationChecks.length) {
       errors.push('No CI results were found for the integration head; cannot confirm it is green.');
     }
@@ -392,6 +432,11 @@ function decidePhase2Readiness({ pr, version, repoVersion, integrationChecks } =
     }
     if (head.pending.length) {
       errors.push(`CI is still running on the integration head: ${head.pending.join(', ')}.`);
+    }
+    if (head.missing.length) {
+      errors.push(
+        `Expected CI checks are missing on the integration head: ${head.missing.join(', ')}.`
+      );
     }
   }
 
@@ -727,6 +772,7 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
  * @param {string} [options.repo] - owner/name override for links (default: origin)
  * @param {string} [options.previousTag] - Compare base (default: latest tag on production)
  * @param {number|string} [options.productionPrNumber] - Reuse an integration → production PR
+ * @param {string[]} [options.requiredChecks] - Check names every release must report on the integration head
  * @param {Object} [options.deps] - Test injection: { githubOps, gitOps }
  * @param {boolean} [options.publishDraft=false] - Publish a draft release found for the tag
  * @returns {Promise<Object>} Result with version, tag, productionPr, mergeCommit,
@@ -745,6 +791,7 @@ async function releasePhase2(options = {}) {
     previousTag: requestedPreviousTag = '',
     productionPrNumber,
     publishDraft = false,
+    requiredChecks = REQUIRED_RELEASE_CHECKS,
     deps = {},
   } = options;
 
@@ -951,10 +998,14 @@ async function releasePhase2(options = {}) {
       version,
       repoVersion: readinessRepoVersion,
       integrationChecks,
+      requiredChecks,
     });
     if (!readiness.ready) {
       throw new Error(`Phase 2 refused: ${readiness.errors.join(' ')}`);
     }
+    // One expected set for every later CI read: the configured checks plus the
+    // ones the integration head reported when readiness passed.
+    const expectedChecks = expectedReleaseChecks(requiredChecks, integrationChecks);
     completeLastStep(result.steps);
 
     // 3. Drift: production must not hold commits integration lacks
@@ -996,6 +1047,17 @@ async function releasePhase2(options = {}) {
               cwd: repoRoot,
             })
             .find(inIntegrationRepo) || null;
+      }
+    }
+    // A PR selected for merging must be open or already merged: a closed,
+    // unmerged one would fail only at the merge call, after a preview planned it.
+    if (productionPr) {
+      const productionState = String(productionPr.state || '').toUpperCase();
+      if (productionState === 'CLOSED' && !productionPr.mergedAt) {
+        throw new Error(
+          `PR #${productionPr.number} is closed without being merged; ` +
+            'reopen it or pass an open replacement PR.'
+        );
       }
     }
 
@@ -1050,12 +1112,13 @@ async function releasePhase2(options = {}) {
       const recordedVersion = parents[1] ? readVersionAt(git, parents[1], repoRoot) : null;
       const phase1Merge = pr && pr.mergeCommit && pr.mergeCommit.oid;
       const recoveredChecks = parents[1]
-        ? summariseChecks(gh.getCommitChecks(parents[1], { cwd: repoRoot }))
-        : { pass: [], pending: [], fail: [] };
+        ? summariseChecks(gh.getCommitChecks(parents[1], { cwd: repoRoot }), expectedChecks)
+        : { pass: [], pending: [], fail: [], missing: expectedChecks };
       const recoveredCiGreen =
         Boolean(parents[1]) &&
         !recoveredChecks.pending.length &&
         !recoveredChecks.fail.length &&
+        !recoveredChecks.missing.length &&
         recoveredChecks.pass.length > 0;
       const valid =
         // Production's parent must be contained in integration's parent, or
@@ -1305,12 +1368,22 @@ async function releasePhase2(options = {}) {
             .sort()
             .join('|');
         const currentChecks = gh.getCommitChecks(integrationSha, { cwd: repoRoot });
-        const currentSummary = summariseChecks(currentChecks);
-        if (!currentChecks.length || currentSummary.fail.length || currentSummary.pending.length) {
+        const currentSummary = summariseChecks(currentChecks, expectedChecks);
+        if (
+          !currentChecks.length ||
+          currentSummary.fail.length ||
+          currentSummary.pending.length ||
+          currentSummary.missing.length
+        ) {
           throw new Error(
             `CI on ${integrationBranch} (${integrationSha}) is no longer green: ` +
-              `${[...currentSummary.fail, ...currentSummary.pending].join(', ') || 'no results'}; ` +
-              'refusing to merge production.'
+              `${
+                [
+                  ...currentSummary.missing.map((name) => `${name} (missing)`),
+                  ...currentSummary.fail,
+                  ...currentSummary.pending,
+                ].join(', ') || 'no results'
+              }; refusing to merge production.`
           );
         }
         // Both sources are read again: a changed observation cannot be trusted.
@@ -1698,6 +1771,13 @@ async function releasePhase2(options = {}) {
             'publishDraft: true.'
         );
       }
+    } else if (noPromotionPath) {
+      // The same refusal in both modes: the release existed at the first read,
+      // vanished, and no production merge verifies it.
+      throw new Error(
+        `Release ${result.tag.name} existed at the first read but is gone now, and no ` +
+          'production merge verifies it; refusing to recreate it.'
+      );
     } else if (dryRun) {
       finishLastStep(
         result.steps,
@@ -1705,12 +1785,6 @@ async function releasePhase2(options = {}) {
         `Would publish release ${result.tag.name} with ${result.releaseNotes.length}-character notes`
       );
     } else {
-      if (noPromotionPath) {
-        throw new Error(
-          `Release ${result.tag.name} existed at the first read but is gone now, and no ` +
-            'production merge verifies it; refusing to recreate it.'
-        );
-      }
       result.release = gh.createGitHubRelease(
         {
           tag: result.tag.name,
@@ -1791,4 +1865,6 @@ module.exports = {
   decideTagAction,
   classifyCheck,
   summariseChecks,
+  expectedReleaseChecks,
+  REQUIRED_RELEASE_CHECKS,
 };

@@ -389,6 +389,7 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
   repo: string,                     // owner/name override for links
   previousTag: string,              // Compare base; default: latest tag on production
   productionPrNumber: number,       // Reuse an integration → production PR
+  requiredChecks: string[],        // Extra check names every release must report on the integration head
   publishDraft: boolean,            // Default: false; publish a draft release found for the tag
 }
 ```

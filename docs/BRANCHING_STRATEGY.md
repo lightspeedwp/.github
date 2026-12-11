@@ -807,7 +807,7 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 ## 7. Release & Hotfix Flow
 
 - **Release:** Open `release/vX.Y.Z`, bump versions and changelog, run full CI, QA on staging, merge to `main`, tag, deploy.
-- **Promotion exception:** the Phase 2 promotion PR (`develop` → `main`, opened by `releasePhase2()`) is an approved route to `main` even though its head has no `type/` prefix. It merges with a **merge commit** (the one exception to the squash default), never deletes `develop`, and the tag goes on that merge commit. The Main Branch Guard policy must allow this route.
+- **Promotion exception:** the Phase 2 promotion PR (`develop` → `main`, opened by `releasePhase2()`) is an approved route to `main` even though its head has no `type/` prefix. It merges with a **merge commit** (the one exception to the squash default), never deletes `develop`, and the tag goes on that merge commit. The Main Branch Guard admits it by allowing `develop` as a head only when the base is `main` (`isAllowedBranch`), so other develop-headed PRs stay blocked.
 - **Hotfix:** Branch from `main` as `hotfix/<slug>`, minimal fix, PR to `main`, tag, cherry-pick/back-merge to `develop` (if used).
   **[NEW]**
 - Always update release notes and changelog for each release/hotfix, even when changes seem minor.

@@ -130,6 +130,14 @@ describe("isAllowedBranch", () => {
     expect(isAllowedBranch("fix/bug")).toBe(false);
     expect(isAllowedBranch("chore/update-deps")).toBe(false);
   });
+
+  test("allows only the develop -> main promotion for a develop head", () => {
+    expect(isAllowedBranch("develop", "main")).toBe(true);
+    // The same head into any other base stays blocked.
+    expect(isAllowedBranch("develop", "release/v1.0.0")).toBe(false);
+    expect(isAllowedBranch("develop", "master")).toBe(false);
+    expect(isAllowedBranch("develop", "")).toBe(false);
+  });
 });
 
 // ---------------------------------------------------------------------------

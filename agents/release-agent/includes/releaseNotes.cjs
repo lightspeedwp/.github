@@ -175,6 +175,22 @@ function stripHtmlComments(text) {
 }
 
 /**
+ * Content indentation of a Markdown list item, or null when the line is not one.
+ * A list item's content starts after its marker and following spaces (one space
+ * when the marker is followed by five or more, which starts indented code).
+ * @param {string} line
+ * @returns {number|null}
+ */
+function listItemContentIndent(line) {
+  // CommonMark gives a thematic break precedence over a list item.
+  if (/^ {0,3}(?:(\*[ \t]*){3,}|(-[ \t]*){3,}|(_[ \t]*){3,})$/.test(line)) return null;
+  const match = line.match(/^( {0,3})([-*+]|\d+[.)])( +)\S/);
+  if (!match) return null;
+  const spaces = match[3].length >= 5 ? 1 : match[3].length;
+  return match[1].length + match[2].length + spaces;
+}
+
+/**
  * Extract one version's section from a Keep a Changelog file.
  *
  * Matches `## [1.2.3] - 2026-01-01`, `## [1.2.3]` and `## v1.2.3`, and stops at
@@ -193,15 +209,42 @@ function extractChangelogSection(changelog, version) {
   const section = [];
   let found = false;
   let fence = null; // { char, length } of the open fenced block
+  // Content indents of the open list items. A heading indented at least this
+  // far belongs to a list item instead of ending the section.
+  const listIndents = [];
 
   for (const line of lines) {
+    const inFence = Boolean(fence);
     fence = nextFence(fence, line);
+    // Opening, inside or closing a fence: not block structure.
+    const fenced = inFence || Boolean(fence);
+    if (!inFence && line.trim()) {
+      const leading = line.match(/^ */)[0].length;
+      const itemIndent = listItemContentIndent(line);
+      // A non-blank line less indented than an item's content ends that item.
+      while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
+        listIndents.pop();
+      }
+      if (itemIndent !== null) {
+        listIndents.push(itemIndent);
+      }
+    }
     // Headings inside a fenced block are content, not section boundaries.
     // ATX headings allow up to three leading spaces.
-    const heading = !fence && /^ {0,3}##(?:\s|$)/.test(line);
+    const heading = !fenced && /^ {0,3}##(?:\s|$)/.test(line);
+    // A heading nested in a list item is that item's content, not a boundary.
+    const nested =
+      heading &&
+      listIndents.length > 0 &&
+      line.match(/^ */)[0].length >= listIndents[listIndents.length - 1];
     // Any level-2 heading ends the section, including "## Contributors" and "## Reference".
-    if (found && heading) break;
+    if (found && heading && !nested) break;
     if (heading) {
+      if (found && nested) {
+        // A heading inside a list item is content of the release section.
+        section.push(line);
+        continue;
+      }
       const bracketed = line.match(/^ {0,3}##\s+\[([^\]]+)\]/);
       const bare = bracketed ? null : line.match(/^ {0,3}##\s+(v?\d[^\s]*)/);
       if (bracketed || bare) {
@@ -332,6 +375,44 @@ function safeCut(text, index) {
 }
 
 /**
+ * Cut Markdown text to at most `max` characters without splitting a link.
+ * A link that fits is kept whole; one that does not is replaced by its label,
+ * so a destination is never truncated.
+ * @param {string} text
+ * @param {number} max
+ * @returns {string}
+ */
+function cutMarkdown(text, max) {
+  const value = String(text);
+  if (value.length <= max) return value;
+  const cut = safeCut(value, max);
+  const links = [];
+  // Inline [label](destination) and reference [label][ref] links.
+  const pattern = /\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)|\[([^\]]*)\]\[[^\]]*\]/g;
+  for (const match of value.matchAll(pattern)) {
+    links.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      label: match[1] !== undefined ? match[1] : match[2],
+    });
+  }
+  for (const link of links) {
+    if (link.start >= cut || link.end <= cut) continue;
+    // The cut falls inside this link.
+    if (link.end <= max) {
+      // The complete link fits: keep it and stop after it.
+      return value.slice(0, link.end);
+    }
+    // Too long to keep: keep the readable label, never part of the destination.
+    const head = value.slice(0, link.start);
+    const room = max - head.length;
+    if (room <= 0) return head;
+    return `${head}${link.label.slice(0, safeCut(link.label, room))}`;
+  }
+  return value.slice(0, cut);
+}
+
+/**
  * Shorten one line to a maximum length, marking the cut with an ellipsis.
  * @param {string} line
  * @param {number} max
@@ -339,7 +420,7 @@ function safeCut(text, index) {
  */
 function shorten(line, max) {
   if (line.length <= max) return line;
-  return `${line.slice(0, safeCut(line, max - 1)).trimEnd()}…`;
+  return `${cutMarkdown(line, max - 1).trimEnd()}…`;
 }
 
 /**
@@ -416,7 +497,7 @@ function condenseReleaseNotes(body, options = {}) {
       );
     }
     const budget = maxLength - separator.length - tail.length - marker.length;
-    condensed = `${condensed.slice(0, safeCut(condensed, budget)).trimEnd()}${marker}`;
+    condensed = `${cutMarkdown(condensed, budget).trimEnd()}${marker}`;
   }
   return `${condensed}${separator}${tail}`;
 }
