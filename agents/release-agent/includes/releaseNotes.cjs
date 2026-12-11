@@ -228,23 +228,60 @@ function extractChangelogSection(changelog, version) {
  * @returns {string}
  */
 function withReferenceDefinitions(section, changelog) {
+  const definitions = referenceDefinitions(changelog);
+  if (!definitions.size) return section;
+  const used = referenceLabels(section);
+  const needed = [...used]
+    .filter((label) => definitions.has(label))
+    .map((label) => definitions.get(label));
+  return needed.length ? `${section}\n\n${needed.join('\n')}` : section;
+}
+
+/**
+ * Reference-link definitions in Markdown, ignoring fenced examples.
+ * The first definition of a label wins.
+ * @param {string} text
+ * @returns {Map<string, string>}
+ */
+function referenceDefinitions(text) {
   const definitions = new Map();
-  for (const line of String(changelog).split(/\r?\n/)) {
+  let fence = null;
+  for (const line of String(text).split(/\r?\n/)) {
+    fence = nextFence(fence, line);
+    if (fence) continue;
     const match = line.match(/^ {0,3}\[([^\]]+)\]:\s*(\S+)/);
-    if (match) {
+    if (match && !definitions.has(match[1].toLowerCase())) {
       definitions.set(match[1].toLowerCase(), line.trim());
     }
   }
-  if (!definitions.size) return section;
-  const used = new Set();
-  for (const match of section.matchAll(/\[([^\]]+)\](?:\[([^\]]*)\])?/g)) {
-    const label = (match[2] === undefined || match[2] === '' ? match[1] : match[2]).toLowerCase();
-    if (definitions.has(label)) {
-      used.add(label);
+  return definitions;
+}
+
+/**
+ * Reference labels a Markdown text points at, scanned forward only.
+ * @param {string} text
+ * @returns {Set<string>} Lower-case labels
+ */
+function referenceLabels(text) {
+  const labels = new Set();
+  let index = 0;
+  while ((index = text.indexOf('[', index)) !== -1) {
+    const close = text.indexOf(']', index + 1);
+    if (close === -1) break;
+    const label = text.slice(index + 1, close);
+    let ref = label;
+    let next = close + 1;
+    if (text[next] === '[') {
+      const refClose = text.indexOf(']', next + 1);
+      if (refClose !== -1) {
+        ref = text.slice(next + 1, refClose) || label;
+        next = refClose + 1;
+      }
     }
+    labels.add(ref.toLowerCase());
+    index = next;
   }
-  const needed = [...used].map((label) => definitions.get(label));
-  return needed.length ? `${section}\n\n${needed.join('\n')}` : section;
+  return labels;
 }
 
 /**
@@ -348,7 +385,13 @@ function condenseReleaseNotes(body, options = {}) {
       ? `Full changelog: ${fullChangelogUrl}`
       : '';
   const items = kept.filter((line) => line !== compareLine && line !== footer);
-  const tail = [compareLine, footer].filter(Boolean).join('\n\n');
+  // Definitions used by retained entries stay with them (they are dropped above).
+  const definitions = referenceDefinitions(body);
+  const keptLabels = referenceLabels(items.join('\n'));
+  const keptDefinitions = [...keptLabels]
+    .filter((label) => definitions.has(label))
+    .map((label) => definitions.get(label));
+  const tail = [compareLine, footer, ...keptDefinitions].filter(Boolean).join('\n\n');
   const separator = tail ? '\n\n' : '';
 
   const marker = '\n\n[Notes truncated: see the full changelog for every entry.]';

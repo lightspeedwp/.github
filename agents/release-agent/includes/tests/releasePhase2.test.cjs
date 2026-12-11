@@ -109,7 +109,12 @@ case "$1 $2" in
   "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
     printf '%s\n' "\${GH_PULLS_JSON:-[]}" ;;
   "release list")
-    log "$*"; echo '[]' ;;
+    log "$*"
+    fields=$(echo "$*" | sed 's/.*--json //; s/ .*//')
+    case ",$fields," in
+      *,url,*) echo "unknown JSON field: url" >&2; exit 1 ;;
+    esac
+    echo '[]' ;;
   "pr create")
     log "$*"; echo "\${GH_PR_CREATE_URL:-https://github.com/x/y/pull/11}" ;;
   "pr merge")
@@ -731,6 +736,46 @@ describe('releasePhase2', () => {
     // The recorded release is resumed, not the new develop head.
     assert.equal(second.version, '1.1.0');
     assert.match(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('validates a discovered merged production PR like a supplied one', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('discovered-red-ci');
+    // A production merge whose integration parent has red CI...
+    git(['checkout', '-q', '-b', 'red', 'develop'], root);
+    fs.appendFileSync(path.join(root, 'README.md'), 'red ci\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'test: red ci'], root);
+    const redSha = git(['rev-parse', 'HEAD'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'red', '-m', 'Merge red'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    // ...then synced back, so commitsToPromote is zero.
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main', '-m', 'Sync main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['fetch', '-q', 'origin'], root);
+    const productionHead = git(['rev-parse', 'origin/main'], root);
+    const discovered = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'MERGED',
+        mergeCommit: { oid: productionHead },
+        mergedAt: '2026-12-10T00:00:00Z',
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'x/y' },
+        headRepositoryOwner: { login: 'x' },
+      },
+    ]);
+
+    await withEnv({ GH_RED_CI_SHA: redSha, GH_PULLS_JSON: discovered }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /failed validation/);
+    });
   });
 
   it('does not exempt a production PR whose head is not this promotion', async () => {

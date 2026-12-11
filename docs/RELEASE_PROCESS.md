@@ -117,7 +117,7 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 3. **Bump & document**: the agent updates `VERSION`; the release manager moves `CHANGELOG.md` `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`, recreates an empty `[Unreleased]` section and updates the link definitions (`[Unreleased]` from the new version to `HEAD`, and `[X.Y.Z]` against the preceding tag) in the same change (in the release PR or a follow-up on `develop`) before Phase 2.
 4. **Commit & push**: `releaseWorkflow()` already committed and pushed the `VERSION` bump; the release manager separately stages, commits and pushes the `CHANGELOG.md` change (to the release PR or its follow-up) before Phase 2.
 5. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
-6. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`).
+6. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`). If the tracked `main` ruleset requires approval, approve the open PR and rerun Phase 2 when the immediate merge attempt fails; Phase 2 reuses the existing PR.
 7. **Tag & release**: annotated tag `vX.Y.Z` on the production merge commit; GitHub Release with notes from the version's changelog section plus a compare link (condensed to fit GitHub's 125,000-character limit).
 8. **Post-merge**: sync `main` back into `develop` with a **merge commit** (never squash), so the production merge commit stays in `develop`'s ancestry; this sync is the explicit exception to the squash-only policy. Then prep the next cycle if needed.
 

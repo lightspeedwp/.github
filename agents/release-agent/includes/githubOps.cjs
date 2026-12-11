@@ -580,7 +580,8 @@ function getRelease(tag, options = {}) {
   try {
     listed = JSON.parse(
       executeGhSafe(
-        ['release', 'list', '--json', 'tagName,name,url,isDraft,isPrerelease', '--limit', '100'],
+        // gh release list has no url field.
+        ['release', 'list', '--json', 'tagName,name,isDraft,isPrerelease', '--limit', '100'],
         opts
       ) || '[]'
     );
@@ -592,7 +593,18 @@ function getRelease(tag, options = {}) {
     );
   }
   // Both requests agree it is absent only if the list does not contain it either.
-  return listed.find((release) => release.tagName === tag) || null;
+  const match = listed.find((release) => release.tagName === tag);
+  if (!match) {
+    return null;
+  }
+  // Build the URL the view would have returned.
+  const slug = process.env.GH_REPO
+    ? process.env.GH_REPO.split('/').slice(-2).join('/')
+    : originRepo(options.cwd);
+  return {
+    ...match,
+    url: slug ? `${webBaseUrl('origin', options.cwd)}/${slug}/releases/tag/${match.tagName}` : '',
+  };
 }
 
 /**

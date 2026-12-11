@@ -959,6 +959,40 @@ async function releasePhase2(options = {}) {
       // Full ref names: a local tag such as origin/main must not shadow the branch.
       productionHead = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
     }
+    const commitsToPromote = Number(
+      git
+        .executeGit(
+          ['--no-replace-objects', 'rev-list', '--count', `${productionHead}..${integrationSha}`],
+          repoRoot
+        )
+        .trim() || 0
+    );
+    // Discover the production PR before recovery validation, so a discovered
+    // merged PR gets the same checks as one supplied by number.
+    if (!productionPr) {
+      productionPr =
+        gh
+          .findOpenPullRequest({
+            base: productionBranch,
+            head: integrationBranch,
+            headRepository: gitRepo || '',
+            cwd: repoRoot,
+          })
+          .find(inIntegrationRepo) || null;
+      if (!productionPr && commitsToPromote === 0 && typeof gh.findPullRequest === 'function') {
+        // Recover the completed production PR instead of trusting the branch tip.
+        productionPr =
+          gh
+            .findPullRequest({
+              base: productionBranch,
+              head: integrationBranch,
+              headRepository: gitRepo || '',
+              state: 'merged',
+              cwd: repoRoot,
+            })
+            .find(inIntegrationRepo) || null;
+      }
+    }
 
     // The range starts from the validated integration head, not the live ref.
     const range = `${integrationSha}..${productionHead}`;
@@ -1066,15 +1100,6 @@ async function releasePhase2(options = {}) {
         'complete'
       );
     }
-    const commitsToPromote = Number(
-      git
-        .executeGit(
-          ['--no-replace-objects', 'rev-list', '--count', `${productionHead}..${integrationSha}`],
-          repoRoot
-        )
-        .trim() || 0
-    );
-
     // A missing changelog section must stop the release before production changes.
     // A verified promotion is checked at its confirmed merge instead.
     let integrationChangelog = '';
@@ -1159,30 +1184,6 @@ async function releasePhase2(options = {}) {
 
     // 4. Merge integration into production: merge commit, keep the branch
     step(`Merge ${integrationBranch} into ${productionBranch} with a merge commit`);
-    if (!productionPr) {
-      productionPr =
-        gh
-          .findOpenPullRequest({
-            base: productionBranch,
-            head: integrationBranch,
-            headRepository: gitRepo || '',
-            cwd: repoRoot,
-          })
-          .find(inIntegrationRepo) || null;
-      if (!productionPr && commitsToPromote === 0 && typeof gh.findPullRequest === 'function') {
-        // Recover the completed production PR instead of trusting the branch tip.
-        productionPr =
-          gh
-            .findPullRequest({
-              base: productionBranch,
-              head: integrationBranch,
-              headRepository: gitRepo || '',
-              state: 'merged',
-              cwd: repoRoot,
-            })
-            .find(inIntegrationRepo) || null;
-      }
-    }
 
     let productionMerged =
       productionPr &&
@@ -1280,12 +1281,28 @@ async function releasePhase2(options = {}) {
           );
         }
         // CI must still be green on the pinned head, as readiness required.
+        const checkSignature = (list) =>
+          list
+            .map(
+              (check) =>
+                `${check.name || check.context}:${check.status || ''}:${check.conclusion || check.state || ''}`
+            )
+            .sort()
+            .join('|');
         const currentChecks = gh.getCommitChecks(integrationSha, { cwd: repoRoot });
         const currentSummary = summariseChecks(currentChecks);
         if (!currentChecks.length || currentSummary.fail.length || currentSummary.pending.length) {
           throw new Error(
             `CI on ${integrationBranch} (${integrationSha}) is no longer green: ` +
               `${[...currentSummary.fail, ...currentSummary.pending].join(', ') || 'no results'}; ` +
+              'refusing to merge production.'
+          );
+        }
+        // Both sources are read again: a changed observation cannot be trusted.
+        const recheck = gh.getCommitChecks(integrationSha, { cwd: repoRoot });
+        if (checkSignature(currentChecks) !== checkSignature(recheck)) {
+          throw new Error(
+            `CI results for ${integrationBranch} (${integrationSha}) changed between reads; ` +
               'refusing to merge production.'
           );
         }

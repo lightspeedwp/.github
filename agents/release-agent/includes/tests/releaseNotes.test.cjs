@@ -328,6 +328,25 @@ describe('compileReleaseNotes', () => {
     assert.doesNotMatch(out, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   });
 
+  it('keeps definitions used by condensed entries', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const changelog =
+      `## [2.0.0]\n\n### Added\n\n- Follow the [guide][g].\n` +
+      `${items.join('\n')}\n\n[g]: https://example.com/guide\n`;
+    const out = notes.compileReleaseNotes({
+      changelog,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, true);
+    assert.match(out.body, /- Follow the \[guide\]\[g\]\./);
+    assert.match(out.body, /\[g\]: https:\/\/example\.com\/guide/);
+  });
+
   it('keeps bullets that reference the compare URL when condensing', () => {
     const items = Array.from(
       { length: 900 },
