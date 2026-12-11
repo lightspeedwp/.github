@@ -692,7 +692,7 @@ function getRelease(tag, options = {}) {
   }
   // Build the URL the view would have returned, for the repository gh selects
   // (`gh repo set-default` can differ from origin).
-  const tagPath = `releases/tag/${match.tagName}`;
+  const tagPath = `releases/tag/${encodeURIComponent(match.tagName)}`;
   if (process.env.GH_REPO) {
     const slug = process.env.GH_REPO.split('/').slice(-2).join('/');
     return { ...match, url: `${webBaseUrl('origin', options.cwd)}/${slug}/${tagPath}` };
@@ -750,6 +750,7 @@ function createGitHubRelease(options = {}, execOptions = {}) {
       body = '',
       draft = false,
       prerelease = false,
+      latest,
       verifyTag = false,
       target = '',
     } = options;
@@ -775,6 +776,10 @@ function createGitHubRelease(options = {}, execOptions = {}) {
       }
       // Explicit in both directions, so a stable release clears a stale flag.
       args.push(prerelease ? '--prerelease' : '--prerelease=false');
+      if (latest === false) {
+        // Keep a newer release as Latest when publishing an older stable one.
+        args.push('--latest=false');
+      }
       if (verifyTag) {
         // Fail instead of creating the tag when the caller already pushed it.
         args.push('--verify-tag');

@@ -778,11 +778,21 @@ function isAncestor(git, ancestor, descendant, repoRoot) {
  * @returns {string}
  * @throws {Error} When a remote tag cannot be verified because the clone is shallow
  */
-function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
+function latestVersionTag(
+  git,
+  repoRoot,
+  ref,
+  excludeTag,
+  remote = '',
+  { stableOnly = false } = {}
+) {
   const versionLike = (tag) => {
     if (!tag || tag === excludeTag) return false;
+    const plain = tag.replace(/^v/i, '');
+    // A pre-release is never GitHub's Latest release.
+    if (stableOnly && plain.includes('-')) return false;
     // The whole tag must be SemVer: a suffix marker is not a release tag.
-    return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(tag.replace(/^v/i, ''));
+    return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(plain);
   };
   const localTag = () => {
     try {
@@ -973,8 +983,8 @@ async function releasePhase2(options = {}) {
     step('Read and validate VERSION');
     git.fetchBranch(integrationBranch, remote, repoRoot);
     const integrationSha = git.revParse(`refs/remotes/${remote}/${integrationBranch}`, repoRoot);
-    // May be absent: a completed-promotion retry releases the recorded revision.
-    const integrationVersion = readVersionAt(git, integrationSha, repoRoot);
+    // VERSION is read after the readiness revision is selected: a completed
+    // promotion releases its recorded parent, not the current tip.
     completeLastStep(result.steps);
 
     // 2. Readiness: merged PR, green CI on the integration head, matching VERSION
@@ -991,7 +1001,7 @@ async function releasePhase2(options = {}) {
     // gated the release, not at a tip that may be a sync merge with CI still
     // pending. A new promotion validates the current integration head.
     let readinessSha = integrationSha;
-    let readinessRepoVersion = integrationVersion;
+    let readinessRepoVersion = null;
     let productionPr = null;
     git.fetchBranch(productionBranch, remote, repoRoot);
     // Full ref names: a local tag such as origin/main must not shadow the branch.
@@ -1097,8 +1107,13 @@ async function releasePhase2(options = {}) {
       }
     }
     if (!readinessRepoVersion) {
+      // A new promotion reads the current integration tip; a completed one was
+      // already read at its recorded parent.
+      readinessRepoVersion = readVersionAt(git, readinessSha, repoRoot);
+    }
+    if (!readinessRepoVersion) {
       throw new Error(
-        `No VERSION at ${integrationBranch} (${integrationSha}); refusing to promote an unversioned revision.`
+        `No VERSION at ${integrationBranch} (${readinessSha}); refusing to promote an unversioned revision.`
       );
     }
     const version = releaseNotes.plainVersion(requestedVersion || readinessRepoVersion);
@@ -1520,14 +1535,19 @@ async function releasePhase2(options = {}) {
           );
         }
         // CI must still be green on the pinned head, as readiness required.
+        // Each field is encoded, so no name or state can forge a boundary.
         const checkSignature = (list) =>
-          list
-            .map(
-              (check) =>
-                `${check.name || check.context}:${check.status || ''}:${check.conclusion || check.state || ''}`
-            )
-            .sort()
-            .join('|');
+          JSON.stringify(
+            list
+              .map((check) =>
+                JSON.stringify([
+                  check.name || check.context || '',
+                  check.status || '',
+                  check.conclusion || check.state || '',
+                ])
+              )
+              .sort()
+          );
         const currentChecks = gh.getCommitChecks(integrationSha, { cwd: repoRoot });
         const currentSummary = summariseChecks(currentChecks, expectedChecks);
         if (
@@ -1960,6 +1980,20 @@ async function releasePhase2(options = {}) {
         `Would publish release ${result.tag.name} with ${result.releaseNotes.length}-character notes`
       );
     } else {
+      // Publishing an older stable version must not replace a newer Latest
+      // release. Only a stable tag can be Latest, so pre-releases do not count.
+      const latestStableTag = latestVersionTag(
+        git,
+        repoRoot,
+        productionHead,
+        result.tag.name,
+        remote,
+        { stableOnly: true }
+      );
+      const olderThanLatest =
+        !prerelease &&
+        Boolean(latestStableTag) &&
+        compareSemVer(latestStableTag, result.tag.name) > 0;
       result.release = gh.createGitHubRelease(
         {
           tag: result.tag.name,
@@ -1970,6 +2004,7 @@ async function releasePhase2(options = {}) {
           verifyTag: true,
           target: mergeSha,
           prerelease,
+          latest: olderThanLatest ? false : undefined,
         },
         { cwd: repoRoot }
       );

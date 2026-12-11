@@ -4,6 +4,7 @@
  * @see ../validate-main-branch-pr.cjs
  */
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const {
   normaliseBranchName,
@@ -312,5 +313,50 @@ Applied patch.
     const pr = { draft: false, title: 'hotfix: fix', body };
     const findings = validatePullRequestMetadata(pr, 'hotfix/fix');
     expect(findings.some((f) => /Incident/i.test(f))).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// main() - fail closed when the repository identity is missing
+// ---------------------------------------------------------------------------
+
+describe('main', () => {
+  const script = path.join(__dirname, '../validate-main-branch-pr.cjs');
+  const envFor = (overrides) => ({
+    ...process.env,
+    GITHUB_EVENT_NAME: 'pull_request',
+    GITHUB_HEAD_REF: 'release/v1.2.3',
+    GITHUB_BASE_REF: 'main',
+    GITHUB_REPOSITORY: 'lightspeedwp/.github',
+    HEAD_REPO: 'lightspeedwp/.github',
+    PR_HEAD_REPO: '',
+    ...overrides,
+  });
+
+  test('exits when the head repository is missing', () => {
+    const result = spawnSync(process.execPath, [script], {
+      env: envFor({ HEAD_REPO: '', PR_HEAD_REPO: '' }),
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/Missing pull request head repository/);
+  });
+
+  test('exits when the current repository is missing', () => {
+    const result = spawnSync(process.execPath, [script], {
+      env: envFor({ GITHUB_REPOSITORY: '' }),
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/Missing pull request head repository/);
+  });
+
+  test('passes for a same-repository release pull request', () => {
+    const result = spawnSync(process.execPath, [script], {
+      env: envFor({}),
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/Branch guard passed/);
   });
 });

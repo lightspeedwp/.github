@@ -476,6 +476,33 @@ function referenceLabels(text) {
 }
 
 /**
+ * A line with its inline code spans removed.
+ * @param {string} line
+ * @returns {string}
+ */
+function withoutCodeSpans(line) {
+  let out = '';
+  let cursor = 0;
+  while (cursor < line.length) {
+    const tick = line.indexOf('`', cursor);
+    if (tick === -1) {
+      out += line.slice(cursor);
+      break;
+    }
+    let run = 0;
+    while (line[tick + run] === '`') run++;
+    const closing = line.indexOf('`'.repeat(run), tick + run);
+    if (closing === -1) {
+      out += line.slice(cursor);
+      break;
+    }
+    out += line.slice(cursor, tick);
+    cursor = closing + run;
+  }
+  return out;
+}
+
+/**
  * Rewrite relative file links and images in Markdown to absolute URLs at a ref.
  * Anchors (`#x`), existing absolute URLs and other schemes are left unchanged.
  * Paths resolve from the repository root (the changelog's directory), not from
@@ -525,9 +552,19 @@ function absolutiseLinks(markdown, options = {}) {
   };
 
   // A definition used by an image must serve raw bytes, not the file page.
+  // Code spans and fenced examples are literal: their image-like text is not
+  // a reference.
   const imageLabels = new Set();
-  for (const match of String(markdown).matchAll(/!\[([^\]]*)\]\[([^\]]*)\]/g)) {
-    imageLabels.add((match[2] || match[1] || '').toLowerCase());
+  const collectImageLabels = (text) => {
+    for (const match of text.matchAll(/!\[([^\]]*)\](?:\[([^\]]*)\])?/g)) {
+      // A shortcut image (![Diagram]) uses its own text as the label; an inline
+      // image has a destination instead of a reference.
+      if (match[2] === undefined && text[match.index + match[0].length] === '(') continue;
+      imageLabels.add((match[2] || match[1] || '').toLowerCase());
+    }
+  };
+  for (const { line, fenced } of scanBlocks(String(markdown)).lines) {
+    if (!fenced) collectImageLabels(withoutCodeSpans(line));
   }
 
   const rewriteText = (text) =>
@@ -551,12 +588,30 @@ function absolutiseLinks(markdown, options = {}) {
         return `${prefix}${angled ? `<${url}>` : url}`;
       });
 
-  // Inline code spans are literal: their link-shaped text is not a link.
+  // Inline code spans are literal: their link-shaped text is not a link, but a
+  // link label may contain one. A complete link is therefore rewritten whole
+  // before the scan splits at its code span.
+  const linkPattern =
+    /(!?)\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/y;
   const rewriteLine = (line) => {
     let out = '';
     let cursor = 0;
     while (cursor < line.length) {
       const tick = line.indexOf('`', cursor);
+      const open = line.indexOf('[', cursor);
+      if (open !== -1 && (tick === -1 || open < tick)) {
+        // Include a preceding '!' so an image is matched as one link.
+        const start = open > cursor && line[open - 1] === '!' ? open - 1 : open;
+        linkPattern.lastIndex = start;
+        const link = linkPattern.exec(line);
+        if (link) {
+          out += rewriteText(line.slice(cursor, start)) + rewriteText(link[0]);
+          cursor = linkPattern.lastIndex;
+          continue;
+        }
+        // Not a complete link: fall through, so a reference definition still
+        // reaches rewriteText with its leading bracket intact.
+      }
       if (tick === -1) {
         out += rewriteText(line.slice(cursor));
         break;

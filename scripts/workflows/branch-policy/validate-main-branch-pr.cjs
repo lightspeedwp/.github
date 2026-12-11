@@ -136,7 +136,7 @@ function main() {
 
   if (!isAllowedBranch(branchName, baseRef, headRepo, currentRepo)) {
     console.error(
-      headRepo && currentRepo && headRepo.toLowerCase() !== currentRepo.toLowerCase()
+      headRepo.toLowerCase() !== currentRepo.toLowerCase()
         ? `Pull request head repository '${headRepo}' is not '${currentRepo}': forks cannot merge into main.`
         : `Only release/* or hotfix/* branches (or the develop -> main promotion) may merge into main. Received '${branchName}'.`
     );

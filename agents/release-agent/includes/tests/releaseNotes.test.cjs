@@ -273,6 +273,37 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /^~~~$/m);
   });
 
+  it('uses raw URLs for shortcut image references', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.match(
+      notes.absolutiseLinks('![Diagram]\n\n[Diagram]: docs/diagram.png', linkOptions),
+      /\[Diagram\]: https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png/
+    );
+    // An ordinary link definition keeps the file view.
+    assert.match(
+      notes.absolutiseLinks('[guide][g]\n\n[g]: docs/GUIDE.md', linkOptions),
+      /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+    // Image-like text in a code span is not an image reference.
+    assert.match(
+      notes.absolutiseLinks(
+        '`![Guide]`\n\n[Read the guide][Guide]\n\n[Guide]: docs/GUIDE.md',
+        linkOptions
+      ),
+      /\[Guide\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
+  it('rewrites a link whose label contains a code span', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(
+      notes.absolutiseLinks('[`guide`](docs/GUIDE.md)', linkOptions),
+      '[`guide`](https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md)'
+    );
+    // A standalone code span stays literal.
+    assert.equal(notes.absolutiseLinks('`[x](docs/X.md)`', linkOptions), '`[x](docs/X.md)`');
+  });
+
   it('leaves links inside a fence opened on the list marker line', () => {
     const markdown = '- ~~~md\n  [guide](docs/GUIDE.md)\n  ~~~';
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };

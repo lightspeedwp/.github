@@ -693,7 +693,7 @@ If the production merge already completed and only the tag push failed, retry wi
 
 ### "Tag vX.Y.Z already exists at ...; refusing to move it"
 
-The tag names a different commit than the production merge commit. Phase 2 never moves a tag. If the tag is wrong, delete it deliberately (`git tag -d`, `git push origin --delete`), then re-run.
+The tag names a different commit than the production merge commit. Phase 2 never moves a tag. If the tag is wrong, delete it deliberately (`git tag -d vX.Y.Z`, `git push <remote> --delete vX.Y.Z` with your configured remote, `origin` by default), then re-run.
 
 ### "Release notes are ... characters; GitHub accepts at most 125000"
 

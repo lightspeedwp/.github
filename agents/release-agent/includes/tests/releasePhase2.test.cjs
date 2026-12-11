@@ -641,6 +641,29 @@ describe('releasePhase2', () => {
     assert.equal(git(['rev-parse', 'v1.1.0^{commit}'], root), before);
   });
 
+  it('does not replace a newer Latest release when publishing an older one', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('older-than-latest');
+    // A newer release already exists on production.
+    git(['tag', '-a', 'v2.0.0', '-m', 'newer', 'v1.0.0^{commit}'], root);
+    git(['push', '-q', 'origin', 'v2.0.0'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(ghCalls(), /release create v1\.1\.0 /);
+    assert.match(ghCalls(), /--latest=false/);
+  });
+
+  it('still marks a stable release Latest when only a newer pre-release exists', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('newer-prerelease-only');
+    // A pre-release is never GitHub's Latest release.
+    git(['tag', '-a', 'v2.0.0-rc.1', '-m', 'rc', 'v1.0.0^{commit}'], root);
+    git(['push', '-q', 'origin', 'v2.0.0-rc.1'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.doesNotMatch(ghCalls(), /--latest/);
+  });
+
   it('refuses to report a stale tag commit for an existing release', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('tag-stale-report');
