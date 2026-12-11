@@ -23,6 +23,7 @@ function executeGhSafe(args, options = {}) {
     delete env.GH_FORCE_TTY;
     const execOpts = { encoding: 'utf8', env };
     if (options.cwd) execOpts.cwd = options.cwd;
+    if (options.maxBuffer) execOpts.maxBuffer = options.maxBuffer;
     return execFileSync('gh', args, execOpts).trim();
   } catch (error) {
     throw new Error(`GitHub CLI command failed: ${args.join(' ')}\n${error.message}`, {
@@ -635,7 +636,8 @@ function commitSubject(message) {
 function getPullRequestCommits(prNumber, options = {}) {
   const output = executeGhSafe(
     withHost(['api', `repos/{owner}/{repo}/pulls/${prNumber}/commits`, '--paginate'], options.cwd),
-    options.cwd ? { cwd: options.cwd } : {}
+    // A long PR's full commit messages exceed execFileSync's 1 MiB default.
+    { ...(options.cwd ? { cwd: options.cwd } : {}), maxBuffer: 64 * 1024 * 1024 }
   );
   return parseJsonPages(output)
     .flat()
@@ -688,13 +690,25 @@ function getRelease(tag, options = {}) {
   if (!match) {
     return null;
   }
-  // Build the URL the view would have returned.
-  const slug = process.env.GH_REPO
-    ? process.env.GH_REPO.split('/').slice(-2).join('/')
-    : originRepo(options.cwd);
+  // Build the URL the view would have returned, for the repository gh selects
+  // (`gh repo set-default` can differ from origin).
+  const tagPath = `releases/tag/${match.tagName}`;
+  if (process.env.GH_REPO) {
+    const slug = process.env.GH_REPO.split('/').slice(-2).join('/');
+    return { ...match, url: `${webBaseUrl('origin', options.cwd)}/${slug}/${tagPath}` };
+  }
+  try {
+    const selected = JSON.parse(executeGhSafe(['repo', 'view', '--json', 'url'], opts));
+    if (selected.url) {
+      return { ...match, url: `${String(selected.url).replace(/\/+$/, '')}/${tagPath}` };
+    }
+  } catch {
+    // No selected repository: fall back to origin below.
+  }
+  const slug = originRepo(options.cwd);
   return {
     ...match,
-    url: slug ? `${webBaseUrl('origin', options.cwd)}/${slug}/releases/tag/${match.tagName}` : '',
+    url: slug ? `${webBaseUrl('origin', options.cwd)}/${slug}/${tagPath}` : '',
   };
 }
 

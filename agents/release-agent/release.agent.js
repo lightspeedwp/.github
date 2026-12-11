@@ -456,7 +456,9 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
         'log',
         '--first-parent',
         `-n${commits.length}`,
-        '--format=%s%x00%ae%x00%at',
+        // The hash comes first: executeGit() trims the whole output, which
+        // would otherwise eat the first subject's leading whitespace.
+        '--format=%H%x00%s%x00%ae%x00%at',
         mergeOid,
       ],
       repoRoot
@@ -464,7 +466,7 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
     .split('\n')
     .filter(Boolean)
     .map((entry) => {
-      const [subject, email, at] = entry.split('\u0000');
+      const [, subject, email, at] = entry.split('\u0000');
       return { subject, email, at };
     });
   const expected = [...commits].reverse().map((commit) => ({

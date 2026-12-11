@@ -140,6 +140,36 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /First/);
   });
 
+  it('ignores a definition-shaped paragraph line', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '## [1.0.0] - 2026-08-24',
+      'Example:',
+      '[g]: docs/OLD.md',
+      '',
+      '[g]: docs/NEW.md',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The first [g] is prose under "Example:", so the real definition wins.
+    assert.match(section, /\[g\]: docs\/NEW\.md/);
+    assert.doesNotMatch(section, /OLD\.md/);
+  });
+
+  it('keeps definitions after a multiline title continuation', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[a]: docs/A.md',
+      '  "A title"',
+      '[g]: docs/GUIDE.md',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /\[g\]: docs\/GUIDE\.md/);
+  });
+
   it('ignores reference definitions inside fenced examples', () => {
     const changelog = [
       '# Changelog',
@@ -241,6 +271,12 @@ describe('extractChangelogSection', () => {
     // The fence closes inside the item, before the appended definition.
     assert.match(section, / {2}~~~\n\n\[g\]: https:\/\/example\.com\/upgrade/);
     assert.doesNotMatch(section, /^~~~$/m);
+  });
+
+  it('leaves links inside a fence opened on the list marker line', () => {
+    const markdown = '- ~~~md\n  [guide](docs/GUIDE.md)\n  ~~~';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(notes.absolutiseLinks(markdown, linkOptions), markdown);
   });
 
   it('measures a tab-indented list-item fence in columns', () => {
@@ -583,12 +619,12 @@ describe('absolutiseLinks', () => {
 
   it('serves a definition used by an image as raw', () => {
     assert.match(
-      notes.absolutiseLinks('![diagram][image]\n[image]: docs/diagram.png', options),
+      notes.absolutiseLinks('![diagram][image]\n\n[image]: docs/diagram.png', options),
       /\[image\]: https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png/
     );
     // A link-only definition keeps the file view.
     assert.match(
-      notes.absolutiseLinks('[guide][g]\n[g]: docs/GUIDE.md', options),
+      notes.absolutiseLinks('[guide][g]\n\n[g]: docs/GUIDE.md', options),
       /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
     );
   });

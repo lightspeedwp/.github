@@ -38,7 +38,8 @@ function nextFence(fence, line) {
       match &&
       match[1][0] === fence.char &&
       match[1].length >= fence.length &&
-      !match[2].trim()
+      // Only spaces and tabs may follow a closing fence (CommonMark).
+      /^[ \t]*$/.test(match[2])
     ) {
       return null;
     }
@@ -87,15 +88,17 @@ function isEscaped(text, index) {
  */
 function nextCommentState(line, inComment) {
   let cursor = 0;
+  // Cache the next opener; only re-search once the cursor passes it.
+  let open = line.indexOf('<!--');
   while (cursor < line.length) {
     if (inComment) {
       const end = line.indexOf('-->', cursor);
       if (end === -1) return true;
       inComment = false;
       cursor = end + 3;
+      if (open !== -1 && open < cursor) open = line.indexOf('<!--', cursor);
       continue;
     }
-    const open = line.indexOf('<!--', cursor);
     if (open === -1) return false;
     const tick = line.indexOf('`', cursor);
     if (tick !== -1 && tick < open) {
@@ -104,15 +107,18 @@ function nextCommentState(line, inComment) {
       const close = line.indexOf('`'.repeat(runLength), tick + runLength);
       if (close !== -1) {
         cursor = close + runLength;
+        if (open < cursor) open = line.indexOf('<!--', cursor);
         continue;
       }
     }
     if (isEscaped(line, open)) {
       cursor = open + 4;
+      open = line.indexOf('<!--', cursor);
       continue;
     }
     inComment = true;
     cursor = open + 4;
+    open = line.indexOf('<!--', cursor);
   }
   return inComment;
 }
@@ -297,6 +303,7 @@ function scanBlocks(text) {
       }
     }
     const comment = inComment;
+    let itemContentStart = null;
     if (!blank) {
       // Track open list items; a less-indented line ends the deeper ones.
       while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
@@ -305,13 +312,20 @@ function scanBlocks(text) {
       const itemIndent = listItemContentIndent(line);
       if (itemIndent !== null) {
         listIndents.push(itemIndent);
+        // Content starts after the marker; five or more spaces start indented code.
+        const marker = line.match(/^( {0,3})([-*+]|\d+[.)])( +)/);
+        const spaces = marker[3].length >= 5 ? 1 : marker[3].length;
+        itemContentStart = marker[1].length + marker[2].length + spaces;
       }
     }
     const nested = listIndents.length > 0 && leading >= listIndents[listIndents.length - 1];
     const container = listIndents.length ? listIndents[listIndents.length - 1] : 0;
-    // Fence markers are relative to the list item's content indentation, and
-    // one inside an open comment is comment text.
-    const opener = inComment ? null : nextFence(null, dedentColumns(line, container));
+    // Fence markers are relative to the list item's content: a marker line's
+    // content starts after the marker, later lines by indentation. One inside
+    // an open comment is comment text.
+    const fenceLine =
+      itemContentStart !== null ? line.slice(itemContentStart) : dedentColumns(line, container);
+    const opener = inComment ? null : nextFence(null, fenceLine);
     if (opener) {
       fence = { ...opener, container };
       scanned.push({ line, fenced: true, nested: false, comment });
@@ -397,11 +411,20 @@ function withReferenceDefinitions(section, changelog) {
 function referenceDefinitions(text) {
   const definitions = new Map();
   const lines = scanBlocks(text).lines;
+  // A definition cannot interrupt a paragraph: only a block boundary starts
+  // one. Headings and thematic breaks are boundaries; prose is not.
+  let atBlockStart = true;
   for (let index = 0; index < lines.length; index++) {
     const { line, fenced } = lines[index];
-    if (fenced) continue;
+    if (fenced || !line.trim()) {
+      atBlockStart = true;
+      continue;
+    }
     const match = line.match(/^ {0,3}\[([^\]]+)\]:\s*(.*)$/);
-    if (!match) continue;
+    if (!match || !atBlockStart) {
+      atBlockStart = /^ {0,3}#{1,6}(\s|$)/.test(line) || /^ {0,3}([-*_])( *\1){2,} *$/.test(line);
+      continue;
+    }
     const label = match[1].toLowerCase();
     let destination = match[2].trim();
     if (!destination) {
@@ -414,6 +437,12 @@ function referenceDefinitions(text) {
     }
     if (destination && !definitions.has(label)) {
       definitions.set(label, `[${match[1]}]: ${destination}`);
+    }
+    // A title may sit on the next line; it belongs to this definition, so the
+    // following definition still starts a block.
+    const titleLine = lines[index + 1];
+    if (titleLine && !titleLine.fenced && /^\s+["'(]/.test(titleLine.line)) {
+      index += 1;
     }
   }
   return definitions;
