@@ -797,7 +797,6 @@ async function releasePhase2(options = {}) {
     const integrationSha = git.revParse(`refs/remotes/${remote}/${integrationBranch}`, repoRoot);
     // May be absent: a completed-promotion retry releases the recorded revision.
     const integrationVersion = readVersionAt(git, integrationSha, repoRoot);
-    let version = releaseNotes.plainVersion(requestedVersion || integrationVersion || '');
     completeLastStep(result.steps);
 
     // 2. Readiness: merged PR, green CI on the integration head, matching VERSION
@@ -881,7 +880,7 @@ async function releasePhase2(options = {}) {
         `No VERSION at ${integrationBranch} (${integrationSha}); refusing to promote an unversioned revision.`
       );
     }
-    version = releaseNotes.plainVersion(requestedVersion || readinessRepoVersion);
+    const version = releaseNotes.plainVersion(requestedVersion || readinessRepoVersion);
     if (!versionManager.isValidSemVer(version)) {
       throw new Error(`Invalid release version '${version}': expected SemVer MAJOR.MINOR.PATCH.`);
     }
