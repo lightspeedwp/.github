@@ -139,6 +139,22 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /First/);
   });
 
+  it('ignores reference definitions inside fenced examples', () => {
+    const changelog = [
+      '# Changelog',
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '## [1.0.0] - 2026-08-24',
+      '```md',
+      '[g]: https://example.com/fenced',
+      '```',
+      '[g]: https://example.com/real',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /\[g\]: https:\/\/example\.com\/real/);
+    assert.doesNotMatch(section, /example\.com\/fenced/);
+  });
+
   it('keeps a shorter fence inside a longer one', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
