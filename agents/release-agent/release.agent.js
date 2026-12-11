@@ -1147,6 +1147,12 @@ async function releasePhase2(options = {}) {
             'Protect the branch or disable the setting first.'
         );
       }
+      if (safety.allowMergeCommit === false) {
+        throw new Error(
+          'The repository does not allow merge commits, but the production promotion ' +
+            'requires one; enable merge commits first.'
+        );
+      }
     }
 
     // 4. Merge integration into production: merge commit, keep the branch
@@ -1520,6 +1526,14 @@ async function releasePhase2(options = {}) {
         result.tag.object = pushedObject;
         // Report the commit the pushed tag actually carries.
         result.tag.commit = git.revParse(`refs/tags/${result.tag.name}`, repoRoot);
+        const pushedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
+        if (!pushedTag || !pushedTag.annotated || pushedTag.commit !== result.tag.commit) {
+          throw new Error(
+            `The pushed tag ${result.tag.name} is ` +
+              `${pushedTag ? `${pushedTag.annotated ? '' : 'lightweight at '}${pushedTag.commit}` : 'missing'}, ` +
+              `not an annotated tag at ${result.tag.commit}; refusing the release.`
+          );
+        }
         completeLastStep(result.steps);
       }
     } else {
@@ -1583,11 +1597,11 @@ async function releasePhase2(options = {}) {
         // The edit and the verification read are separate outcomes, and the
         // published release must still name the checked merge commit.
         const publishedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
-        if (!publishedTag || publishedTag.commit !== result.tag.commit) {
+        if (!publishedTag || !publishedTag.annotated || publishedTag.commit !== result.tag.commit) {
           throw new Error(
-            `Release ${result.tag.name} was un-drafted but its remote tag ` +
-              `${publishedTag ? `points at ${publishedTag.commit}` : 'is missing'}, not ` +
-              `${result.tag.commit}; refusing to report success.`
+            `Release ${result.tag.name} was un-drafted but its remote tag is ` +
+              `${publishedTag ? `${publishedTag.annotated ? '' : 'lightweight at '}${publishedTag.commit}` : 'missing'}, ` +
+              `not an annotated tag at ${result.tag.commit}; refusing to report success.`
           );
         }
         const verified = Boolean(published && published.verified && published.release);

@@ -60,6 +60,8 @@ const STUB_ENV = [
   'GH_RED_CI_SHA',
   'GH_DELETE_BRANCH_ON_MERGE',
   'GH_BRANCH_PROTECTED',
+  'GH_ALLOW_MERGE_COMMIT',
+  'GH_PULLS_JSON',
 ];
 const originalStubEnv = {};
 
@@ -105,7 +107,9 @@ case "$1 $2" in
   "pr list")
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
   "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
-    : ;;
+    printf '%s\n' "\${GH_PULLS_JSON:-[]}" ;;
+  "release list")
+    log "$*"; echo '[]' ;;
   "pr create")
     log "$*"; echo "\${GH_PR_CREATE_URL:-https://github.com/x/y/pull/11}" ;;
   "pr merge")
@@ -144,7 +148,7 @@ case "$1 $2" in
   "repo view")
     case "$*" in *nameWithOwner*) echo "x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
   "api repos/x/y" | "api repos/{owner}/{repo}")
-    echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"'}' ;;
+    echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"',"allow_merge_commit":'"\${GH_ALLOW_MERGE_COMMIT:-true}"'}' ;;
   "api repos/x/y/branches/"* | "api repos/{owner}/{repo}/branches/"*)
     if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
   "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
@@ -791,6 +795,42 @@ describe('releasePhase2', () => {
     assert.equal(result.status, 'failed');
     assert.match(result.message, /exists only locally/);
     assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('refuses when the repository disallows merge commits', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('no-merge-commit');
+    await withEnv({ GH_ALLOW_MERGE_COMMIT: 'false' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /does not allow merge commits/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('reuses an open production PR from discovery', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('discovery-open');
+    const openPr = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'OPEN',
+        mergeCommit: null,
+        mergedAt: null,
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'x/y' },
+        headRepositoryOwner: { login: 'x' },
+      },
+    ]);
+    await withEnv({ GH_PULLS_JSON: openPr }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.equal(result.productionPr.existing, true);
+      assert.doesNotMatch(ghCalls(), /pr create/);
+    });
   });
 
   it('refuses a remote with more than one push destination', async () => {

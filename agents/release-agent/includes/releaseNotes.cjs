@@ -75,8 +75,9 @@ function stripHtmlComments(text) {
   for (const line of String(text).split(/\r?\n/)) {
     let visible = '';
     let cursor = 0;
-    // Cache the next opener; only re-search once the cursor passes it.
+    // Cache both openers; only re-search once the cursor passes them.
     let nextComment = line.indexOf('<!--');
+    let nextTick = line.indexOf('`');
     while (cursor < line.length) {
       if (inComment) {
         const end = line.indexOf('-->', cursor);
@@ -88,18 +89,23 @@ function stripHtmlComments(text) {
         if (nextComment !== -1 && nextComment < cursor) {
           nextComment = line.indexOf('<!--', cursor);
         }
+        if (nextTick !== -1 && nextTick < cursor) {
+          nextTick = line.indexOf('`', cursor);
+        }
       } else if (fence) {
         // Inside a fence everything is literal, including comment markers.
         visible += line.slice(cursor);
         fence = nextFence(fence, line.slice(cursor));
         cursor = line.length;
       } else {
-        const tick = line.indexOf('`', cursor);
-        if (tick !== -1 && (nextComment === -1 || tick < nextComment)) {
+        if (nextTick !== -1 && nextTick < cursor) {
+          nextTick = line.indexOf('`', cursor);
+        }
+        if (nextTick !== -1 && (nextComment === -1 || nextTick < nextComment)) {
           let runLength = 0;
-          while (line[tick + runLength] === '`') runLength++;
+          while (line[nextTick + runLength] === '`') runLength++;
           const run = '`'.repeat(runLength);
-          const close = line.indexOf(run, tick + runLength);
+          const close = line.indexOf(run, nextTick + runLength);
           if (close !== -1) {
             // Inline code span: markers inside it are literal.
             const end = close + runLength;
@@ -108,6 +114,7 @@ function stripHtmlComments(text) {
             if (nextComment !== -1 && nextComment < cursor) {
               nextComment = line.indexOf('<!--', cursor);
             }
+            nextTick = line.indexOf('`', cursor);
             continue;
           }
         }
@@ -120,6 +127,9 @@ function stripHtmlComments(text) {
           inComment = true;
           cursor = nextComment + 4;
           nextComment = line.indexOf('<!--', cursor);
+          if (nextTick !== -1 && nextTick < cursor) {
+            nextTick = line.indexOf('`', cursor);
+          }
         }
       }
     }

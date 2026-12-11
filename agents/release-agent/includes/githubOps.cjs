@@ -373,13 +373,13 @@ function findPullRequest(options = {}) {
   }
   if (base) params.set('base', base);
   const select = [
-    '.[]',
+    '[.[]',
     state === 'merged' ? '| select(.merged_at != null)' : '',
     '| {number, url: .html_url, title, state, mergedAt: .merged_at,',
     'mergeCommit: (if .merge_commit_sha then {oid: .merge_commit_sha} else null end),',
     'baseRefName: .base.ref, headRefName: .head.ref,',
     'headRepository: (if .head.repo then {nameWithOwner: .head.repo.full_name} else null end),',
-    'headRepositoryOwner: (if .head.repo then {login: .head.repo.owner.login} else null end)}',
+    'headRepositoryOwner: (if .head.repo then {login: .head.repo.owner.login} else null end)}]',
   ]
     .filter(Boolean)
     .join(' ');
@@ -390,10 +390,8 @@ function findPullRequest(options = {}) {
     ),
     cwd ? { cwd } : {}
   );
-  return output
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  // One JSON array per page: parse concatenated pages, never line-oriented text.
+  return parseJsonPages(output).flat();
 }
 
 /**
@@ -535,7 +533,7 @@ function getCommitChecks(sha, options = {}) {
  * Whether merging a PR can delete its head branch, and whether that branch is protected.
  * @param {string} branch - Head branch of the production PR
  * @param {Object} options - Optional { cwd }
- * @returns {{deleteOnMerge: boolean, protectedBranch: boolean}}
+ * @returns {{deleteOnMerge: boolean, protectedBranch: boolean, allowMergeCommit: boolean}}
  * @throws {Error} With the gh error
  */
 function getBranchMergeSafety(branch, options = {}) {
@@ -552,6 +550,7 @@ function getBranchMergeSafety(branch, options = {}) {
   return {
     deleteOnMerge: Boolean(repo.delete_branch_on_merge),
     protectedBranch: Boolean(branchInfo.protected),
+    allowMergeCommit: repo.allow_merge_commit !== false,
   };
 }
 
@@ -563,17 +562,34 @@ function getBranchMergeSafety(branch, options = {}) {
  * @throws {Error} With the gh error when the query fails for another reason
  */
 function getRelease(tag, options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
   try {
     const output = executeGhSafe(
       ['release', 'view', String(tag), '--json', 'tagName,name,url,isDraft,isPrerelease'],
-      options.cwd ? { cwd: options.cwd } : {}
+      opts
     );
     return JSON.parse(output);
   } catch (error) {
-    // Only gh's missing-release diagnostic is "absent"; other 404s are real errors.
-    if (/release not found/i.test(error.message)) return null;
-    throw error;
+    // The diagnostic alone is not proof: confirm against the full list below.
+    if (!/release not found/i.test(error.message)) throw error;
   }
+  let listed;
+  try {
+    listed = JSON.parse(
+      executeGhSafe(
+        ['release', 'list', '--json', 'tagName,name,url,isDraft,isPrerelease', '--limit', '100'],
+        opts
+      ) || '[]'
+    );
+  } catch (error) {
+    throw new Error(
+      `Could not confirm whether release ${tag} exists: the release view reported it missing, ` +
+        `but the release list failed (${error.message}).`,
+      { cause: error }
+    );
+  }
+  // Both requests agree it is absent only if the list does not contain it either.
+  return listed.find((release) => release.tagName === tag) || null;
 }
 
 /**
