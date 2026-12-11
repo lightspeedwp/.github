@@ -243,6 +243,14 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /^~~~$/m);
   });
 
+  it('measures a tab-indented list-item fence in columns', () => {
+    const changelog = ['## [1.1.0] - 2026-12-04', '- Example:', '\t~~~md', '\tcode'].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The tab is 4 columns against a 2-column item: the fence opens and is
+    // closed at the item's content indentation.
+    assert.match(section, / {2}~~~$/);
+  });
+
   it('does not open a fence from a fence-like line inside a comment', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -593,6 +601,15 @@ describe('absolutiseLinks', () => {
     assert.equal(
       notes.absolutiseLinks('[guide](<docs/GUIDE.md>)', options),
       '[guide](<https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md>)'
+    );
+    // A space inside the angle delimiters is part of the destination.
+    assert.equal(
+      notes.absolutiseLinks('[guide](<docs/my guide.md>)', options),
+      '[guide](<https://github.com/o/r/blob/v1.2.3/docs/my%20guide.md>)'
+    );
+    assert.equal(
+      notes.absolutiseLinks('[guide](<https://example.com/my guide>)', options),
+      '[guide](<https://example.com/my guide>)'
     );
   });
 

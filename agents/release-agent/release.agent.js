@@ -1835,11 +1835,20 @@ async function releasePhase2(options = {}) {
       // The release is left unchanged, but the reported commit is re-read so a
       // stale observation is never reported.
       const currentTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
-      const currentCommit = currentTag ? currentTag.commit : null;
-      if (observedTagCommit && currentCommit && currentCommit !== observedTagCommit) {
+      if (currentTag && !currentTag.commit) {
         throw new Error(
-          `Remote tag ${result.tag.name} is at ${currentCommit}, not the observed ` +
-            `${observedTagCommit}; refusing to report a stale commit. Re-check the tag.`
+          `The remote tag ${result.tag.name} exists but its commit could not be verified; ` +
+            'fetch tags and retry.'
+        );
+      }
+      const currentCommit = currentTag ? currentTag.commit : null;
+      if (observedTagCommit && currentCommit !== observedTagCommit) {
+        throw new Error(
+          currentCommit
+            ? `Remote tag ${result.tag.name} moved from ${observedTagCommit} to ` +
+                `${currentCommit}; refusing to report a stale commit.`
+            : `Remote tag ${result.tag.name} disappeared after being observed at ` +
+                `${observedTagCommit}; refusing to report it.`
         );
       }
       result.tag.commit = currentCommit;

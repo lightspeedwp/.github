@@ -468,22 +468,23 @@ describe('releasePhase2', () => {
     const { root } = makeReleaseRepo('rebase-multiline-subject');
     fs.appendFileSync(path.join(root, 'README.md'), 'notes\n');
     git(['add', '-A'], root);
-    git(['commit', '-qm', 'docs: notes'], root);
+    // A wrapped subject whose continuation keeps its leading spaces.
+    git(['commit', '-qm', 'docs: notes\n  continued subject\n\nA body paragraph.'], root);
     git(['push', '-q', 'origin', 'develop'], root);
     const finalCommit = git(['rev-parse', 'develop'], root);
-    // The REST list returns raw messages; the newest commit wraps its subject.
-    const commits = git(['log', '--format=%H%x00%s%x00%ae%x00%aI', '-2', 'HEAD'], root)
-      .split('\n')
-      .filter(Boolean)
+    // The PR's commits as the REST list returns them: raw messages.
+    const commits = git(['log', '--format=%H%x00%B%x00%ae%x00%aI%x1e', '-2', 'HEAD'], root)
+      .split('\u001e')
+      .map((entry) => entry.replace(/^\n+/, ''))
+      .filter((entry) => entry.trim())
       .reverse()
-      .map((entry, index, all) => {
-        const [sha, subject, email, date] = entry.split('\u0000');
-        const words = subject.split(' ');
-        const message =
-          index === all.length - 1
-            ? `${words[0]}\n${words.slice(1).join(' ')}\n\nA body paragraph.\n`
-            : `${subject}\n`;
-        return { sha, commit: { message, author: { email, date } } };
+      .map((entry) => {
+        const [sha, message, email, date] = entry.split('\u0000');
+        // REST messages are raw: keep trailing whitespace that git strips on commit.
+        return {
+          sha,
+          commit: { message: message.replace('\n', '  \n'), author: { email, date } },
+        };
       });
     const pr = JSON.stringify({ ...MERGED_PR, mergeCommit: { oid: finalCommit } });
     await withEnv({ GH_PR_10_JSON: pr, GH_PR_COMMITS_JSON: JSON.stringify(commits) }, async () => {
@@ -638,6 +639,45 @@ describe('releasePhase2', () => {
     assert.equal(result.tag.created, false);
     assert.match(result.message, /already existed and was not moved/);
     assert.equal(git(['rev-parse', 'v1.1.0^{commit}'], root), before);
+  });
+
+  it('refuses to report a stale tag commit for an existing release', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-stale-report');
+    // A completed earlier release: main merged develop, develop synced back, tag on the merge.
+    git(['fetch', '-q', 'origin'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'pre-existing'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
+
+    const gitOps = require('../gitOps.cjs');
+    let reads = 0;
+    const deps = {
+      gitOps: {
+        ...gitOps,
+        // The tag moves after the tag step: the release report must refuse it.
+        remoteTagInfo: (...args) =>
+          ++reads <= 2
+            ? gitOps.remoteTagInfo(...args)
+            : { commit: '0'.repeat(40), annotated: true },
+      },
+    };
+    await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+        deps,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /refusing to report a stale commit/);
+    });
   });
 
   it('condenses oversized release notes and says so in the result', async () => {

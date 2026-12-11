@@ -615,7 +615,9 @@ function commitSubject(message) {
       if (lines.length) break;
       continue;
     }
-    lines.push(line.trim());
+    // Git keeps each subject line's leading whitespace, strips its trailing
+    // whitespace, and joins the lines with one space.
+    lines.push(line.trimEnd());
   }
   return lines.join(' ');
 }

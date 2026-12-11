@@ -123,9 +123,16 @@ function main() {
   }
 
   // The invoking workflow passes the PR head repository; GITHUB_REPOSITORY is
-  // the repository the guard runs in.
+  // the repository the guard runs in. Without both, forks could not be told
+  // apart from this repository, so the guard refuses to run.
   const headRepo = process.env.HEAD_REPO || process.env.PR_HEAD_REPO || '';
   const currentRepo = process.env.GITHUB_REPOSITORY || '';
+  if (!headRepo || !currentRepo) {
+    console.error(
+      'Missing pull request head repository or current repository identity; cannot reject fork pull requests.'
+    );
+    process.exit(1);
+  }
 
   if (!isAllowedBranch(branchName, baseRef, headRepo, currentRepo)) {
     console.error(
