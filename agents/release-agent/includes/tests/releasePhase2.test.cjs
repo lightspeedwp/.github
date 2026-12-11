@@ -526,6 +526,17 @@ describe('releasePhase2', () => {
     assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
   });
 
+  it('excludes suffix-marked tags from the compare base', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-suffix');
+    git(['tag', '-a', 'v1.1.0.bak', '-m', 'backup', 'v1.0.0^{commit}'], root);
+    git(['push', '-q', 'origin', 'v1.1.0.bak'], root);
+    git(['tag', '-d', 'v1.0.0', 'v1.1.0.bak'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+  });
+
   it('ignores a local-only tag when choosing the compare base', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('local-only-tag');
@@ -647,6 +658,39 @@ describe('releasePhase2', () => {
       assert.match(result.message, /CI is red/);
       assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
     });
+  });
+
+  it('resumes a recorded promotion after VERSION is removed from develop', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-retry-no-version');
+    const gitOps = require('../gitOps.cjs');
+    const failingPush = {
+      ...gitOps,
+      pushTag: () => {
+        throw new Error('network down');
+      },
+    };
+    const first = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      deps: { gitOps: failingPush },
+    });
+    assert.equal(first.status, 'failed');
+
+    fs.rmSync(path.join(root, 'VERSION'));
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'chore: drop VERSION'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    const second = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(second.status, 'success', second.message);
+    assert.equal(second.version, '1.1.0');
   });
 
   it('resumes a recorded promotion after develop moves to a new version', async () => {
@@ -833,6 +877,23 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('distinguishes a non-commit remote tag from an unavailable one', () => {
+    const { root } = makeReleaseRepo('non-commit-tag');
+    const blob = cp
+      .execFileSync('git', ['hash-object', '-w', '--stdin'], {
+        cwd: root,
+        input: 'x\n',
+        encoding: 'utf8',
+      })
+      .trim();
+    git(['tag', 'odd', blob], root);
+    git(['push', '-q', 'origin', 'odd'], root);
+    const gitOps = require('../gitOps.cjs');
+    const info = gitOps.remoteTagInfo('odd', 'origin', root);
+    assert.equal(info.target, 'non-commit');
+    assert.throws(() => gitOps.remoteTagCommit('odd', 'origin', root), /not a commit/);
+  });
+
   it('refuses a remote with more than one push destination', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('multi-push');
@@ -910,7 +971,7 @@ describe('releasePhase2', () => {
         publishRelease: () => ({
           edited: true,
           verified: false,
-          release: null,
+          release: { tagName: 'v1.1.0', url: 'https://github.com/x/y/releases/tag/v1.1.0' },
           verificationError: 'gh read failed',
         }),
       },
@@ -927,6 +988,7 @@ describe('releasePhase2', () => {
       assert.equal(result.release.published, true);
       assert.equal(result.release.verified, false);
       assert.equal(result.release.verificationError, 'gh read failed');
+      assert.equal(result.release.url, 'https://github.com/x/y/releases/tag/v1.1.0');
       assert.match(result.message, /could not be verified/);
     });
   });

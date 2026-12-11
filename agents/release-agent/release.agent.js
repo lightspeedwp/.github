@@ -612,7 +612,11 @@ function isAncestor(git, ancestor, descendant, repoRoot) {
  * @throws {Error} When a remote tag cannot be verified because the clone is shallow
  */
 function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
-  const versionLike = (tag) => Boolean(tag) && tag !== excludeTag && /^v?\d+\.\d+\.\d+/.test(tag);
+  const versionLike = (tag) => {
+    if (!tag || tag === excludeTag) return false;
+    // The whole tag must be SemVer: a suffix marker is not a release tag.
+    return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(tag.replace(/^v/i, ''));
+  };
   const localTag = () => {
     try {
       return (
@@ -791,21 +795,9 @@ async function releasePhase2(options = {}) {
     step('Read and validate VERSION');
     git.fetchBranch(integrationBranch, remote, repoRoot);
     const integrationSha = git.revParse(`refs/remotes/${remote}/${integrationBranch}`, repoRoot);
+    // May be absent: a completed-promotion retry releases the recorded revision.
     const integrationVersion = readVersionAt(git, integrationSha, repoRoot);
-    if (!integrationVersion) {
-      throw new Error(
-        `No VERSION at ${integrationBranch} (${integrationSha}); refusing to promote an unversioned revision.`
-      );
-    }
-    let version = releaseNotes.plainVersion(requestedVersion || integrationVersion);
-    if (!version) {
-      throw new Error('No version to release: set VERSION or pass options.version.');
-    }
-    if (!versionManager.isValidSemVer(version)) {
-      throw new Error(`Invalid release version '${version}': expected SemVer MAJOR.MINOR.PATCH.`);
-    }
-    result.version = version;
-    result.tag = `v${version}`;
+    let version = releaseNotes.plainVersion(requestedVersion || integrationVersion || '');
     completeLastStep(result.steps);
 
     // 2. Readiness: merged PR, green CI on the integration head, matching VERSION
@@ -877,20 +869,25 @@ async function releasePhase2(options = {}) {
           readinessSha = parents[1];
           const recordedVersion = readVersionAt(git, parents[1], repoRoot);
           if (recordedVersion) {
+            // Resume the recorded release even when develop has advanced (or
+            // dropped VERSION); it is validated below.
             readinessRepoVersion = recordedVersion;
-            if (!requestedVersion) {
-              // Resume the recorded release even when develop has advanced.
-              version = releaseNotes.plainVersion(recordedVersion);
-              if (!versionManager.isValidSemVer(version)) {
-                throw new Error(`Invalid recorded release version '${version}'.`);
-              }
-              result.version = version;
-              result.tag = `v${version}`;
-            }
           }
         }
       }
     }
+    if (!readinessRepoVersion) {
+      throw new Error(
+        `No VERSION at ${integrationBranch} (${integrationSha}); refusing to promote an unversioned revision.`
+      );
+    }
+    version = releaseNotes.plainVersion(requestedVersion || readinessRepoVersion);
+    if (!versionManager.isValidSemVer(version)) {
+      throw new Error(`Invalid release version '${version}': expected SemVer MAJOR.MINOR.PATCH.`);
+    }
+    result.version = version;
+    result.tag = `v${version}`;
+
     const prMerged =
       pr && (String(pr.state || '').toUpperCase() === 'MERGED' || Boolean(pr.mergedAt));
     if (prMerged) {
@@ -1315,6 +1312,13 @@ async function releasePhase2(options = {}) {
     // The tag targets the confirmed PR merge commit, not a later production head.
     git.fetchBranch(productionBranch, remote, repoRoot);
     const productionSha = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
+    if (!mergedThisRun && productionHead && productionSha !== productionHead) {
+      // Unrelated production commits landed after the drift exemption.
+      throw new Error(
+        `${productionBranch} moved from ${productionHead} to ${productionSha} after validation; ` +
+          're-run Phase 2 to inspect the new production commits.'
+      );
+    }
     // In a dry run the future merge commit does not exist yet.
     const promotionPending = dryRun && !productionMerged && commitsToPromote > 0;
     const productionPrMerged =
@@ -1606,12 +1610,15 @@ async function releasePhase2(options = {}) {
         // Record the completed edit before checking the tag, so a failed
         // verification still leaves the publication visible in the result.
         result.release = {
-          id: result.tag.name,
-          url: '',
+          id: (published && published.release && published.release.tagName) || result.tag.name,
+          url: (published && published.release && published.release.url) || '',
           existing: true,
           published: Boolean(published && published.edited),
           verified: false,
         };
+        if (published && published.verificationError) {
+          result.release.verificationError = published.verificationError;
+        }
         // The edit and the verification read are separate outcomes, and the
         // published release must still name the checked merge commit.
         const publishedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);

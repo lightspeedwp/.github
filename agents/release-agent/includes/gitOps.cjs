@@ -270,9 +270,10 @@ function remoteTagExists(tagName, remote = 'origin', workDir = process.cwd()) {
  * @param {string} tagName
  * @param {string} remote - Default: 'origin'
  * @param {string} workDir - Working directory for git operations
- * @returns {{object: string, commit: string|null, annotated: boolean}|null} The
- *   remote object ID, the commit it resolves to locally (null when unverified),
- *   and whether the remote tag is annotated; null when the remote has no such tag
+ * @returns {{object: string, commit: string|null, target: 'commit'|'non-commit'|'unavailable', annotated: boolean}|null}
+ *   The remote object ID, the commit it resolves to locally (null when it is not
+ *   one), what the object is known to be, and whether the remote tag is
+ *   annotated; null when the remote has no such tag
  * @throws {Error} On authentication or transport failures (only an absent ref is null)
  */
 function remoteTagInfo(tagName, remote = 'origin', workDir = process.cwd()) {
@@ -291,14 +292,23 @@ function remoteTagInfo(tagName, remote = 'origin', workDir = process.cwd()) {
   }
   const peeled = refs.find(([, ref]) => ref === `refs/tags/${tagName}^{}`);
   const object = (peeled || direct)[0];
-  // Only call it a commit once git can verify that locally.
+  // Only call it a commit once git can verify that locally, and say whether a
+  // failure means "not a commit" or "not fetched".
   let commit = null;
+  let target;
   try {
     commit = revParse(object, workDir);
+    target = 'commit';
   } catch {
-    // Not available locally: the caller decides what an unverified target means.
+    try {
+      executeGit(['--no-replace-objects', 'cat-file', '-e', object], workDir);
+      // Present but not a commit (or a tag that does not peel to one).
+      target = 'non-commit';
+    } catch {
+      target = 'unavailable';
+    }
   }
-  return { object, commit, annotated: Boolean(peeled) };
+  return { object, commit, target, annotated: Boolean(peeled) };
 }
 
 /**
@@ -314,6 +324,12 @@ function remoteTagCommit(tagName, remote = 'origin', workDir = process.cwd()) {
   const info = remoteTagInfo(tagName, remote, workDir);
   if (!info) {
     return null;
+  }
+  if (info.target === 'non-commit') {
+    throw new Error(
+      `The remote tag ${tagName} points at ${info.object}, which is not a commit; ` +
+        'refusing to use it.'
+    );
   }
   if (!info.commit) {
     throw new Error(

@@ -52,6 +52,20 @@ describe('extractChangelogSection', () => {
     assert.equal(notes.extractChangelogSection('', '1.1.0'), null);
   });
 
+  it('keeps headings after a fence whose info string has a comment marker', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '```html <!-- example',
+      'inside',
+      '```',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /inside/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
   it('ignores headings inside Markdown comment blocks', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -204,7 +218,7 @@ describe('compileReleaseNotes', () => {
     assert.match(out.body, /- One fix\./);
     assert.match(
       out.body,
-      /Full changelog: https:\/\/github\.com\/o\/r\/blob\/HEAD\/CHANGELOG\.md/
+      /Full changelog: https:\/\/github\.com\/o\/r\/blob\/v2\.0\.0\/CHANGELOG\.md/
     );
     assert.doesNotMatch(out.body, /detail detail detail detail detail detail/);
   });

@@ -112,6 +112,15 @@ function stripHtmlComments(text) {
         fence = nextFence(fence, line.slice(cursor));
         cursor = line.length;
       } else {
+        // Recognise a fence opener from the original line before scanning its
+        // info string for comment markers.
+        const opener = !line.slice(0, cursor).trim() ? nextFence(null, line) : null;
+        if (opener) {
+          visible += line.slice(cursor);
+          fence = opener;
+          cursor = line.length;
+          continue;
+        }
         if (nextTick !== -1 && nextTick < cursor) {
           nextTick = line.indexOf('`', cursor);
         }
@@ -350,7 +359,9 @@ function compileReleaseNotes(options = {}) {
   const section = extractChangelogSection(changelog, version);
   const compareLink = buildCompareLink({ repo, previousTag, tag, webBaseUrl });
   const webBase = String(webBaseUrl).replace(/\/+$/, '');
-  const fullChangelogUrl = repo ? `${webBase}/${repo}/blob/HEAD/CHANGELOG.md` : '';
+  const fullChangelogUrl = repo
+    ? `${webBase}/${repo}/blob/${encodeURIComponent(tag)}/CHANGELOG.md`
+    : '';
 
   const parts = [`## ${tag}`];
   parts.push(closeOpenFence(section) || `No changelog section found for ${plainVersion(version)}.`);
