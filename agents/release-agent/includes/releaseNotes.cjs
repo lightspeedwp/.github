@@ -175,14 +175,23 @@ function stripHtmlComments(text) {
 }
 
 /**
+ * Leading-space count of a line.
+ * @param {string} line
+ * @returns {number}
+ */
+function indentOf(line) {
+  return line.match(/^ */)[0].length;
+}
+
+/**
  * Content indentation of a Markdown list item, or null when the line is not one.
  * A list item's content starts after its marker and following spaces (one space
  * when the marker is followed by five or more, which starts indented code).
+ * A thematic break is not a list item: CommonMark gives it precedence.
  * @param {string} line
  * @returns {number|null}
  */
 function listItemContentIndent(line) {
-  // CommonMark gives a thematic break precedence over a list item.
   if (/^ {0,3}(?:(\*[ \t]*){3,}|(-[ \t]*){3,}|(_[ \t]*){3,})$/.test(line)) return null;
   const match = line.match(/^( {0,3})([-*+]|\d+[.)])( +)\S/);
   if (!match) return null;
@@ -194,7 +203,10 @@ function listItemContentIndent(line) {
  * Extract one version's section from a Keep a Changelog file.
  *
  * Matches `## [1.2.3] - 2026-01-01`, `## [1.2.3]` and `## v1.2.3`, and stops at
- * the next level-2 heading. `[Unreleased]` never matches.
+ * the next top-level level-2 heading. `[Unreleased]` never matches.
+ *
+ * Block context decides what is top-level: a heading nested in a list item is
+ * that item's content, and a fence opened in a list item ends with the item.
  *
  * @param {string} changelog - Full CHANGELOG.md content
  * @param {string} version - Version to find (with or without a leading v)
@@ -208,43 +220,54 @@ function extractChangelogSection(changelog, version) {
   const lines = sourceText.split(/\r?\n/);
   const section = [];
   let found = false;
-  let fence = null; // { char, length } of the open fenced block
-  // Content indents of the open list items. A heading indented at least this
-  // far belongs to a list item instead of ending the section.
+  // Open list items by content indent. A heading indented into one is content.
   const listIndents = [];
+  // The open fence, with the content indent of the container it belongs to:
+  // CommonMark ends the fence when that container ends, even unclosed.
+  let fence = null;
 
   for (const line of lines) {
-    const inFence = Boolean(fence);
-    fence = nextFence(fence, line);
-    // Opening, inside or closing a fence: not block structure.
-    const fenced = inFence || Boolean(fence);
-    if (!inFence && line.trim()) {
-      const leading = line.match(/^ */)[0].length;
-      const itemIndent = listItemContentIndent(line);
-      // A non-blank line less indented than an item's content ends that item.
+    const blank = !line.trim();
+    const leading = indentOf(line);
+
+    if (fence) {
+      if (!blank && leading < fence.container) {
+        // The enclosing list item ended: so did its fence.
+        fence = null;
+      } else {
+        fence = nextFence(fence, line);
+        if (found) section.push(line);
+        continue;
+      }
+    }
+
+    // Track open list items; a less-indented line ends the deeper ones.
+    // Blank lines do not end a list item.
+    if (!blank) {
       while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
         listIndents.pop();
       }
+      const itemIndent = listItemContentIndent(line);
       if (itemIndent !== null) {
         listIndents.push(itemIndent);
       }
     }
-    // Headings inside a fenced block are content, not section boundaries.
-    // ATX headings allow up to three leading spaces.
-    const heading = !fenced && /^ {0,3}##(?:\s|$)/.test(line);
-    // A heading nested in a list item is that item's content, not a boundary.
-    const nested =
-      heading &&
-      listIndents.length > 0 &&
-      line.match(/^ */)[0].length >= listIndents[listIndents.length - 1];
-    // Any level-2 heading ends the section, including "## Contributors" and "## Reference".
-    if (found && heading && !nested) break;
+
+    const opener = nextFence(null, line);
+    if (opener) {
+      fence = {
+        ...opener,
+        container: listIndents.length ? listIndents[listIndents.length - 1] : 0,
+      };
+      if (found) section.push(line);
+      continue;
+    }
+
+    // Only a top-level heading is a boundary; a nested one is content.
+    const nested = listIndents.length > 0 && leading >= listIndents[listIndents.length - 1];
+    const heading = !nested && /^ {0,3}##(?:\s|$)/.test(line);
     if (heading) {
-      if (found && nested) {
-        // A heading inside a list item is content of the release section.
-        section.push(line);
-        continue;
-      }
+      if (found) break;
       const bracketed = line.match(/^ {0,3}##\s+\[([^\]]+)\]/);
       const bare = bracketed ? null : line.match(/^ {0,3}##\s+(v?\d[^\s]*)/);
       if (bracketed || bare) {
@@ -341,6 +364,108 @@ function referenceLabels(text) {
 }
 
 /**
+ * Rewrite relative file links and images in Markdown to absolute URLs at a ref.
+ * Anchors (`#x`), existing absolute URLs and other schemes are left unchanged.
+ * Paths resolve from the repository root (the changelog's directory), not from
+ * the release page URL; a path that escapes the repository is left as written.
+ * @param {string} markdown
+ * @param {Object} options - { repo, ref, webBaseUrl }
+ * @returns {string}
+ */
+function absolutiseLinks(markdown, options = {}) {
+  const { repo = '', ref = '', webBaseUrl = 'https://github.com' } = options;
+  if (!markdown || !repo || !ref) return markdown;
+  const base = `${String(webBaseUrl).replace(/\/+$/, '')}/${repo}`;
+
+  const rewrite = (destination, view) => {
+    const dest = String(destination).trim();
+    // Leave anchors, protocol-relative URLs, absolute URLs and other schemes.
+    if (
+      !dest ||
+      dest.startsWith('#') ||
+      dest.startsWith('//') ||
+      /^[A-Za-z][A-Za-z0-9+.-]*:/.test(dest)
+    ) {
+      return destination;
+    }
+    const hashIndex = dest.indexOf('#');
+    const pathPart = hashIndex === -1 ? dest : dest.slice(0, hashIndex);
+    const anchor = hashIndex === -1 ? '' : dest.slice(hashIndex);
+    const segments = [];
+    for (const part of pathPart.split('/')) {
+      if (!part || part === '.') continue;
+      if (part === '..') {
+        // Escaping the repository cannot be pinned to the release tag.
+        if (!segments.length) return destination;
+        segments.pop();
+      } else {
+        segments.push(part);
+      }
+    }
+    if (!segments.length) return destination;
+    // Keep valid existing escapes (%20); encode only the unescaped characters.
+    const file = segments
+      .join('/')
+      .split(/(%[0-9A-Fa-f]{2})/)
+      .map((part) => (/^%[0-9A-Fa-f]{2}$/.test(part) ? part : encodeURI(part)))
+      .join('');
+    return `${base}/${view}/${encodeURIComponent(ref)}/${file}${anchor}`;
+  };
+
+  // A definition used by an image must serve raw bytes, not the file page.
+  const imageLabels = new Set();
+  for (const match of String(markdown).matchAll(/!\[([^\]]*)\]\[([^\]]*)\]/g)) {
+    imageLabels.add((match[2] || match[1] || '').toLowerCase());
+  }
+
+  const rewriteText = (text) =>
+    text
+      .replace(
+        /(!?)\[([^\]]*)\]\(\s*([^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/g,
+        (whole, bang, label, dest, title) =>
+          `${bang}[${label}](${rewrite(dest, bang ? 'raw' : 'blob')}${title})`
+      )
+      .replace(
+        /^( {0,3}\[([^\]]+)\]:\s*)(\S+)/,
+        (whole, prefix, label, dest) =>
+          `${prefix}${rewrite(dest, imageLabels.has(label.toLowerCase()) ? 'raw' : 'blob')}`
+      );
+
+  // Inline code spans are literal: their link-shaped text is not a link.
+  const rewriteLine = (line) => {
+    let out = '';
+    let cursor = 0;
+    while (cursor < line.length) {
+      const tick = line.indexOf('`', cursor);
+      if (tick === -1) {
+        out += rewriteText(line.slice(cursor));
+        break;
+      }
+      let run = 0;
+      while (line[tick + run] === '`') run++;
+      const closing = line.indexOf('`'.repeat(run), tick + run);
+      if (closing === -1) {
+        out += rewriteText(line.slice(cursor));
+        break;
+      }
+      out += rewriteText(line.slice(cursor, tick)) + line.slice(tick, closing + run);
+      cursor = closing + run;
+    }
+    return out;
+  };
+
+  // Fenced examples are code: their links are not rewritten.
+  const out = [];
+  let fence = null;
+  for (const line of String(markdown).split(/\r?\n/)) {
+    const before = fence;
+    fence = nextFence(fence, line);
+    out.push(before || fence ? line : rewriteLine(line));
+  }
+  return out.join('\n');
+}
+
+/**
  * Compare link for a release, or an empty string when the repository is unknown.
  * Without a previous tag GitHub compares the tag with the default branch.
  * @param {Object} options - { repo, previousTag, tag, webBaseUrl }
@@ -377,12 +502,14 @@ function safeCut(text, index) {
 /**
  * Cut Markdown text to at most `max` characters without splitting a link.
  * A link that fits is kept whole; one that does not is replaced by its label,
- * so a destination is never truncated.
+ * so a destination is never truncated. A complete link may extend past `max`
+ * up to `hardMax`, the caller's hard limit.
  * @param {string} text
- * @param {number} max
+ * @param {number} max - Preferred cut
+ * @param {number} [hardMax=max] - Hard limit for a complete link
  * @returns {string}
  */
-function cutMarkdown(text, max) {
+function cutMarkdown(text, max, hardMax = max) {
   const value = String(text);
   if (value.length <= max) return value;
   const cut = safeCut(value, max);
@@ -399,13 +526,13 @@ function cutMarkdown(text, max) {
   for (const link of links) {
     if (link.start >= cut || link.end <= cut) continue;
     // The cut falls inside this link.
-    if (link.end <= max) {
-      // The complete link fits: keep it and stop after it.
+    if (link.end <= hardMax) {
+      // The complete link fits the hard limit: keep it and stop after it.
       return value.slice(0, link.end);
     }
     // Too long to keep: keep the readable label, never part of the destination.
     const head = value.slice(0, link.start);
-    const room = max - head.length;
+    const room = hardMax - head.length;
     if (room <= 0) return head;
     return `${head}${link.label.slice(0, safeCut(link.label, room))}`;
   }
@@ -413,14 +540,19 @@ function cutMarkdown(text, max) {
 }
 
 /**
- * Shorten one line to a maximum length, marking the cut with an ellipsis.
+ * Shorten one line to a preferred maximum length, marking the cut with an
+ * ellipsis. The hard maximum caps the result: a complete link may extend past
+ * the preferred cut but never past it.
  * @param {string} line
- * @param {number} max
+ * @param {number} max - Preferred maximum
+ * @param {number} [hardMax=max] - Hard maximum
  * @returns {string}
  */
-function shorten(line, max) {
-  if (line.length <= max) return line;
-  return `${cutMarkdown(line, max - 1).trimEnd()}…`;
+function shorten(line, max, hardMax = max) {
+  const limit = Math.min(max, hardMax);
+  if (limit <= 0) return '';
+  if (line.length <= limit) return line;
+  return `${cutMarkdown(line, limit - 1, hardMax).trimEnd()}…`;
 }
 
 /**
@@ -440,6 +572,12 @@ function condenseReleaseNotes(body, options = {}) {
     compareLink = '',
   } = options;
   const kept = [];
+  let keptLength = 0;
+  // Each kept line also costs its newline, so the next cut sees what is left.
+  const keep = (text) => {
+    kept.push(text);
+    keptLength += text.length + 1;
+  };
   let fence = null;
   let listIndents = [];
 
@@ -455,18 +593,20 @@ function condenseReleaseNotes(body, options = {}) {
     const item = line.match(/^( *)(?:[-*+]|\d+[.)])\s+/);
     const trimmed = line.trim();
     if (heading) {
-      kept.push(trimmed);
+      keep(trimmed);
       listIndents = [];
     } else if (item) {
       const indent = item[1].length;
       // A deeply indented item is nested only under a shallower one.
       if (indent < 4 || listIndents.some((seen) => seen < indent)) {
-        // Keep the list indentation so a qualifier stays under its parent.
-        kept.push(`${item[1]}${shorten(trimmed, CONDENSED_ITEM_LENGTH)}`);
+        // The item limit is the preferred cut; the body budget lets a complete
+        // link extend past it, and the final cut enforces the budget itself.
+        const remaining = Math.max(CONDENSED_ITEM_LENGTH, maxLength - keptLength);
+        keep(`${item[1]}${shorten(trimmed, CONDENSED_ITEM_LENGTH, remaining)}`);
         listIndents.push(indent);
       }
     } else if (trimmed.startsWith('**Full Changelog**') || /^https?:\/\//.test(trimmed)) {
-      kept.push(trimmed);
+      keep(trimmed);
     }
     // Anything else is continuation text or prose: dropped.
   }
@@ -527,7 +667,14 @@ function compileReleaseNotes(options = {}) {
     limit = GITHUB_RELEASE_BODY_LIMIT,
   } = options;
 
-  const section = extractChangelogSection(changelog, version);
+  // Relative changelog links are pinned to the release tag, so they resolve
+  // from the repository instead of the release page URL. Both the full and
+  // the condensed notes derive from this section.
+  const section = absolutiseLinks(extractChangelogSection(changelog, version), {
+    repo,
+    ref: tag,
+    webBaseUrl,
+  });
   const compareLink = buildCompareLink({ repo, previousTag, tag, webBaseUrl });
   const webBase = String(webBaseUrl).replace(/\/+$/, '');
   const fullChangelogUrl = repo
@@ -571,6 +718,7 @@ module.exports = {
   plainVersion,
   extractChangelogSection,
   buildCompareLink,
+  absolutiseLinks,
   condenseReleaseNotes,
   compileReleaseNotes,
 };

@@ -68,9 +68,11 @@ flowchart TD
   A[Merged Phase 1 PR + green CI + VERSION match] -->|not ready| X[Refuse and report]
   A --> B{Production has commits integration lacks?}
   B -->|yes| Y{Production merge already completed?}
-  Y -->|yes| R[Retry with the completed productionPrNumber before syncing]
+  Y -->|yes| R[Retry with productionPrNumber]
   Y -->|no| Z[Stop and report drift]
-  R --> F
+  R --> V{Promotion valid, no extra drift?}
+  V -->|yes| F
+  V -->|no| Z
   B -->|no| C{Changelog section exists on integration?}
   C -->|no| Z2[Stop before production changes]
   C -->|yes| D[Open or reuse integration to production PR]
@@ -80,7 +82,7 @@ flowchart TD
   G --> H[Create GitHub Release]
 ```
 
-Text alternative: verify the Phase 1 pull request is merged, the CI checks are green and `VERSION` matches; on production drift, retry with the completed `productionPrNumber` when the production merge already landed (before syncing) and resume at note compilation, otherwise stop and report; stop before production changes when the version's changelog section is missing; open or reuse the integration-to-production pull request, merge it with a merge commit while keeping the integration branch, compile and validate the release notes, tag the production merge commit, then publish the GitHub Release.
+Text alternative: verify the Phase 1 pull request is merged, the CI checks are green and `VERSION` matches; on production drift, retry with the completed `productionPrNumber` when the production merge already landed (before syncing) and resume at note compilation only after the promotion validates with no extra drift, otherwise stop and report; stop before production changes when the version's changelog section is missing; open or reuse the integration-to-production pull request, merge it with a merge commit while keeping the integration branch, compile and validate the release notes, tag the production merge commit, then publish the GitHub Release.
 
 Supports:
 

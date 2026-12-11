@@ -42,6 +42,7 @@ const originalGitConfig = {
 const savedCommandConfig = {};
 const STUB_ENV = [
   'GH_PR_JSON',
+  'GH_PR_10_JSON',
   'GH_PR_LIST',
   'GH_MERGE_FAIL',
   'GH_MERGE_UNMERGED',
@@ -97,7 +98,7 @@ merge_sha() { git --git-dir="$BARE" rev-parse "$GH_PRODUCTION" 2>/dev/null || ec
 case "$1 $2" in
   "pr view")
     log "$*"
-    if [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else
+    if [ "$3" = "10" ] && [ -n "$GH_PR_10_JSON" ]; then printf '%s\\n' "$GH_PR_10_JSON"; elif [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else
       if [ "$3" = "10" ]; then target=\${GH_PHASE1_MERGE:-$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")}; else target=$(merge_sha); fi
       json=$(printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$target/")
       if [ "$3" != "10" ]; then
@@ -434,6 +435,28 @@ describe('releasePhase2', () => {
       assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
     });
     assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('accepts a rebase-merged Phase 1 PR whose first parent already has the version', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('rebase-merged-version');
+    // The pre-bump base (1.0.0), then a notes commit on top of the bump.
+    const base = git(['rev-parse', 'HEAD~1'], root);
+    fs.appendFileSync(path.join(root, 'README.md'), 'notes\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: notes'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const finalCommit = git(['rev-parse', 'develop'], root);
+    const pr = JSON.stringify({
+      ...MERGED_PR,
+      mergeCommit: { oid: finalCommit },
+      baseRefOid: base,
+      statusCheckRollup: [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+    });
+    await withEnv({ GH_PR_10_JSON: pr }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+    });
   });
 
   it('refuses when VERSION does not match the version being released', async () => {
@@ -835,6 +858,53 @@ describe('releasePhase2', () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'failed');
       assert.match(result.message, /failed validation/);
+    });
+  });
+
+  it('judges a discovered recorded promotion by its own expected checks', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('recovery-expected-checks');
+    // The production merge records the current develop head as its parent.
+    const recorded = git(['rev-parse', 'develop'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    // Sync production back, so commitsToPromote is zero and discovery runs.
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main', '-m', 'Sync main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['fetch', '-q', 'origin'], root);
+    const productionHead = git(['rev-parse', 'origin/main'], root);
+    const discovered = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'MERGED',
+        mergeCommit: { oid: productionHead },
+        mergedAt: '2026-12-10T00:00:00Z',
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'x/y' },
+        headRepositoryOwner: { login: 'x' },
+      },
+    ]);
+    const githubOps = require('../githubOps.cjs');
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        // The tip gained a check after the recorded parent was merged.
+        getCommitChecks: (sha) => {
+          const base = [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+          return sha === recorded
+            ? base
+            : [...base, { name: 'later-check', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+        },
+      },
+    };
+    await withEnv({ GH_PULLS_MERGED: discovered }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+      assert.equal(result.status, 'success', result.message);
     });
   });
 
@@ -1363,6 +1433,29 @@ describe('releasePhase2 decisions', () => {
       integrationChecks,
     });
     assert.equal(portable.ready, true);
+  });
+
+  it('checks required names against the selected CI source', () => {
+    const pr = {
+      ...MERGED_PR,
+      statusCheckRollup: [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+    };
+    const missing = agent.decidePhase2Readiness({
+      pr,
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      requiredChecks: ['lint'],
+    });
+    assert.equal(missing.ready, false);
+    assert.match(missing.errors.join(' '), /missing on the release head: lint/);
+
+    const present = agent.decidePhase2Readiness({
+      pr,
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      requiredChecks: ['tests'],
+    });
+    assert.equal(present.ready, true);
   });
 
   it('classifies status contexts and check runs', () => {

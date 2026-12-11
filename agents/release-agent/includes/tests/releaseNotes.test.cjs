@@ -249,6 +249,135 @@ describe('extractChangelogSection', () => {
   });
 });
 
+describe('extractChangelogSection block context', () => {
+  const cases = [
+    {
+      name: 'keeps a heading nested in a list item as content',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Migration steps',
+        '',
+        '  ## Example',
+        '  - Step one.',
+        '',
+        '## [1.0.0] - 2026-08-24',
+        '- First release.',
+      ],
+      includes: [/## Example/, /Step one/],
+      excludes: [/First release/],
+    },
+    {
+      name: 'ends the section at an indented top-level heading',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        'Some prose.',
+        '',
+        '  ## Contributors',
+        '- Not release content.',
+      ],
+      includes: [/Some prose/],
+      excludes: [/Not release content/],
+    },
+    {
+      name: 'does not select a release heading nested in a list item',
+      changelog: [
+        '## [Unreleased]',
+        '- Example:',
+        '  ## [1.1.0]',
+        '  - Not the release notes.',
+        '',
+        '## [1.1.0] - 2026-12-04',
+        '- The real notes.',
+      ],
+      includes: [/The real notes/],
+      excludes: [/Not the release notes/],
+    },
+    {
+      name: 'ends a list item fence when the item ends, even unclosed',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Example:',
+        '  ```md',
+        '  ## [1.0.0]',
+        '  code stays code',
+        '## [1.0.0] - 2026-08-24',
+        '- First release.',
+      ],
+      includes: [/code stays code/, /## \[1\.0\.0\]/],
+      // The fenced heading is code, so the real heading still ends the section.
+      excludes: [/First release/],
+    },
+    {
+      name: 'keeps a closed list item fence as code',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Example:',
+        '  ```md',
+        '  ## [1.0.0]',
+        '  ```',
+        '## [1.0.0] - 2026-08-24',
+        '- First release.',
+      ],
+      includes: [/## \[1\.0\.0\]/],
+      excludes: [/First release/],
+    },
+    {
+      name: 'does not treat a thematic break as a list item',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Item.',
+        '* * *',
+        '  ## Contributors',
+        '- Not release content.',
+      ],
+      includes: [/Item\./],
+      excludes: [/Not release content/],
+    },
+    {
+      name: 'ends the list before an unindented fence',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Item.',
+        '```md',
+        'example',
+        '```',
+        '  ## Contributors',
+        '- Not release content.',
+      ],
+      includes: [/example/],
+      excludes: [/Not release content/],
+    },
+    {
+      name: 'tracks nested list items',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Parent',
+        '  - Child',
+        '',
+        '    ## Example',
+        '    - Step.',
+        '',
+        '## [1.0.0] - 2026-08-24',
+        '- First release.',
+      ],
+      includes: [/## Example/, /Step\./],
+      excludes: [/First release/],
+    },
+  ];
+
+  for (const testCase of cases) {
+    it(testCase.name, () => {
+      const section = notes.extractChangelogSection(
+        testCase.changelog.join('\n'),
+        testCase.version || '1.1.0'
+      );
+      assert.ok(section, 'section found');
+      for (const pattern of testCase.includes || []) assert.match(section, pattern);
+      for (const pattern of testCase.excludes || []) assert.doesNotMatch(section, pattern);
+    });
+  }
+});
+
 describe('buildCompareLink', () => {
   it('links the previous tag to the new tag', () => {
     assert.equal(
@@ -266,6 +395,105 @@ describe('buildCompareLink', () => {
 
   it('returns nothing without a repository', () => {
     assert.equal(notes.buildCompareLink({ tag: 'v1.1.0' }), '');
+  });
+});
+
+describe('absolutiseLinks', () => {
+  const options = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+
+  it('rewrites relative file links and keeps anchors', () => {
+    assert.equal(
+      notes.absolutiseLinks('[guide](docs/UPGRADE.md#install)', options),
+      '[guide](https://github.com/o/r/blob/v1.2.3/docs/UPGRADE.md#install)'
+    );
+  });
+
+  it('resolves ./ and .. and root-relative paths from the repository', () => {
+    assert.match(
+      notes.absolutiseLinks('[a](./docs/A.md)', options),
+      /\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/A\.md\)/
+    );
+    assert.match(
+      notes.absolutiseLinks('[a](docs/../CONTRIBUTING.md)', options),
+      /\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/CONTRIBUTING\.md\)/
+    );
+    assert.match(
+      notes.absolutiseLinks('[a](/docs/A.md)', options),
+      /\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/A\.md\)/
+    );
+    // A path that escapes the repository cannot be pinned to the tag.
+    assert.equal(notes.absolutiseLinks('[a](../OTHER.md)', options), '[a](../OTHER.md)');
+  });
+
+  it('leaves anchors, absolute links and other schemes unchanged', () => {
+    for (const destination of [
+      '#top',
+      'https://example.com/x',
+      'http://example.com/x',
+      'mailto:team@example.com',
+    ]) {
+      assert.equal(notes.absolutiseLinks(`[x](${destination})`, options), `[x](${destination})`);
+    }
+  });
+
+  it('rewrites reference definitions and images', () => {
+    assert.match(
+      notes.absolutiseLinks('[g]: docs/GUIDE.md', options),
+      /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+    assert.match(
+      notes.absolutiseLinks('![d](docs/diagram.png)', options),
+      /!\[d\]\(https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png\)/
+    );
+  });
+
+  it('leaves fenced examples unchanged', () => {
+    const markdown = '```md\n[g](docs/GUIDE.md)\n```\n[g](docs/GUIDE.md)';
+    const out = notes.absolutiseLinks(markdown, options);
+    assert.match(out, /```md\n\[g\]\(docs\/GUIDE\.md\)\n```/);
+    assert.match(out, /\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)$/);
+  });
+
+  it('rewrites a link with a title and preserves the title', () => {
+    assert.equal(
+      notes.absolutiseLinks('[guide](docs/GUIDE.md "Upgrade guide")', options),
+      '[guide](https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md "Upgrade guide")'
+    );
+  });
+
+  it('leaves links inside inline code unchanged', () => {
+    assert.equal(
+      notes.absolutiseLinks('Use `[g](docs/GUIDE.md)` here and [g](docs/GUIDE.md).', options),
+      'Use `[g](docs/GUIDE.md)` here and [g](https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md).'
+    );
+  });
+
+  it('preserves existing percent-encoded path components', () => {
+    assert.match(
+      notes.absolutiseLinks('[g](docs/My%20Guide.md)', options),
+      /\/blob\/v1\.2\.3\/docs\/My%20Guide\.md/
+    );
+    assert.match(
+      notes.absolutiseLinks('[g](docs/MyGuide.md)', options),
+      /\/blob\/v1\.2\.3\/docs\/MyGuide\.md/
+    );
+  });
+
+  it('serves a definition used by an image as raw', () => {
+    assert.match(
+      notes.absolutiseLinks('![diagram][image]\n[image]: docs/diagram.png', options),
+      /\[image\]: https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png/
+    );
+    // A link-only definition keeps the file view.
+    assert.match(
+      notes.absolutiseLinks('[guide][g]\n[g]: docs/GUIDE.md', options),
+      /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
+  it('does nothing without a repository or ref', () => {
+    assert.equal(notes.absolutiseLinks('[a](docs/A.md)', { repo: '' }), '[a](docs/A.md)');
+    assert.equal(notes.absolutiseLinks('[a](docs/A.md)', { repo: 'o/r' }), '[a](docs/A.md)');
   });
 });
 
@@ -296,6 +524,30 @@ describe('compileReleaseNotes', () => {
     });
     assert.equal(out.sectionFound, false);
     assert.match(out.body, /No changelog section found for 2\.0\.0/);
+  });
+
+  it('pins relative links to the release tag in full and condensed notes', () => {
+    const small = '## [2.0.0]\n\n- Follow the [guide](docs/GUIDE.md#setup).\n';
+    const full = notes.compileReleaseNotes({ changelog: small, version: '2.0.0', repo: 'o/r' });
+    assert.equal(full.condensed, false);
+    assert.match(
+      full.body,
+      /\(https:\/\/github\.com\/o\/r\/blob\/v2\.0\.0\/docs\/GUIDE\.md#setup\)/
+    );
+
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge =
+      '## [2.0.0]\n\n### Added\n\n- Follow the [guide](docs/GUIDE.md#setup).\n' +
+      `${items.join('\n')}\n`;
+    const condensed = notes.compileReleaseNotes({ changelog: huge, version: '2.0.0', repo: 'o/r' });
+    assert.equal(condensed.condensed, true);
+    assert.match(
+      condensed.body,
+      /\(https:\/\/github\.com\/o\/r\/blob\/v2\.0\.0\/docs\/GUIDE\.md#setup\)/
+    );
   });
 
   it('condenses oversized notes to headings, item titles and a full changelog link', () => {
@@ -413,29 +665,32 @@ describe('compileReleaseNotes', () => {
     assert.match(out, /\[guide\]\(https:\/\/example\.com\/guide\)/);
   });
 
-  it('keeps the readable label when a link cannot fit a condensed entry', () => {
+  it('keeps the readable label when a link cannot fit the remaining budget', () => {
     const longLink = `[Upgrade guide](https://example.com/${'x'.repeat(80)})`;
     const item = `- ${'a'.repeat(140)} ${longLink} trailing`;
-    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
-      maxLength: 100000,
-      fullChangelogUrl: '',
-      compareLink: '',
-    });
+    // A tight body budget: the whole link cannot fit, so only its label stays.
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, { maxLength: 200 });
     assert.match(out, /Upgrade guide…/);
     assert.doesNotMatch(out, /https:\/\/example\.com\/x/);
+    assert.ok(out.length <= 200, `${out.length} <= 200`);
   });
 
-  it('never truncates a link destination in the final condensed cut', () => {
+  it('keeps every link whole when the body budget forces a cut', () => {
     const items = Array.from(
       { length: 40 },
       (_, index) =>
         `- Item ${index} [guide ${index}](https://example.com/a/very/long/path/${index})`
     );
     const out = notes.condenseReleaseNotes(items.join('\n'), { maxLength: 900 });
+    assert.ok(out.length <= 900, `${out.length} <= 900`);
     assert.match(out, /Notes truncated/);
-    assert.ok(out.length <= 900);
-    // No link left open just before the truncation marker.
-    assert.doesNotMatch(out, /\]\([^)]*\[Notes truncated/);
+    // A cut never lands inside a link: every opener has its closing parenthesis.
+    for (const line of out.split('\n')) {
+      const open = line.indexOf('](');
+      if (open !== -1) {
+        assert.ok(line.indexOf(')', open) > open, line);
+      }
+    }
   });
 
   it('keeps definitions used by condensed entries', () => {

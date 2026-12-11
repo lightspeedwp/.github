@@ -47,9 +47,11 @@ flowchart TD
   C -->|no| X[Stop and report]
   C -->|yes| D{Production has commits develop lacks?}
   D -->|yes| D2{Production merge already completed?}
-  D2 -->|yes| R[Rerun with the completed productionPrNumber]
+  D2 -->|yes| R[Rerun with productionPrNumber]
   D2 -->|no| Y[Stop: merge production back into develop, then rerun]
-  R --> I
+  R --> V{Promotion valid, no extra drift?}
+  V -->|yes| I
+  V -->|no| Y
   D -->|no| E{Changelog section exists on develop?}
   E -->|no| Z[Stop before production changes]
   E -->|yes| F[Open or reuse develop to main PR]
@@ -60,7 +62,7 @@ flowchart TD
   J --> K[Publish the GitHub Release]
 ```
 
-Plain-text alternative: Phase 1 bumps `VERSION` on a release branch and merges its pull request into `develop`. Phase 2 checks readiness (CI green on the checked commit and `VERSION` matches). On production drift it stops, unless the production merge already completed (for example after a failed tag push), in which case it is rerun with the completed `productionPrNumber`; otherwise production must be merged back into `develop` first. It stops again if the version's changelog section is missing from `develop`. Otherwise it opens or reuses the `develop` → `main` pull request, merges it with a merge commit while keeping `develop`, verifies the merge commit parents, compiles the release notes at that commit, tags it `vX.Y.Z` and publishes the GitHub Release.
+Plain-text alternative: Phase 1 bumps `VERSION` on a release branch and merges its pull request into `develop`. Phase 2 checks readiness (CI green on the checked commit and `VERSION` matches). On production drift it stops, unless the production merge already completed (for example after a failed tag push), in which case it is rerun with the completed `productionPrNumber` and resumes notes only after the promotion validates with no extra drift; otherwise production must be merged back into `develop` first. It stops again if the version's changelog section is missing from `develop`. Otherwise it opens or reuses the `develop` → `main` pull request, merges it with a merge commit while keeping `develop`, verifies the merge commit parents, compiles the release notes at that commit, tags it `vX.Y.Z` and publishes the GitHub Release.
 
 ## Automation & gates
 

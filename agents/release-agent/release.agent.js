@@ -406,37 +406,25 @@ function decidePhase2Readiness({
     if (!merged) {
       errors.push(`The Phase 1 release PR #${pr.number} is not merged (state: ${pr.state}).`);
     }
-    if (integrationChecks === undefined) {
-      if (!(pr.statusCheckRollup || []).length) {
-        errors.push('No CI results were found for the release head; cannot confirm it is green.');
-      }
-      if (checks.fail.length) {
-        errors.push(`CI is red on the release head: ${checks.fail.join(', ')}.`);
-      }
-      if (checks.pending.length) {
-        errors.push(`CI is still running on the release head: ${checks.pending.join(', ')}.`);
-      }
-    }
   }
 
-  if (integrationChecks !== undefined) {
-    const head = summariseChecks(
-      integrationChecks,
-      expectedReleaseChecks(requiredChecks, integrationChecks)
-    );
-    if (!integrationChecks.length) {
-      errors.push('No CI results were found for the integration head; cannot confirm it is green.');
+  // One gate for both CI sources: the integration head when it is given,
+  // otherwise the release PR's own rollup. Required names apply either way.
+  if (pr || integrationChecks !== undefined) {
+    const source = integrationChecks !== undefined ? integrationChecks : pr.statusCheckRollup || [];
+    const label = integrationChecks !== undefined ? 'integration head' : 'release head';
+    const head = summariseChecks(source, expectedReleaseChecks(requiredChecks, source));
+    if (!source.length) {
+      errors.push(`No CI results were found for the ${label}; cannot confirm it is green.`);
     }
     if (head.fail.length) {
-      errors.push(`CI is red on the integration head: ${head.fail.join(', ')}.`);
+      errors.push(`CI is red on the ${label}: ${head.fail.join(', ')}.`);
     }
     if (head.pending.length) {
-      errors.push(`CI is still running on the integration head: ${head.pending.join(', ')}.`);
+      errors.push(`CI is still running on the ${label}: ${head.pending.join(', ')}.`);
     }
     if (head.missing.length) {
-      errors.push(
-        `Expected CI checks are missing on the integration head: ${head.missing.join(', ')}.`
-      );
+      errors.push(`Expected CI checks are missing on the ${label}: ${head.missing.join(', ')}.`);
     }
   }
 
@@ -984,9 +972,20 @@ async function releasePhase2(options = {}) {
             `${mergeVersion || 'missing'} but the version being released is ${version}.`
         );
       }
-      // The supplied PR must have introduced it, not inherited it from its base.
-      const baseVersion = readVersionAt(git, `${mergeOid}^1`, repoRoot);
-      if (releaseNotes.plainVersion(baseVersion || '') === version) {
+      // The supplied PR must have introduced it: compare the version at its
+      // recorded base with the merged version. The first parent is only a
+      // fallback, because a rebase merge can already carry the bump on it.
+      const baseRevision = pr.baseRefOid || `${mergeOid}^1`;
+      let baseVersion;
+      try {
+        baseVersion = readVersionAt(git, baseRevision, repoRoot);
+      } catch (error) {
+        if (!pr.baseRefOid) throw error;
+        // The recorded base is not in this checkout: use the merge parent.
+        baseVersion = readVersionAt(git, `${mergeOid}^1`, repoRoot);
+      }
+      const basePlain = releaseNotes.plainVersion(baseVersion || '');
+      if (basePlain && basePlain === releaseNotes.plainVersion(mergeVersion || '')) {
         throw new Error(
           `Phase 1 PR #${prNumber} did not introduce VERSION ${version}: its base already had it.`
         );
@@ -1111,9 +1110,15 @@ async function releasePhase2(options = {}) {
       // newer integration commits stay out of this retried release.
       const recordedVersion = parents[1] ? readVersionAt(git, parents[1], repoRoot) : null;
       const phase1Merge = pr && pr.mergeCommit && pr.mergeCommit.oid;
-      const recoveredChecks = parents[1]
-        ? summariseChecks(gh.getCommitChecks(parents[1], { cwd: repoRoot }), expectedChecks)
-        : { pass: [], pending: [], fail: [], missing: expectedChecks };
+      const recoveredSource = parents[1] ? gh.getCommitChecks(parents[1], { cwd: repoRoot }) : [];
+      // Judge the recorded parent by its own expected checks. When readiness
+      // already read that same revision, reuse its set so a check lost between
+      // the two reads is still reported missing.
+      const recoveredExpected =
+        parents[1] && parents[1] === readinessSha
+          ? expectedChecks
+          : expectedReleaseChecks(requiredChecks, recoveredSource);
+      const recoveredChecks = summariseChecks(recoveredSource, recoveredExpected);
       const recoveredCiGreen =
         Boolean(parents[1]) &&
         !recoveredChecks.pending.length &&

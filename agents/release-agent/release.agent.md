@@ -137,9 +137,11 @@ flowchart TD
   accDescr: Verify the merged release PR, CI on the checked commit and VERSION; stop on production drift unless a completed promotion can be resumed; validate the changelog before production changes; merge, verify the merge parents, compile notes, tag and publish.
   A[Merged Phase 1 PR + CI green on the checked commit + VERSION match] --> B{Production drift?}
   B -->|yes| X{Production merge already completed?}
-  X -->|yes| R[Rerun with the completed productionPrNumber]
+  X -->|yes| R[Rerun with productionPrNumber]
   X -->|no| Y[Stop: merge production into integration and rerun]
-  R --> G
+  R --> V{Promotion valid, no extra drift?}
+  V -->|yes| G
+  V -->|no| Y
   B -->|no| C[Validate the changelog section on integration]
   C --> D[Open or reuse the integration to production PR]
   D --> E[Merge with a merge commit; keep the integration branch]
@@ -149,7 +151,7 @@ flowchart TD
   H --> I[Publish the GitHub Release]
 ```
 
-Plain-text alternative: verify the merged release PR, green CI on the checked commit and a matching VERSION; on production drift, rerun with the completed `productionPrNumber` when the production merge already landed, otherwise merge production into integration first; validate the version's changelog section on integration before any production change; open or reuse the integration-to-production PR, merge it with a merge commit while keeping the integration branch, verify the merge commit's parents, compile the release notes and compare link at the merge commit, tag it with an annotated `vX.Y.Z` and publish the GitHub Release.
+Plain-text alternative: verify the merged release PR, green CI on the checked commit and a matching VERSION; on production drift, resume notes with the completed `productionPrNumber` only when the production merge already landed and the promotion validates with no extra drift, otherwise merge production into integration first; validate the version's changelog section on integration before any production change; open or reuse the integration-to-production PR, merge it with a merge commit while keeping the integration branch, verify the merge commit's parents, compile the release notes and compare link at the merge commit, tag it with an annotated `vX.Y.Z` and publish the GitHub Release.
 
 1. **Readiness (refuses otherwise)**: the Phase 1 PR is merged (`gh pr view`), every CI check is green on the integration head for a new promotion (or on the recorded integration parent when retrying a completed promotion with `productionPrNumber`), and `VERSION` matches the version being released.
 2. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests the repair: create a sync branch from the fetched integration ref, merge production into it, resolve conflicts, open a pull request to the integration branch and merge it with a merge commit (never squash, so production's commits stay in integration's ancestry), then re-run. If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of syncing first.
