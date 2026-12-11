@@ -87,6 +87,11 @@ function stripHtmlComments(text) {
   let fence = null;
   let inComment = false;
   for (const line of String(text).split(/\r?\n/)) {
+    // Indented code is literal: a comment marker in it is not a comment.
+    if (!inComment && !fence && /^( {4,}|\t)/.test(line)) {
+      out.push(line);
+      continue;
+    }
     let visible = '';
     let cursor = 0;
     // Cache both openers; only re-search once the cursor passes them.
@@ -288,7 +293,7 @@ function condenseReleaseNotes(body, options = {}) {
     // Classify the original line, so indented code is not structure.
     const heading = line.match(/^ {0,3}#{2,4}\s/);
     // Ordered items (1. Enable the setting) are list items too.
-    const item = line.match(/^( *)(?:[-*]|\d+[.)])\s+/);
+    const item = line.match(/^( *)(?:[-*+]|\d+[.)])\s+/);
     const trimmed = line.trim();
     if (heading) {
       kept.push(trimmed);

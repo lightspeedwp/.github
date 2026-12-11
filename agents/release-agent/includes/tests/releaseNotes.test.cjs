@@ -66,6 +66,21 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /Boundary/);
   });
 
+  it('does not treat comment markers in indented code as comments', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Item.',
+      '',
+      '    <!-- literal',
+      '',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /<!-- literal/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
   it('ignores headings inside Markdown comment blocks', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -274,6 +289,7 @@ describe('compileReleaseNotes', () => {
     const huge =
       `## [2.0.0]\n\n### Added\n\n` +
       `1. Enable the setting\n   ${'wrapped detail '.repeat(30)}\n\n` +
+      `+ Plus marker item\n\n` +
       `${items.join('\n')}\n`;
     const out = notes.compileReleaseNotes({
       changelog: huge,
@@ -283,6 +299,7 @@ describe('compileReleaseNotes', () => {
     });
     assert.equal(out.condensed, true);
     assert.match(out.body, /^1\. Enable the setting$/m);
+    assert.match(out.body, /^\+ Plus marker item$/m);
   });
 
   it('does not split a surrogate pair when shortening', () => {

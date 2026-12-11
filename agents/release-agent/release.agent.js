@@ -460,9 +460,10 @@ function decideDrift({
     drifted: true,
     message: `${productionBranch} has ${productionAhead} commit(s) that ${integrationBranch} does not${listed}.`,
     resolution:
-      `Merge ${productionBranch} into ${integrationBranch} (git checkout ${integrationBranch} && ` +
+      `Merge ${productionBranch} into ${integrationBranch} (git checkout -b ` +
+      `sync/${productionBranch}-into-${integrationBranch} ${integrationBranch} && ` +
       `git merge refs/remotes/${remote}/${productionBranch}), resolve any conflicts, ` +
-      `push ${remote} ${integrationBranch}, ` +
+      `open a pull request to ${integrationBranch} and merge it, ` +
       'then run Phase 2 again. Do not tag or release until both branches agree.',
   };
 }
@@ -1274,6 +1275,16 @@ async function releasePhase2(options = {}) {
             `PR #${productionPr.number} is ` +
               `${refreshedPr ? `${refreshedPr.headRefName} → ${refreshedPr.baseRefName}` : 'unreadable'}, ` +
               `not ${integrationBranch} → ${productionBranch}; refusing to merge it.`
+          );
+        }
+        // CI must still be green on the pinned head, as readiness required.
+        const currentChecks = gh.getCommitChecks(integrationSha, { cwd: repoRoot });
+        const currentSummary = summariseChecks(currentChecks);
+        if (!currentChecks.length || currentSummary.fail.length || currentSummary.pending.length) {
+          throw new Error(
+            `CI on ${integrationBranch} (${integrationSha}) is no longer green: ` +
+              `${[...currentSummary.fail, ...currentSummary.pending].join(', ') || 'no results'}; ` +
+              'refusing to merge production.'
           );
         }
         gh.mergePullRequest(productionPr.number, {

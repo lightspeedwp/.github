@@ -64,21 +64,23 @@ Phase 2 continues after that PR is merged:
 ```mermaid
 flowchart TD
   accTitle: Phase 2 release execution
-  accDescr: Verify the merged release PR, green CI and matching VERSION. On production drift, retry with the completed productionPrNumber if the production merge already landed, otherwise stop. Then merge integration into production with a merge commit, compile and validate the release notes, tag the merge commit and publish the release.
+  accDescr: Verify the merged release PR, green CI and matching VERSION. On production drift, retry with the completed productionPrNumber if the production merge already landed, otherwise stop. Validate the changelog section before merging integration into production with a merge commit, compile and validate the release notes, tag the merge commit and publish the release.
   A[Merged Phase 1 PR + green CI + VERSION match] -->|not ready| X[Refuse and report]
   A --> B{Production has commits integration lacks?}
   B -->|yes| Y{Production merge already completed?}
   Y -->|yes| R[Retry with the completed productionPrNumber before syncing]
   Y -->|no| Z[Stop and report drift]
-  R --> E
-  B -->|no| C[Open or reuse integration to production PR]
-  C --> D[Merge with a merge commit; keep integration branch]
-  D --> E[Compile notes + compare link; condense above 125,000 chars]
-  E --> F[Annotated tag vX.Y.Z on the merge commit]
-  F --> G[Create GitHub Release]
+  R --> F
+  B -->|no| C{Changelog section exists on integration?}
+  C -->|no| Z2[Stop before production changes]
+  C -->|yes| D[Open or reuse integration to production PR]
+  D --> E[Merge with a merge commit; keep integration branch]
+  E --> F[Compile notes + compare link; condense above 125,000 chars]
+  F --> G[Annotated tag vX.Y.Z on the merge commit]
+  G --> H[Create GitHub Release]
 ```
 
-Text alternative: verify the Phase 1 pull request is merged, the CI checks are green and `VERSION` matches; on production drift, retry with the completed `productionPrNumber` when the production merge already landed (before syncing) and resume at note compilation, otherwise stop and report; open or reuse the integration-to-production pull request, merge it with a merge commit while keeping the integration branch, compile and validate the release notes, tag the production merge commit, then publish the GitHub Release.
+Text alternative: verify the Phase 1 pull request is merged, the CI checks are green and `VERSION` matches; on production drift, retry with the completed `productionPrNumber` when the production merge already landed (before syncing) and resume at note compilation, otherwise stop and report; stop before production changes when the version's changelog section is missing; open or reuse the integration-to-production pull request, merge it with a merge commit while keeping the integration branch, compile and validate the release notes, tag the production merge commit, then publish the GitHub Release.
 
 Supports:
 
