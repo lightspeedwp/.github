@@ -542,6 +542,9 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
         kept.push(line);
       } else if (binary) {
         kept.push(line);
+      } else if (line.startsWith('\\ No newline at end of file')) {
+        // A difference only in the final newline is a real content difference.
+        kept.push(line);
       } else if (
         line.startsWith('new file mode ') ||
         line.startsWith('deleted file mode ') ||

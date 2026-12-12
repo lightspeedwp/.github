@@ -69,6 +69,31 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /Boundary/);
   });
 
+  it('does not turn the end of a comment into a heading', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '<!--',
+      '--> ## Contributors',
+      '- Fix login.',
+      '## [1.0.0] - 2026-08-24',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Fix login/);
+    assert.doesNotMatch(section, /Contributors/);
+  });
+
+  it('keeps a heading nested under a content-less list item', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      '-',
+      '  ## Not a release heading',
+      '- Real fix.',
+      '## [1.0.0] - 2026-08-24',
+    ].join('\n');
+    assert.match(notes.extractChangelogSection(changelog, '1.1.0'), /Real fix/);
+  });
+
   it('ends a list item comment with the item', () => {
     // An unclosed comment inside a list item ends with that item, so the next
     // release heading is not swallowed as comment text.
@@ -956,6 +981,11 @@ describe('absolutiseLinks', () => {
     assert.equal(
       notes.absolutiseLinks('[Guide](docs/Guide(v2).md)', options),
       '[Guide](https://github.com/o/r/blob/v1.2.3/docs/Guide%28v2%29.md)'
+    );
+    // An escaped opening bracket is literal text, not a link.
+    assert.equal(
+      notes.absolutiseLinks('\\[guide](docs/GUIDE.md)', options),
+      '\\[guide](docs/GUIDE.md)'
     );
   });
 

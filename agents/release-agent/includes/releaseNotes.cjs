@@ -136,6 +136,8 @@ function stripHtmlComments(text) {
   // disagree.
   for (const { line, fenced, code, comment } of scanBlocks(text).lines) {
     let inComment = comment;
+    // Whether this line starts inside a block comment opened on an earlier line.
+    const blockComment = inComment;
     // Indented code and fenced blocks are literal: a comment marker in them is
     // not a comment. The scanner already knows whether this line is code - use
     // its answer rather than a second, absolute-indentation heuristic. An open
@@ -157,6 +159,9 @@ function stripHtmlComments(text) {
         }
         inComment = false;
         cursor = end + 3;
+        // A block comment ends WITH the line carrying `-->`: that whole line is
+        // part of the block (CommonMark), so its trailing text is not Markdown.
+        if (blockComment) break;
         if (nextComment !== -1 && nextComment < cursor) {
           nextComment = line.indexOf('<!--', cursor);
         }
@@ -269,20 +274,29 @@ function dedentColumns(line, columns) {
  * @param {number} [baseColumn=0] - The container's column, for absolute tab stops
  * @returns {{column: number, index: number}|null} Content column, and its character index
  */
-function listMarker(line, baseColumn = 0) {
+function listMarker(line, baseColumn = 0, allowEmpty = false) {
   if (/^ {0,3}(?:(\*[ \t]*){3,}|(-[ \t]*){3,}|(_[ \t]*){3,})$/.test(line)) return null;
-  const match = line.match(/^( {0,3})([-*+]|\d+[.)])([ \t]+)(?=\S)/);
+  // A bare marker starts an item only at a block boundary: an empty item cannot
+  // interrupt a paragraph (CommonMark), hence allowEmpty.
+  const match = line.match(
+    allowEmpty ? /^( {0,3})([-*+]|\d+[.)])([ \t]+|$)/ : /^( {0,3})([-*+]|\d+[.)])([ \t]+)(?=\S)/
+  );
   if (!match) return null;
+  const before = match[1].length + match[2].length;
+  const whitespace = match[3] || '';
+  if (!whitespace) {
+    // `-` alone: the content is one column in, where the next line's text goes.
+    return { column: baseColumn + before + 1, index: before };
+  }
   // Columns, not characters: a tab after the marker advances to the next stop
   // (indentOf's policy). Five or more whitespace columns start indented code,
   // so the content is then one whitespace character past the marker.
-  const before = match[1].length + match[2].length;
   // A tab stop is absolute, so the count starts at the container's column.
   let column = baseColumn + before;
-  for (const char of match[3]) column += char === '\t' ? 4 - (column % 4) : 1;
+  for (const char of whitespace) column += char === '\t' ? 4 - (column % 4) : 1;
   return column - (baseColumn + before) >= 5
     ? { column: baseColumn + before + 1, index: before + 1 }
-    : { column, index: before + match[3].length };
+    : { column, index: before + whitespace.length };
 }
 
 /**
@@ -331,7 +345,8 @@ function scanBlocks(text) {
       !/^ {0,3}(?:`{3,}|~{3,})/.test(line) &&
       !/^ {0,3}<!--/.test(line) &&
       !/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) &&
-      !/^ {0,3}(?:[-*+]|\d+[.)])(?:[ \t]|$)/.test(line);
+      // A marker WITH content starts a block; a bare marker cannot interrupt a paragraph.
+      !/^ {0,3}(?:[-*+]|\d+[.)])[ \t]+\S/.test(line);
     if (!blank && !lazy) {
       // Track open list items; a less-indented line ends the deeper ones. A lazy
       // continuation does not end the item (CommonMark), so it must not empty the
@@ -359,7 +374,7 @@ function scanBlocks(text) {
       // sit four or more spaces in without being mistaken for indented code.
       const containerLine = dedentColumns(line, outerContainer);
       const containerChars = line.length - containerLine.length;
-      const marker = listMarker(containerLine, outerContainer);
+      const marker = listMarker(containerLine, outerContainer, !paragraph);
       if (marker !== null) {
         listIndents.push(marker.column);
         // A character index (a tab is one character but several columns) for slicing.
@@ -753,7 +768,7 @@ function absolutiseLinks(markdown, options = {}) {
       .replace(
         // A label may nest one bracket pair (a linked image); an
         // angle-delimited destination may contain spaces, so it is tried first.
-        /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/g,
+        /(?<!\\)(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/g,
         (whole, bang, label, dest, title) => {
           // An angle-delimited destination keeps its delimiters.
           const angled = dest.startsWith('<') && dest.endsWith('>');
@@ -784,7 +799,7 @@ function absolutiseLinks(markdown, options = {}) {
   // link label may contain one. A complete link is therefore rewritten whole
   // before the scan splits at its code span.
   const linkPattern =
-    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/y;
+    /(?<!\\)(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/y;
   const rewriteLine = (line) => {
     let out = '';
     let cursor = 0;

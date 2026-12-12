@@ -64,12 +64,17 @@ function readRawHeaderVersion(filePath, bytes) {
     if (!match) return null;
     const end = match.index + match[0].length;
     const valueEnd = Buffer.byteLength(content.slice(0, end), 'utf8');
-    const rest = buffer.subarray(valueEnd).toString('latin1');
+    const size = fs.statSync(filePath).size;
+    let rest = buffer.subarray(valueEnd).toString('latin1');
+    // Trailing spaces can run past the scanned window: read on before deciding
+    // that the value is unterminated.
+    if (/^[ \t]*$/.test(rest) && valueEnd + rest.length < size) {
+      rest = fs.readFileSync(filePath).subarray(valueEnd).toString('latin1');
+    }
     const terminated = /^[ \t]*(?:[\r\n]|\*\/|\?>)/.test(rest);
     // At EOF a complete value is followed by nothing but spaces; any other byte
-    // continues it. The buffer covers only the scanned window, so compare with
-    // the file's own size, not the buffer's.
-    const atEof = valueEnd + rest.length >= fs.statSync(filePath).size;
+    // continues it. Compare with the file's own size, not the buffer's.
+    const atEof = valueEnd + rest.length >= size;
     if (!terminated && !(atEof && /^[ \t]*$/.test(rest))) return null;
     return match[2].trim();
   } catch {
@@ -623,10 +628,14 @@ function versionConstantMatches(content) {
       for (const item of node.items ?? node.children ?? []) {
         const imported = group ? `${group}\\${item.name}` : String(item.name ?? '');
         // With no alias PHP imports the last segment (`use function Foo\define;` is
-        // a local `define`), so the alias defaults to the item's own name.
+        // a local `define`), and php-parser puts the whole `Foo\define` in name:
+        // PHP binds the final segment.
         const alias = item.alias
           ? String(item.alias.name ?? item.alias).toLowerCase()
-          : String(item.name ?? '').toLowerCase();
+          : String(item.name ?? '')
+              .split('\\')
+              .pop()
+              .toLowerCase();
         if (!alias) continue;
         if (imported.toLowerCase() === 'define') namesFor(scope).add(alias);
         // The name define now refers to the imported function, not the global one.
