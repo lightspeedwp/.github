@@ -663,7 +663,7 @@ function absolutiseLinks(markdown, options = {}) {
     // percent escapes are left to the segment handling below.
     const dest = String(destination)
       .trim()
-      .replace(/\\([!"#$%&'()*+,\-.\/:;<=>?@[\\\]^_`{|}~])/g, '$1');
+      .replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g, '$1');
     // Leave anchors, protocol-relative URLs, absolute URLs and other schemes.
     if (
       !dest ||
@@ -725,7 +725,7 @@ function absolutiseLinks(markdown, options = {}) {
       .replace(
         // A label may nest one bracket pair (a linked image); an
         // angle-delimited destination may contain spaces, so it is tried first.
-        /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^)\s\\]|\\.)+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/g,
+        /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^)\s\\]|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/g,
         (whole, bang, label, dest, title) => {
           // An angle-delimited destination keeps its delimiters.
           const angled = dest.startsWith('<') && dest.endsWith('>');
@@ -756,7 +756,7 @@ function absolutiseLinks(markdown, options = {}) {
   // link label may contain one. A complete link is therefore rewritten whole
   // before the scan splits at its code span.
   const linkPattern =
-    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^)\s\\]|\\.)+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/y;
+    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^)\s\\]|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/y;
   const rewriteLine = (line) => {
     let out = '';
     let cursor = 0;
