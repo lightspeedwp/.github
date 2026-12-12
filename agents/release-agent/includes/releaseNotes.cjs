@@ -80,6 +80,28 @@ function isEscaped(text, index) {
 }
 
 /**
+ * Index of the next backtick run of exactly `length`, or -1.
+ * CommonMark closes a code span only with a run of the opening length; the
+ * prefix of a longer run does not close it.
+ * @param {string} text
+ * @param {number} from - Index to search from
+ * @param {number} length - Opening run length
+ * @returns {number}
+ */
+function findClosingRun(text, from, length) {
+  let index = from;
+  while (index < text.length) {
+    const tick = text.indexOf('`', index);
+    if (tick === -1) return -1;
+    let run = 0;
+    while (text[tick + run] === '`') run++;
+    if (run === length) return tick;
+    index = tick + run;
+  }
+  return -1;
+}
+
+/**
  * Advance HTML-comment state across one line. Inline code spans are literal,
  * and an escaped opener is prose.
  * @param {string} line
@@ -104,7 +126,7 @@ function nextCommentState(line, inComment) {
     if (tick !== -1 && tick < open) {
       let runLength = 0;
       while (line[tick + runLength] === '`') runLength++;
-      const close = line.indexOf('`'.repeat(runLength), tick + runLength);
+      const close = findClosingRun(line, tick + runLength, runLength);
       if (close !== -1) {
         cursor = close + runLength;
         if (open < cursor) open = line.indexOf('<!--', cursor);
@@ -179,8 +201,7 @@ function stripHtmlComments(text) {
         if (nextTick !== -1 && (nextComment === -1 || nextTick < nextComment)) {
           let runLength = 0;
           while (line[nextTick + runLength] === '`') runLength++;
-          const run = '`'.repeat(runLength);
-          const close = line.indexOf(run, nextTick + runLength);
+          const close = findClosingRun(line, nextTick + runLength, runLength);
           if (close !== -1) {
             // Inline code span: markers inside it are literal.
             const end = close + runLength;
@@ -327,7 +348,14 @@ function scanBlocks(text) {
       } else {
         // Inside a fence everything is literal, comment markers included.
         fence = nextFence(fence, dedentColumns(line, fence.container));
-        scanned.push({ line, fenced: true, nested: false, comment: false, code: false });
+        scanned.push({
+          line,
+          fenced: true,
+          nested: false,
+          comment: false,
+          code: false,
+          lazy: false,
+        });
         continue;
       }
     }
@@ -392,7 +420,7 @@ function scanBlocks(text) {
     if (opener) {
       fence = { ...opener, container };
       paragraph = false;
-      scanned.push({ line, fenced: true, nested: false, comment });
+      scanned.push({ line, fenced: true, nested: false, comment, lazy: false });
       continue;
     }
     // Indented code is literal, as in stripHtmlComments(): it cannot open a
@@ -451,9 +479,12 @@ function extractChangelogSection(changelog, version) {
     const atx = !fenced && !nested && /^ {0,3}##(?:\s|$)/.test(line);
     // A level-two Setext title is a heading too. The title must be a plain
     // paragraph line, so a list item or a standalone thematic break is not one.
+    // A lazy continuation of a list item's paragraph is not a Setext title
+    // either: the underline after it is a thematic break.
     const setext =
       !fenced &&
       !nested &&
+      !lazy &&
       Boolean(line.trim()) &&
       indentOf(line) < 4 &&
       !/^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s)/.test(line) &&
@@ -504,8 +535,8 @@ function withReferenceDefinitions(section, changelog) {
   // A label the section already defines is handled below: it is either the first
   // definition (leave it) or a later duplicate (publish the first one instead).
   const own = referenceDefinitions(section);
-  const usable = ([, entry]) => !/^\[[^\]]+\]:\s*$/.test(entry);
-  const ownLabels = new Set([...own].filter(usable).map(([label]) => label));
+  // Every stored definition has a destination, so its label is usable.
+  const ownLabels = new Set(own.keys());
   const needed = [];
   let body = section;
   for (const label of used) {
@@ -650,7 +681,7 @@ function maskCodeSpans(text) {
     }
     let run = 0;
     while (text[tick + run] === '`') run++;
-    const closing = text.indexOf('`'.repeat(run), tick + run);
+    const closing = findClosingRun(text, tick + run, run);
     if (closing === -1) {
       masked += text.slice(cursor);
       break;
@@ -837,7 +868,7 @@ function absolutiseLinks(markdown, options = {}) {
       }
       let run = 0;
       while (line[tick + run] === '`') run++;
-      const closing = line.indexOf('`'.repeat(run), tick + run);
+      const closing = findClosingRun(line, tick + run, run);
       if (closing === -1) {
         out += rewriteText(line.slice(cursor));
         break;
@@ -1023,8 +1054,13 @@ function condenseReleaseNotes(body, options = {}) {
     const item = line.match(/^( *)(?:[-*+]|\d+[.)])\s+/);
     const trimmed = line.trim();
     if (heading) {
-      keep(trimmed);
-      listIndents = [];
+      if (nested) {
+        // A heading nested in a list item stays under it, indented.
+        keep(line.trimEnd());
+      } else {
+        keep(trimmed);
+        listIndents = [];
+      }
     } else if (item) {
       const indent = item[1].length;
       // A deeply indented item is nested only under a shallower one.

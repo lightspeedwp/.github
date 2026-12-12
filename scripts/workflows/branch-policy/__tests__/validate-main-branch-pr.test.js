@@ -417,6 +417,24 @@ describe('main', () => {
     expect(result.stderr).toMatch(/Missing pull request head repository/);
   });
 
+  test('passes for the develop -> main promotion', () => {
+    const result = spawnSync(process.execPath, [script], {
+      env: envFor({ GITHUB_HEAD_REF: 'develop' }),
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/Branch guard passed/);
+  });
+
+  test('falls back to PR_HEAD_REPO when HEAD_REPO is empty', () => {
+    const result = spawnSync(process.execPath, [script], {
+      env: envFor({ HEAD_REPO: '', PR_HEAD_REPO: 'lightspeedwp/.github' }),
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/Branch guard passed/);
+  });
+
   test('passes for a same-repository release pull request', () => {
     const result = spawnSync(process.execPath, [script], {
       env: envFor({}),

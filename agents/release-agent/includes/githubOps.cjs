@@ -49,6 +49,9 @@ function errorReason(error) {
  * @returns {string}
  */
 function resolveApiHost(host) {
+  // A host parsed from a remote URL or GH_REPO could look like an ssh option:
+  // never pass anything but a plain host name to ssh.
+  if (!/^[A-Za-z0-9._-]+$/.test(host)) return host;
   try {
     const out = execFileSync('ssh', ['-G', host], {
       encoding: 'utf8',
@@ -199,6 +202,23 @@ function originParts(cwd) {
 }
 
 /**
+ * Parse a git remote URL into host, owner, repo and whether it is SSH.
+ * One parser serves the remote identity, the PR head filter and the web host.
+ * @param {string} url
+ * @returns {{host: string, owner: string, repo: string, ssh: boolean}|null}
+ */
+function parseRemoteUrl(url) {
+  const value = String(url || '').trim();
+  // scp-style needs no user name (host:path); a URL scheme is not scp-style.
+  const ssh = /^(ssh:\/\/|(?:[^@/]+@)?[^:/]+:(?!\/\/))/i.test(value);
+  // Covers https, git@host:owner/repo, ssh://host:port/owner/repo and GHES hosts.
+  const match = value.match(
+    /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
+  );
+  return match ? { host: match[1], owner: match[2], repo: match[3], ssh } : null;
+}
+
+/**
  * Parse a remote URL into host, owner, repo and whether it is SSH.
  * @param {string} remote
  * @param {string} [cwd]
@@ -210,13 +230,7 @@ function remoteParts(remote, cwd) {
       cwd,
       encoding: 'utf8',
     }).trim();
-    // scp-style needs no user name (host:path); a URL scheme is not scp-style.
-    const ssh = /^(ssh:\/\/|(?:[^@/]+@)?[^:/]+:(?!\/\/))/i.test(url);
-    // Covers https, git@host:owner/repo, ssh://host:port/owner/repo and GHES hosts.
-    const match = url.match(
-      /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
-    );
-    return match ? { host: match[1], owner: match[2], repo: match[3], ssh } : null;
+    return parseRemoteUrl(url);
   } catch {
     return null;
   }
@@ -435,16 +449,26 @@ function remoteRepo(remote = 'origin', cwd) {
   }
   const repos = urls
     .map((url) => {
-      const match = url.match(
-        /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
-      );
+      const parts = parseRemoteUrl(url);
       // The host is kept for the duplicate check: two hosts can serve the same
       // owner/repository, and a push would go to both.
-      return match
-        ? { name: `${match[2]}/${match[3]}`, identity: `${match[1]}/${match[2]}/${match[3]}` }
+      return parts
+        ? {
+            name: `${parts.owner}/${parts.repo}`,
+            identity: `${parts.host}/${parts.owner}/${parts.repo}`,
+          }
         : null;
     })
     .filter(Boolean);
+  // An unidentifiable destination would be silently dropped, yet git pushes to
+  // it: refuse a mix instead of validating only the destinations we can name.
+  if (repos.length !== urls.length && repos.length > 0) {
+    throw new Error(
+      `The '${remote}' remote has a push destination that cannot be identified ` +
+        `(${urls.filter((url) => !parseRemoteUrl(url)).join(', ')}); ` +
+        'configure exactly one GitHub repository so the release tag cannot go to an unvalidated destination.'
+    );
+  }
   const distinct = [...new Set(repos.map((r) => r.identity.toLowerCase()))];
   if (distinct.length > 1) {
     // git push may use any configured destination: refuse before production changes.

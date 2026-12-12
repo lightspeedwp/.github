@@ -437,6 +437,15 @@ describe('extractChangelogSection', () => {
     assert.equal(notes.absolutiseLinks('`[x](docs/X.md)`', linkOptions), '`[x](docs/X.md)`');
   });
 
+  it('does not close a code span on a longer backtick run', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    // The single opening run has no matching closing run: ``` is not a close.
+    assert.equal(
+      notes.absolutiseLinks('`[x](docs/X.md)```', linkOptions),
+      '`[x](https://github.com/o/r/blob/v1.2.3/docs/X.md)```'
+    );
+  });
+
   it('leaves links inside a fence opened on the list marker line', () => {
     const markdown = '- ~~~md\n  [guide](docs/GUIDE.md)\n  ~~~';
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
@@ -479,6 +488,16 @@ describe('extractChangelogSection', () => {
     // The tab is 4 columns against a 2-column item: the fence opens and is
     // closed at the item's content indentation.
     assert.match(section, / {2}~~~$/);
+  });
+
+  it('reads a fence opened after a tab-indented list marker', () => {
+    const markdown = '-\t~~~md\n    [guide](docs/GUIDE.md)\n    ~~~\n\n[after](docs/AFTER.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    const out = notes.absolutiseLinks(markdown, linkOptions);
+    // The marker's tab puts the item content at column 4: the fence covers the
+    // example, and the link after it is still rewritten.
+    assert.match(out, /\[guide\]\(docs\/GUIDE\.md\)/);
+    assert.match(out, /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/AFTER\.md/);
   });
 
   it('ends the section at a level-two Setext heading', () => {
@@ -1151,6 +1170,11 @@ describe('compileReleaseNotes', () => {
     assert.match(out.body, /### Fixed/);
     assert.match(out.body, /- Item 0$/m);
     assert.match(out.body, /- One fix\./);
+    // The compare line survives condensation even when the footer is appended.
+    assert.match(
+      out.body,
+      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/v1\.0\.0\.\.\.v2\.0\.0/
+    );
     assert.match(
       out.body,
       /Full changelog: https:\/\/github\.com\/o\/r\/blob\/v2\.0\.0\/CHANGELOG\.md/
@@ -1235,6 +1259,16 @@ describe('compileReleaseNotes', () => {
     assert.match(out.body, /^ {2}- Nested item$/m);
     assert.doesNotMatch(out.body, /Indented heading/);
     assert.doesNotMatch(out.body, /Indented code item/);
+  });
+
+  it('keeps a heading nested in a list item under it when condensing', () => {
+    const out = notes.condenseReleaseNotes(
+      ['## v2.0.0', '', '- Migration', '  ### Optional steps'].join('\n'),
+      { maxLength: notes.GITHUB_RELEASE_BODY_LIMIT, fullChangelogUrl: '', compareLink: '' }
+    );
+    assert.match(out, /^- Migration$/m);
+    // The heading stays indented under the item instead of becoming top-level.
+    assert.match(out, /^ {2}### Optional steps$/m);
   });
 
   it('keeps ordered list items when condensing', () => {

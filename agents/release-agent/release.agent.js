@@ -1438,7 +1438,12 @@ async function releasePhase2(options = {}) {
       remote,
     });
     if (result.drift.drifted) {
-      throw new Error(`${result.drift.message} ${result.drift.resolution}`);
+      // The unvalidated recovered merge is named too: a sync cycle alone would
+      // not fix a merge that is not this promotion.
+      throw new Error(
+        `${result.drift.message} ${result.drift.resolution}` +
+          (promotionInvalid ? ` ${promotionInvalid}` : '')
+      );
     }
     // Even with no drift, an unvalidated recovered merge is never tagged.
     if (promotionInvalid) {
@@ -1561,10 +1566,13 @@ async function releasePhase2(options = {}) {
         typeof gh.getMergeQueueMethod === 'function'
           ? gh.getMergeQueueMethod(productionBranch, { cwd: repoRoot })
           : '';
-      if (queueMethod && queueMethod.toUpperCase() !== 'MERGE') {
+      if (queueMethod) {
+        // With a merge queue, `gh pr merge` only enqueues and returns; the queue
+        // merges later, and the agent cannot verify the commit it produces.
         throw new Error(
-          `The ${productionBranch} merge queue applies ${queueMethod.toLowerCase()} merges, ` +
-            'but the production promotion must be a merge commit; reconfigure the queue first.'
+          `The ${productionBranch} branch uses a merge queue (${queueMethod.toLowerCase()}); ` +
+            'the release agent cannot verify the merge commit it would produce. Merge the ' +
+            'promotion PR through the queue, then re-run Phase 2 with productionPrNumber.'
         );
       }
     }
@@ -2095,10 +2103,21 @@ async function releasePhase2(options = {}) {
               'published it); refusing to overwrite it.'
           );
         }
+        // Resolve Latest before the final draft read: that lookup is another
+        // chance for the release to change.
+        const latest = isOlderThanLatest() ? false : undefined;
+        // Another operator may have published it since the first read: never
+        // overwrite a published release with this draft's notes.
+        const currentRelease = gh.getRelease(result.tag.name, { cwd: repoRoot });
+        if (!currentRelease || !currentRelease.isDraft) {
+          throw new Error(
+            `Release ${result.tag.name} is no longer a draft; refusing to overwrite it.`
+          );
+        }
         const published = gh.publishRelease(result.tag.name, {
           body: result.releaseNotes.body,
           prerelease,
-          latest: isOlderThanLatest() ? false : undefined,
+          latest,
           // Constrain any recreated tag to the checked commit.
           target: mergeSha,
           cwd: repoRoot,

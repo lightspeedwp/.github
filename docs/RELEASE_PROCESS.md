@@ -31,8 +31,8 @@ Related files:
 ## Branch flow
 
 1. Work on `develop`.
-2. When ready, run the release agent (default scope `patch`).
-3. Operator creates and checks out `release/vX.Y.Z` from `develop`; the agent then bumps `VERSION`, pushes the branch and opens a PR to the integration branch (`develop`).
+2. Operator creates and checks out `release/vX.Y.Z` from `develop`.
+3. Run the release agent (default scope `patch`); it bumps `VERSION`, pushes the branch and opens a PR to the integration branch (`develop`).
 4. The release manager moves `[Unreleased]` into the versioned `CHANGELOG.md` section (`## [X.Y.Z] - YYYY-MM-DD`) and recreates an empty `[Unreleased]` section in the same change, in that PR or a follow-up on `develop`; the versioned section must exist on `develop` before Phase 2 runs. Update the link definitions too: `[Unreleased]` now compares the new version to `HEAD`, and the new `[X.Y.Z]` entry compares from the preceding tag (for example `[0.7.0]`).
 5. Merge the PR to `develop` after gates are green (Phase 1).
 6. Phase 2 merges `develop` → `main` with a merge commit, tags that production merge commit `vX.Y.Z`, and publishes the GitHub Release with the version's changelog section and a compare link.

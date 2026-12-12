@@ -107,4 +107,34 @@ describe('remoteParts', () => {
       });
     }
   });
+
+  it('returns null for an unparseable remote URL', () => {
+    assert.equal(parse('not-a-url'), null);
+  });
+
+  it('reads the push URL, not the fetch URL', () => {
+    try {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/fetch'],
+        {
+          env: process.env,
+        }
+      );
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'git@github.com:o/push.git'],
+        { env: process.env }
+      );
+      const parts = gh.remoteParts('origin', dir);
+      assert.equal(parts.repo, 'push');
+      assert.equal(parts.ssh, true);
+    } finally {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+    }
+  });
 });

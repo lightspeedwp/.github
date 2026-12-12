@@ -18,12 +18,17 @@ const gitOps = require('../gitOps.cjs');
 let tmp;
 let ghLog;
 const originalPath = process.env.PATH;
-const originalGitConfig = {
-  global: process.env.GIT_CONFIG_GLOBAL,
-  nosystem: process.env.GIT_CONFIG_NOSYSTEM,
-};
+const originalGitEnv = {};
 
 before(() => {
+  // Clear the whole GIT_* namespace: an inherited GIT_DIR or GIT_WORK_TREE
+  // would redirect the fixture's git commands into the caller's repository.
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('GIT_')) {
+      originalGitEnv[key] = process.env[key];
+      delete process.env[key];
+    }
+  }
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'helpers-'));
@@ -49,10 +54,9 @@ esac
 after(() => {
   process.env.PATH = originalPath;
   delete process.env.GH_LOG;
-  if (originalGitConfig.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
-  else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
-  if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
-  else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
+  delete process.env.GIT_CONFIG_GLOBAL;
+  delete process.env.GIT_CONFIG_NOSYSTEM;
+  Object.assign(process.env, originalGitEnv);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
