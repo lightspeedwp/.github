@@ -210,7 +210,8 @@ function remoteParts(remote, cwd) {
       cwd,
       encoding: 'utf8',
     }).trim();
-    const ssh = /^(ssh:\/\/|[^@/]+@[^:/]+:)/i.test(url);
+    // scp-style needs no user name (host:path); a URL scheme is not scp-style.
+    const ssh = /^(ssh:\/\/|(?:[^@/]+@)?[^:/]+:(?!\/\/))/i.test(url);
     // Covers https, git@host:owner/repo, ssh://host:port/owner/repo and GHES hosts.
     const match = url.match(
       /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
@@ -999,6 +1000,7 @@ module.exports = {
   executeGhSafe,
   resolveBaseBranch,
   originRepo,
+  remoteParts,
   createPullRequest,
   mergePullRequest,
   getPullRequestState,

@@ -451,11 +451,14 @@ describe('extractChangelogSection', () => {
       '<!--',
       '```',
       '-->',
+      '- After the comment.',
       '## [1.0.0] - 2026-08-24',
       '- Old notes.',
     ].join('\n');
     const section = notes.extractChangelogSection(changelog, '1.1.0');
     assert.match(section, /Real notes/);
+    // The commented fence does not swallow what follows the comment.
+    assert.match(section, /After the comment/);
     assert.doesNotMatch(section, /Old notes/);
   });
 
@@ -898,6 +901,11 @@ describe('absolutiseLinks', () => {
     assert.equal(
       notes.absolutiseLinks('[a](docs/a%20b.md)', options),
       '[a](https://github.com/o/r/blob/v1.2.3/docs/a%20b.md)'
+    );
+    // Balanced parentheses are part of the destination.
+    assert.equal(
+      notes.absolutiseLinks('[Guide](docs/Guide(v2).md)', options),
+      '[Guide](https://github.com/o/r/blob/v1.2.3/docs/Guide%28v2%29.md)'
     );
   });
 

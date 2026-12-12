@@ -78,23 +78,17 @@ before(() => {
     originalStubEnv[key] = process.env[key];
     delete process.env[key];
   }
-  // Ignore a developer's global Git settings (hooks, signing, aliases).
-  process.env.GIT_CONFIG_GLOBAL = os.devNull;
-  process.env.GIT_CONFIG_NOSYSTEM = '1';
-  // Command-scope settings (GIT_CONFIG_COUNT and its entries) override the isolation,
-  // and an inherited repository-local variable (GIT_DIR, ...) beats the fixture's cwd.
+  // Clear the WHOLE GIT_* namespace first: an inherited variable (GIT_DIR,
+  // GIT_CONFIG_COUNT, GIT_TEMPLATE_DIR, ...) redirects the fixture's git despite
+  // its cwd. Then pin global/system config to nothing.
   for (const key of Object.keys(process.env)) {
-    if (
-      key === 'GIT_CONFIG' ||
-      /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(key) ||
-      /^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|PREFIX|NAMESPACE)$/.test(
-        key
-      )
-    ) {
+    if (key.startsWith('GIT_')) {
       savedCommandConfig[key] = process.env[key];
       delete process.env[key];
     }
   }
+  process.env.GIT_CONFIG_GLOBAL = os.devNull;
+  process.env.GIT_CONFIG_NOSYSTEM = '1';
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-phase2-'));
   fs.mkdirSync(path.join(tmp, 'bin'));
   ghLog = path.join(tmp, 'gh.log');

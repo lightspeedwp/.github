@@ -507,34 +507,53 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
       return git.executeGit(
         // --no-commit-id: no oid line per commit (they differ after a rebase, and
         // would be 64 hex in a SHA-256 repository).
-        ['--no-replace-objects', 'diff-tree', '--stdin', '--no-commit-id', '-p', '--no-renames'],
+        // --binary: a binary edit has no +/- lines, so its payload must be in the output.
+        [
+          '--no-replace-objects',
+          'diff-tree',
+          '--stdin',
+          '--no-commit-id',
+          '-p',
+          '--binary',
+          '--no-renames',
+        ],
         repoRoot,
-        { input: `${oids.join('\n')}\n`, maxBuffer: 64 * 1024 * 1024 }
+        // Base85 binary payloads are ~1.25x their content.
+        { input: `${oids.join('\n')}\n`, maxBuffer: 128 * 1024 * 1024 }
       );
     } catch {
       return null;
     }
   };
-  // Compare only the file headers and the changed lines: a clean rebase onto a
-  // moved base changes the surrounding context lines and the hunk positions, not
-  // the edits themselves. File headers keep the file identity. Deliberately lenient:
-  // two patches that differ only in context or mode compare equal, which is the
-  // right trade for metadata-gated evidence.
-  const normalise = (text) =>
-    text
-      .split('\n')
-      .filter(
-        (line) =>
-          line.startsWith('diff --git ') ||
-          line.startsWith('new file mode ') ||
-          line.startsWith('deleted file mode ') ||
-          line.startsWith('rename ') ||
-          line.startsWith('Binary files ') ||
-          line.startsWith('+') ||
-          line.startsWith('-')
-      )
-      .join('\n')
-      .trim();
+  // Compare only the file headers, the changed lines and the binary payloads: a
+  // clean rebase onto a moved base changes the surrounding context lines and the
+  // hunk positions, not the edits themselves. File headers keep the file identity.
+  // Deliberately lenient: two patches that differ only in context or mode compare
+  // equal, which is the right trade for metadata-gated evidence.
+  const normalise = (text) => {
+    const kept = [];
+    let binary = false;
+    for (const line of text.split('\n')) {
+      if (line.startsWith('diff --git ')) {
+        binary = false;
+        kept.push(line);
+      } else if (line === 'GIT binary patch') {
+        binary = true;
+        kept.push(line);
+      } else if (binary) {
+        kept.push(line);
+      } else if (
+        line.startsWith('new file mode ') ||
+        line.startsWith('deleted file mode ') ||
+        line.startsWith('rename ') ||
+        line.startsWith('+') ||
+        line.startsWith('-')
+      ) {
+        kept.push(line);
+      }
+    }
+    return kept.join('\n').trim();
+  };
   const seen = patches(chain.map((entry) => entry.oid));
   const wanted = patches(expected.map((commit) => commit.oid));
   if (!seen || !wanted) {

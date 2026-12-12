@@ -18,26 +18,14 @@ const release = require('../../release.agent.js');
 // whole test and put the environment back afterwards (afterEach, so a failing fixture setup
 // cannot leak it). Global and system config stay isolated.
 function isolateGitConfig() {
+  // Clear the WHOLE GIT_* namespace (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE,
+  // GIT_CONFIG*, GIT_TEMPLATE_DIR, GIT_CEILING_DIRECTORIES, GIT_SSH_COMMAND, ...):
+  // it applies to every git call, including the verifier's, which inherits
+  // process.env, and a list of individual names kept needing one more entry.
+  // Global and system config are then pinned to nothing.
   const saved = {};
   for (const key of Object.keys(process.env)) {
-    if (
-      key === 'GIT_CONFIG' ||
-      key === 'GIT_DIR' ||
-      key === 'GIT_WORK_TREE' ||
-      key === 'GIT_INDEX_FILE' ||
-      key === 'GIT_COMMON_DIR' ||
-      key === 'GIT_OBJECT_DIRECTORY' ||
-      key === 'GIT_ALTERNATE_OBJECT_DIRECTORIES' ||
-      key === 'GIT_PREFIX' ||
-      key === 'GIT_NAMESPACE' ||
-      key === 'GIT_CONFIG_GLOBAL' ||
-      key === 'GIT_CONFIG_SYSTEM' ||
-      key === 'GIT_CONFIG_NOSYSTEM' ||
-      key === 'GIT_CONFIG_PARAMETERS' ||
-      key === 'GIT_CONFIG_COUNT' ||
-      key.startsWith('GIT_CONFIG_KEY_') ||
-      key.startsWith('GIT_CONFIG_VALUE_')
-    ) {
+    if (key.startsWith('GIT_')) {
       saved[key] = process.env[key];
       delete process.env[key];
     }
@@ -83,6 +71,8 @@ function makeRepo() {
     GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
   });
   fs.writeFileSync(path.join(dir, 'two.txt'), 'two\n');
+  // A binary edit has no +/- lines: it exercises the payload comparison too.
+  fs.writeFileSync(path.join(dir, 'bin.dat'), Buffer.from([0, 1, 2, 255]));
   git(['add', '-A']);
   git(['commit', '-qm', 'two', '--date', '2026-01-02T00:00:00Z'], {
     GIT_AUTHOR_DATE: '2026-01-02T00:00:00Z',
@@ -136,6 +126,22 @@ describe('rebasedBaseRevision', () => {
     const { dir, git, commits, tip } = makeRepo();
     try {
       fs.writeFileSync(path.join(dir, 'extra.txt'), 'extra\n');
+      git(['add', '-A']);
+      git(['commit', '-q', '--amend', '-m', 'two']);
+      const amended = git(['rev-parse', 'pr']);
+      assert.notEqual(amended, tip);
+      assert.equal(release.rebasedBaseRevision(gitOps, commits, amended, dir), null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects the chain when only a binary edit differs', () => {
+    const { dir, git, commits, tip } = makeRepo();
+    try {
+      // Same text, same metadata, different binary payload: only the binary
+      // comparison can see this.
+      fs.writeFileSync(path.join(dir, 'bin.dat'), Buffer.from([0, 1, 2, 254]));
       git(['add', '-A']);
       git(['commit', '-q', '--amend', '-m', 'two']);
       const amended = git(['rev-parse', 'pr']);
