@@ -457,6 +457,15 @@ describe('extractChangelogSection', () => {
     );
   });
 
+  it('keeps the image marker when the scan advances past a non-link bracket', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    // The image resumes at `!`, so it is still an image (raw URL), not a link.
+    assert.equal(
+      notes.absolutiseLinks('See [draft] and ![Diagram](docs/diagram.png)', linkOptions),
+      'See [draft] and ![Diagram](https://github.com/o/r/raw/v1.2.3/docs/diagram.png)'
+    );
+  });
+
   it('rewrites a link whose label contains a code span', () => {
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
     assert.equal(
@@ -465,6 +474,16 @@ describe('extractChangelogSection', () => {
     );
     // A standalone code span stays literal.
     assert.equal(notes.absolutiseLinks('`[x](docs/X.md)`', linkOptions), '`[x](docs/X.md)`');
+  });
+
+  it('rewrites a link after a non-link bracket before its code span', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    // `[draft]` is not a link: the scan must continue to the next bracket
+    // instead of splitting the real link at the backtick in its label.
+    assert.equal(
+      notes.absolutiseLinks('See [draft] then [Run `setup`](docs/GUIDE.md).', linkOptions),
+      'See [draft] then [Run `setup`](https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md).'
+    );
   });
 
   it('does not close a code span on a longer backtick run', () => {
@@ -480,6 +499,22 @@ describe('extractChangelogSection', () => {
     const markdown = '- ~~~md\n  [guide](docs/GUIDE.md)\n  ~~~';
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
     assert.equal(notes.absolutiseLinks(markdown, linkOptions), markdown);
+  });
+
+  it('keeps links inside a quoted fence literal', () => {
+    const markdown = '> ~~~md\n> [guide](docs/GUIDE.md)\n> ~~~\n\n[after](docs/AFTER.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    const out = notes.absolutiseLinks(markdown, linkOptions);
+    assert.match(out, /\[guide\]\(docs\/GUIDE\.md\)/);
+    assert.match(out, /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/AFTER\.md/);
+  });
+
+  it('still rewrites links in quoted prose', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.match(
+      notes.absolutiseLinks('> see [guide](docs/GUIDE.md)', linkOptions),
+      /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
   });
 
   it('leaves links in indented code literal', () => {
@@ -1071,6 +1106,51 @@ describe('absolutiseLinks', () => {
     assert.match(section, /- A fix\./);
   });
 
+  it('does not replace a prose line that parses as a definition', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '[g]: https://example.com/global',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- See [g].',
+      '',
+      'Example:',
+      '[g]: docs/LITERAL.md',
+      '',
+      '[g]: https://example.com/local',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    // `[g]: docs/LITERAL.md` continues the `Example:` paragraph: it is text,
+    // so the real duplicate is the definition that gets replaced.
+    assert.match(section, /\[g\]: https:\/\/example\.com\/global/);
+    assert.match(section, /\[g\]: docs\/LITERAL\.md/);
+    assert.doesNotMatch(section, /example\.com\/local/);
+  });
+
+  it('keeps a wrapped definition whose destination line carries a title', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '[g]: https://example.com/global',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- See [g].',
+      '',
+      '[g]:',
+      'https://example.com/local "Local title"',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    // The wrapped line is a destination plus title: the local definition is
+    // recognised and replaced by the global one.
+    assert.match(section, /\[g\]: https:\/\/example\.com\/global/);
+    assert.doesNotMatch(section, /example\.com\/local/);
+  });
+
   it('replaces a duplicate definition with a wrapped destination and title', () => {
     const text = [
       '# Changelog',
@@ -1295,6 +1375,23 @@ describe('compileReleaseNotes', () => {
     assert.match(out, /### Added/);
   });
 
+  it('drops definitions that do not fit instead of failing the release', () => {
+    const definitions = Array.from(
+      { length: 10 },
+      (_, i) => `[d${i}]: https://example.com/${'x'.repeat(40)}/${i}`
+    );
+    const entries = Array.from({ length: 10 }, (_, i) => `- Item ${i} [d${i}]`);
+    const body = [...entries, '', ...definitions].join('\n');
+    // The definitions alone exceed the limit: the release keeps what fits.
+    const out = notes.condenseReleaseNotes(body, {
+      maxLength: 300,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.ok(out.length <= 300, `length ${out.length}`);
+    assert.match(out, /Notes truncated/);
+  });
+
   it('condenses oversized notes to headings, item titles and a full changelog link', () => {
     // Each entry has a wrapped continuation line, so condensing keeps every
     // heading and item title well under the limit.
@@ -1428,14 +1525,28 @@ describe('compileReleaseNotes', () => {
     assert.match(out, /2\. y/);
   });
 
-  it('keeps an ordered list that follows a block quote', () => {
+  it('keeps an ordered list that follows a block quote after a blank line', () => {
+    const out = notes.condenseReleaseNotes(
+      ['## v2.0.0', '', '> quote', '', '3) three'].join('\n'),
+      {
+        maxLength: notes.GITHUB_RELEASE_BODY_LIMIT,
+        fullChangelogUrl: '',
+        compareLink: '',
+      }
+    );
+    // The blank line ends the quote's paragraph: `3)` starts a list.
+    assert.match(out, /3\) three/);
+  });
+
+  it('does not turn a lazy block-quote continuation into an item', () => {
     const out = notes.condenseReleaseNotes(['## v2.0.0', '', '> quote', '3) three'].join('\n'), {
       maxLength: notes.GITHUB_RELEASE_BODY_LIMIT,
       fullChangelogUrl: '',
       compareLink: '',
     });
-    // The quote is its own container: `3)` starts a list at the top level.
-    assert.match(out, /3\) three/);
+    // Without a blank line `3) three` continues the quoted paragraph, and an
+    // ordered marker other than 1. cannot interrupt a paragraph.
+    assert.doesNotMatch(out, /3\) three/);
   });
 
   it('does not keep a paragraph continuation as an item when condensing', () => {

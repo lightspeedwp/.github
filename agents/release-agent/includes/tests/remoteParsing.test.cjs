@@ -118,7 +118,14 @@ describe('remoteParts', () => {
   });
 
   it('treats ssh.github.com as github.com when comparing fetch and push', () => {
+    // A stub `ssh -G` keeps the test independent of the developer's ssh config,
+    // which could rewrite ssh.github.com.
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ssh-bin-'));
+    fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname $2"\n');
+    fs.chmodSync(path.join(bin, 'ssh'), 0o755);
+    const originalPath = process.env.PATH;
     try {
+      process.env.PATH = `${bin}${path.delimiter}${originalPath}`;
       execFileSync(
         'git',
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
@@ -132,6 +139,8 @@ describe('remoteParts', () => {
       // The SSH transport endpoint is the same repository, not another host.
       assert.equal(gh.remoteRepo('origin', dir), 'o/r');
     } finally {
+      process.env.PATH = originalPath;
+      fs.rmSync(bin, { recursive: true, force: true });
       // Unset the override so later tests see the fetch URL again.
       execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
         env: process.env,
@@ -170,6 +179,72 @@ describe('remoteParts', () => {
 
   it('returns null for an unparseable remote URL', () => {
     assert.equal(parse('not-a-url'), null);
+  });
+
+  it('ignores a trailing slash on a pasted URL', () => {
+    // A URL copied from a browser or a web page names the same repository.
+    assert.equal(parse('https://github.com/o/r/').repo, 'r');
+    assert.equal(parse('https://github.com/o/r.git/').repo, 'r');
+    assert.equal(parse('git@github.com:o/r.git/').repo, 'r');
+  });
+
+  it('does not treat a relative path as a remote', () => {
+    // git reads mirrors/team/project.git as a local directory: no host exists.
+    assert.equal(parse('mirrors/team/project.git'), null);
+    assert.equal(parse('/srv/mirrors/team/project.git'), null);
+  });
+
+  it('does not echo a push URL in an identity error', () => {
+    try {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--add', '--push', 'origin', 'https://secret-token@'],
+        { env: process.env }
+      );
+      // A URL can embed credentials, and the message reaches logs: refuse
+      // without repeating it.
+      assert.throws(
+        () => gh.remoteRepo('origin', dir),
+        (error) => /cannot be identified/.test(error.message) && !/secret-token/.test(error.message)
+      );
+    } finally {
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
+  it('does not echo a fetch URL in an identity error', () => {
+    try {
+      execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', 'https://secret-token@'], {
+        env: process.env,
+      });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      assert.throws(
+        () => gh.remoteRepo('origin', dir),
+        (error) =>
+          /fetches from a URL that cannot be identified/.test(error.message) &&
+          !/secret-token/.test(error.message)
+      );
+    } finally {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
   });
 
   it('refuses an unidentifiable fetch URL when the push URL is known', () => {

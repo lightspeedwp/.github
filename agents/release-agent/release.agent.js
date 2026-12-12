@@ -337,6 +337,17 @@ function classifyCheck(check = {}) {
 }
 
 /**
+ * Whether one CI check actually succeeded. A skipped or neutral check did not
+ * run, so it cannot satisfy an explicitly required check name.
+ * @param {Object} check - CheckRun ({ status, conclusion }) or StatusContext ({ state })
+ * @returns {boolean}
+ */
+function isSuccessfulCheck(check = {}) {
+  if (check.state) return String(check.state).toUpperCase() === 'SUCCESS';
+  return String(check.conclusion || '').toUpperCase() === 'SUCCESS';
+}
+
+/**
  * Checks every release must report as completed and successful on the
  * integration head, in addition to the ones it already reports there.
  * Maintainers set these for their repository; empty means none extra.
@@ -425,6 +436,19 @@ function decidePhase2Readiness({
     }
     if (head.missing.length) {
       errors.push(`Expected CI checks are missing on the ${label}: ${head.missing.join(', ')}.`);
+    }
+    // A name that only reported SKIPPED or NEUTRAL did not run: an explicitly
+    // required check must succeed. Checks merely expected because the head
+    // reported them keep the repository's own policy.
+    const requiredSeen = new Set(requiredChecks);
+    const notSuccessful = source
+      .filter((check) => requiredSeen.has(check.name || check.context))
+      .filter((check) => classifyCheck(check) === 'pass' && !isSuccessfulCheck(check))
+      .map((check) => check.name || check.context);
+    if (notSuccessful.length) {
+      errors.push(
+        `Required CI checks did not succeed on the ${label}: ${notSuccessful.join(', ')}.`
+      );
     }
   }
 
@@ -526,10 +550,12 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
       return null;
     }
   };
-  // Compare only the file headers, the changed lines and the binary payloads: a
-  // clean rebase onto a moved base changes the surrounding context lines and the
-  // hunk positions, not the edits themselves. File headers keep the file identity.
-  // Deliberately lenient: two patches that differ only in context or mode compare
+  // Compare only the file headers, the changed lines, the mode records and the
+  // binary payloads: a clean rebase onto a moved base changes the surrounding
+  // context lines and the hunk positions, not the edits themselves. File
+  // headers keep the file identity, and a mode change is an edit (a replay
+  // changing the mode the other way must not compare equal).
+  // Deliberately lenient: two patches that differ only in context compare
   // equal, which is the right trade for metadata-gated evidence.
   const normalise = (text) => {
     const kept = [];
@@ -549,6 +575,8 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
       } else if (
         line.startsWith('new file mode ') ||
         line.startsWith('deleted file mode ') ||
+        line.startsWith('old mode ') ||
+        line.startsWith('new mode ') ||
         line.startsWith('rename ') ||
         line.startsWith('+') ||
         line.startsWith('-')
@@ -877,6 +905,28 @@ function compareSemVer(a, b) {
 }
 
 /**
+ * Commit a local tag points at, or null when there is no such tag.
+ * @param {Object} git - gitOps (or a stub)
+ * @param {string} tag
+ * @param {string} repoRoot
+ * @returns {string|null}
+ * @throws {Error} When the tag exists but does not point at a commit
+ */
+function readLocalTagCommit(git, tag, repoRoot) {
+  if (!git.tagExists(tag, repoRoot)) return null;
+  try {
+    return git.revParse(`refs/tags/${tag}`, repoRoot);
+  } catch (error) {
+    throw new Error(
+      `The local tag ${tag} does not point at a commit; delete it before releasing.`,
+      {
+        cause: error,
+      }
+    );
+  }
+}
+
+/**
  * True when ancestor is contained in descendant.
  * @param {Object} git - gitOps (or a stub)
  * @param {string} ancestor
@@ -910,10 +960,17 @@ function isAncestor(git, ancestor, descendant, repoRoot) {
  * @throws {Error} When a remote tag cannot be verified because the clone is shallow
  */
 function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
+  // A maintenance release (v1.9.1 after v2.0.0) must not use the newer tag as
+  // its previous release: the compare link would run backwards. Only tags
+  // below the release being cut qualify.
+  const releaseVersion = /^v?\d+\.\d+\.\d+/.test(excludeTag || '') ? excludeTag : '';
   const versionLike = (tag) => {
     if (!tag || tag === excludeTag) return false;
     // The whole tag must be SemVer: a suffix marker is not a release tag.
-    return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(tag.replace(/^v/i, ''));
+    if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(tag.replace(/^v/i, ''))) {
+      return false;
+    }
+    return !releaseVersion || compareSemVer(tag, releaseVersion) < 0;
   };
   const localTag = () => {
     try {
@@ -1112,6 +1169,21 @@ async function releasePhase2(options = {}) {
         );
       }
     }
+    // gh fills {owner}/{repo} from its selected repository: if that repository
+    // is the same owner/name on another host, the preflight reads would check a
+    // different repository than the one released. Refuse unless the hosts agree.
+    if (gitRepo && !process.env.GH_REPO && typeof gh.ghDefaultHost === 'function') {
+      const gitIdentity =
+        typeof gh.remoteIdentity === 'function' ? gh.remoteIdentity(remote, repoRoot) : null;
+      const gitHost = gitIdentity ? gitIdentity.split('/')[0] : '';
+      const ghHost = gh.ghDefaultHost(repoRoot);
+      if (gitHost && ghHost && gitHost.toLowerCase() !== ghHost.toLowerCase()) {
+        throw new Error(
+          `The '${remote}' remote is ${gitIdentity} but the GitHub CLI's default repository is ` +
+            `on ${ghHost}; use the same repository host for git and gh.`
+        );
+      }
+    }
     // With GH_REPO unset the CLI resolves origin, and the gh helpers bind their
     // API calls to origin's host: a release remote on another host would push
     // the tag to one repository while gh reads another.
@@ -1132,10 +1204,10 @@ async function releasePhase2(options = {}) {
 
     // Only PRs whose head is the configured integration repository are used.
     // When the remote identity is unknown (e.g. a local path remote), the
-    // GitHub CLI's repository is the identity to compare against, so a fork PR
-    // is still refused; with neither known there is nothing to compare.
+    // GitHub CLI's resolved repository is the identity to compare against, so a
+    // fork PR is still refused; with neither known there is nothing to compare.
     const integrationRepo = gitRepo ? gitRepo.toLowerCase() : '';
-    const expectedHeadRepo = integrationRepo || (cliRepo ? cliRepo.toLowerCase() : '');
+    const expectedHeadRepo = integrationRepo || (cliIdentity ? cliIdentity.toLowerCase() : '');
     const inIntegrationRepo = (pull) => {
       if (!expectedHeadRepo) return true;
       const head =
@@ -1590,9 +1662,7 @@ async function releasePhase2(options = {}) {
     // A tag that already exists cannot point at the merge commit this run will
     // create: refuse before the production PR is planned or opened, in preview
     // and live runs alike. The final tag decision handles recovered merges.
-    const preMergeLocalTag = git.tagExists(result.tag, repoRoot)
-      ? git.revParse(`refs/tags/${result.tag}`, repoRoot)
-      : null;
+    const preMergeLocalTag = readLocalTagCommit(git, result.tag, repoRoot);
     const preMergeRemote = git.remoteTagInfo(result.tag, remote, repoRoot);
     const preMergeRemoteTag = preMergeRemote
       ? preMergeRemote.commit || preMergeRemote.object
@@ -1635,10 +1705,16 @@ async function releasePhase2(options = {}) {
       if (queueMethod) {
         // With a merge queue, `gh pr merge` only enqueues and returns; the queue
         // merges later, and the agent cannot verify the commit it produces.
+        // A squash or rebase queue lands the changes without the merge commit
+        // the retry requires, so only a merge-commit queue is offered.
+        const method = String(queueMethod).toUpperCase();
         throw new Error(
-          `The ${productionBranch} branch uses a merge queue (${queueMethod.toLowerCase()}); ` +
-            'the release agent cannot verify the merge commit it would produce. Merge the ' +
-            'promotion PR through the queue, then re-run Phase 2 with productionPrNumber.'
+          `The ${productionBranch} branch uses a merge queue (${method.toLowerCase()}); ` +
+            'the release agent cannot verify the merge commit it would produce. ' +
+            (method === 'MERGE'
+              ? 'Merge the promotion PR through the queue, then re-run Phase 2 with productionPrNumber.'
+              : 'The queue does not produce a merge commit; change the queue method to a merge ' +
+                'commit or use an approved merge-commit path, then re-run Phase 2.')
         );
       }
     }
@@ -1968,9 +2044,7 @@ async function releasePhase2(options = {}) {
     // 6. Annotated tag on the production merge commit; an existing tag is never moved
     let noPromotionPath = false;
     step(`Create annotated tag ${result.tag}`);
-    const localTagCommit = git.tagExists(result.tag, repoRoot)
-      ? git.revParse(`refs/tags/${result.tag}`, repoRoot)
-      : null;
+    const localTagCommit = readLocalTagCommit(git, result.tag, repoRoot);
     // The remote's peeled target and annotation status decide reuse or refusal.
     const remoteTag = git.remoteTagInfo(result.tag, remote, repoRoot);
     if (remoteTag && !remoteTag.commit) {
@@ -2175,7 +2249,7 @@ async function releasePhase2(options = {}) {
         // would make an unchecked release public. The preview refuses alike.
         throw new Error(
           `Release ${result.tag.name} is a draft and no production promotion verifies it; ` +
-            'pass productionPrNumber or publish it manually.'
+            'pass productionPrNumber for the verified production promotion.'
         );
       }
       if (dryRun) {
@@ -2330,12 +2404,21 @@ async function releasePhase2(options = {}) {
     const summary = [];
     const unverifiedPublication =
       result.release && result.release.published && result.release.verified === false;
+    // An existing published release that was only verified is not "released"
+    // by this run: automation reads the first line, so it must be accurate.
+    const unchangedRelease =
+      result.release &&
+      result.release.existing &&
+      !result.release.published &&
+      !result.release.draft;
     summary.push(
       dryRun
         ? 'Dry run: nothing was merged, tagged or released.'
         : unverifiedPublication
           ? `Un-drafted ${result.tag.name}, but its publication could not be verified.`
-          : `Released ${result.tag.name}.`
+          : unchangedRelease
+            ? `Verified ${result.tag.name}: its release already existed and was left unchanged.`
+            : `Released ${result.tag.name}.`
     );
     if (result.releaseNotes.condensed) {
       summary.push(
@@ -2346,14 +2429,6 @@ async function releasePhase2(options = {}) {
     }
     if (result.tag.existing) {
       summary.push(`Tag ${result.tag.name} already existed and was not moved.`);
-    }
-    if (
-      result.release &&
-      result.release.existing &&
-      !result.release.published &&
-      !result.release.draft
-    ) {
-      summary.push(`Release ${result.tag.name} already existed and was left unchanged.`);
     }
     if (result.release && result.release.published && result.release.verified) {
       summary.push(`Draft release ${result.tag.name} was published.`);

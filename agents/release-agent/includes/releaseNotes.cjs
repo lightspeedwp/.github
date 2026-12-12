@@ -287,6 +287,15 @@ function dedentColumns(line, columns) {
 }
 
 /**
+ * Remove leading block quote markers from a line.
+ * @param {string} line
+ * @returns {string}
+ */
+function unquote(line) {
+  return line.replace(/^(?: {0,3}>[ \t]?)+/, '');
+}
+
+/**
  * Parse a Markdown list marker at the start of a line.
  * A list item's content starts after its marker and following whitespace (one
  * column when the marker is followed by five or more, which starts indented
@@ -323,6 +332,23 @@ function listMarker(line, baseColumn = 0, allowEmpty = false, inParagraph = fals
 }
 
 /**
+ * Whether quoted content starts a block rather than paragraph text. A quote
+ * line carrying paragraph text leaves a paragraph open inside the quote, so a
+ * following lazy line (`3) three`) continues it instead of starting a list.
+ * @param {string} text - The line's content after its quote markers
+ * @returns {boolean}
+ */
+function quoteStartsBlock(text) {
+  if (!text.trim()) return true;
+  return (
+    /^ {0,3}(?:#{1,6}(?:\s|$)|`{3,}|~{3,}|<!--|\[[^\]]+\]:)/.test(text) ||
+    /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(text) ||
+    // A list marker at the quote's start is a list, not a paragraph.
+    /^ {0,3}(?:[-*+]|\d+[.)])(?:[ \t]+|$)/.test(text)
+  );
+}
+
+/**
  * Scan Markdown lines with block context: open list items, a fence scoped to
  * the container it opened in, open HTML comments, and indented code. A fence
  * opened in a list item ends when the item ends (CommonMark), and a fence
@@ -344,12 +370,16 @@ function scanBlocks(text) {
     const leading = indentOf(line);
     if (fence) {
       paragraph = false;
-      if (!blank && leading < fence.container) {
-        // The enclosing list item ended: so did its fence.
+      // A fence opened inside a block quote ends with the quote; a blank line
+      // can still belong to it.
+      const quoteEnded = fence.quoted && !blank && !/^ {0,3}>/.test(line);
+      if (!blank && (leading < fence.container || quoteEnded)) {
+        // The enclosing list item or block quote ended: so did its fence.
         fence = null;
       } else {
         // Inside a fence everything is literal, comment markers included.
-        fence = nextFence(fence, dedentColumns(line, fence.container));
+        const content = dedentColumns(line, fence.container);
+        fence = nextFence(fence, fence.quoted ? unquote(content) : content);
         scanned.push({
           line,
           fenced: true,
@@ -426,9 +456,13 @@ function scanBlocks(text) {
     // an open comment is comment text.
     const fenceLine =
       itemContentStart !== null ? line.slice(itemContentStart) : dedentColumns(line, container);
-    const opener = inComment || code ? null : nextFence(null, fenceLine);
+    // A fence can sit inside a block quote (`> ~~~`): its markers are read
+    // from the quoted content, and the fence ends when the quote does.
+    const quotedFence = /^ {0,3}>/.test(fenceLine);
+    const opener =
+      inComment || code ? null : nextFence(null, quotedFence ? unquote(fenceLine) : fenceLine);
     if (opener) {
-      fence = { ...opener, container };
+      fence = { ...opener, container, quoted: quotedFence };
       paragraph = false;
       scanned.push({ line, fenced: true, nested: false, comment, lazy: false, item: false });
       continue;
@@ -450,10 +484,14 @@ function scanBlocks(text) {
     // Track whether a paragraph is open: code and block starts close it, a
     // list marker or any other text opens (or continues) one. An HTML comment
     // is a block of its own, so indented code may follow its end directly.
+    // A block quote line is judged by its content: `> text` keeps a paragraph
+    // open (lazy continuation), `>` or `> # heading` does not.
+    const quoted = line.match(/^ {0,3}(?:>[ \t]?)+/);
+    const quoteText = quoted ? line.slice(quoted[0].length) : null;
     const blockStart =
       /^ {0,3}#{1,6}(?:\s|$)/.test(line) ||
       /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) ||
-      /^ {0,3}>/.test(line) ||
+      (quoteText !== null && quoteStartsBlock(quoteText)) ||
       comment ||
       /^ {0,3}<!--/.test(line);
     paragraph = !blank && !code && !blockStart;
@@ -561,21 +599,17 @@ function withReferenceDefinitions(section, changelog) {
     if (mine === first) continue; // the section's own definition is the first one: leave it
     // The section repeats a label the full changelog already defined earlier with
     // another destination. Markdown resolves to the first, so publish that one,
-    // replacing exactly the parsed local definition (wrapped destination and title
-    // included) and never the block that follows it.
-    const lines = body.split('\n');
-    const scanned = scanBlocks(body).lines;
-    const at = scanned.findIndex((entry, index) => {
-      if (entry.fenced || entry.code) return false;
-      const parsed = parseDefinition(scanned, index);
-      // Labels match normalised, as the definition map does.
-      return parsed !== null && parsed.label === label;
-    });
-    if (at === -1) {
+    // replacing exactly the accepted local definition (its source span: wrapped
+    // destination and title included), never a prose line that merely parses as
+    // one and never the block that follows it. The body changes each time, so
+    // the spans are read again rather than reused.
+    const span = referenceDefinitionSpans(body).find((candidate) => candidate.label === label);
+    if (!span) {
       needed.push(first);
       continue;
     }
-    lines.splice(at, parseDefinition(scanned, at).length, first);
+    const lines = body.split('\n');
+    lines.splice(span.index, span.length, first);
     body = lines.join('\n');
   }
   return needed.length ? `${body}\n\n${needed.join('\n')}` : body;
@@ -598,10 +632,12 @@ function parseDefinition(lines, index) {
   if (!match) return null;
   const label = normaliseReferenceLabel(match[1]);
   let destination = match[2].trim();
+  let title = '';
   let length = 1;
   if (!destination) {
     // A wrapped definition puts the destination on the next line; it may even be
-    // unindented (CommonMark), but a block start is never a destination.
+    // unindented (CommonMark), but a block start is never a destination. A title
+    // may share that line: `docs/GUIDE.md "Upgrade guide"`.
     const next = lines[index + 1];
     if (next && !next.fenced && !next.code) {
       const text = next.line;
@@ -611,34 +647,35 @@ function parseDefinition(lines, index) {
         /^ {0,3}(?:[-_*]+|=+)\s*$/.test(text) ||
         /^ {0,3}(?:<!--|<\?|<![A-Z]|<!\[CDATA\[|<\/)/.test(text) ||
         /^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s|\[[^\]]+\]:|`{3,}|~{3,})/.test(text);
-      const wrappedIndented = /^\s+\S/.test(text) && !notDestination;
-      const wrappedBare = /^\S+\s*$/.test(text) && !notDestination;
-      if (wrappedIndented || wrappedBare) {
-        destination = text.trim();
+      const wrapped = text.match(/^\s*(<[^>]*>|\S+)(?:\s+("[^"]*"|'[^']*'|\([^()]*\)))?\s*$/);
+      if (wrapped && !notDestination) {
+        destination = wrapped[1];
+        if (wrapped[2]) title = wrapped[2];
         length += 1;
       }
     }
   }
-  let title = '';
-  const titleLine = lines[index + length];
-  if (titleLine && !titleLine.fenced && !titleLine.code && /^\s+["'(]/.test(titleLine.line)) {
-    title = titleLine.line.trim();
-    length += 1;
+  if (!title) {
+    const titleLine = lines[index + length];
+    if (titleLine && !titleLine.fenced && !titleLine.code && /^\s+["'(]/.test(titleLine.line)) {
+      title = titleLine.line.trim();
+      length += 1;
+    }
   }
   return { label, rawLabel: match[1], destination, title, length };
 }
 
 /**
- * Reference-link definitions in Markdown, ignoring fenced examples.
- * The first definition of a label wins.
+ * Accepted reference-link definitions with their source spans, in document
+ * order. A definition cannot interrupt a paragraph: only a block boundary
+ * starts one, so a prose line that merely parses as a definition is skipped.
  * @param {string} text
- * @returns {Map<string, string>}
+ * @returns {Array<{label: string, entry: string, index: number, length: number}>}
  */
-function referenceDefinitions(text) {
-  const definitions = new Map();
+function referenceDefinitionSpans(text) {
+  const spans = [];
   const lines = scanBlocks(text).lines;
-  // A definition cannot interrupt a paragraph: only a block boundary starts
-  // one. Headings and thematic breaks are boundaries; prose is not.
+  // Headings and thematic breaks are boundaries; prose is not.
   let atBlockStart = true;
   for (let index = 0; index < lines.length; index++) {
     const { line, fenced } = lines[index];
@@ -651,12 +688,32 @@ function referenceDefinitions(text) {
       atBlockStart = /^ {0,3}#{1,6}(\s|$)/.test(line) || /^ {0,3}([-*_])( *\1){2,} *$/.test(line);
       continue;
     }
-    const entry =
-      `[${parsed.rawLabel}]: ${parsed.destination}` + (parsed.title ? ` ${parsed.title}` : '');
-    if (parsed.destination && !definitions.has(parsed.label)) {
-      definitions.set(parsed.label, entry);
+    if (parsed.destination) {
+      spans.push({
+        label: parsed.label,
+        entry:
+          `[${parsed.rawLabel}]: ${parsed.destination}` + (parsed.title ? ` ${parsed.title}` : ''),
+        index,
+        length: parsed.length,
+      });
     }
     index += parsed.length - 1;
+  }
+  return spans;
+}
+
+/**
+ * Reference-link definitions in Markdown, ignoring fenced examples.
+ * The first definition of a label wins.
+ * @param {string} text
+ * @returns {Map<string, string>}
+ */
+function referenceDefinitions(text) {
+  const definitions = new Map();
+  for (const { label, entry } of referenceDefinitionSpans(text)) {
+    if (!definitions.has(label)) {
+      definitions.set(label, entry);
+    }
   }
   return definitions;
 }
@@ -904,8 +961,19 @@ function absolutiseLinks(markdown, options = {}) {
           cursor = linkPattern.lastIndex;
           continue;
         }
-        // Not a complete link: fall through, so a reference definition still
-        // reaches rewriteText with its leading bracket intact.
+        // Not a complete link: try the next bracket before the code span, so a
+        // link whose label contains one is still rewritten whole.
+        const nextOpen = line.indexOf('[', open + 1);
+        if (nextOpen !== -1 && (tick === -1 || nextOpen < tick)) {
+          // An image marker belongs to its bracket: resume at `!` so the next
+          // match still knows to emit a raw URL.
+          const resume = nextOpen > cursor && line[nextOpen - 1] === '!' ? nextOpen - 1 : nextOpen;
+          out += rewriteText(line.slice(cursor, resume));
+          cursor = resume;
+          continue;
+        }
+        // Otherwise fall through, so a reference definition still reaches
+        // rewriteText with its leading bracket intact.
       }
       if (tick === -1) {
         out += rewriteText(line.slice(cursor));
@@ -1140,22 +1208,50 @@ function condenseReleaseNotes(body, options = {}) {
   // Definitions used by retained entries stay with them (they are dropped above).
   const definitions = referenceDefinitions(body);
   const keptLabels = referenceLabels(items.join('\n'));
-  const keptDefinitions = [...keptLabels]
+  const labelDefinitions = [...keptLabels]
     .filter((label) => definitions.has(label))
-    .map((label) => definitions.get(label));
-  const tail = [compareLine, footer, ...keptDefinitions].filter(Boolean).join('\n\n');
-  const separator = tail ? '\n\n' : '';
+    .map((label) => ({ label, entry: definitions.get(label) }));
+  let keptDefinitions = labelDefinitions.map((definition) => definition.entry);
+  const reserved = [compareLine, footer].filter(Boolean).join('\n\n');
+  const reservedSeparator = reserved ? '\n\n' : '';
+  const definitionsCost = (entries) =>
+    entries.reduce((total, entry) => total + entry.length + 2, 0);
 
   const marker = '\n\n[Notes truncated: see the full changelog for every entry.]';
   let condensed = items.join('\n');
+  let tail = [reserved, ...keptDefinitions].filter(Boolean).join('\n\n');
+  let separator = tail ? '\n\n' : '';
   if (condensed.length + separator.length + tail.length > maxLength) {
+    // The compare link and footer are always kept. Definitions share the budget
+    // with the entries: labels whose definition does not fit stay readable
+    // text, and entries are then cut to what is left, so a changelog full of
+    // long definitions never fails the release by itself.
+    while (
+      keptDefinitions.length &&
+      marker.length +
+        reservedSeparator.length +
+        reserved.length +
+        definitionsCost(keptDefinitions) >
+        maxLength
+    ) {
+      keptDefinitions.pop();
+    }
+    tail = [reserved, ...keptDefinitions].filter(Boolean).join('\n\n');
+    separator = tail ? '\n\n' : '';
     if (marker.length + separator.length + tail.length > maxLength) {
       throw new Error(
-        `The compare link, changelog footer and reference definitions need ${marker.length + separator.length + tail.length} characters, more than the ${maxLength} limit.`
+        `The compare link and changelog footer need ${marker.length + separator.length + tail.length} characters, more than the ${maxLength} limit.`
       );
     }
     const budget = maxLength - separator.length - tail.length - marker.length;
     condensed = `${cutMarkdown(condensed, budget).trimEnd()}${marker}`;
+    // A definition whose entry was cut away goes too: it would be orphaned.
+    const surviving = referenceLabels(condensed);
+    keptDefinitions = keptDefinitions.filter((entry, index) =>
+      surviving.has(labelDefinitions[index].label)
+    );
+    tail = [reserved, ...keptDefinitions].filter(Boolean).join('\n\n');
+    separator = tail ? '\n\n' : '';
   }
   return `${condensed}${separator}${tail}`;
 }

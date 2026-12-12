@@ -159,6 +159,23 @@ describe('rebasedBaseRevision', () => {
     }
   });
 
+  it('rejects the chain when only a file mode differs', () => {
+    const { dir, git, commits, tip } = makeRepo();
+    try {
+      // Same text, same metadata, different mode: only the mode records can
+      // see this, and a mode flip must not pass as the original edit. The index
+      // is staged directly, so a filesystem without executable bits still does.
+      git(['update-index', '--chmod=+x', '--', 'one.txt']);
+      assert.match(git(['ls-files', '-s', 'one.txt']), /^100755 /);
+      git(['commit', '-q', '--amend', '--no-edit']);
+      const amended = git(['rev-parse', 'pr']);
+      assert.notEqual(amended, tip);
+      assert.equal(release.rebasedBaseRevision(gitOps, commits, amended, dir), null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('reports unreadable evidence instead of treating it as "not a rebase"', () => {
     const { dir, commits, tip } = makeRepo();
     try {

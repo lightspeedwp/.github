@@ -44,6 +44,21 @@ function errorReason(error) {
 }
 
 /**
+ * True when a gh error is the API's "not found" answer (HTTP 404), such as a
+ * branch without protection. The status comes from the response, never from
+ * text that a branch name (maintenance/404) could fake.
+ * @param {Error} error
+ * @returns {boolean}
+ */
+function isNotFoundError(error) {
+  const message = String(error && error.message ? error.message : error);
+  const status = message.match(/HTTP (\d{3})/);
+  if (status) return status[1] === '404';
+  // Older gh output may lack the status: keep the textual forms.
+  return /not protected|not found/i.test(message);
+}
+
+/**
  * Real host behind an SSH alias such as `github-work` (HostName in ~/.ssh/config).
  * @param {string} host
  * @returns {string}
@@ -222,9 +237,17 @@ function canonicalHost(host) {
  * @returns {{host: string, owner: string, repo: string, ssh: boolean}|null}
  */
 function parseRemoteUrl(url) {
-  const value = String(url || '').trim();
+  // A pasted web URL may keep its trailing slash: it names the same repository.
+  const value = String(url || '')
+    .trim()
+    .replace(/\/+$/, '');
+  // A remote is a URL (a scheme) or scp-style (host:path). A bare relative path
+  // such as mirrors/team/project.git is a local directory to git, however many
+  // segments it has, so it is never given a made-up host.
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
   // scp-style needs no user name (host:path); a URL scheme is not scp-style.
   const ssh = /^(ssh:\/\/|(?:[^@/]+@)?[^:/]+:(?!\/\/))/i.test(value);
+  if (!value || (!scheme && !ssh)) return null;
   // Covers https, git@host:owner/repo, ssh://host:port/owner/repo and GHES hosts.
   const match = value.match(
     /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
@@ -274,6 +297,22 @@ function ghDefaultRepo(cwd) {
       opts
     );
     return name || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Host of the repository the GitHub CLI targets by default here.
+ * `gh repo set-default` can point at another host than origin, and gh commands follow it.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function ghDefaultHost(cwd) {
+  const opts = cwd ? { cwd } : {};
+  try {
+    const url = executeGhSafe(['repo', 'view', '--json', 'url', '-q', '.url'], opts);
+    return url ? new URL(url).hostname.toLowerCase() : null;
   } catch {
     return null;
   }
@@ -420,11 +459,11 @@ function findPullRequest(options = {}) {
   const { base, head, cwd, state = 'open', headRepository = '' } = options;
   const params = new URLSearchParams({ per_page: '100' });
   params.set('state', state === 'merged' ? 'closed' : state);
-  if (head) {
-    // The REST head filter is owner:branch; the owner is the head repository's.
-    const owner = headRepository ? String(headRepository).split('/')[0] : '';
-    params.set('head', owner ? `${owner}:${head}` : head);
-  }
+  // The REST head filter is owner:branch; without a known owner a bare branch
+  // is not that documented form, so no head filter is sent and the exact
+  // branch is matched locally below.
+  const owner = head && headRepository ? String(headRepository).split('/')[0] : '';
+  if (owner) params.set('head', `${owner}:${head}`);
   if (base) params.set('base', base);
   const select = [
     '[.[]',
@@ -446,8 +485,18 @@ function findPullRequest(options = {}) {
   );
   // One JSON array per page: parse concatenated pages, never line-oriented text.
   const list = parseJsonPages(output).flat();
-  // The server-side owner filter stays; the branch is matched exactly here.
-  return head ? list.filter((pull) => pull.headRefName === head) : list;
+  // The server-side owner filter stays; the branch and the full head
+  // repository are matched exactly here (two forks can share an owner).
+  return head
+    ? list.filter(
+        (pull) =>
+          pull.headRefName === head &&
+          (!headRepository ||
+            (pull.headRepository &&
+              String(pull.headRepository.nameWithOwner).toLowerCase() ===
+                String(headRepository).toLowerCase()))
+      )
+    : list;
 }
 
 /**
@@ -498,9 +547,11 @@ function remoteRepo(remote = 'origin', cwd) {
   // An unidentifiable destination would be silently dropped, yet git pushes to
   // it: refuse a mix instead of validating only the destinations we can name.
   if (repos.length !== urls.length && repos.length > 0) {
+    // Never echo the raw URL: it can embed credentials and ends up in logs.
+    const unidentified = urls.length - repos.length;
     throw new Error(
-      `The '${remote}' remote has a push destination that cannot be identified ` +
-        `(${urls.filter((url) => !parseRemoteUrl(url)).join(', ')}); ` +
+      `The '${remote}' remote has ${unidentified} push destination` +
+        `${unidentified === 1 ? '' : 's'} that cannot be identified; ` +
         'configure exactly one GitHub repository so the release tag cannot go to an unvalidated destination.'
     );
   }
@@ -538,7 +589,7 @@ function remoteRepo(remote = 'origin', cwd) {
   // push side (the same rule as an unidentifiable push destination).
   if (fetchUrl && !fetch && repos.length) {
     throw new Error(
-      `The '${remote}' remote fetches from ${fetchUrl}, which cannot be identified; ` +
+      `The '${remote}' remote fetches from a URL that cannot be identified; ` +
         'configure exactly one GitHub repository so the release is validated where it is published.'
     );
   }
@@ -626,17 +677,23 @@ function parseJsonPages(output, select = (page) => page) {
  */
 function getCommitChecks(sha, options = {}) {
   const opts = options.cwd ? { cwd: options.cwd } : {};
-  // Keep only the fields needed, page by page, instead of buffering whole API pages.
+  // Keep only the fields needed, page by page, instead of buffering whole API pages:
+  // long check summaries would overflow the subprocess buffer before they are dropped.
   const runs = parseJsonPages(
     executeGhSafe(
       withHost(
-        ['api', `repos/{owner}/{repo}/commits/${sha}/check-runs`, '--paginate'],
+        [
+          'api',
+          `repos/{owner}/{repo}/commits/${sha}/check-runs`,
+          '--paginate',
+          '--jq',
+          '{check_runs: [.check_runs[] | {name, status, conclusion}]}',
+        ],
         options.cwd
       ),
       opts
     ) || '',
-    (page) =>
-      (page.check_runs || []).map(({ name, status, conclusion }) => ({ name, status, conclusion }))
+    (page) => page.check_runs || []
   ).flat();
   const statuses = parseJsonPages(
     executeGhSafe(
@@ -690,7 +747,7 @@ function getBranchMergeSafety(branch, options = {}) {
     } catch (error) {
       // A 404 only says classic protection is absent (or unreadable): it does
       // not prove that a ruleset blocks deletion. Unknown fails closed below.
-      if (!/not protected|not found|404/i.test(error.message)) {
+      if (!isNotFoundError(error)) {
         throw error;
       }
       allowsDeletion = null;
@@ -750,7 +807,7 @@ function getMergeQueueMethod(branch, options = {}) {
     // other failure (a token that cannot read protection, an unparseable
     // answer) leaves the setting unknown: the merge gate must stop instead
     // of assuming there is no queue.
-    if (/not protected|not found|404/i.test(error.message)) {
+    if (isNotFoundError(error)) {
       return '';
     }
     throw error;
@@ -1174,6 +1231,7 @@ module.exports = {
   resolveBaseBranch,
   originRepo,
   ghDefaultRepo,
+  ghDefaultHost,
   remoteParts,
   createPullRequest,
   mergePullRequest,
