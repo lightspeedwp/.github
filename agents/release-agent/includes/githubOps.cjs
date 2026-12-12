@@ -50,8 +50,9 @@ function errorReason(error) {
  */
 function resolveApiHost(host) {
   // A host parsed from a remote URL or GH_REPO could look like an ssh option:
-  // never pass anything but a plain host name to ssh.
-  if (!/^[A-Za-z0-9._-]+$/.test(host)) return host;
+  // never pass anything but a plain host name to ssh. The first character must
+  // not be a hyphen, so it can never be read as an option.
+  if (!/^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(host)) return host;
   try {
     const out = execFileSync('ssh', ['-G', host], {
       encoding: 'utf8',
@@ -432,7 +433,8 @@ function findOpenPullRequest(options = {}) {
  * @param {string} remote - Default: 'origin'
  * @param {string} [cwd]
  * @returns {string|null}
- * @throws {Error} When the remote has more than one distinct push destination
+ * @throws {Error} When the remote has more than one distinct push destination,
+ *   or fetches from a different repository than it pushes to
  */
 function remoteRepo(remote = 'origin', cwd) {
   let urls;
@@ -469,6 +471,32 @@ function remoteRepo(remote = 'origin', cwd) {
         'configure exactly one GitHub repository so the release tag cannot go to an unvalidated destination.'
     );
   }
+  // Branches, tags and the PR head are read through the fetch URL while the
+  // merge, tag push and gh calls write through the push URL: one repository
+  // must serve both, or the release validates one and changes another.
+  let fetchUrl = '';
+  try {
+    fetchUrl = execFileSync('git', ['remote', 'get-url', remote], {
+      cwd,
+      encoding: 'utf8',
+    }).trim();
+  } catch {
+    // No fetch URL: keep the push-only behaviour.
+  }
+  const fetch = parseRemoteUrl(fetchUrl);
+  const identity = (parts) => `${parts.host}/${parts.owner}/${parts.repo}`.toLowerCase();
+  if (
+    fetch &&
+    repos.length &&
+    !repos.every((parts) => parts.identity.toLowerCase() === identity(fetch))
+  ) {
+    throw new Error(
+      `The '${remote}' remote fetches from ${fetch.host}/${fetch.owner}/${fetch.repo} ` +
+        `but pushes to ${repos.map((parts) => parts.identity).join(', ')}; ` +
+        'use one repository for both so the release is validated where it is published.'
+    );
+  }
+  // The host is part of the identity: same owner/name on two hosts is two repos.
   const distinct = [...new Set(repos.map((r) => r.identity.toLowerCase()))];
   if (distinct.length > 1) {
     // git push may use any configured destination: refuse before production changes.
@@ -478,6 +506,19 @@ function remoteRepo(remote = 'origin', cwd) {
     );
   }
   return repos[0] ? repos[0].name : null;
+}
+
+/**
+ * Full identity (host/owner/repo) of the repository a git remote pushes to.
+ * @param {string} remote - Default: 'origin'
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function remoteIdentity(remote = 'origin', cwd) {
+  const repo = remoteRepo(remote, cwd);
+  if (!repo) return null;
+  const parts = remoteParts(remote, cwd);
+  return parts ? `${parts.host}/${repo}` : repo;
 }
 
 /**
@@ -584,9 +625,36 @@ function getBranchMergeSafety(branch, options = {}) {
       opts
     )
   );
+  const protectedBranch = Boolean(branchInfo.protected);
+  // Protection alone does not block deletion: it has its own allow_deletions
+  // setting. Read it so the gate knows whether the branch can really survive.
+  let allowsDeletion = null;
+  if (protectedBranch) {
+    try {
+      const protection = JSON.parse(
+        executeGhSafe(
+          withHost(
+            ['api', `repos/{owner}/{repo}/branches/${encodeURIComponent(branch)}/protection`],
+            options.cwd
+          ),
+          opts
+        )
+      );
+      allowsDeletion = Boolean(protection.allow_deletions && protection.allow_deletions.enabled);
+    } catch (error) {
+      // An unprotected branch has no protection; anything else is unknown and
+      // must stop the merge rather than assume the branch is safe.
+      if (!/not protected|not found|404/i.test(error.message)) {
+        throw error;
+      }
+      allowsDeletion = false;
+    }
+  }
   return {
     deleteOnMerge: Boolean(repo.delete_branch_on_merge),
-    protectedBranch: Boolean(branchInfo.protected),
+    protectedBranch,
+    // True only when protection is known to block deletion.
+    blocksDeletion: protectedBranch && allowsDeletion === false,
     // Undefined when GitHub omits the setting (a token without contents:write):
     // the caller must treat that as unknown, not as enabled.
     allowMergeCommit: repo.allow_merge_commit,
@@ -631,8 +699,15 @@ function getMergeQueueMethod(branch, options = {}) {
     if (classic) {
       return String(classic.merge_method || 'MERGE');
     }
-  } catch {
-    // An unprotected branch has no classic protection, hence no queue.
+  } catch (error) {
+    // An unprotected branch has no classic protection, hence no queue. Any
+    // other failure (a token that cannot read protection, an unparseable
+    // answer) leaves the setting unknown: the merge gate must stop instead
+    // of assuming there is no queue.
+    if (/not protected|not found|404/i.test(error.message)) {
+      return '';
+    }
+    throw error;
   }
   return '';
 }
@@ -1047,6 +1122,7 @@ module.exports = {
   getMergeQueueMethod,
   findPullRequest,
   remoteRepo,
+  remoteIdentity,
   webBaseUrl,
   addPRComment,
   isAuthenticated,

@@ -924,11 +924,24 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
       return '';
     }
   };
+  const isShallow = () => {
+    try {
+      return (
+        git
+          .executeGit(['--no-replace-objects', 'rev-parse', '--is-shallow-repository'], repoRoot)
+          .trim() === 'true'
+      );
+    } catch {
+      // Unknown history depth: treat it as complete.
+      return false;
+    }
+  };
   if (!remote) {
     return localTag();
   }
   let listed = false;
   let unverified = '';
+  let shallowBlock = '';
   try {
     // The peeled refs name commits that are present without importing tags;
     // maxBuffer bounds a large tag history.
@@ -961,32 +974,33 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
       try {
         // Production was fetched, so a tag on its history is already present locally.
         git.executeGit(['--no-replace-objects', 'cat-file', '-e', `${sha}^{commit}`], repoRoot);
-        git.executeGit(['--no-replace-objects', 'merge-base', '--is-ancestor', sha, ref], repoRoot);
-        return tag;
       } catch {
-        // Not reachable from production, or its commit is not available: try the next.
+        // Not available locally (a shallow boundary or unfetched tags): keep it
+        // as the highest candidate that could not be ruled out.
         unverified = unverified || tag;
+        continue;
       }
+      try {
+        git.executeGit(['--no-replace-objects', 'merge-base', '--is-ancestor', sha, ref], repoRoot);
+      } catch {
+        // Not reachable from production: not a previous release; try the next.
+        continue;
+      }
+      // A higher-ranked tag could not be ruled out: a lower one is not safe to use.
+      if (unverified && isShallow()) {
+        shallowBlock = unverified;
+        break;
+      }
+      return tag;
     }
   } catch {
     // The remote listing failed: fall back to the tags in the checkout.
   }
-  if (unverified) {
-    let shallow = false;
-    try {
-      shallow =
-        git
-          .executeGit(['--no-replace-objects', 'rev-parse', '--is-shallow-repository'], repoRoot)
-          .trim() === 'true';
-    } catch {
-      // Unknown history depth: treat it as complete.
-    }
-    if (shallow) {
-      throw new Error(
-        `Cannot verify the previous release tag ${unverified} against ${ref} in a shallow ` +
-          'clone; pass previousTag explicitly.'
-      );
-    }
+  if (shallowBlock || (unverified && isShallow())) {
+    throw new Error(
+      `Cannot verify the previous release tag ${shallowBlock || unverified} against ${ref} in a ` +
+        'shallow clone; pass previousTag explicitly.'
+    );
   }
   return listed ? '' : localTag();
 }
@@ -1070,6 +1084,19 @@ async function releasePhase2(options = {}) {
         `The '${remote}' remote is ${gitRepo} but the GitHub CLI targets ${cliRepo}; ` +
           'use the same repository for git and gh.'
       );
+    }
+    // The same owner/name on another host is another repository: an explicit
+    // GH_REPO host must match the remote's host too.
+    const cliHostParts = process.env.GH_REPO ? process.env.GH_REPO.split('/') : [];
+    if (gitRepo && cliHostParts.length === 3 && typeof gh.remoteIdentity === 'function') {
+      const gitIdentity = gh.remoteIdentity(remote, repoRoot);
+      const gitHost = gitIdentity ? gitIdentity.split('/')[0] : '';
+      if (gitHost && gitHost.toLowerCase() !== cliHostParts[0].toLowerCase()) {
+        throw new Error(
+          `The '${remote}' remote is ${gitIdentity} but the GitHub CLI targets ` +
+            `${process.env.GH_REPO}; use the same repository for git and gh.`
+        );
+      }
     }
 
     // Only PRs whose head is the configured integration repository are used.
@@ -1545,11 +1572,11 @@ async function releasePhase2(options = {}) {
       typeof gh.getBranchMergeSafety === 'function'
     ) {
       const safety = gh.getBranchMergeSafety(integrationBranch, { cwd: repoRoot });
-      if (safety.deleteOnMerge && !safety.protectedBranch) {
+      if (safety.deleteOnMerge && !safety.blocksDeletion) {
         throw new Error(
           `${integrationBranch} could be deleted when the production PR merges: ` +
-            'delete_branch_on_merge is enabled and the branch is not protected. ' +
-            'Protect the branch or disable the setting first.'
+            'delete_branch_on_merge is enabled and branch protection does not block ' +
+            'deletions. Protect the branch or disable the setting first.'
         );
       }
       if (safety.allowMergeCommit !== true) {
@@ -1994,7 +2021,27 @@ async function releasePhase2(options = {}) {
           // Record the creation immediately: a later push failure must not hide it.
           result.tag.created = true;
         }
-        const pushedObject = git.pushTag(result.tag.name, remote, repoRoot);
+        // Pin the object that was validated: read the tag object once, prove it
+        // carries the merge commit, and push exactly it, not the mutable ref.
+        const tagObject = git
+          .executeGit(
+            [
+              '--no-replace-objects',
+              'rev-parse',
+              '--verify',
+              '--end-of-options',
+              `refs/tags/${result.tag.name}`,
+            ],
+            repoRoot
+          )
+          .trim();
+        if (git.revParse(tagObject, repoRoot) !== mergeSha) {
+          throw new Error(
+            `Tag ${result.tag.name} resolves to ${tagObject}, which does not carry ${mergeSha}; ` +
+              'refusing to push it.'
+          );
+        }
+        const pushedObject = git.pushTag(result.tag.name, remote, repoRoot, tagObject);
         result.tag.object = pushedObject;
         // The tag must carry the production merge commit validated here; a
         // re-read of the mutable local ref is not the source of truth.
@@ -2082,6 +2129,14 @@ async function releasePhase2(options = {}) {
                 'to publish it'
         );
       } else if (publishDraft) {
+        if (noPromotionPath) {
+          // Nothing verifies this draft's tag as a promotion: publishing it
+          // would make an unchecked release public.
+          throw new Error(
+            `Release ${result.tag.name} is a draft and no production promotion verifies it; ` +
+              'pass productionPrNumber or publish it manually.'
+          );
+        }
         // The tag step ran first, but never un-draft a release onto an
         // unchecked target: the remote tag must be the commit this run
         // validated (mergeSha), not merely the tag's own recorded commit.
@@ -2093,25 +2148,17 @@ async function releasePhase2(options = {}) {
               `not an annotated tag at ${mergeSha}; refusing to publish it.`
           );
         }
-        // Another operator may have published the draft since it was read: re-read and
-        // refuse to overwrite a published release. This narrows, but cannot close, the
-        // window (only serialising publication across writers would).
-        const stillDraft = gh.getRelease(result.tag.name, { cwd: repoRoot });
-        if (!stillDraft || !stillDraft.isDraft) {
-          throw new Error(
-            `Release ${result.tag.name} is no longer a draft (another operator may have ` +
-              'published it); refusing to overwrite it.'
-          );
-        }
         // Resolve Latest before the final draft read: that lookup is another
         // chance for the release to change.
         const latest = isOlderThanLatest() ? false : undefined;
         // Another operator may have published it since the first read: never
-        // overwrite a published release with this draft's notes.
+        // overwrite a published release with this draft's notes. This narrows,
+        // but cannot close, the window (only serialising publication would).
         const currentRelease = gh.getRelease(result.tag.name, { cwd: repoRoot });
         if (!currentRelease || !currentRelease.isDraft) {
           throw new Error(
-            `Release ${result.tag.name} is no longer a draft; refusing to overwrite it.`
+            `Release ${result.tag.name} is no longer a draft (another operator may have ` +
+              'published it); refusing to overwrite it.'
           );
         }
         const published = gh.publishRelease(result.tag.name, {

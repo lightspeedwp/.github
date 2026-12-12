@@ -180,13 +180,15 @@ function createTag(tagName, message = '', workDir = process.cwd(), target = '') 
  * @param {string} tagName
  * @param {string} remote - Default: 'origin'
  * @param {string} workDir - Working directory for git operations
+ * @param {string} [objectId] - Validated tag object to push (default: read the ref)
  * @returns {string} The pushed tag object ID
  * @throws {Error} On a git failure or when the remote tag is not the pushed object
  */
-function pushTag(tagName, remote = 'origin', workDir = process.cwd()) {
+function pushTag(tagName, remote = 'origin', workDir = process.cwd(), objectId = '') {
   // Push the validated tag object, not the mutable ref: a tag moved between
-  // validation and push cannot publish a different commit.
-  const objectId = executeGit(['rev-parse', `refs/tags/${tagName}`], workDir).trim();
+  // validation and push cannot publish a different commit. The caller passes
+  // the object it checked; without one, read the ref once here.
+  const pinned = objectId || executeGit(['rev-parse', `refs/tags/${tagName}`], workDir).trim();
   // Explicit destination, so a remote.push mapping cannot redirect the tag,
   // and no-follow-tags, so no other tag is pushed along with it.
   executeGit(
@@ -195,7 +197,7 @@ function pushTag(tagName, remote = 'origin', workDir = process.cwd()) {
       '--no-follow-tags',
       '--recurse-submodules=no',
       remote,
-      `${objectId}:refs/tags/${tagName}`,
+      `${pinned}:refs/tags/${tagName}`,
     ],
     workDir
   );
@@ -204,12 +206,12 @@ function pushTag(tagName, remote = 'origin', workDir = process.cwd()) {
     .filter(Boolean)
     .map((line) => line.split('\t'))
     .find(([, ref]) => ref === `refs/tags/${tagName}`);
-  if (!remoteRef || remoteRef[0] !== objectId) {
+  if (!remoteRef || remoteRef[0] !== pinned) {
     throw new Error(
-      `The remote tag ${tagName} is ${remoteRef ? remoteRef[0] : 'missing'} after pushing ${objectId}; refusing the release.`
+      `The remote tag ${tagName} is ${remoteRef ? remoteRef[0] : 'missing'} after pushing ${pinned}; refusing the release.`
     );
   }
-  return objectId;
+  return pinned;
 }
 
 /**

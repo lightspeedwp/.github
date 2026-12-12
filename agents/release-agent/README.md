@@ -120,31 +120,37 @@ All examples in this section run from this directory (`agents/release-agent/`), 
 ```javascript
 const { releaseWorkflow } = require('./release.agent.js');
 
-const result = await releaseWorkflow({
-  scope: 'patch', // 'patch', 'minor', or 'major'
-  message: 'Bug fixes and improvements',
-  // The root of the repository being released, not the release-agent directory.
-  repoRoot: '/path/to/the/repository-being-released',
-});
+(async () => {
+  const result = await releaseWorkflow({
+    scope: 'patch', // 'patch', 'minor', or 'major'
+    message: 'Bug fixes and improvements',
+    // The root of the repository being released, not the release-agent directory.
+    repoRoot: '/path/to/the/repository-being-released',
+  });
 
-console.log(result);
-// {
-//   currentVersion: '1.2.3',
-//   newVersion: '1.2.4',
-//   prDevelop: { number: 42, url: '...' },
-//   status: 'success',
-//   message: 'Release v1.2.4 ready...'
-// }
+  console.log(result);
+  // {
+  //   currentVersion: '1.2.3',
+  //   newVersion: '1.2.4',
+  //   prDevelop: { number: 42, url: '...' },
+  //   status: 'success',
+  //   message: 'Release v1.2.4 ready...'
+  // }
+})();
 ```
 
 ### Dry Run (No Side Effects)
 
 ```javascript
-const result = await releaseWorkflow({
-  scope: 'minor',
-  dryRun: true, // No commits or PRs created
-  repoRoot: '/path/to/the/repository-being-released',
-});
+const { releaseWorkflow } = require('./release.agent.js');
+
+(async () => {
+  const result = await releaseWorkflow({
+    scope: 'minor',
+    dryRun: true, // No commits or PRs created
+    repoRoot: '/path/to/the/repository-being-released',
+  });
+})();
 ```
 
 ### Phase 2: Execute the Release After the PR Merges
@@ -687,7 +693,7 @@ Commit or stash uncommitted changes before running `releaseWorkflow()`.
 
 ### "main has N commit(s) that develop does not"
 
-Production drifted from integration. Follow the resolution Phase 2 prints, which uses your configured remote and branch names (`git merge <remote>/<productionBranch>`, then push the integration branch). Resolve any conflicts, push the integration branch, and run Phase 2 again. Do not tag or release until both branches agree.
+Production drifted from integration. Follow the resolution Phase 2 prints, which uses your configured remote and branch names (`git merge <remote>/<productionBranch>`). Resolve any conflicts, then bring the merge into the integration branch: push it directly when the branch allows it, or (when it requires pull requests) push it to a sync branch and open a PR into the integration branch, merged with a merge commit. Run Phase 2 again. Do not tag or release until both branches agree.
 
 If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of merging production back first: Phase 2 recognises the verified promotion and resumes tagging and publication.
 

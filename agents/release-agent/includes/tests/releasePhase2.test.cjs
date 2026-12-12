@@ -65,6 +65,7 @@ const STUB_ENV = [
   'GH_RED_CI_SHA',
   'GH_DELETE_BRANCH_ON_MERGE',
   'GH_BRANCH_PROTECTED',
+  'GH_PROTECTION_ALLOW_DELETIONS',
   'GH_ALLOW_MERGE_COMMIT',
   'GH_PULLS_OPEN',
   'GH_PULLS_MERGED',
@@ -155,8 +156,8 @@ case "$1 $2" in
     base=$(git --git-dir="$BARE" rev-parse "$GH_PRODUCTION")
     head=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")
     tree=$(git --git-dir="$BARE" rev-parse "$head^{tree}")
-    sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11")
-    git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha"
+    sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11") || exit 1
+    git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha" || exit 1
     case "$*" in *--delete-branch*) git --git-dir="$BARE" update-ref -d "refs/heads/$GH_INTEGRATION" ;; esac
     echo merged ;;
   "release view")
@@ -199,7 +200,10 @@ case "$1 $2" in
       echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"',"allow_merge_commit":'"\${GH_ALLOW_MERGE_COMMIT:-true}"'}'
     fi ;;
   "api repos/x/y/branches/"* | "api repos/{owner}/{repo}/branches/"*)
-    if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
+    case "$2" in
+      */protection) echo '{"allow_deletions":{"enabled":'"\${GH_PROTECTION_ALLOW_DELETIONS:-false}"'}}' ;;
+      *) if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
+    esac ;;
   "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
     case "$*" in
       *check-runs*) if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
@@ -1332,6 +1336,42 @@ describe('releasePhase2', () => {
       assert.match(result.message, /could be deleted/);
     });
     assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses to merge when protection allows deleting the integration branch', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('delete-allowed');
+    await withEnv(
+      {
+        GH_DELETE_BRANCH_ON_MERGE: '1',
+        GH_BRANCH_PROTECTED: 'true',
+        GH_PROTECTION_ALLOW_DELETIONS: '1',
+      },
+      async () => {
+        const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+        assert.equal(result.status, 'failed');
+        assert.match(result.message, /could be deleted/);
+      }
+    );
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses to publish a draft when no promotion verifies it', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-no-promotion');
+    // Nothing to promote: production already contains integration.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        publishDraft: true,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /no production promotion verifies it/);
+    });
+    assert.doesNotMatch(ghCalls(), /release edit/);
   });
 
   it('ignores local replacement objects when reading the release', async () => {

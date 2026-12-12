@@ -993,6 +993,31 @@ describe('absolutiseLinks', () => {
     assert.doesNotMatch(section, /example\.com\/section/);
   });
 
+  it('replaces a duplicate definition whole, including its title', () => {
+    for (const local of [
+      '[guide]: https://example.com/section "Local title"',
+      '[guide]: https://example.com/section\n  "Local title"',
+    ]) {
+      const text = [
+        '# Changelog',
+        '',
+        '[guide]: https://example.com/global "Global title"',
+        '',
+        '## [1.1.0] - 2026-12-04',
+        '',
+        '- Read the [Guide][guide].',
+        '',
+        local,
+        '',
+      ].join('\n');
+      const section = notes.extractChangelogSection(text, '1.1.0');
+      assert.match(section, /\[guide\]: https:\/\/example\.com\/global "Global title"/, local);
+      // No local title is left appended, and no definition line is orphaned.
+      assert.doesNotMatch(section, /Local title/, local);
+      assert.equal(section.match(/\[guide\]:/g).length, 1, local);
+    }
+  });
+
   it('does not copy a definition the section already carries', () => {
     const text = [
       '# Changelog',

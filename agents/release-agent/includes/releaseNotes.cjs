@@ -1042,10 +1042,10 @@ function condenseReleaseNotes(body, options = {}) {
   };
   let listIndents = [];
 
-  for (const { line, fenced, nested } of scanBlocks(body).lines) {
+  for (const { line, fenced, code, nested } of scanBlocks(body).lines) {
     if (!line.trim()) continue;
-    // Fenced examples are code, not headings or items (opening, inside or closing).
-    if (fenced) continue;
+    // Fenced and indented code are examples, not headings or items.
+    if (fenced || code) continue;
     // Classify the original line, so indented code is not structure.
     // A heading nested under a list item is that item's detail: emitting it at
     // the top level would invent structure, so it is dropped like other detail.
