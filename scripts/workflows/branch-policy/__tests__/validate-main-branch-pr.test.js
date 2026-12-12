@@ -116,28 +116,36 @@ describe('isHotfixBranch', () => {
 // ---------------------------------------------------------------------------
 
 describe('isAllowedBranch', () => {
+  const repo = 'lightspeedwp/.github';
+
   test('allows release branches', () => {
-    expect(isAllowedBranch('release/v1.0.0')).toBe(true);
+    expect(isAllowedBranch('release/v1.0.0', 'main', repo, repo)).toBe(true);
   });
 
   test('allows hotfix branches', () => {
-    expect(isAllowedBranch('hotfix/some-fix')).toBe(true);
+    expect(isAllowedBranch('hotfix/some-fix', 'main', repo, repo)).toBe(true);
   });
 
   test('blocks all other branch types', () => {
-    expect(isAllowedBranch('main')).toBe(false);
-    expect(isAllowedBranch('develop')).toBe(false);
-    expect(isAllowedBranch('feat/new-feature')).toBe(false);
-    expect(isAllowedBranch('fix/bug')).toBe(false);
-    expect(isAllowedBranch('chore/update-deps')).toBe(false);
+    expect(isAllowedBranch('main', 'main', repo, repo)).toBe(false);
+    expect(isAllowedBranch('develop', 'release/v1.0.0', repo, repo)).toBe(false);
+    expect(isAllowedBranch('feat/new-feature', 'main', repo, repo)).toBe(false);
+    expect(isAllowedBranch('fix/bug', 'main', repo, repo)).toBe(false);
+    expect(isAllowedBranch('chore/update-deps', 'main', repo, repo)).toBe(false);
   });
 
   test('allows only the develop -> main promotion for a develop head', () => {
-    expect(isAllowedBranch('develop', 'main')).toBe(true);
+    expect(isAllowedBranch('develop', 'main', repo, repo)).toBe(true);
     // The same head into any other base stays blocked.
-    expect(isAllowedBranch('develop', 'release/v1.0.0')).toBe(false);
-    expect(isAllowedBranch('develop', 'master')).toBe(false);
-    expect(isAllowedBranch('develop', '')).toBe(false);
+    expect(isAllowedBranch('develop', 'release/v1.0.0', repo, repo)).toBe(false);
+    expect(isAllowedBranch('develop', 'master', repo, repo)).toBe(false);
+    expect(isAllowedBranch('develop', '', repo, repo)).toBe(false);
+  });
+
+  test('fails closed without a repository identity', () => {
+    expect(isAllowedBranch('release/v1.0.0')).toBe(false);
+    expect(isAllowedBranch('release/v1.0.0', 'main', '  ', repo)).toBe(false);
+    expect(isAllowedBranch('release/v1.0.0', 'main', repo, '')).toBe(false);
   });
 
   test('rejects every accepted head branch from a fork', () => {
@@ -348,6 +356,26 @@ describe('main', () => {
       encoding: 'utf8',
     });
     expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/Missing pull request head repository/);
+  });
+
+  test('exits for a fork head repository', () => {
+    const result = spawnSync(process.execPath, [script], {
+      env: envFor({ HEAD_REPO: 'someone/.github' }),
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/forks cannot merge into main/);
+  });
+
+  test('exits for a whitespace-only head repository', () => {
+    const result = spawnSync(process.execPath, [script], {
+      env: envFor({ HEAD_REPO: '  ', GITHUB_HEAD_REF: 'develop' }),
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(1);
+    // The identity is trimmed before the check, so this is the missing-identity
+    // refusal, not the fork message isAllowedBranch would give for '  '.
     expect(result.stderr).toMatch(/Missing pull request head repository/);
   });
 

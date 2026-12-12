@@ -1260,6 +1260,8 @@ async function releasePhase2(options = {}) {
         isAncestor(git, parents[0], parents[1], repoRoot) &&
         isAncestor(git, parents[1], integrationSha, repoRoot) &&
         releaseNotes.plainVersion(recordedVersion || '') === version &&
+        // The merge commit that would be tagged must carry the release version too.
+        releaseNotes.plainVersion(readVersionAt(git, candidate, repoRoot) || '') === version &&
         recoveredCiGreen &&
         (!phase1Merge || isAncestor(git, phase1Merge, parents[1], repoRoot));
       if (valid) {
@@ -1488,7 +1490,9 @@ async function releasePhase2(options = {}) {
         finishLastStep(
           result.steps,
           'pending',
-          `Would merge PR #${productionPr.number} with --merge (no branch deletion)`
+          productionPr.draft
+            ? `PR #${productionPr.number} is a draft; it must be marked ready for review before merging`
+            : `Would merge PR #${productionPr.number} with --merge (no branch deletion)`
         );
       } else {
         // Pin both heads: the merge must promote exactly the validated revision.
@@ -1522,6 +1526,11 @@ async function releasePhase2(options = {}) {
             `PR #${productionPr.number} is ` +
               `${refreshedPr ? `${refreshedPr.headRefName} → ${refreshedPr.baseRefName}` : 'unreadable'}, ` +
               `not ${integrationBranch} → ${productionBranch}; refusing to merge it.`
+          );
+        }
+        if (refreshedPr.draft) {
+          throw new Error(
+            `PR #${productionPr.number} is a draft; mark it ready for review and re-run Phase 2.`
           );
         }
         // CI must still be green on the pinned head, as readiness required.

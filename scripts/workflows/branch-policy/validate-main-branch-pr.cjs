@@ -15,14 +15,15 @@ function normaliseBranchName(value) {
 function isAllowedBranch(branchName, baseBranch = '', headRepo = '', currentRepo = '') {
   const normalised = normaliseBranchName(branchName);
   // A fork can carry the same branch names, so every accepted head branch is
-  // allowed only when the pull request comes from this repository.
+  // allowed only when the pull request comes from this repository. An unknown
+  // identity cannot be proven same-repository: fail closed.
   const head = String(headRepo || '')
     .trim()
     .toLowerCase();
   const current = String(currentRepo || '')
     .trim()
     .toLowerCase();
-  if (head && current && head !== current) {
+  if (!head || !current || head !== current) {
     return false;
   }
   // The Phase 2 promotion is the one develop-headed route: releasePhase2()
@@ -125,8 +126,8 @@ function main() {
   // The invoking workflow passes the PR head repository; GITHUB_REPOSITORY is
   // the repository the guard runs in. Without both, forks could not be told
   // apart from this repository, so the guard refuses to run.
-  const headRepo = process.env.HEAD_REPO || process.env.PR_HEAD_REPO || '';
-  const currentRepo = process.env.GITHUB_REPOSITORY || '';
+  const headRepo = (process.env.HEAD_REPO || process.env.PR_HEAD_REPO || '').trim();
+  const currentRepo = (process.env.GITHUB_REPOSITORY || '').trim();
   if (!headRepo || !currentRepo) {
     console.error(
       'Missing pull request head repository or current repository identity; cannot reject fork pull requests.'

@@ -84,6 +84,24 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /Boundary/);
   });
 
+  it('does not open a comment from indented code after a comment block', () => {
+    // The comment block ends at -->; the indented marker below is code, not a
+    // new comment, so it must not swallow the list item after it.
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '<!-- metadata -->',
+      '    <!-- literal',
+      '- Important fix.',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.doesNotMatch(section, /metadata/);
+    assert.match(section, /<!-- literal/);
+    assert.match(section, /Important fix/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
   it('ignores headings inside Markdown comment blocks', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -329,6 +347,36 @@ describe('extractChangelogSection', () => {
     assert.equal(notes.absolutiseLinks(markdown, linkOptions), markdown);
   });
 
+  it('leaves links in indented code literal', () => {
+    const markdown = '    [guide](docs/GUIDE.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(notes.absolutiseLinks(markdown, linkOptions), markdown);
+  });
+
+  it('leaves links in indented code inside a list item literal', () => {
+    const markdown = '- item\n\n        [guide](docs/GUIDE.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(notes.absolutiseLinks(markdown, linkOptions), markdown);
+  });
+
+  it('rewrites links in a lazy paragraph continuation', () => {
+    const markdown = 'Some text\n    [guide](docs/GUIDE.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.match(
+      notes.absolutiseLinks(markdown, linkOptions),
+      /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
+  it('rewrites links in a paragraph indented under a list item', () => {
+    const markdown = '- item\n    [guide](docs/GUIDE.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.match(
+      notes.absolutiseLinks(markdown, linkOptions),
+      /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
   it('measures a tab-indented list-item fence in columns', () => {
     const changelog = ['## [1.1.0] - 2026-12-04', '- Example:', '\t~~~md', '\tcode'].join('\n');
     const section = notes.extractChangelogSection(changelog, '1.1.0');
@@ -341,12 +389,26 @@ describe('extractChangelogSection', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
       '- Notes.',
+      '',
       'Contributors',
       '---',
       '- Not release content.',
     ].join('\n');
     const section = notes.extractChangelogSection(changelog, '1.1.0');
     assert.match(section, /Notes/);
+    assert.doesNotMatch(section, /Not release content/);
+  });
+
+  it('accepts trailing whitespace after a Setext underline', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      '',
+      'Contributors',
+      '--- \t',
+      '- Not release content.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
     assert.doesNotMatch(section, /Not release content/);
   });
 
@@ -939,6 +1001,41 @@ describe('compileReleaseNotes', () => {
     assert.match(out, /Upgrade guide…/);
     assert.doesNotMatch(out, /https:\/\/example\.com\/x/);
     assert.ok(out.length <= 200, `${out.length} <= 200`);
+  });
+
+  it('keeps a linked image whole when it fits the body budget', () => {
+    const image = '[![Diagram](https://example.com/diagram.png)](https://example.com/guide)';
+    const item = `- ${'a'.repeat(150)} ${image} trailing`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 100000,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    // The 160-character cut falls inside the image: both destinations survive.
+    assert.ok(out.includes(image), out);
+  });
+
+  it('reads a linked image as its alt text when it cannot fit', () => {
+    const image = `[![Diagram](https://example.com/${'i'.repeat(200)})](https://example.com/${'g'.repeat(200)})`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n- ${image} trailing`, {
+      maxLength: 400,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.match(out, /Diagram…/);
+    assert.doesNotMatch(out, /example\.com/);
+    assert.ok(out.length <= 400, `${out.length} <= 400`);
+  });
+
+  it('keeps a parenthesised image destination out of the shortened label', () => {
+    const image = `[![alt](https://example.com/img(1).png)](https://example.com/${'g'.repeat(400)})`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n- ${image} trailing`, {
+      maxLength: 400,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.match(out, /alt…/);
+    assert.doesNotMatch(out, /\.png|example\.com/);
   });
 
   it('keeps every link whole when the body budget forces a cut', () => {

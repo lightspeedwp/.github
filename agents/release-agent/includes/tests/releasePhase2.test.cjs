@@ -56,6 +56,7 @@ const STUB_ENV = [
   'WORK',
   'GH_PRODUCTION',
   'GH_PRODUCTION_PR_STATE',
+  'GH_PRODUCTION_PR_DRAFT',
   'GH_INTEGRATION',
   'GH_PHASE1_MERGE',
   'GH_REPO',
@@ -107,6 +108,12 @@ case "$1 $2" in
       fi
       if [ "$3" != "10" ] && [ -n "$GH_PRODUCTION_PR_STATE" ]; then
         json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"'"$GH_PRODUCTION_PR_STATE"'"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+      fi
+      if [ "$3" != "10" ] && [ -n "$GH_PRODUCTION_PR_DRAFT" ]; then
+        json=$(printf '%s' "$json" | sed 's/"url":/"isDraft":true,"url":/')
+      fi
+      if [ "$3" != "10" ] && [ -n "$3" ]; then
+        json=$(printf '%s' "$json" | sed 's/"number":10/"number":'"$3"'/')
       fi
       if [ -n "$GH_MERGE_UNMERGED" ] && [ -f "$GH_LOG.merged" ]; then
         json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
@@ -953,6 +960,33 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('refuses a recovered promotion whose merge commit carries another VERSION', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('recovered-merge-version');
+    // A production merge that resolved VERSION differently from its parents...
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    fs.writeFileSync(path.join(root, 'VERSION'), '9.9.9\n');
+    git(['add', '-A'], root);
+    git(['commit', '-q', '--amend', '--no-edit'], root);
+    git(['push', '-q', '-f', 'origin', 'main'], root);
+    // ...then synced back, so only the merge's own VERSION can explain drift.
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /failed validation \(parents, VERSION, CI or Phase 1 ancestry\)/);
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+    assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
   it('resumes a recorded promotion after VERSION is removed from develop', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('tag-retry-no-version');
@@ -1281,6 +1315,36 @@ describe('releasePhase2', () => {
       });
       assert.equal(result.status, 'failed');
       assert.match(result.message, /closed without being merged/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('reports a draft production PR as blocked and never merges it', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-production-pr');
+    await withEnv({ GH_PRODUCTION_PR_STATE: 'OPEN', GH_PRODUCTION_PR_DRAFT: '1' }, async () => {
+      // The preview names the draft as blocked instead of planning its merge.
+      const preview = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+        dryRun: true,
+      });
+      assert.equal(preview.status, 'success', preview.message);
+      assert.match(
+        preview.steps.map((entry) => entry.step).join('\n'),
+        /draft; it must be marked ready/
+      );
+      // The live run refuses before merging.
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /draft; mark it ready/);
     });
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });

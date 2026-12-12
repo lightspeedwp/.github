@@ -344,17 +344,19 @@ function mergePullRequest(prNumber, options = {}) {
  * @param {Object} options - Optional { cwd }
  * @returns {Object} gh JSON: number, title, state, mergedAt, mergeCommit,
  *   headRefOid, headRefName, headRepository, headRepositoryOwner, baseRefName,
- *   url, statusCheckRollup
+ *   isDraft, draft, url, statusCheckRollup
  * @throws {Error} With the gh error
  */
 function getPullRequestState(prNumber, options = {}) {
   const fields =
-    'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,url,statusCheckRollup';
+    'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,isDraft,url,statusCheckRollup';
   const output = executeGhSafe(
     ['pr', 'view', String(prNumber), '--json', fields],
     options.cwd ? { cwd: options.cwd } : {}
   );
-  return JSON.parse(output);
+  const state = JSON.parse(output);
+  // `draft` is the field the release flow reads; isDraft is gh's own name.
+  return { ...state, draft: Boolean(state.isDraft) };
 }
 
 /**
@@ -362,7 +364,7 @@ function getPullRequestState(prNumber, options = {}) {
  * The REST list filters by head repository server-side, before any page limit,
  * so a fork PR cannot crowd out the matching same-repository PR.
  * @param {Object} options - { base, head, headRepository, state, cwd }
- * @returns {Array} Array of { number, url, title, state, mergeCommit, mergedAt,
+ * @returns {Array} Array of { number, url, title, state, draft, mergeCommit, mergedAt,
  *   baseRefName, headRefName, headRepository, headRepositoryOwner }
  * @throws {Error} With the gh error
  */
@@ -379,7 +381,7 @@ function findPullRequest(options = {}) {
   const select = [
     '[.[]',
     state === 'merged' ? '| select(.merged_at != null)' : '',
-    '| {number, url: .html_url, title, state, mergedAt: .merged_at,',
+    '| {number, url: .html_url, title, state, mergedAt: .merged_at, draft,',
     'mergeCommit: (if .merge_commit_sha then {oid: .merge_commit_sha} else null end),',
     'baseRefName: .base.ref, headRefName: .head.ref,',
     'headRepository: (if .head.repo then {nameWithOwner: .head.repo.full_name} else null end),',
@@ -612,13 +614,15 @@ function getMergeQueueMethod(branch, options = {}) {
 function commitSubject(message) {
   const lines = [];
   for (const line of String(message || '').split(/\r?\n/)) {
-    if (!line.trim()) {
+    // Git's isspace() is space, tab, newline and carriage return: U+00A0 and
+    // vertical tab/form feed stay subject content.
+    if (/^[ \t\r]*$/.test(line)) {
       if (lines.length) break;
       continue;
     }
-    // Git keeps each subject line's leading whitespace, strips its trailing
-    // whitespace, and joins the lines with one space.
-    lines.push(line.trimEnd());
+    // Git keeps each line's leading whitespace, strips its trailing whitespace
+    // and joins the lines with one space.
+    lines.push(line.replace(/[ \t\r]+$/, ''));
   }
   return lines.join(' ');
 }

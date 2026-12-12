@@ -12,6 +12,7 @@ tags: ['release', 'process', 'changelog', 'github-releases', 'documentation']
 status: 'active'
 stability: 'stable'
 domain: 'governance'
+language: 'en'
 ---
 
 # Release Process (develop → main)

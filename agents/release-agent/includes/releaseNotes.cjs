@@ -276,29 +276,31 @@ function listItemContentIndent(line) {
 
 /**
  * Scan Markdown lines with block context: open list items, a fence scoped to
- * the container it opened in, and open HTML comments. A fence opened in a list
- * item ends when the item ends (CommonMark), and a fence marker inside an HTML
- * comment neither opens nor closes a fence. One state serves extraction,
- * repair, rewriting and condensation.
+ * the container it opened in, open HTML comments, and indented code. A fence
+ * opened in a list item ends when the item ends (CommonMark), and a fence
+ * marker inside an HTML comment neither opens nor closes a fence. One state
+ * serves extraction, repair, rewriting and condensation.
  * @param {string} text
- * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean}>, openFence: Object|null}}
+ * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean}>, openFence: Object|null}}
  */
 function scanBlocks(text) {
   const scanned = [];
   const listIndents = [];
   let fence = null;
   let inComment = false;
+  let paragraph = false;
   for (const line of String(text).split(/\r?\n/)) {
     const blank = !line.trim();
     const leading = indentOf(line);
     if (fence) {
+      paragraph = false;
       if (!blank && leading < fence.container) {
         // The enclosing list item ended: so did its fence.
         fence = null;
       } else {
         // Inside a fence everything is literal, comment markers included.
         fence = nextFence(fence, dedentColumns(line, fence.container));
-        scanned.push({ line, fenced: true, nested: false, comment: false });
+        scanned.push({ line, fenced: true, nested: false, comment: false, code: false });
         continue;
       }
     }
@@ -309,6 +311,13 @@ function scanBlocks(text) {
       while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
         listIndents.pop();
       }
+    }
+    // An indented line is code only four columns past its container, and
+    // CommonMark code cannot interrupt a paragraph: a lazy continuation stays
+    // paragraph text.
+    const outerContainer = listIndents.length ? listIndents[listIndents.length - 1] : 0;
+    const code = !blank && leading - outerContainer >= 4 && !paragraph;
+    if (!blank && !code) {
       const itemIndent = listItemContentIndent(line);
       if (itemIndent !== null) {
         listIndents.push(itemIndent);
@@ -325,18 +334,28 @@ function scanBlocks(text) {
     // an open comment is comment text.
     const fenceLine =
       itemContentStart !== null ? line.slice(itemContentStart) : dedentColumns(line, container);
-    const opener = inComment ? null : nextFence(null, fenceLine);
+    const opener = inComment || code ? null : nextFence(null, fenceLine);
     if (opener) {
       fence = { ...opener, container };
+      paragraph = false;
       scanned.push({ line, fenced: true, nested: false, comment });
       continue;
     }
     // Indented code is literal, as in stripHtmlComments(): it cannot open a
     // comment, but an open comment still closes through it.
-    if (inComment || !/^( {4,}|\t)/.test(line)) {
+    if (inComment || !code) {
       inComment = nextCommentState(line, inComment);
     }
-    scanned.push({ line, fenced: false, nested, comment });
+    scanned.push({ line, fenced: false, nested, comment, code });
+    // Track whether a paragraph is open: code and block starts close it, a
+    // list marker or any other text opens (or continues) one. An HTML comment
+    // is a block of its own, so indented code may follow its end directly.
+    const blockStart =
+      /^ {0,3}#{1,6}(?:\s|$)/.test(line) ||
+      /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) ||
+      comment ||
+      /^ {0,3}<!--/.test(line);
+    paragraph = !blank && !code && !blockStart;
   }
   return { lines: scanned, openFence: fence };
 }
@@ -381,7 +400,7 @@ function extractChangelogSection(changelog, version) {
       next &&
       !next.fenced &&
       !next.nested &&
-      /^ {0,3}-+ *$/.test(next.line);
+      /^ {0,3}-+[ \t]*$/.test(next.line);
     if (!atx && !setext) {
       if (found) section.push(line);
       continue;
@@ -699,9 +718,10 @@ function absolutiseLinks(markdown, options = {}) {
     return out;
   };
 
-  // Fenced examples are code: their links are not rewritten.
+  // Fenced examples and indented code are literal: their links are not
+  // rewritten. Inside a list item the indent is content, not code.
   return scanBlocks(markdown)
-    .lines.map(({ line, fenced }) => (fenced ? line : rewriteLine(line)))
+    .lines.map(({ line, fenced, code }) => (fenced || code ? line : rewriteLine(line)))
     .join('\n');
 }
 
@@ -754,8 +774,10 @@ function cutMarkdown(text, max, hardMax = max) {
   if (value.length <= max) return value;
   const cut = safeCut(value, max);
   const links = [];
-  // Inline [label](destination) and reference [label][ref] links.
-  const pattern = /\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)|\[([^\]]*)\]\[[^\]]*\]/g;
+  // Inline [label](destination) and reference [label][ref] links. A label may
+  // nest one bracket pair, so a linked image is one unit.
+  const pattern =
+    /\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)|\[((?:[^[\]]|\[[^\]]*\])*)\]\[[^\]]*\]/g;
   for (const match of value.matchAll(pattern)) {
     links.push({
       start: match.index,
@@ -774,7 +796,12 @@ function cutMarkdown(text, max, hardMax = max) {
     const head = value.slice(0, link.start);
     const room = hardMax - head.length;
     if (room <= 0) return head;
-    return `${head}${link.label.slice(0, safeCut(link.label, room))}`;
+    // A linked image reads as its alt text, not as its destinations.
+    const readable = link.label
+      .replace(/!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+      .replace(/!\[([^\]]*)\]\[[^\]]*\]/g, '$1')
+      .replace(/!\[([^\]]*)\]/g, '$1');
+    return `${head}${readable.slice(0, safeCut(readable, room))}`;
   }
   return value.slice(0, cut);
 }
