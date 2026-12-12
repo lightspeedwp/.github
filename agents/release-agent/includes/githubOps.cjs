@@ -261,6 +261,25 @@ function originRepo(cwd) {
 }
 
 /**
+ * owner/name of the repository the GitHub CLI targets by default here.
+ * `gh repo set-default` can point elsewhere than origin, and gh commands follow it.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function ghDefaultRepo(cwd) {
+  const opts = cwd ? { cwd } : {};
+  try {
+    const name = executeGhSafe(
+      ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'],
+      opts
+    );
+    return name || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Create a pull request
  * @param {Object} options - { title, body, base, head, draft }
  * @param {Object} execOptions - Optional { cwd }
@@ -462,17 +481,18 @@ function remoteRepo(remote = 'origin', cwd) {
   } catch {
     return null;
   }
+  // One canonical identity for fetch and push URLs: an SSH alias is the same
+  // host under another name, so it is resolved before the hosts are compared.
+  const identity = (parts) => {
+    const host = parts.ssh ? resolveApiHost(parts.host) : parts.host;
+    return `${canonicalHost(host)}/${parts.owner}/${parts.repo}`.toLowerCase();
+  };
   const repos = urls
     .map((url) => {
       const parts = parseRemoteUrl(url);
       // The host is kept for the duplicate check: two hosts can serve the same
       // owner/repository, and a push would go to both.
-      return parts
-        ? {
-            name: `${parts.owner}/${parts.repo}`,
-            identity: `${canonicalHost(parts.host)}/${parts.owner}/${parts.repo}`,
-          }
-        : null;
+      return parts ? { name: `${parts.owner}/${parts.repo}`, identity: identity(parts) } : null;
     })
     .filter(Boolean);
   // An unidentifiable destination would be silently dropped, yet git pushes to
@@ -497,13 +517,7 @@ function remoteRepo(remote = 'origin', cwd) {
     // No fetch URL: keep the push-only behaviour.
   }
   const fetch = parseRemoteUrl(fetchUrl);
-  const identity = (parts) =>
-    `${canonicalHost(parts.host)}/${parts.owner}/${parts.repo}`.toLowerCase();
-  if (
-    fetch &&
-    repos.length &&
-    !repos.every((parts) => parts.identity.toLowerCase() === identity(fetch))
-  ) {
+  if (fetch && repos.length && !repos.every((parts) => parts.identity === identity(fetch))) {
     throw new Error(
       `The '${remote}' remote fetches from ${fetch.host}/${fetch.owner}/${fetch.repo} ` +
         `but pushes to ${repos.map((parts) => parts.identity).join(', ')}; ` +
@@ -517,6 +531,15 @@ function remoteRepo(remote = 'origin', cwd) {
     throw new Error(
       `The '${remote}' remote has multiple push destinations (${distinct.join(', ')}); ` +
         'configure exactly one so the release tag cannot go to an unvalidated repository.'
+    );
+  }
+  // An unidentifiable fetch URL is skipped by the comparison above, yet git
+  // reads every ref from it: refuse the mix instead of validating only the
+  // push side (the same rule as an unidentifiable push destination).
+  if (fetchUrl && !fetch && repos.length) {
+    throw new Error(
+      `The '${remote}' remote fetches from ${fetchUrl}, which cannot be identified; ` +
+        'configure exactly one GitHub repository so the release is validated where it is published.'
     );
   }
   return repos[0] ? repos[0].name : null;
@@ -658,7 +681,12 @@ function getBranchMergeSafety(branch, options = {}) {
           opts
         )
       );
-      allowsDeletion = Boolean(protection.allow_deletions && protection.allow_deletions.enabled);
+      // An omitted setting is unknown, not "deletion blocked": the documented
+      // schema does not require allow_deletions, and the gate fails closed on
+      // unknown while automatic deletion is enabled.
+      allowsDeletion = protection.allow_deletions
+        ? Boolean(protection.allow_deletions.enabled)
+        : null;
     } catch (error) {
       // A 404 only says classic protection is absent (or unreadable): it does
       // not prove that a ruleset blocks deletion. Unknown fails closed below.
@@ -836,6 +864,11 @@ function getRelease(tag, options = {}) {
   const match = listed.find((release) => release.tagName === tag);
   if (!match) {
     return null;
+  }
+  // The REST list already carries the release's web URL for the repository gh
+  // queried: prefer it over a reconstructed one.
+  if (match.url) {
+    return match;
   }
   // Build the URL the view would have returned, for the repository gh selects
   // (`gh repo set-default` can differ from origin).
@@ -1140,6 +1173,7 @@ module.exports = {
   executeGhSafe,
   resolveBaseBranch,
   originRepo,
+  ghDefaultRepo,
   remoteParts,
   createPullRequest,
   mergePullRequest,

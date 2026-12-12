@@ -117,8 +117,84 @@ describe('remoteParts', () => {
     }
   });
 
+  it('treats ssh.github.com as github.com when comparing fetch and push', () => {
+    try {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'git@ssh.github.com:o/r.git'],
+        { env: process.env }
+      );
+      // The SSH transport endpoint is the same repository, not another host.
+      assert.equal(gh.remoteRepo('origin', dir), 'o/r');
+    } finally {
+      // Unset the override so later tests see the fetch URL again.
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
+  it('resolves an SSH alias before comparing fetch and push', () => {
+    // A stub `ssh -G` resolves the alias: the real one would need ~/.ssh/config.
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ssh-bin-'));
+    fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname github.com"\n');
+    fs.chmodSync(path.join(bin, 'ssh'), 0o755);
+    const originalPath = process.env.PATH;
+    try {
+      process.env.PATH = `${bin}${path.delimiter}${originalPath}`;
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'git@github-work:o/r.git'],
+        { env: process.env }
+      );
+      // github-work is an alias for github.com: the same repository, not another host.
+      assert.equal(gh.remoteRepo('origin', dir), 'o/r');
+    } finally {
+      process.env.PATH = originalPath;
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+      fs.rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
   it('returns null for an unparseable remote URL', () => {
     assert.equal(parse('not-a-url'), null);
+  });
+
+  it('refuses an unidentifiable fetch URL when the push URL is known', () => {
+    try {
+      execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', '/tmp/local-only.git'], {
+        env: process.env,
+      });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      // Reading refs from a path while pushing to GitHub would validate one
+      // repository and change another.
+      assert.throws(() => gh.remoteRepo('origin', dir), /cannot be identified/);
+    } finally {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
   });
 
   it('reads the push URL, not the fetch URL', () => {

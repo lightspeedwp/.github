@@ -109,6 +109,53 @@ describe('versionManager', () => {
       assert.match(raw, /Version: 1\.0\.1/);
       assert.match(raw, /'MYPLUGIN_VERSION', '1\.0\.1'/);
     });
+
+    it('recognises the global define imported without an alias', () => {
+      const dir = path.join(testDir, 'plugin-imported-define');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // `use function \define;` imports the global define: the constant counts.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nuse function \\define;\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+    });
+    it('does not treat a grouped function import as the global define', () => {
+      const dir = path.join(testDir, 'plugin-grouped-define');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // `use Vendor\{function define};` imports Vendor\define, not the built-in.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nuse Vendor\\{function define};\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      // The imported function is not define(): its argument is not the plugin version.
+      assert.doesNotMatch(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+      assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.0'/);
+    });
   });
 
   describe('validateVersionConsistency()', () => {

@@ -519,7 +519,8 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
         ],
         repoRoot,
         // Base85 binary payloads are ~1.25x their content.
-        { input: `${oids.join('\n')}\n`, maxBuffer: 128 * 1024 * 1024 }
+        // trim: false - trailing whitespace inside a patch line is content.
+        { input: `${oids.join('\n')}\n`, maxBuffer: 128 * 1024 * 1024, trim: false }
       );
     } catch {
       return null;
@@ -555,7 +556,13 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
         kept.push(line);
       }
     }
-    return kept.join('\n').trim();
+    // Drop only empty framing lines: trailing whitespace inside a kept line is
+    // part of the edit and must stay comparable.
+    let start = 0;
+    let end = kept.length;
+    while (start < end && !kept[start]) start++;
+    while (end > start && !kept[end - 1]) end--;
+    return kept.slice(start, end).join('\n');
   };
   const seen = patches(chain.map((entry) => entry.oid));
   const wanted = patches(expected.map((commit) => commit.oid));
@@ -1072,16 +1079,23 @@ async function releasePhase2(options = {}) {
       throw new Error('prNumber is required: pass the merged Phase 1 release PR number.');
     }
 
-    // One repository identity for git and the GitHub CLI.
+    // One repository identity for git and the GitHub CLI. gh follows
+    // `gh repo set-default`, which can differ from origin, so its own resolution
+    // is used for the identity check when GH_REPO is unset.
     const gitRepo = typeof gh.remoteRepo === 'function' ? gh.remoteRepo(remote, repoRoot) : null;
     const cliRepo = process.env.GH_REPO
       ? process.env.GH_REPO.split('/').slice(-2).join('/')
       : typeof gh.originRepo === 'function'
         ? gh.originRepo(repoRoot)
         : null;
-    if (gitRepo && cliRepo && gitRepo.toLowerCase() !== cliRepo.toLowerCase()) {
+    const ghTargetRepo =
+      !process.env.GH_REPO && typeof gh.ghDefaultRepo === 'function'
+        ? gh.ghDefaultRepo(repoRoot)
+        : null;
+    const cliIdentity = ghTargetRepo || cliRepo;
+    if (gitRepo && cliIdentity && gitRepo.toLowerCase() !== cliIdentity.toLowerCase()) {
       throw new Error(
-        `The '${remote}' remote is ${gitRepo} but the GitHub CLI targets ${cliRepo}; ` +
+        `The '${remote}' remote is ${gitRepo} but the GitHub CLI targets ${cliIdentity}; ` +
           'use the same repository for git and gh.'
       );
     }
@@ -1600,8 +1614,8 @@ async function releasePhase2(options = {}) {
       if (safety.deleteOnMerge && !safety.blocksDeletion) {
         throw new Error(
           `${integrationBranch} could be deleted when the production PR merges: ` +
-            'delete_branch_on_merge is enabled and branch protection does not block ' +
-            'deletions. Protect the branch or disable the setting first.'
+            'delete_branch_on_merge is enabled and branch protection does not confirm it ' +
+            'blocks deletions. Protect the branch or disable the setting first.'
         );
       }
       if (safety.allowMergeCommit !== true) {
@@ -1961,8 +1975,11 @@ async function releasePhase2(options = {}) {
     const remoteTag = git.remoteTagInfo(result.tag, remote, repoRoot);
     if (remoteTag && !remoteTag.commit) {
       throw new Error(
-        `The remote tag ${result.tag} exists but its commit could not be verified in this ` +
-          'checkout; fetch tags and retry.'
+        remoteTag.target === 'non-commit'
+          ? `The remote tag ${result.tag} points at ${remoteTag.object}, which is not a commit; ` +
+              'refusing to use it.'
+          : `The remote tag ${result.tag} exists but its commit could not be verified in this ` +
+              'checkout; fetch tags and retry.'
       );
     }
     const remoteTagCommit = remoteTag ? remoteTag.commit : null;
@@ -2060,6 +2077,18 @@ async function releasePhase2(options = {}) {
             repoRoot
           )
           .trim();
+        // The ref is mutable: read the object once, then judge that exact object.
+        // A lightweight tag replaced in between would otherwise pass the peeled
+        // commit check and be pushed.
+        const tagObjectType = git
+          .executeGit(['--no-replace-objects', 'cat-file', '-t', tagObject], repoRoot)
+          .trim();
+        if (tagObjectType !== 'tag') {
+          throw new Error(
+            `Tag ${result.tag.name} is ${tagObjectType} at ${tagObject}, not an annotated tag; ` +
+              'refusing to push it.'
+          );
+        }
         if (git.revParse(tagObject, repoRoot) !== mergeSha) {
           throw new Error(
             `Tag ${result.tag.name} resolves to ${tagObject}, which does not carry ${mergeSha}; ` +
@@ -2111,8 +2140,11 @@ async function releasePhase2(options = {}) {
       const currentTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
       if (currentTag && !currentTag.commit) {
         throw new Error(
-          `The remote tag ${result.tag.name} exists but its commit could not be verified; ` +
-            'fetch tags and retry.'
+          currentTag.target === 'non-commit'
+            ? `The remote tag ${result.tag.name} points at ${currentTag.object}, which is not a ` +
+                'commit; refusing to report it.'
+            : `The remote tag ${result.tag.name} exists but its commit could not be verified; ` +
+                'fetch tags and retry.'
         );
       }
       const currentCommit = currentTag ? currentTag.commit : null;
@@ -2138,6 +2170,14 @@ async function releasePhase2(options = {}) {
       );
     } else if (existingRelease) {
       // A draft matching the tag is not a published release.
+      if (publishDraft && noPromotionPath) {
+        // Nothing verifies this draft's tag as a promotion: publishing it
+        // would make an unchecked release public. The preview refuses alike.
+        throw new Error(
+          `Release ${result.tag.name} is a draft and no production promotion verifies it; ` +
+            'pass productionPrNumber or publish it manually.'
+        );
+      }
       if (dryRun) {
         result.release = {
           id: existingRelease.tagName,
@@ -2154,14 +2194,6 @@ async function releasePhase2(options = {}) {
                 'to publish it'
         );
       } else if (publishDraft) {
-        if (noPromotionPath) {
-          // Nothing verifies this draft's tag as a promotion: publishing it
-          // would make an unchecked release public.
-          throw new Error(
-            `Release ${result.tag.name} is a draft and no production promotion verifies it; ` +
-              'pass productionPrNumber or publish it manually.'
-          );
-        }
         // The tag step ran first, but never un-draft a release onto an
         // unchecked target: the remote tag must be the commit this run
         // validated (mergeSha), not merely the tag's own recorded commit.

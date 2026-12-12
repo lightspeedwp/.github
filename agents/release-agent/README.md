@@ -32,11 +32,11 @@ The Release Agent automates both halves of a release.
 **Phase 2** (`releasePhase2()`), the release execution after that PR merges:
 
 1. **Verify** the Phase 1 PR is merged, CI on the release head is green, and `VERSION` matches
-2. **Check drift**: stop when production has commits the integration branch does not
-3. **Merge** integration → production through a PR with a merge commit (never squash, never deleting the integration branch)
-4. **Tag** the production merge commit with an annotated `vX.Y.Z` (an existing tag is never moved)
-5. **Publish** a GitHub Release from the changelog section plus a compare link, condensed to fit GitHub's 125,000-character limit
-6. **Dry run** with `dryRun: true`: fetches both branches (updating local remote-tracking refs) and reports planned actions, but does not merge, tag or publish
+1. **Check drift**: stop when production has commits the integration branch does not
+1. **Merge** integration → production through a PR with a merge commit (never squash, never deleting the integration branch)
+1. **Tag** the production merge commit with an annotated `vX.Y.Z` (an existing tag is never moved)
+1. **Publish** a GitHub Release from the changelog section plus a compare link, condensed to fit GitHub's 125,000-character limit
+1. **Dry run** with `dryRun: true`: fetches both branches (updating local remote-tracking refs) and reports planned actions, but does not merge, tag or publish
 
 > Phase 2 requires `VERSION` on the integration head, even when `options.version` is supplied. This does not change Phase 1's optional-`VERSION` guidance for plugins and themes.
 >
@@ -64,22 +64,30 @@ Phase 2 continues after that PR is merged:
 ```mermaid
 flowchart TD
   accTitle: Phase 2 release execution
-  accDescr: Verify the merged release PR, green CI and matching VERSION. On production drift, retry with the completed productionPrNumber if the production merge already landed, otherwise stop. Validate the changelog section before merging integration into production with a merge commit, compile and validate the release notes, tag the merge commit and publish the release.
+  accDescr: Verify the merged release PR, green CI and matching VERSION, then validate the changelog section, merge integration into production with a merge commit, compile and validate the release notes, tag the merge commit and publish the release.
   A[Merged Phase 1 PR + green CI + VERSION match] -->|not ready| X[Refuse and report]
-  A --> B{Production has commits integration lacks?}
-  B -->|yes| Y{Production merge already completed?}
-  Y -->|yes| R[Retry with productionPrNumber]
-  Y -->|no| Z[Stop and report drift]
-  R --> V{Promotion valid, no extra drift?}
-  V -->|yes| F
-  V -->|no| W[Stop: reconcile tag and drift]
-  B -->|no| C{Changelog section exists on integration?}
+  A --> C{Changelog section exists on integration?}
   C -->|no| Z2[Stop before production changes]
   C -->|yes| D[Open or reuse integration to production PR]
   D --> E[Merge with a merge commit; keep integration branch]
   E --> F[Compile notes + compare link; condense above 125,000 chars]
   F --> G[Annotated tag vX.Y.Z on the merge commit]
   G --> H[Create GitHub Release]
+```
+
+Production drift is a separate recovery path:
+
+```mermaid
+flowchart TD
+  accTitle: Phase 2 production drift recovery
+  accDescr: When production has commits integration lacks, retry with the completed productionPrNumber if the production merge already landed, otherwise stop. A retry must validate with no extra drift before notes resume.
+  B{Production has commits integration lacks?} -->|no| P[Continue with normal promotion]
+  B -->|yes| Y{Production merge already completed?}
+  Y -->|yes| R[Retry with productionPrNumber]
+  Y -->|no| Z[Stop and report drift]
+  R --> V{Promotion valid, no extra drift?}
+  V -->|yes| F[Resume at notes]
+  V -->|no| W[Stop: reconcile tag and drift]
 ```
 
 Text alternative: verify the Phase 1 pull request is merged, the CI checks are green and `VERSION` matches; on production drift, retry with the completed `productionPrNumber` when the production merge already landed (before syncing) and resume at note compilation only after the promotion validates with no extra drift, otherwise stop and report; stop before production changes when the version's changelog section is missing; open or reuse the integration-to-production pull request, merge it with a merge commit while keeping the integration branch, compile and validate the release notes, tag the production merge commit, then publish the GitHub Release.
@@ -153,7 +161,7 @@ const { releaseWorkflow } = require('./release.agent.js');
 })();
 ```
 
-### Phase 2: Execute the Release After the PR Merges
+### Phase 2: Execute the release after the PR merges
 
 ```javascript
 const { releasePhase2 } = require('./release.agent.js');

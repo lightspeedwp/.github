@@ -993,6 +993,20 @@ describe('absolutiseLinks', () => {
     );
   });
 
+  it('rewrites an unindented wrapped definition destination', () => {
+    assert.match(
+      notes.absolutiseLinks('[guide][g]\n\n[g]:\ndocs/GUIDE.md', options),
+      /\[g\]:\nhttps:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
+  it('does not take a thematic break for a wrapped destination', () => {
+    // `[g]:` followed by --- is a Setext heading, not a definition.
+    const out = notes.absolutiseLinks('[g]\n\n[g]:\n---', options);
+    assert.doesNotMatch(out, /blob\/v1\.2\.3/);
+    assert.match(out, /---/);
+  });
+
   it('does not take a reference definition for a Setext title', () => {
     const base = [
       '# Changelog',
@@ -1013,6 +1027,73 @@ describe('absolutiseLinks', () => {
     // A real level-2 Setext heading still ends it.
     const heading = base.replace('[g]: docs/GUIDE.md', 'Contributors');
     assert.doesNotMatch(notes.extractChangelogSection(heading, '1.1.0'), /After the break/);
+  });
+
+  it('matches a duplicate definition by its normalised label', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '[upgrade guide]: https://example.com/global',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Read the [guide][upgrade guide].',
+      '',
+      '[upgrade   guide]: https://example.com/section',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    // The first definition wins in Markdown, so the local one is replaced.
+    assert.match(section, /upgrade guide\]:\s*https:\/\/example\.com\/global/);
+    assert.doesNotMatch(section, /example\.com\/section/);
+  });
+
+  it('replaces only the duplicate definition, not the block after it', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '[g]: https://example.com/global',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- See [g].',
+      '',
+      '[g]: https://example.com/local',
+      '  ### Fixed',
+      '',
+      '- A fix.',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.match(section, /\[g\]: https:\/\/example\.com\/global/);
+    // The heading and its item survive the replacement.
+    assert.match(section, /### Fixed/);
+    assert.match(section, /- A fix\./);
+  });
+
+  it('replaces a duplicate definition with a wrapped destination and title', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '[g]: https://example.com/global',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- See [g].',
+      '',
+      '[g]:',
+      '  https://example.com/local',
+      '  "Local title"',
+      '',
+      'After.',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    // The whole local definition is replaced, not just its label line.
+    assert.match(section, /\[g\]: https:\/\/example\.com\/global/);
+    assert.doesNotMatch(section, /example\.com\/local/);
+    assert.doesNotMatch(section, /Local title/);
+    assert.match(section, /After\./);
   });
 
   it('replaces a duplicate definition literally', () => {
@@ -1325,6 +1406,61 @@ describe('compileReleaseNotes', () => {
     assert.match(out.body, /^ {2}- Nested item$/m);
     assert.doesNotMatch(out.body, /Indented heading/);
     assert.doesNotMatch(out.body, /Indented code item/);
+  });
+
+  it('keeps ordered list siblings when condensing', () => {
+    const out = notes.condenseReleaseNotes(
+      ['## v2.0.0', '', '1. First step', '2. Second step', '3. Third step'].join('\n'),
+      { maxLength: notes.GITHUB_RELEASE_BODY_LIMIT, fullChangelogUrl: '', compareLink: '' }
+    );
+    // A sibling marker is a new item, not a continuation of the first one.
+    assert.match(out, /1\. First step/);
+    assert.match(out, /2\. Second step/);
+    assert.match(out, /3\. Third step/);
+  });
+
+  it('keeps a nested ordered sibling when condensing', () => {
+    const out = notes.condenseReleaseNotes(
+      ['## v2.0.0', '', '1. a', '   1. x', '   2. y'].join('\n'),
+      { maxLength: notes.GITHUB_RELEASE_BODY_LIMIT, fullChangelogUrl: '', compareLink: '' }
+    );
+    assert.match(out, /1\. x/);
+    assert.match(out, /2\. y/);
+  });
+
+  it('keeps an ordered list that follows a block quote', () => {
+    const out = notes.condenseReleaseNotes(['## v2.0.0', '', '> quote', '3) three'].join('\n'), {
+      maxLength: notes.GITHUB_RELEASE_BODY_LIMIT,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    // The quote is its own container: `3)` starts a list at the top level.
+    assert.match(out, /3\) three/);
+  });
+
+  it('does not keep a paragraph continuation as an item when condensing', () => {
+    const out = notes.condenseReleaseNotes(
+      [
+        '## v2.0.0',
+        '',
+        'Compatibility notes',
+        '2. Example protocol revision',
+        '',
+        '- Real item',
+      ].join('\n'),
+      { maxLength: notes.GITHUB_RELEASE_BODY_LIMIT, fullChangelogUrl: '', compareLink: '' }
+    );
+    // `2.` cannot interrupt a paragraph: it continues it, so it is not an item.
+    assert.doesNotMatch(out, /Example protocol revision/);
+    assert.match(out, /- Real item/);
+  });
+
+  it('keeps an ordered list that starts with 2 after a blank line', () => {
+    const out = notes.condenseReleaseNotes(
+      ['## v2.0.0', '', '2. Second step', '- Real item'].join('\n'),
+      { maxLength: notes.GITHUB_RELEASE_BODY_LIMIT, fullChangelogUrl: '', compareLink: '' }
+    );
+    assert.match(out, /2\. Second step/);
   });
 
   it('keeps ordered list items when condensing', () => {

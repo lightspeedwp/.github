@@ -295,7 +295,7 @@ function dedentColumns(line, columns) {
  * @param {number} [baseColumn=0] - The container's column, for absolute tab stops
  * @returns {{column: number, index: number}|null} Content column, and its character index
  */
-function listMarker(line, baseColumn = 0, allowEmpty = false) {
+function listMarker(line, baseColumn = 0, allowEmpty = false, inParagraph = false) {
   if (/^ {0,3}(?:(\*[ \t]*){3,}|(-[ \t]*){3,}|(_[ \t]*){3,})$/.test(line)) return null;
   // A bare marker starts an item only at a block boundary: an empty item cannot
   // interrupt a paragraph (CommonMark), hence allowEmpty.
@@ -303,6 +303,8 @@ function listMarker(line, baseColumn = 0, allowEmpty = false) {
     allowEmpty ? /^( {0,3})([-*+]|\d+[.)])([ \t]+|$)/ : /^( {0,3})([-*+]|\d+[.)])([ \t]+)(?=\S)/
   );
   if (!match) return null;
+  // An ordered list can interrupt a paragraph only when it starts with 1.
+  if (inParagraph && /^\d/.test(match[2]) && parseInt(match[2], 10) !== 1) return null;
   const before = match[1].length + match[2].length;
   const whitespace = match[3] || '';
   if (!whitespace) {
@@ -327,7 +329,7 @@ function listMarker(line, baseColumn = 0, allowEmpty = false) {
  * marker inside an HTML comment neither opens nor closes a fence. One state
  * serves extraction, repair, rewriting and condensation.
  * @param {string} text
- * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean, lazy: boolean}>, openFence: Object|null}}
+ * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean, lazy: boolean, item: boolean}>, openFence: Object|null}}
  */
 function scanBlocks(text) {
   const scanned = [];
@@ -355,11 +357,13 @@ function scanBlocks(text) {
           comment: false,
           code: false,
           lazy: false,
+          item: false,
         });
         continue;
       }
     }
     let itemContentStart = null;
+    let item = false;
     // A paragraph line less indented than its list item is a lazy continuation:
     // a following --- is a thematic break, not a Setext underline for it. Only
     // plain paragraph text can be lazy - a fence, heading, break or marker is a
@@ -379,9 +383,14 @@ function scanBlocks(text) {
       // Track open list items; a less-indented line ends the deeper ones. A lazy
       // continuation does not end the item (CommonMark), so it must not empty the
       // stack either - otherwise a second lazy line is no longer recognised.
+      let endedItem = false;
       while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
         listIndents.pop();
+        endedItem = true;
       }
+      // A line outside the item is not its paragraph continuation: the next
+      // sibling marker (`2.`) starts a list item rather than continuing text.
+      if (endedItem) paragraph = false;
     }
     // An unclosed HTML comment inside a list item ends with that item (the item is
     // a CommonMark container); a top-level comment stays open to its marker or the
@@ -402,8 +411,9 @@ function scanBlocks(text) {
       // sit four or more spaces in without being mistaken for indented code.
       const containerLine = dedentColumns(line, outerContainer);
       const containerChars = line.length - containerLine.length;
-      const marker = listMarker(containerLine, outerContainer, !paragraph);
+      const marker = listMarker(containerLine, outerContainer, !paragraph, paragraph);
       if (marker !== null) {
+        item = true;
         listIndents.push(marker.column);
         // A character index (a tab is one character but several columns) for slicing.
         itemContentStart = containerChars + marker.index;
@@ -420,7 +430,7 @@ function scanBlocks(text) {
     if (opener) {
       fence = { ...opener, container };
       paragraph = false;
-      scanned.push({ line, fenced: true, nested: false, comment, lazy: false });
+      scanned.push({ line, fenced: true, nested: false, comment, lazy: false, item: false });
       continue;
     }
     // Indented code is literal, as in stripHtmlComments(): it cannot open a
@@ -436,13 +446,14 @@ function scanBlocks(text) {
         commentContainer = null;
       }
     }
-    scanned.push({ line, fenced: false, nested, comment, code, lazy });
+    scanned.push({ line, fenced: false, nested, comment, code, lazy, item });
     // Track whether a paragraph is open: code and block starts close it, a
     // list marker or any other text opens (or continues) one. An HTML comment
     // is a block of its own, so indented code may follow its end directly.
     const blockStart =
       /^ {0,3}#{1,6}(?:\s|$)/.test(line) ||
       /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) ||
+      /^ {0,3}>/.test(line) ||
       comment ||
       /^ {0,3}<!--/.test(line);
     paragraph = !blank && !code && !blockStart;
@@ -549,36 +560,72 @@ function withReferenceDefinitions(section, changelog) {
     const mine = own.get(label);
     if (mine === first) continue; // the section's own definition is the first one: leave it
     // The section repeats a label the full changelog already defined earlier with
-    // another destination. Markdown resolves to the first, so publish that one -
-    // replacing the COMPLETE local definition (line and continuation lines), so a
-    // local title cannot survive beside the published one.
-    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const localPattern = new RegExp(`^ {0,3}\\[${escaped}\\]:`, 'i');
+    // another destination. Markdown resolves to the first, so publish that one,
+    // replacing exactly the parsed local definition (wrapped destination and title
+    // included) and never the block that follows it.
     const lines = body.split('\n');
     const scanned = scanBlocks(body).lines;
-    const at = scanned.findIndex(
-      ({ line: l, fenced, code }) => !fenced && !code && localPattern.test(l)
-    );
+    const at = scanned.findIndex((entry, index) => {
+      if (entry.fenced || entry.code) return false;
+      const parsed = parseDefinition(scanned, index);
+      // Labels match normalised, as the definition map does.
+      return parsed !== null && parsed.label === label;
+    });
     if (at === -1) {
       needed.push(first);
       continue;
     }
-    let end = at + 1;
-    while (
-      end < lines.length &&
-      end - at <= 2 &&
-      scanned[end] &&
-      !scanned[end].fenced &&
-      !scanned[end].code &&
-      /^\s+\S/.test(lines[end]) &&
-      !/^ {0,3}\[[^\]]+\]:/.test(lines[end])
-    ) {
-      end += 1;
-    }
-    lines.splice(at, end - at, first);
+    lines.splice(at, parseDefinition(scanned, at).length, first);
     body = lines.join('\n');
   }
   return needed.length ? `${body}\n\n${needed.join('\n')}` : body;
+}
+
+/**
+ * Parse a reference definition starting at a scanned line.
+ * A definition is `[label]: destination`, where the destination may wrap onto
+ * the next line (indented or, per CommonMark, unindented unless that line
+ * starts a block) and a title may follow on the same or the next line.
+ * @param {Array<{line: string, fenced: boolean, code: boolean}>} lines - Scanned lines
+ * @param {number} index - Index of the label line
+ * @returns {{label: string, destination: string, title: string, length: number}|null}
+ *   Parsed definition and how many lines it spans, or null when the line is not one
+ */
+function parseDefinition(lines, index) {
+  const entry = lines[index];
+  if (!entry || entry.fenced) return null;
+  const match = entry.line.match(/^ {0,3}\[([^\]]+)\]:[ \t]*(.*)$/);
+  if (!match) return null;
+  const label = normaliseReferenceLabel(match[1]);
+  let destination = match[2].trim();
+  let length = 1;
+  if (!destination) {
+    // A wrapped definition puts the destination on the next line; it may even be
+    // unindented (CommonMark), but a block start is never a destination.
+    const next = lines[index + 1];
+    if (next && !next.fenced && !next.code) {
+      const text = next.line;
+      // A thematic break or Setext underline, an HTML block, or any other block
+      // start ends the paragraph rather than continuing it as a destination.
+      const notDestination =
+        /^ {0,3}(?:[-_*]+|=+)\s*$/.test(text) ||
+        /^ {0,3}(?:<!--|<\?|<![A-Z]|<!\[CDATA\[|<\/)/.test(text) ||
+        /^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s|\[[^\]]+\]:|`{3,}|~{3,})/.test(text);
+      const wrappedIndented = /^\s+\S/.test(text) && !notDestination;
+      const wrappedBare = /^\S+\s*$/.test(text) && !notDestination;
+      if (wrappedIndented || wrappedBare) {
+        destination = text.trim();
+        length += 1;
+      }
+    }
+  }
+  let title = '';
+  const titleLine = lines[index + length];
+  if (titleLine && !titleLine.fenced && !titleLine.code && /^\s+["'(]/.test(titleLine.line)) {
+    title = titleLine.line.trim();
+    length += 1;
+  }
+  return { label, rawLabel: match[1], destination, title, length };
 }
 
 /**
@@ -599,39 +646,17 @@ function referenceDefinitions(text) {
       atBlockStart = true;
       continue;
     }
-    const match = line.match(/^ {0,3}\[([^\]]+)\]:\s*(.*)$/);
-    if (!match || !atBlockStart) {
+    const parsed = parseDefinition(lines, index);
+    if (!parsed || !atBlockStart) {
       atBlockStart = /^ {0,3}#{1,6}(\s|$)/.test(line) || /^ {0,3}([-*_])( *\1){2,} *$/.test(line);
       continue;
     }
-    const label = normaliseReferenceLabel(match[1]);
-    let destination = match[2].trim();
-    if (!destination) {
-      // A wrapped definition puts the destination on the next line; it may even be
-      // unindented (CommonMark), but a block start is never a destination.
-      const next = lines[index + 1] ? lines[index + 1].line : '';
-      const wrappedIndented = /^\s+\S/.test(next);
-      const wrappedBare =
-        /^\S+\s*$/.test(next) &&
-        !/^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s|\[[^\]]+\]:|`{3,}|~{3,})/.test(next);
-      if (wrappedIndented || wrappedBare) {
-        destination = next.trim();
-        index += 1;
-      }
+    const entry =
+      `[${parsed.rawLabel}]: ${parsed.destination}` + (parsed.title ? ` ${parsed.title}` : '');
+    if (parsed.destination && !definitions.has(parsed.label)) {
+      definitions.set(parsed.label, entry);
     }
-    let entry = `[${match[1]}]: ${destination}`;
-    // A title may sit on the next line; it belongs to this definition, so the
-    // following definition still starts a block - and it is kept (and therefore
-    // counts against the condensation budget) because the definition is not
-    // valid without it when the title carries the only URL.
-    const titleLine = lines[index + 1];
-    if (titleLine && !titleLine.fenced && !titleLine.code && /^\s+["'(]/.test(titleLine.line)) {
-      entry += ` ${titleLine.line.trim()}`;
-      index += 1;
-    }
-    if (destination && !definitions.has(label)) {
-      definitions.set(label, entry);
-    }
+    index += parsed.length - 1;
   }
   return definitions;
 }
@@ -901,34 +926,40 @@ function absolutiseLinks(markdown, options = {}) {
 
   // Fenced examples and indented code are literal: their links are not
   // rewritten. Inside a list item the indent is content, not code.
-  // A definition may wrap its destination onto the next line (CommonMark): the
-  // prefix is kept pending so the wrapped destination is rewritten with its own
-  // label instead of staying relative.
+  // A definition may wrap its destination onto the next line (CommonMark,
+  // indented or not): the label line is kept pending so the wrapped destination
+  // is rewritten with its own label instead of staying relative.
+  const scanned = scanBlocks(markdown).lines;
   const out = [];
-  let pending = null; // label of a definition line with no destination
-  for (const { line, fenced, code, comment } of scanBlocks(markdown).lines) {
+  let pending = -1; // index of a definition line with no destination
+  for (let index = 0; index < scanned.length; index++) {
+    const { line, fenced, code, comment } = scanned[index];
     if (fenced || code || comment) {
-      pending = null;
+      pending = -1;
       out.push(line);
       continue;
     }
-    const wrapped = pending && line.match(/^( +)(<[^>]*>|\S+)(.*)$/);
-    if (wrapped) {
-      const angled = wrapped[2].startsWith('<') && wrapped[2].endsWith('>');
-      const target = angled ? wrapped[2].slice(1, -1) : wrapped[2];
-      // A title, a fence or a code span is not a destination.
-      if (!/^["'`(]/.test(target)) {
-        const url = rewrite(target, imageLabels.has(pending) ? 'raw' : 'blob');
-        // The label line is already out: only the destination line is rewritten.
-        out.push(`${wrapped[1]}${angled ? `<${url}>` : url}${wrapped[3]}`);
-        pending = null;
-        continue;
+    if (pending !== -1 && index === pending + 1) {
+      // The same parser that extracts definitions decides the wrapped form.
+      const parsed = parseDefinition(scanned, pending);
+      const wrapped = parsed && parsed.destination ? line.match(/^(\s*)(<[^>]*>|\S+)(.*)$/) : null;
+      if (wrapped) {
+        const angled = wrapped[2].startsWith('<') && wrapped[2].endsWith('>');
+        const target = angled ? wrapped[2].slice(1, -1) : wrapped[2];
+        // A title, a fence or a code span is not a destination.
+        if (!/^["'`(]/.test(target)) {
+          const url = rewrite(target, imageLabels.has(parsed.label) ? 'raw' : 'blob');
+          // The label line is already out: only the destination line is rewritten.
+          out.push(`${wrapped[1]}${angled ? `<${url}>` : url}${wrapped[3]}`);
+          pending = -1;
+          continue;
+        }
       }
     }
-    pending = null;
+    pending = -1;
     const empty = line.match(/^( {0,3}\[([^\]]+)\]:[ \t]*)$/);
     if (empty) {
-      pending = normaliseReferenceLabel(empty[2]);
+      pending = index;
       out.push(line);
       continue;
     }
@@ -1062,7 +1093,7 @@ function condenseReleaseNotes(body, options = {}) {
   };
   let listIndents = [];
 
-  for (const { line, fenced, code, nested } of scanBlocks(body).lines) {
+  for (const { line, fenced, code, nested, item: startsItem } of scanBlocks(body).lines) {
     if (!line.trim()) continue;
     // Fenced and indented code are examples, not headings or items.
     if (fenced || code) continue;
@@ -1070,8 +1101,9 @@ function condenseReleaseNotes(body, options = {}) {
     // A heading nested under a list item is that item's detail: emitting it at
     // the top level would invent structure, so it is dropped like other detail.
     const heading = !nested && line.match(/^ {0,3}#{2,4}\s/);
-    // Ordered items (1. Enable the setting) are list items too.
-    const item = line.match(/^( *)(?:[-*+]|\d+[.)])\s+/);
+    // Ordered items (1. Enable the setting) are list items too, but only where
+    // the block scan says one starts: `2.` after a paragraph is its continuation.
+    const item = startsItem ? line.match(/^( *)(?:[-*+]|\d+[.)])\s+/) : null;
     const trimmed = line.trim();
     if (heading) {
       if (nested) {

@@ -623,9 +623,12 @@ function versionConstantMatches(content) {
       }
       return;
     }
-    if (node.kind === 'usegroup' && node.type === 'function') {
+    if (node.kind === 'usegroup') {
       const group = String(node.name ?? '');
       for (const item of node.items ?? node.children ?? []) {
+        // The type can sit on the group (`use function A\{b};`) or on the item
+        // (`use A\{function b};`): php-parser keeps them apart, PHP does not.
+        if ((item.type ?? node.type) !== 'function') continue;
         const imported = group ? `${group}\\${item.name}` : String(item.name ?? '');
         // With no alias PHP imports the last segment (`use function Foo\define;` is
         // a local `define`), and php-parser puts the whole `Foo\define` in name:
@@ -637,7 +640,10 @@ function versionConstantMatches(content) {
               .pop()
               .toLowerCase();
         if (!alias) continue;
-        if (imported.toLowerCase() === 'define') namesFor(scope).add(alias);
+        // A leading separator is spelling, not identity: `use function \define;`
+        // imports the global define. `Foo\define` stays a different function.
+        const target = imported.replace(/^\\+/, '').toLowerCase();
+        if (target === 'define') namesFor(scope).add(alias);
         // The name define now refers to the imported function, not the global one.
         else if (alias === 'define') reboundDefine.add(scope);
       }
@@ -650,7 +656,7 @@ function versionConstantMatches(content) {
   collectImports(ast);
   for (const child of ast.children ?? []) if (isDefineFunction(child)) localDefine.add(null);
   const push = (name, literal, index, scope = null) => {
-    if (!name || !/_VERSION$/.test(name)) return;
+    if (!name || !String(name).endsWith('_VERSION')) return;
     const namespace = scope ? String(scope.name ?? '') : '';
     matches.push({
       name,

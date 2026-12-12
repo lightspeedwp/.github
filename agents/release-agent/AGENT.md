@@ -125,7 +125,7 @@ You are the **Release Manager Agent** for `lightspeedwp/.github`. Automate relea
 12. **Deliverables**
     - Pre-release checklist, release notes template, tracking issues (for blockers), summary of gating status.
 
-## Phase 2: Release Execution (integration → production)
+## Phase 2: Release execution (integration → production)
 
 Implemented by `releasePhase2()` in `release.agent.js`; it runs after the Phase 1 release PR is merged.
 
@@ -134,16 +134,10 @@ Tests: `includes/tests/releasePhase2.test.cjs` covers this flow with real git re
 ```mermaid
 flowchart TD
   accTitle: Phase 2 release promotion
-  accDescr: Verify the merged release PR, CI on the checked commit and VERSION; stop on production drift unless a completed promotion can be resumed; validate the changelog before production changes; merge, verify the merge parents, compile notes, tag and publish.
-  A[Merged Phase 1 PR + CI green on the checked commit + VERSION match] --> B{Production drift?}
-  B -->|yes| X{Production merge already completed?}
-  X -->|yes| R[Rerun with productionPrNumber]
-  X -->|no| Y[Stop: merge production into integration and rerun]
-  R --> V{Promotion valid, no extra drift?}
-  V -->|yes| G
-  V -->|no| W[Stop: reconcile tag and drift]
-  B -->|no| C[Validate the changelog section on integration]
-  C --> D[Open or reuse the integration to production PR]
+  accDescr: Verify the merged release PR, CI on the checked commit and VERSION; validate the changelog before production changes; merge, verify the merge parents, compile notes, tag and publish.
+  A[Merged Phase 1 PR + CI green on the checked commit + VERSION match] --> C{Changelog section exists on integration?}
+  C -->|no| Z[Stop before production changes]
+  C -->|yes| D[Open or reuse the integration to production PR]
   D --> E[Merge with a merge commit; keep the integration branch]
   E --> F[Verify the merge commit parents]
   F --> G[Compile notes and compare link]
@@ -151,16 +145,31 @@ flowchart TD
   H --> I[Publish the GitHub Release]
 ```
 
+Production drift is a separate recovery path:
+
+```mermaid
+flowchart TD
+  accTitle: Phase 2 production drift recovery
+  accDescr: When production has commits integration lacks, resume a promotion that already merged production, or merge production into integration first. A resumed promotion must validate with no extra drift.
+  B{Production drift?} -->|no| P[Continue with normal promotion]
+  B -->|yes| X{Production merge already completed?}
+  X -->|yes| R[Rerun with productionPrNumber]
+  X -->|no| Y[Stop: merge production into integration and rerun]
+  R --> V{Promotion valid, no extra drift?}
+  V -->|yes| G[Resume at notes: compile, tag, publish]
+  V -->|no| W[Stop: reconcile tag and drift]
+```
+
 Plain-text alternative: verify the merged release PR, green CI on the checked commit and a matching VERSION; on production drift, resume notes with the completed `productionPrNumber` only when the production merge already landed and the promotion validates with no extra drift; if the production merge already landed but another production commit has landed since, reconcile the tag and drift manually instead of merging production into integration; otherwise merge production into integration first; validate the version's changelog section on integration before any production change; open or reuse the integration-to-production PR, merge it with a merge commit while keeping the integration branch, verify the merge commit's parents, compile the release notes and compare link at the merge commit, tag it with an annotated `vX.Y.Z` and publish the GitHub Release.
 
 1. **Readiness (refuses otherwise)**: the Phase 1 PR is merged (`gh pr view`), every CI check is green on the integration head for a new promotion (or on the recorded integration parent when retrying a completed promotion with `productionPrNumber`), and `VERSION` matches the version being released.
-2. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests the repair: create a sync branch from the fetched integration ref, merge production into it, resolve conflicts, open a pull request to the integration branch and merge it with a merge commit (never squash, so production's commits stay in integration's ancestry), then re-run. If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of syncing first; if an additional production commit has landed since, stop and reconcile the existing tag with the production drift manually.
-3. **Production merge**: open or reuse the integration → production PR and merge it through `mergePullRequest()`: a merge commit, never a squash, and never deleting the integration branch.
-4. **Release notes**: compile the version's changelog section plus a compare link. When they would exceed GitHub's 125,000-character limit, condense them to section headings and item titles with a link to the full changelog, and say so in the result. A missing section stops the run before a tag is created.
-5. **Tag**: create an annotated `vX.Y.Z` tag on the production merge commit and push it. An existing tag is reported, never moved; a tag on another commit stops the run.
-6. **Release**: publish the GitHub Release. A published release is reported, not duplicated. A draft for the tag is not published: a live run fails unless `publishDraft: true` is supplied (the production merge and tag may already exist at that point), and a dry run only reports it.
-7. **Dry run**: `dryRun: true` fetches both branches (updating their remote-tracking refs) and reports each planned action, but does not merge, tag or release.
-8. **Errors**: helper failures carry the real `gh`/git message into the workflow result (`status: 'failed'`, `message`).
+1. **Drift check**: stop when production (`main`, or `master`) has commits the integration branch (`develop`) does not. The report suggests the repair: create a sync branch from the fetched integration ref, merge production into it, resolve conflicts, open a pull request to the integration branch and merge it with a merge commit (never squash, so production's commits stay in integration's ancestry), then re-run. If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of syncing first; if an additional production commit has landed since, stop and reconcile the existing tag with the production drift manually.
+1. **Production merge**: open or reuse the integration → production PR and merge it through `mergePullRequest()`: a merge commit, never a squash, and never deleting the integration branch.
+1. **Release notes**: compile the version's changelog section plus a compare link. When they would exceed GitHub's 125,000-character limit, condense them to section headings and item titles with a link to the full changelog, and say so in the result. A missing section stops the run before a tag is created.
+1. **Tag**: create an annotated `vX.Y.Z` tag on the production merge commit and push it. An existing tag is reported, never moved; a tag on another commit stops the run.
+1. **Release**: publish the GitHub Release. A published release is reported, not duplicated. A draft for the tag is not published: a live run fails unless `publishDraft: true` is supplied (the production merge and tag may already exist at that point), and a dry run only reports it.
+1. **Dry run**: `dryRun: true` fetches both branches (updating their remote-tracking refs) and reports each planned action, but does not merge, tag or release.
+1. **Errors**: helper failures carry the real `gh`/git message into the workflow result (`status: 'failed'`, `message`).
 
 ## Integration & gating
 

@@ -42,18 +42,11 @@ Related files:
 ```mermaid
 flowchart TD
   accTitle: Release promotion from develop to main
-  accDescr: Phase 1 bumps the version on a release branch and merges its pull request into develop. Phase 2 then checks readiness and drift, validates the changelog section, merges develop into main with a merge commit, tags that merge commit and publishes the GitHub Release.
+  accDescr: Phase 1 bumps the version on a release branch and merges its pull request into develop. Phase 2 then checks readiness, validates the changelog section, merges develop into main with a merge commit, tags that merge commit and publishes the GitHub Release.
   A[Phase 1: release branch bumps VERSION] --> B[Release PR merged into develop]
   B --> C{Readiness: CI green and VERSION matches?}
   C -->|no| X[Stop and report]
-  C -->|yes| D{Production has commits develop lacks?}
-  D -->|yes| D2{Production merge already completed?}
-  D2 -->|yes| R[Rerun with productionPrNumber]
-  D2 -->|no| Y[Stop: merge production back into develop, then rerun]
-  R --> V{Promotion valid, no extra drift?}
-  V -->|yes| I
-  V -->|no| W[Stop: reconcile tag and drift]
-  D -->|no| E{Changelog section exists on develop?}
+  C -->|yes| E{Changelog section exists on develop?}
   E -->|no| Z[Stop before production changes]
   E -->|yes| F[Open or reuse develop to main PR]
   F --> G[Merge with a merge commit; keep develop]
@@ -61,6 +54,21 @@ flowchart TD
   H --> I[Compile notes at the merge commit]
   I --> J[Tag the merge commit vX.Y.Z]
   J --> K[Publish the GitHub Release]
+```
+
+Production drift is a separate recovery path:
+
+```mermaid
+flowchart TD
+  accTitle: Production drift recovery
+  accDescr: When production has commits develop lacks, resume a promotion that already merged production, or merge production back into develop first. A resumed promotion must validate with no extra drift.
+  D{Production has commits develop lacks?} -->|no| P[Continue with normal promotion]
+  D -->|yes| D2{Production merge already completed?}
+  D2 -->|yes| R[Rerun with productionPrNumber]
+  D2 -->|no| Y[Stop: merge production back into develop, then rerun]
+  R --> V{Promotion valid, no extra drift?}
+  V -->|yes| I[Resume at notes: compile, tag, publish]
+  V -->|no| W[Stop: reconcile tag and drift]
 ```
 
 Plain-text alternative: Phase 1 bumps `VERSION` on a release branch and merges its pull request into `develop`. Phase 2 checks readiness (CI green on the checked commit and `VERSION` matches). On production drift it stops, unless the production merge already completed (for example after a failed tag push), in which case it is rerun with the completed `productionPrNumber` and resumes notes only after the promotion validates with no extra drift; if another production commit has landed since that merge, reconcile the tag and drift manually instead of merging `main` back into `develop`; otherwise production must be merged back into `develop` first. It stops again if the version's changelog section is missing from `develop`. Otherwise it opens or reuses the `develop` → `main` pull request, merges it with a merge commit while keeping `develop`, verifies the merge commit parents, compiles the release notes at that commit, tags it `vX.Y.Z` and publishes the GitHub Release.

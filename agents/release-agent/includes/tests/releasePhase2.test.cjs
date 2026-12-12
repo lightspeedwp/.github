@@ -68,6 +68,7 @@ const STUB_ENV = [
   'GH_DELETE_BRANCH_ON_MERGE',
   'GH_BRANCH_PROTECTED',
   'GH_PROTECTION_ALLOW_DELETIONS',
+  'GH_PROTECTION_OMIT_ALLOW_DELETIONS',
   'GH_ALLOW_MERGE_COMMIT',
   'GH_PULLS_OPEN',
   'GH_PULLS_MERGED',
@@ -203,7 +204,7 @@ case "$1 $2" in
     fi ;;
   "api repos/x/y/branches/"* | "api repos/{owner}/{repo}/branches/"*)
     case "$2" in
-      */protection) echo '{"allow_deletions":{"enabled":'"\${GH_PROTECTION_ALLOW_DELETIONS:-false}"'}}' ;;
+      */protection) if [ -n "$GH_PROTECTION_OMIT_ALLOW_DELETIONS" ]; then echo '{}' ; else echo '{"allow_deletions":{"enabled":'"\${GH_PROTECTION_ALLOW_DELETIONS:-false}"'}}' ; fi ;;
       *) if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
     esac ;;
   "api repos/x/y/releases" | "api repos/{owner}/{repo}/releases")
@@ -707,6 +708,16 @@ describe('releasePhase2', () => {
     assert.match(result.message, /VERSION is 1\.1\.0 but the version being released is 1\.2\.0/);
   });
 
+  it('refuses when gh targets another repository than the release remote', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('gh-other-repo');
+    // origin is a fork; the stub gh resolves its default to x/y.
+    git(['remote', 'set-url', 'origin', 'https://github.com/fork/y.git'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /GitHub CLI targets x\/y/);
+  });
+
   it('stops and suggests a resolution when production has commits integration lacks', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('drift', { drift: true });
@@ -733,6 +744,29 @@ describe('releasePhase2', () => {
     assert.equal(
       git(['rev-parse', 'v1.1.0^{commit}'], root),
       git(['rev-parse', 'origin/master'], root)
+    );
+  });
+
+  it('prefers the release list html_url over a reconstructed URL', async () => {
+    const { root } = makeReleaseRepo('release-html-url');
+    const htmlUrl = 'https://ghe.example.com/x/y/releases/tag/v9.9.9';
+    await withEnv(
+      {
+        GH_RELEASES_JSON: JSON.stringify([
+          {
+            tag_name: 'v9.9.9',
+            name: 'v9.9.9',
+            draft: false,
+            prerelease: false,
+            html_url: htmlUrl,
+          },
+        ]),
+      },
+      async () => {
+        const githubOps = require('../githubOps.cjs');
+        // gh release view reports it missing; the REST list knows its web URL.
+        assert.equal(githubOps.getRelease('v9.9.9', { cwd: root }).url, htmlUrl);
+      }
     );
   });
 
@@ -1362,6 +1396,7 @@ describe('releasePhase2', () => {
       githubOps: {
         ...githubOps,
         remoteRepo: () => 'o/r',
+        ghDefaultRepo: () => 'o/r',
         remoteIdentity: (name) => (name === 'origin' ? 'github.com/o/r' : 'ghes.example.com/o/r'),
       },
     };
@@ -1423,12 +1458,42 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
+  it('refuses to merge when deletion protection is unknown', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('delete-protection-unknown');
+    await withEnv(
+      {
+        GH_DELETE_BRANCH_ON_MERGE: '1',
+        GH_BRANCH_PROTECTED: 'true',
+        GH_PROTECTION_OMIT_ALLOW_DELETIONS: '1',
+      },
+      async () => {
+        const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+        assert.equal(result.status, 'failed');
+        // An omitted setting is unknown, not "deletion blocked".
+        assert.match(result.message, /could be deleted/);
+      }
+    );
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
   it('refuses to publish a draft when no promotion verifies it', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('draft-no-promotion');
     // Nothing to promote: production already contains integration.
     git(['push', '-q', 'origin', 'develop:main'], root);
     await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      // The preview refuses the same publication the live run does.
+      const preview = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        publishDraft: true,
+        dryRun: true,
+      });
+      assert.equal(preview.status, 'failed');
+      assert.match(preview.message, /no production promotion verifies it/);
+
       const result = await agent.releasePhase2({
         repoRoot: root,
         prNumber: 10,
