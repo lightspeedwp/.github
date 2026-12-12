@@ -4,7 +4,28 @@
  * branches.
  */
 
+const fs = require('fs');
+
 const allowedPrefixes = ['release/', 'hotfix/'];
+
+/**
+ * The pull request head repository from the GitHub event payload, used when the
+ * invoking workflow does not pass HEAD_REPO (Actions writes the event to
+ * GITHUB_EVENT_PATH).
+ * @returns {string}
+ */
+function headRepoFromEvent() {
+  const eventPath = process.env.GITHUB_EVENT_PATH || '';
+  if (!eventPath) return '';
+  try {
+    const event = JSON.parse(fs.readFileSync(eventPath, 'utf8'));
+    const repo =
+      event && event.pull_request && event.pull_request.head && event.pull_request.head.repo;
+    return String((repo && repo.full_name) || '').trim();
+  } catch {
+    return '';
+  }
+}
 
 function normaliseBranchName(value) {
   return String(value || '')
@@ -123,10 +144,14 @@ function main() {
     process.exit(1);
   }
 
-  // The invoking workflow passes the PR head repository; GITHUB_REPOSITORY is
-  // the repository the guard runs in. Without both, forks could not be told
-  // apart from this repository, so the guard refuses to run.
-  const headRepo = (process.env.HEAD_REPO || process.env.PR_HEAD_REPO || '').trim();
+  // The invoking workflow may pass the PR head repository; otherwise it is read
+  // from the event payload. GITHUB_REPOSITORY is the repository the guard runs
+  // in. Without both, forks could not be told apart, so the guard refuses.
+  const headRepo = (
+    process.env.HEAD_REPO ||
+    process.env.PR_HEAD_REPO ||
+    headRepoFromEvent()
+  ).trim();
   const currentRepo = (process.env.GITHUB_REPOSITORY || '').trim();
   if (!headRepo || !currentRepo) {
     console.error(

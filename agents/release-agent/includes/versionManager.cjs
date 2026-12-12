@@ -66,8 +66,10 @@ function readRawHeaderVersion(filePath, bytes) {
     const valueEnd = Buffer.byteLength(content.slice(0, end), 'utf8');
     const rest = buffer.subarray(valueEnd).toString('latin1');
     const terminated = /^[ \t]*(?:[\r\n]|\*\/|\?>)/.test(rest);
-    // At EOF a complete value is followed by nothing but spaces; any other byte continues it.
-    const atEof = valueEnd + rest.length >= buffer.length;
+    // At EOF a complete value is followed by nothing but spaces; any other byte
+    // continues it. The buffer covers only the scanned window, so compare with
+    // the file's own size, not the buffer's.
+    const atEof = valueEnd + rest.length >= fs.statSync(filePath).size;
     if (!terminated && !(atEof && /^[ \t]*$/.test(rest))) return null;
     return match[2].trim();
   } catch {
@@ -620,7 +622,11 @@ function versionConstantMatches(content) {
       const group = String(node.name ?? '');
       for (const item of node.items ?? node.children ?? []) {
         const imported = group ? `${group}\\${item.name}` : String(item.name ?? '');
-        const alias = item.alias ? String(item.alias.name ?? item.alias).toLowerCase() : null;
+        // With no alias PHP imports the last segment (`use function Foo\define;` is
+        // a local `define`), so the alias defaults to the item's own name.
+        const alias = item.alias
+          ? String(item.alias.name ?? item.alias).toLowerCase()
+          : String(item.name ?? '').toLowerCase();
         if (!alias) continue;
         if (imported.toLowerCase() === 'define') namesFor(scope).add(alias);
         // The name define now refers to the imported function, not the global one.

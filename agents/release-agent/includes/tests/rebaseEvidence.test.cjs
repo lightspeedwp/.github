@@ -39,8 +39,12 @@ function isolateGitConfig() {
   };
 }
 
+const checkouts = [];
+
 function makeRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rebase-evidence-'));
+  // Registered before any fixture command: a throw mid-setup still gets it removed.
+  checkouts.push(dir);
   const git = (args, extra = {}) =>
     execFileSync('git', args, {
       cwd: dir,
@@ -108,6 +112,9 @@ function makeRepo() {
 
 describe('rebasedBaseRevision', () => {
   let restoreEnv;
+  afterEach(() => {
+    for (const dir of checkouts.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  });
   beforeEach(() => {
     restoreEnv = isolateGitConfig();
   });

@@ -134,11 +134,13 @@ function stripHtmlComments(text) {
   // The same block context as extraction: a list-item fence ends with its item.
   // The comment state comes from scanBlocks, so fence and comment state cannot
   // disagree.
-  for (const { line, fenced, comment } of scanBlocks(text).lines) {
+  for (const { line, fenced, code, comment } of scanBlocks(text).lines) {
     let inComment = comment;
     // Indented code and fenced blocks are literal: a comment marker in them is
-    // not a comment. An open comment still wins over both.
-    if (!inComment && (fenced || /^( {4,}|\t)/.test(line))) {
+    // not a comment. The scanner already knows whether this line is code - use
+    // its answer rather than a second, absolute-indentation heuristic. An open
+    // comment still wins over both.
+    if (!inComment && (fenced || code)) {
       out.push(line);
       continue;
     }
@@ -259,19 +261,28 @@ function dedentColumns(line, columns) {
 }
 
 /**
- * Content indentation of a Markdown list item, or null when the line is not one.
- * A list item's content starts after its marker and following spaces (one space
- * when the marker is followed by five or more, which starts indented code).
- * A thematic break is not a list item: CommonMark gives it precedence.
+ * Parse a Markdown list marker at the start of a line.
+ * A list item's content starts after its marker and following whitespace (one
+ * column when the marker is followed by five or more, which starts indented
+ * code). A thematic break is not a list item: CommonMark gives it precedence.
  * @param {string} line
- * @returns {number|null}
+ * @param {number} [baseColumn=0] - The container's column, for absolute tab stops
+ * @returns {{column: number, index: number}|null} Content column, and its character index
  */
-function listItemContentIndent(line) {
+function listMarker(line, baseColumn = 0) {
   if (/^ {0,3}(?:(\*[ \t]*){3,}|(-[ \t]*){3,}|(_[ \t]*){3,})$/.test(line)) return null;
-  const match = line.match(/^( {0,3})([-*+]|\d+[.)])( +)\S/);
+  const match = line.match(/^( {0,3})([-*+]|\d+[.)])([ \t]+)(?=\S)/);
   if (!match) return null;
-  const spaces = match[3].length >= 5 ? 1 : match[3].length;
-  return match[1].length + match[2].length + spaces;
+  // Columns, not characters: a tab after the marker advances to the next stop
+  // (indentOf's policy). Five or more whitespace columns start indented code,
+  // so the content is then one whitespace character past the marker.
+  const before = match[1].length + match[2].length;
+  // A tab stop is absolute, so the count starts at the container's column.
+  let column = baseColumn + before;
+  for (const char of match[3]) column += char === '\t' ? 4 - (column % 4) : 1;
+  return column - (baseColumn + before) >= 5
+    ? { column: baseColumn + before + 1, index: before + 1 }
+    : { column, index: before + match[3].length };
 }
 
 /**
@@ -281,7 +292,7 @@ function listItemContentIndent(line) {
  * marker inside an HTML comment neither opens nor closes a fence. One state
  * serves extraction, repair, rewriting and condensation.
  * @param {string} text
- * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean}>, openFence: Object|null}}
+ * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean, lazy: boolean}>, openFence: Object|null}}
  */
 function scanBlocks(text) {
   const scanned = [];
@@ -307,8 +318,24 @@ function scanBlocks(text) {
       }
     }
     let itemContentStart = null;
-    if (!blank) {
-      // Track open list items; a less-indented line ends the deeper ones.
+    // A paragraph line less indented than its list item is a lazy continuation:
+    // a following --- is a thematic break, not a Setext underline for it. Only
+    // plain paragraph text can be lazy - a fence, heading, break or marker is a
+    // new block that ends the item normally.
+    const lazy =
+      !blank &&
+      paragraph &&
+      listIndents.length > 0 &&
+      leading < listIndents[listIndents.length - 1] &&
+      !/^ {0,3}#{1,6}(\s|$)/.test(line) &&
+      !/^ {0,3}(?:`{3,}|~{3,})/.test(line) &&
+      !/^ {0,3}<!--/.test(line) &&
+      !/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) &&
+      !/^ {0,3}(?:[-*+]|\d+[.)])(?:[ \t]|$)/.test(line);
+    if (!blank && !lazy) {
+      // Track open list items; a less-indented line ends the deeper ones. A lazy
+      // continuation does not end the item (CommonMark), so it must not empty the
+      // stack either - otherwise a second lazy line is no longer recognised.
       while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
         listIndents.pop();
       }
@@ -331,13 +358,12 @@ function scanBlocks(text) {
       // and the content start is recorded in absolute columns: a nested item can
       // sit four or more spaces in without being mistaken for indented code.
       const containerLine = dedentColumns(line, outerContainer);
-      const itemIndent = listItemContentIndent(containerLine);
-      if (itemIndent !== null) {
-        listIndents.push(outerContainer + itemIndent);
-        // Content starts after the marker; five or more spaces start indented code.
-        const marker = containerLine.match(/^( {0,3})([-*+]|\d+[.)])( +)/);
-        const spaces = marker[3].length >= 5 ? 1 : marker[3].length;
-        itemContentStart = outerContainer + marker[1].length + marker[2].length + spaces;
+      const containerChars = line.length - containerLine.length;
+      const marker = listMarker(containerLine, outerContainer);
+      if (marker !== null) {
+        listIndents.push(marker.column);
+        // A character index (a tab is one character but several columns) for slicing.
+        itemContentStart = containerChars + marker.index;
       }
     }
     const nested = listIndents.length > 0 && leading >= listIndents[listIndents.length - 1];
@@ -367,7 +393,7 @@ function scanBlocks(text) {
         commentContainer = null;
       }
     }
-    scanned.push({ line, fenced: false, nested, comment, code });
+    scanned.push({ line, fenced: false, nested, comment, code, lazy });
     // Track whether a paragraph is open: code and block starts close it, a
     // list marker or any other text opens (or continues) one. An HTML comment
     // is a block of its own, so indented code may follow its end directly.
@@ -404,7 +430,7 @@ function extractChangelogSection(changelog, version) {
 
   const lines = scanBlocks(sourceText).lines;
   for (let index = 0; index < lines.length; index++) {
-    const { line, fenced, nested } = lines[index];
+    const { line, fenced, nested, lazy } = lines[index];
     const next = lines[index + 1];
     // Only a top-level heading is a boundary; a nested or fenced one is content.
     const atx = !fenced && !nested && /^ {0,3}##(?:\s|$)/.test(line);
@@ -420,6 +446,8 @@ function extractChangelogSection(changelog, version) {
       !/^ {0,3}\[[^\]]+\]:/.test(line) &&
       // A thematic break is not a paragraph, so it cannot be a Setext title.
       !/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) &&
+      // A lazy continuation of a list paragraph cannot become a Setext title.
+      !lazy &&
       next &&
       !next.fenced &&
       !next.nested &&
@@ -956,12 +984,14 @@ function condenseReleaseNotes(body, options = {}) {
   };
   let listIndents = [];
 
-  for (const { line, fenced } of scanBlocks(body).lines) {
+  for (const { line, fenced, nested } of scanBlocks(body).lines) {
     if (!line.trim()) continue;
     // Fenced examples are code, not headings or items (opening, inside or closing).
     if (fenced) continue;
     // Classify the original line, so indented code is not structure.
-    const heading = line.match(/^ {0,3}#{2,4}\s/);
+    // A heading nested under a list item is that item's detail: emitting it at
+    // the top level would invent structure, so it is dropped like other detail.
+    const heading = !nested && line.match(/^ {0,3}#{2,4}\s/);
     // Ordered items (1. Enable the setting) are list items too.
     const item = line.match(/^( *)(?:[-*+]|\d+[.)])\s+/);
     const trimmed = line.trim();

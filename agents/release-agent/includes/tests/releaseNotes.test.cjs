@@ -85,6 +85,10 @@ describe('extractChangelogSection', () => {
     ].join('\n');
     const section = notes.extractChangelogSection(changelog, '1.0.0');
     assert.match(section, /- Old\./);
+    // The comment belongs to the list item, so 1.1.0 keeps the item and not the comment.
+    const own = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(own, /- Item\./);
+    assert.doesNotMatch(own, /unclosed/);
   });
 
   it('does not treat comment markers in indented code as comments', () => {
@@ -436,6 +440,45 @@ describe('extractChangelogSection', () => {
     );
     const section = notes.extractChangelogSection(changelog, '1.1.0');
     assert.match(section, /More notes/);
+  });
+
+  it('does not end a section at a lazy continuation followed by a thematic break', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      'More detail',
+      '---',
+      '- Important fix.',
+      '## [1.0.0] - 2026-08-24',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Important fix/);
+  });
+
+  it('does not end at a multi-line lazy continuation followed by a break', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      'Lazy',
+      'Some more',
+      '---',
+      '- Important fix.',
+      '## [1.0.0] - 2026-08-24',
+    ].join('\n');
+    assert.match(notes.extractChangelogSection(changelog, '1.1.0'), /Important fix/);
+  });
+
+  it('still ends at a Setext heading after a blank line', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      '',
+      'More detail',
+      '---',
+      '- Not in this release.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.doesNotMatch(section, /Not in this release/);
   });
 
   it('finds a version heading written as a Setext heading', () => {
@@ -892,6 +935,13 @@ describe('absolutiseLinks', () => {
     assert.doesNotMatch(second, /example\.com\/section/);
   });
 
+  it('recognises a list marker followed by a tab', () => {
+    // `-\t` starts a list item (content at column 4), so the fence opens inside
+    // it and its example is literal.
+    const markdown = `-\t~~~md\n    [guide](docs/GUIDE.md)\n    ~~~`;
+    assert.equal(notes.absolutiseLinks(markdown, options), markdown);
+  });
+
   it('decodes Markdown escapes in a destination before encoding', () => {
     assert.equal(
       notes.absolutiseLinks('[Guide](docs/Guide\\(v2\\).md)', options),
@@ -986,6 +1036,18 @@ describe('compileReleaseNotes', () => {
       condensed.body,
       /\(https:\/\/github\.com\/o\/r\/blob\/v2\.0\.0\/docs\/GUIDE\.md#setup\)/
     );
+  });
+
+  it('keeps nested headings out of the top level when condensing', () => {
+    const items = Array.from({ length: 900 }, (_, i) => `- Item ${i}\n  ${'detail '.repeat(20)}`);
+    const body =
+      `## [2.0.0]\n\n### Added\n\n- Migration\n  ### Optional steps\n  ${'detail '.repeat(40)}\n` +
+      items.join('\n');
+    const out = notes.condenseReleaseNotes(body, { maxLength: 2000 });
+    // The nested heading is the item's detail, not a new top-level section.
+    assert.doesNotMatch(out, /### Optional steps/);
+    assert.match(out, /- Migration/);
+    assert.match(out, /### Added/);
   });
 
   it('condenses oversized notes to headings, item titles and a full changelog link', () => {

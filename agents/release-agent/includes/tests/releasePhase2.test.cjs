@@ -1683,6 +1683,59 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(result.message, /Would publish/);
   });
 
+  it('refuses to create a release when the tag moved after the tag step', async () => {
+    // The last tag read before creation sees a moved tag: the pre-create check
+    // must refuse rather than let --verify-tag accept the existing tag.
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-moved-before-release');
+    const gitOps = require('../gitOps.cjs');
+    let reads = 0;
+    const deps = {
+      gitOps: {
+        ...gitOps,
+        // Reads 1-3 are the pre-merge and tag-step checks; the 4th is the pre-create one.
+        remoteTagInfo: (...args) =>
+          ++reads >= 4
+            ? { commit: '0'.repeat(40), annotated: true }
+            : gitOps.remoteTagInfo(...args),
+      },
+    };
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /refusing to create the release/);
+    assert.doesNotMatch(ghCalls(), /release create/);
+  });
+
+  it('refuses to publish a draft another operator already published', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-raced');
+    const githubOps = require('../githubOps.cjs');
+    let reads = 0;
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        // The preflight and the release read see the draft; by the re-read
+        // before the edit another operator has published it.
+        getRelease: (...args) => {
+          const release = githubOps.getRelease(...args);
+          return ++reads >= 3 && release ? { ...release, isDraft: false } : release;
+        },
+      },
+    };
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        publishDraft: true,
+        deps,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /no longer a draft/);
+    });
+    assert.doesNotMatch(ghCalls(), /release edit/);
+  });
+
   it('publishes a draft release when asked', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('draft-publish');

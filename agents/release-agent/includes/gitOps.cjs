@@ -88,7 +88,7 @@ function checkoutBranch(branchName, workDir = process.cwd()) {
 /**
  * Get current branch name
  * @param {string} workDir - Working directory for git operations
- * @returns {string}
+ * @returns {string|null} null on a detached HEAD
  */
 function getCurrentBranch(workDir = process.cwd()) {
   try {

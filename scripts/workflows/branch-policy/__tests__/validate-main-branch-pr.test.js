@@ -3,6 +3,8 @@
  * that enforces release/* and hotfix/* branch naming and PR body shape.
  * @see ../validate-main-branch-pr.cjs
  */
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
@@ -343,11 +345,47 @@ describe('main', () => {
 
   test('exits when the head repository is missing', () => {
     const result = spawnSync(process.execPath, [script], {
-      env: envFor({ HEAD_REPO: '', PR_HEAD_REPO: '' }),
+      env: envFor({ HEAD_REPO: '', PR_HEAD_REPO: '', GITHUB_EVENT_PATH: '' }),
       encoding: 'utf8',
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/Missing pull request head repository/);
+  });
+
+  test('reads the head repository from the event payload when not passed', () => {
+    const eventPath = path.join(os.tmpdir(), `guard-event-${process.pid}.json`);
+    fs.writeFileSync(
+      eventPath,
+      JSON.stringify({ pull_request: { head: { repo: { full_name: 'lightspeedwp/.github' } } } })
+    );
+    try {
+      const result = spawnSync(process.execPath, [script], {
+        env: envFor({ HEAD_REPO: '', PR_HEAD_REPO: '', GITHUB_EVENT_PATH: eventPath }),
+        encoding: 'utf8',
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toMatch(/Branch guard passed/);
+    } finally {
+      fs.unlinkSync(eventPath);
+    }
+  });
+
+  test('refuses a fork named only in the event payload', () => {
+    const eventPath = path.join(os.tmpdir(), `guard-event-fork-${process.pid}.json`);
+    fs.writeFileSync(
+      eventPath,
+      JSON.stringify({ pull_request: { head: { repo: { full_name: 'someone/.github' } } } })
+    );
+    try {
+      const result = spawnSync(process.execPath, [script], {
+        env: envFor({ HEAD_REPO: '', PR_HEAD_REPO: '', GITHUB_EVENT_PATH: eventPath }),
+        encoding: 'utf8',
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(/forks cannot merge into main/);
+    } finally {
+      fs.unlinkSync(eventPath);
+    }
   });
 
   test('exits when the current repository is missing', () => {

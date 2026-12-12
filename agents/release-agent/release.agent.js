@@ -2072,13 +2072,24 @@ async function releasePhase2(options = {}) {
         );
       } else if (publishDraft) {
         // The tag step ran first, but never un-draft a release onto an
-        // unchecked target: the remote tag must be the expected commit.
+        // unchecked target: the remote tag must be the commit this run
+        // validated (mergeSha), not merely the tag's own recorded commit.
         const verifiedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
-        if (!verifiedTag || !verifiedTag.annotated || verifiedTag.commit !== result.tag.commit) {
+        if (!verifiedTag || !verifiedTag.annotated || verifiedTag.commit !== mergeSha) {
           throw new Error(
             `Release ${result.tag.name} is a draft but its remote tag is ` +
               `${verifiedTag ? `${verifiedTag.annotated ? '' : 'lightweight at '}${verifiedTag.commit}` : 'missing'}, ` +
-              `not an annotated tag at ${result.tag.commit}; refusing to publish it.`
+              `not an annotated tag at ${mergeSha}; refusing to publish it.`
+          );
+        }
+        // Another operator may have published the draft since it was read: re-read and
+        // refuse to overwrite a published release. This narrows, but cannot close, the
+        // window (only serialising publication across writers would).
+        const stillDraft = gh.getRelease(result.tag.name, { cwd: repoRoot });
+        if (!stillDraft || !stillDraft.isDraft) {
+          throw new Error(
+            `Release ${result.tag.name} is no longer a draft (another operator may have ` +
+              'published it); refusing to overwrite it.'
           );
         }
         const published = gh.publishRelease(result.tag.name, {
@@ -2149,6 +2160,19 @@ async function releasePhase2(options = {}) {
         `Would publish release ${result.tag.name} with ${result.releaseNotes.length}-character notes`
       );
     } else {
+      // The Latest lookup can take time: resolve it first, then confirm the tag
+      // is still the annotated tag at mergeSha immediately before creating.
+      // --verify-tag/--target do not pin an existing tag, so this is the only
+      // pre-write check (the post-write one below stays).
+      const latest = isOlderThanLatest() ? false : undefined;
+      const preTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
+      if (!preTag || !preTag.annotated || preTag.commit !== mergeSha) {
+        throw new Error(
+          `The remote tag ${result.tag.name} is ` +
+            `${preTag ? `${preTag.annotated ? '' : 'lightweight at '}${preTag.commit}` : 'missing'}, ` +
+            `not an annotated tag at ${mergeSha}; refusing to create the release.`
+        );
+      }
       result.release = gh.createGitHubRelease(
         {
           tag: result.tag.name,
@@ -2159,7 +2183,7 @@ async function releasePhase2(options = {}) {
           verifyTag: true,
           target: mergeSha,
           prerelease,
-          latest: isOlderThanLatest() ? false : undefined,
+          latest,
         },
         { cwd: repoRoot }
       );
