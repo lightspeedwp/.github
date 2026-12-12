@@ -22,6 +22,14 @@ function isolateGitConfig() {
   for (const key of Object.keys(process.env)) {
     if (
       key === 'GIT_CONFIG' ||
+      key === 'GIT_DIR' ||
+      key === 'GIT_WORK_TREE' ||
+      key === 'GIT_INDEX_FILE' ||
+      key === 'GIT_COMMON_DIR' ||
+      key === 'GIT_OBJECT_DIRECTORY' ||
+      key === 'GIT_ALTERNATE_OBJECT_DIRECTORIES' ||
+      key === 'GIT_PREFIX' ||
+      key === 'GIT_NAMESPACE' ||
       key === 'GIT_CONFIG_GLOBAL' ||
       key === 'GIT_CONFIG_SYSTEM' ||
       key === 'GIT_CONFIG_NOSYSTEM' ||

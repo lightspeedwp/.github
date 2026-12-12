@@ -541,7 +541,7 @@ function getCommitChecks(sha, options = {}) {
  * Whether merging a PR can delete its head branch, and whether that branch is protected.
  * @param {string} branch - Head branch of the production PR
  * @param {Object} options - Optional { cwd }
- * @returns {{deleteOnMerge: boolean, protectedBranch: boolean, allowMergeCommit: boolean}}
+ * @returns {{deleteOnMerge: boolean, protectedBranch: boolean, allowMergeCommit: boolean|undefined}}
  * @throws {Error} With the gh error
  */
 function getBranchMergeSafety(branch, options = {}) {
@@ -558,7 +558,9 @@ function getBranchMergeSafety(branch, options = {}) {
   return {
     deleteOnMerge: Boolean(repo.delete_branch_on_merge),
     protectedBranch: Boolean(branchInfo.protected),
-    allowMergeCommit: repo.allow_merge_commit !== false,
+    // Undefined when GitHub omits the setting (a token without contents:write):
+    // the caller must treat that as unknown, not as enabled.
+    allowMergeCommit: repo.allow_merge_commit,
   };
 }
 

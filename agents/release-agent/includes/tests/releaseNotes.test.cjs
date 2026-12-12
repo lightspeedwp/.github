@@ -69,12 +69,30 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /Boundary/);
   });
 
+  it('ends a list item comment with the item', () => {
+    // An unclosed comment inside a list item ends with that item, so the next
+    // release heading is not swallowed as comment text.
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Item.',
+      '    <!-- unclosed',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old.',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.0.0');
+    assert.match(section, /- Old\./);
+  });
+
   it('does not treat comment markers in indented code as comments', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
       '- Item.',
       '',
-      '    <!-- literal',
+      '      <!-- literal',
       '',
       '## Contributors',
       '- Boundary.',
@@ -869,6 +887,18 @@ describe('absolutiseLinks', () => {
     const second = notes.extractChangelogSection(reversed, '1.1.0');
     assert.match(second, /\[d\]: https:\/\/example\.com\/global/);
     assert.doesNotMatch(second, /example\.com\/section/);
+  });
+
+  it('decodes Markdown escapes in a destination before encoding', () => {
+    assert.equal(
+      notes.absolutiseLinks('[Guide](docs/Guide\\(v2\\).md)', options),
+      '[Guide](https://github.com/o/r/blob/v1.2.3/docs/Guide%28v2%29.md)'
+    );
+    // An existing percent escape is unchanged.
+    assert.equal(
+      notes.absolutiseLinks('[a](docs/a%20b.md)', options),
+      '[a](https://github.com/o/r/blob/v1.2.3/docs/a%20b.md)'
+    );
   });
 
   it('keeps angle-delimited absolute links and pins relative ones', () => {

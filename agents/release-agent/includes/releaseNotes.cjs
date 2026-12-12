@@ -288,6 +288,8 @@ function scanBlocks(text) {
   const listIndents = [];
   let fence = null;
   let inComment = false;
+  // The list-item container that opened the open comment, or null at top level.
+  let commentContainer = null;
   let paragraph = false;
   for (const line of String(text).split(/\r?\n/)) {
     const blank = !line.trim();
@@ -304,7 +306,6 @@ function scanBlocks(text) {
         continue;
       }
     }
-    const comment = inComment;
     let itemContentStart = null;
     if (!blank) {
       // Track open list items; a less-indented line ends the deeper ones.
@@ -312,6 +313,14 @@ function scanBlocks(text) {
         listIndents.pop();
       }
     }
+    // An unclosed HTML comment inside a list item ends with that item (the item is
+    // a CommonMark container); a top-level comment stays open to its marker or the
+    // end of the document.
+    if (commentContainer !== null && !listIndents.some((indent) => indent >= commentContainer)) {
+      inComment = false;
+      commentContainer = null;
+    }
+    const comment = inComment;
     // An indented line is code only four columns past its container, and
     // CommonMark code cannot interrupt a paragraph: a lazy continuation stays
     // paragraph text.
@@ -348,7 +357,15 @@ function scanBlocks(text) {
     // Indented code is literal, as in stripHtmlComments(): it cannot open a
     // comment, but an open comment still closes through it.
     if (inComment || !code) {
+      const wasOpen = inComment;
       inComment = nextCommentState(line, inComment);
+      if (!wasOpen && inComment) {
+        // The innermost open item owns it (the current line's marker is already pushed);
+        // null = top level.
+        commentContainer = listIndents.length ? listIndents[listIndents.length - 1] : null;
+      } else if (!inComment) {
+        commentContainer = null;
+      }
     }
     scanned.push({ line, fenced: false, nested, comment, code });
     // Track whether a paragraph is open: code and block starts close it, a
@@ -641,7 +658,12 @@ function absolutiseLinks(markdown, options = {}) {
   const base = `${String(webBaseUrl).replace(/\/+$/, '')}/${repo}`;
 
   const rewrite = (destination, view) => {
-    const dest = String(destination).trim();
+    // A Markdown destination may escape punctuation (`Guide\(v2\).md`): decode
+    // those escapes first, or the URL names a file with backslashes. Existing
+    // percent escapes are left to the segment handling below.
+    const dest = String(destination)
+      .trim()
+      .replace(/\\([!"#$%&'()*+,\-.\/:;<=>?@[\\\]^_`{|}~])/g, '$1');
     // Leave anchors, protocol-relative URLs, absolute URLs and other schemes.
     if (
       !dest ||
@@ -670,7 +692,13 @@ function absolutiseLinks(markdown, options = {}) {
     const file = segments
       .join('/')
       .split(/(%[0-9A-Fa-f]{2})/)
-      .map((part) => (/^%[0-9A-Fa-f]{2}$/.test(part) ? part : encodeURI(part)))
+      .map((part) =>
+        /^%[0-9A-Fa-f]{2}$/.test(part)
+          ? part
+          : // Parentheses are legal in a URL only when balanced, and a decoded
+            // escape can unbalance them: encode them (GitHub resolves %28/%29).
+            encodeURI(part).replace(/[()]/g, (char) => (char === '(' ? '%28' : '%29'))
+      )
       .join('');
     return `${base}/${view}/${encodeURIComponent(ref)}/${file}${anchor}`;
   };
@@ -697,7 +725,7 @@ function absolutiseLinks(markdown, options = {}) {
       .replace(
         // A label may nest one bracket pair (a linked image); an
         // angle-delimited destination may contain spaces, so it is tried first.
-        /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|[^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/g,
+        /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^)\s\\]|\\.)+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/g,
         (whole, bang, label, dest, title) => {
           // An angle-delimited destination keeps its delimiters.
           const angled = dest.startsWith('<') && dest.endsWith('>');
@@ -728,7 +756,7 @@ function absolutiseLinks(markdown, options = {}) {
   // link label may contain one. A complete link is therefore rewritten whole
   // before the scan splits at its code span.
   const linkPattern =
-    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|[^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/y;
+    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^)\s\\]|\\.)+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/y;
   const rewriteLine = (line) => {
     let out = '';
     let cursor = 0;

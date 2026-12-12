@@ -81,9 +81,16 @@ before(() => {
   // Ignore a developer's global Git settings (hooks, signing, aliases).
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
-  // Command-scope settings (GIT_CONFIG_COUNT and its entries) override the isolation.
+  // Command-scope settings (GIT_CONFIG_COUNT and its entries) override the isolation,
+  // and an inherited repository-local variable (GIT_DIR, ...) beats the fixture's cwd.
   for (const key of Object.keys(process.env)) {
-    if (/^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(key)) {
+    if (
+      key === 'GIT_CONFIG' ||
+      /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(key) ||
+      /^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|PREFIX|NAMESPACE)$/.test(
+        key
+      )
+    ) {
       savedCommandConfig[key] = process.env[key];
       delete process.env[key];
     }
@@ -188,7 +195,11 @@ case "$1 $2" in
   "repo view")
     case "$*" in *nameWithOwner*) echo "x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
   "api repos/x/y" | "api repos/{owner}/{repo}")
-    echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"',"allow_merge_commit":'"\${GH_ALLOW_MERGE_COMMIT:-true}"'}' ;;
+    if [ "\${GH_ALLOW_MERGE_COMMIT:-true}" = omit ]; then
+      echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"'}'
+    else
+      echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"',"allow_merge_commit":'"\${GH_ALLOW_MERGE_COMMIT:-true}"'}'
+    fi ;;
   "api repos/x/y/branches/"* | "api repos/{owner}/{repo}/branches/"*)
     if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
   "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
@@ -1295,6 +1306,19 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
+  it('refuses when the merge-commit setting cannot be read', async () => {
+    // GitHub omits allow_merge_commit for a token without contents:write:
+    // an absent value is unknown, not enabled.
+    resetGhLog();
+    const { root } = makeReleaseRepo('unknown-merge-commit');
+    await withEnv({ GH_ALLOW_MERGE_COMMIT: 'omit' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /Cannot confirm that the repository allows merge commits/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
   it('reuses an open production PR from discovery', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('discovery-open');
@@ -1318,6 +1342,35 @@ describe('releasePhase2', () => {
       assert.equal(result.productionPr.existing, true);
       assert.doesNotMatch(ghCalls(), /pr create/);
     });
+  });
+
+  it('ignores a fork production PR when the remote identity is unknown', async () => {
+    // With a local-path remote, gitRepo is empty: the GH_REPO identity still
+    // refuses a head from another repository instead of accepting any PR.
+    resetGhLog();
+    const { root } = makeReleaseRepo('fork-production-pr');
+    const openPr = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'OPEN',
+        mergeCommit: null,
+        mergedAt: null,
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'someone/fork' },
+        headRepositoryOwner: { login: 'someone' },
+      },
+    ]);
+    await withEnv(
+      { GH_PULLS_OPEN: openPr, GH_REPO: 'o/r', GH_PR_CREATE_URL: 'https://github.com/x/y/pull/12' },
+      async () => {
+        const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+        assert.notEqual(result.productionPr && result.productionPr.number, 11);
+        assert.match(ghCalls(), /pr create/);
+      }
+    );
   });
 
   it('refuses a closed, unmerged production PR before planning the merge', async () => {

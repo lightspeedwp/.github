@@ -1051,15 +1051,18 @@ async function releasePhase2(options = {}) {
     }
 
     // Only PRs whose head is the configured integration repository are used.
-    // An unknown identity (e.g. a local path remote) keeps the previous behaviour.
+    // When the remote identity is unknown (e.g. a local path remote), the
+    // GitHub CLI's repository is the identity to compare against, so a fork PR
+    // is still refused; with neither known there is nothing to compare.
     const integrationRepo = gitRepo ? gitRepo.toLowerCase() : '';
+    const expectedHeadRepo = integrationRepo || (cliRepo ? cliRepo.toLowerCase() : '');
     const inIntegrationRepo = (pull) => {
-      if (!integrationRepo) return true;
+      if (!expectedHeadRepo) return true;
       const head =
         pull && pull.headRepository && pull.headRepository.nameWithOwner
           ? String(pull.headRepository.nameWithOwner).toLowerCase()
           : '';
-      return head === integrationRepo;
+      return head === expectedHeadRepo;
     };
     // Links belong to the repository that receives the release (the selected
     // remote), not to origin, which may be a fork. An explicit repo wins, then
@@ -1115,7 +1118,7 @@ async function releasePhase2(options = {}) {
         throw new Error(
           `PR #${productionPrNumber} head repository is ` +
             `${(productionPr.headRepository && productionPr.headRepository.nameWithOwner) || 'unknown'}, ` +
-            `not ${gitRepo}; refusing to use it.`
+            `not ${expectedHeadRepo || 'the repository gh targets'}; refusing to use it.`
         );
       }
       if (
@@ -1133,7 +1136,7 @@ async function releasePhase2(options = {}) {
           .findOpenPullRequest({
             base: productionBranch,
             head: integrationBranch,
-            headRepository: gitRepo || '',
+            headRepository: expectedHeadRepo,
             cwd: repoRoot,
           })
           .find(inIntegrationRepo) || null;
@@ -1144,7 +1147,7 @@ async function releasePhase2(options = {}) {
             .findPullRequest({
               base: productionBranch,
               head: integrationBranch,
-              headRepository: gitRepo || '',
+              headRepository: expectedHeadRepo,
               state: 'merged',
               cwd: repoRoot,
             })
@@ -1522,10 +1525,14 @@ async function releasePhase2(options = {}) {
             'Protect the branch or disable the setting first.'
         );
       }
-      if (safety.allowMergeCommit === false) {
+      if (safety.allowMergeCommit !== true) {
         throw new Error(
-          'The repository does not allow merge commits, but the production promotion ' +
-            'requires one; enable merge commits first.'
+          safety.allowMergeCommit === false
+            ? 'The repository does not allow merge commits, but the production promotion ' +
+                'requires one; enable merge commits first.'
+            : 'Cannot confirm that the repository allows merge commits (the token may lack ' +
+                'contents:write, so GitHub omits the setting); the production promotion ' +
+                'requires one.'
         );
       }
       const queueMethod =
