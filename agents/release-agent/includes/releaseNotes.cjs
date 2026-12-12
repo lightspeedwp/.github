@@ -518,27 +518,34 @@ function withReferenceDefinitions(section, changelog) {
     const mine = own.get(label);
     if (mine === first) continue; // the section's own definition is the first one: leave it
     // The section repeats a label the full changelog already defined earlier with
-    // another destination. Markdown resolves to the first, so publish that one.
+    // another destination. Markdown resolves to the first, so publish that one -
+    // replacing the COMPLETE local definition (line and continuation lines), so a
+    // local title cannot survive beside the published one.
     const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // Find the first non-fenced, non-code definition line for the label.
-    const localLine = scanBlocks(body).lines.find(
-      ({ line: l, fenced, code }) =>
-        !fenced && !code && new RegExp(`^ {0,3}\\[${escaped}\\]:`, 'i').test(l)
+    const localPattern = new RegExp(`^ {0,3}\\[${escaped}\\]:`, 'i');
+    const lines = body.split('\n');
+    const scanned = scanBlocks(body).lines;
+    const at = scanned.findIndex(
+      ({ line: l, fenced, code }) => !fenced && !code && localPattern.test(l)
     );
-    if (!localLine) {
+    if (at === -1) {
       needed.push(first);
       continue;
     }
-    // Literal-safe: the destination is data, never a replacement pattern.
-    const dest = first.replace(/^\[[^\]]*\]:\s*/, '');
-    const line = new RegExp(`^${localLine.line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm');
-    const replaced = body.replace(line, (match) => {
-      const head = match.slice(0, match.indexOf(']') + 2); // "[label]:"
-      const rest = match.slice(head.length).replace(/^([ \t]*)\S+/, (whole, space) => space + dest);
-      return head + rest;
-    });
-    if (replaced === body) needed.push(first);
-    else body = replaced;
+    let end = at + 1;
+    while (
+      end < lines.length &&
+      end - at <= 2 &&
+      scanned[end] &&
+      !scanned[end].fenced &&
+      !scanned[end].code &&
+      /^\s+\S/.test(lines[end]) &&
+      !/^ {0,3}\[[^\]]+\]:/.test(lines[end])
+    ) {
+      end += 1;
+    }
+    lines.splice(at, end - at, first);
+    body = lines.join('\n');
   }
   return needed.length ? `${body}\n\n${needed.join('\n')}` : body;
 }
@@ -569,9 +576,14 @@ function referenceDefinitions(text) {
     const label = match[1].toLowerCase();
     let destination = match[2].trim();
     if (!destination) {
-      // A wrapped definition puts the destination on the next line.
+      // A wrapped definition puts the destination on the next line; it may even be
+      // unindented (CommonMark), but a block start is never a destination.
       const next = lines[index + 1] ? lines[index + 1].line : '';
-      if (/^\s+\S/.test(next)) {
+      const wrappedIndented = /^\s+\S/.test(next);
+      const wrappedBare =
+        /^\S+\s*$/.test(next) &&
+        !/^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s|\[[^\]]+\]:|`{3,}|~{3,})/.test(next);
+      if (wrappedIndented || wrappedBare) {
         destination = next.trim();
         index += 1;
       }

@@ -438,10 +438,14 @@ function remoteRepo(remote = 'origin', cwd) {
       const match = url.match(
         /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
       );
-      return match ? `${match[2]}/${match[3]}` : null;
+      // The host is kept for the duplicate check: two hosts can serve the same
+      // owner/repository, and a push would go to both.
+      return match
+        ? { name: `${match[2]}/${match[3]}`, identity: `${match[1]}/${match[2]}/${match[3]}` }
+        : null;
     })
     .filter(Boolean);
-  const distinct = [...new Set(repos.map((name) => name.toLowerCase()))];
+  const distinct = [...new Set(repos.map((r) => r.identity.toLowerCase()))];
   if (distinct.length > 1) {
     // git push may use any configured destination: refuse before production changes.
     throw new Error(
@@ -449,7 +453,7 @@ function remoteRepo(remote = 'origin', cwd) {
         'configure exactly one so the release tag cannot go to an unvalidated repository.'
     );
   }
-  return repos[0] || null;
+  return repos[0] ? repos[0].name : null;
 }
 
 /**

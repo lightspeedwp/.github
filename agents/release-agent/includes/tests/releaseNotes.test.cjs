@@ -94,6 +94,55 @@ describe('extractChangelogSection', () => {
     assert.match(notes.extractChangelogSection(changelog, '1.1.0'), /Real fix/);
   });
 
+  it('replaces the whole duplicate definition, title included', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '[d]: https://example.com/global "Global"',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][d]).',
+      '',
+      '[d]: https://example.com/section "Local"',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.match(section, /\[d\]: https:\/\/example\.com\/global "Global"/);
+    // The local title must not survive beside the published destination.
+    assert.doesNotMatch(section, /Local/);
+  });
+
+  it('accepts an unindented wrapped destination from the full changelog', () => {
+    const text = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][g]).',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[g]:',
+      '/docs/GUIDE.md',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.match(section, /\[g\]:\s*\/docs\/GUIDE\.md/);
+  });
+
+  it('does not take a heading for a wrapped destination', () => {
+    const text = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][g]).',
+      '',
+      '[g]:',
+      '## Contributors',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.doesNotMatch(section, /\[g\]:\s*##/);
+  });
+
   it('ends a list item comment with the item', () => {
     // An unclosed comment inside a list item ends with that item, so the next
     // release heading is not swallowed as comment text.
