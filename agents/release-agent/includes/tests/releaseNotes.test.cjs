@@ -58,11 +58,14 @@ describe('extractChangelogSection', () => {
       '```html <!-- example',
       'inside',
       '```',
+      '- Visible entry.',
       '## Contributors',
       '- Boundary.',
     ].join('\n');
     const section = notes.extractChangelogSection(changelog, '1.1.0');
     assert.match(section, /inside/);
+    // Extraction continues past the closing fence.
+    assert.match(section, /Visible entry/);
     assert.doesNotMatch(section, /Boundary/);
   });
 
@@ -294,6 +297,22 @@ describe('extractChangelogSection', () => {
     );
   });
 
+  it('rewrites a linked image inside out', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(
+      notes.absolutiseLinks('[![Diagram](docs/diagram.png)](docs/GUIDE.md)', linkOptions),
+      '[![Diagram](https://github.com/o/r/raw/v1.2.3/docs/diagram.png)](https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md)'
+    );
+  });
+
+  it('keeps code spans literal in a nested label', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(
+      notes.absolutiseLinks('[`[manual](docs/guide.md)`](README.md)', linkOptions),
+      '[`[manual](docs/guide.md)`](https://github.com/o/r/blob/v1.2.3/README.md)'
+    );
+  });
+
   it('rewrites a link whose label contains a code span', () => {
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
     assert.equal(
@@ -316,6 +335,33 @@ describe('extractChangelogSection', () => {
     // The tab is 4 columns against a 2-column item: the fence opens and is
     // closed at the item's content indentation.
     assert.match(section, / {2}~~~$/);
+  });
+
+  it('ends the section at a level-two Setext heading', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      'Contributors',
+      '---',
+      '- Not release content.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Notes/);
+    assert.doesNotMatch(section, /Not release content/);
+  });
+
+  it('does not treat a standalone thematic break as a Setext heading', () => {
+    const changelog = ['## [1.1.0] - 2026-12-04', '- Notes.', '', '---', '- More notes.'].join(
+      '\n'
+    );
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /More notes/);
+  });
+
+  it('finds a version heading written as a Setext heading', () => {
+    const changelog = ['[1.1.0] - 2026-12-04', '---', '- Notes.'].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Notes/);
   });
 
   it('does not open a fence from a fence-like line inside a comment', () => {

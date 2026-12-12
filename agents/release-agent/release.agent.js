@@ -778,21 +778,11 @@ function isAncestor(git, ancestor, descendant, repoRoot) {
  * @returns {string}
  * @throws {Error} When a remote tag cannot be verified because the clone is shallow
  */
-function latestVersionTag(
-  git,
-  repoRoot,
-  ref,
-  excludeTag,
-  remote = '',
-  { stableOnly = false } = {}
-) {
+function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
   const versionLike = (tag) => {
     if (!tag || tag === excludeTag) return false;
-    const plain = tag.replace(/^v/i, '');
-    // A pre-release is never GitHub's Latest release.
-    if (stableOnly && plain.includes('-')) return false;
     // The whole tag must be SemVer: a suffix marker is not a release tag.
-    return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(plain);
+    return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(tag.replace(/^v/i, ''));
   };
   const localTag = () => {
     try {
@@ -1853,6 +1843,20 @@ async function releasePhase2(options = {}) {
     // pre-release; build metadata (1.2.0+build.1) does not.
     const prerelease = version.split('+')[0].includes('-');
     const existingRelease = gh.getRelease(result.tag.name, { cwd: repoRoot });
+    // GitHub's Latest is a published release, not the highest tag: publishing
+    // an older version must not replace a newer one, creation or draft alike.
+    // Read lazily, only where a release is created or published.
+    const isOlderThanLatest = () => {
+      if (prerelease) return false;
+      const latestRelease =
+        typeof gh.getLatestRelease === 'function' ? gh.getLatestRelease({ cwd: repoRoot }) : null;
+      const latestVersion = releaseNotes.plainVersion(
+        (latestRelease && latestRelease.tagName) || ''
+      );
+      // An unknown or non-SemVer Latest is left to GitHub's normal selection.
+      if (!latestVersion || !versionManager.isValidSemVer(latestVersion)) return false;
+      return compareSemVer(latestVersion, result.tag.name) > 0;
+    };
     if (existingRelease && !existingRelease.isDraft) {
       // The release is left unchanged, but the reported commit is re-read so a
       // stale observation is never reported.
@@ -1915,6 +1919,7 @@ async function releasePhase2(options = {}) {
         const published = gh.publishRelease(result.tag.name, {
           body: result.releaseNotes.body,
           prerelease,
+          latest: isOlderThanLatest() ? false : undefined,
           // Constrain any recreated tag to the checked commit.
           target: mergeSha,
           cwd: repoRoot,
@@ -1980,20 +1985,6 @@ async function releasePhase2(options = {}) {
         `Would publish release ${result.tag.name} with ${result.releaseNotes.length}-character notes`
       );
     } else {
-      // Publishing an older stable version must not replace a newer Latest
-      // release. Only a stable tag can be Latest, so pre-releases do not count.
-      const latestStableTag = latestVersionTag(
-        git,
-        repoRoot,
-        productionHead,
-        result.tag.name,
-        remote,
-        { stableOnly: true }
-      );
-      const olderThanLatest =
-        !prerelease &&
-        Boolean(latestStableTag) &&
-        compareSemVer(latestStableTag, result.tag.name) > 0;
       result.release = gh.createGitHubRelease(
         {
           tag: result.tag.name,
@@ -2004,7 +1995,7 @@ async function releasePhase2(options = {}) {
           verifyTag: true,
           target: mergeSha,
           prerelease,
-          latest: olderThanLatest ? false : undefined,
+          latest: isOlderThanLatest() ? false : undefined,
         },
         { cwd: repoRoot }
       );

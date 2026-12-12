@@ -713,6 +713,25 @@ function getRelease(tag, options = {}) {
 }
 
 /**
+ * The repository's Latest published release, or null when there is none.
+ * An untagged `gh release view` selects the Latest release; `isLatest` is not
+ * a field it accepts.
+ * @param {Object} options - Optional { cwd }
+ * @returns {Object|null} gh JSON: tagName
+ * @throws {Error} With the gh error when the query fails for another reason
+ */
+function getLatestRelease(options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  try {
+    const output = executeGhSafe(['release', 'view', '--json', 'tagName'], opts);
+    return JSON.parse(output);
+  } catch (error) {
+    if (/release not found/i.test(error.message)) return null;
+    throw new Error(`Could not read the latest release: ${error.message}`, { cause: error });
+  }
+}
+
+/**
  * Run fn with a temporary notes file holding body, removed afterwards.
  * Cleanup failures are reported separately and never replace fn's result.
  * @param {string} body - Release notes
@@ -737,7 +756,8 @@ function withNotesFile(body, fn) {
 
 /**
  * Create a GitHub release
- * @param {Object} options - { tag, title, body, draft, prerelease, verifyTag, target }
+ * @param {Object} options - { tag, title, body, draft, prerelease, latest, verifyTag, target };
+ *   `latest: false` passes `--latest=false`, any other value keeps the default
  * @param {Object} execOptions - Optional { cwd }
  * @returns {Object} { id, url }
  * @throws {Error} With the gh error, including GitHub's reason for a rejected body
@@ -813,7 +833,8 @@ function createGitHubRelease(options = {}, execOptions = {}) {
  * inconclusive read never turns a successful edit into a failure, and never
  * confirms a publication it did not see.
  * @param {string} tag
- * @param {Object} options - Optional { body, prerelease, target, cwd }
+ * @param {Object} options - Optional { body, prerelease, latest, target, cwd };
+ *   `latest: false` passes `--latest=false`, any other value keeps the default
  * @returns {{edited: boolean, verified: boolean, release: Object|null, verificationError?: string}}
  *   edited is true when `gh release edit` succeeded; verified is true only when
  *   the follow-up read returned a published release with the requested
@@ -821,7 +842,7 @@ function createGitHubRelease(options = {}, execOptions = {}) {
  * @throws {Error} With the gh error when the edit itself fails
  */
 function publishRelease(tag, options = {}) {
-  const { body = '', prerelease = false, target = '', cwd } = options;
+  const { body = '', prerelease = false, latest, target = '', cwd } = options;
   const execOptions = cwd ? { cwd } : {};
   const publish = (notesFile) => {
     const args = ['release', 'edit', String(tag), '--draft=false'];
@@ -830,6 +851,10 @@ function publishRelease(tag, options = {}) {
     }
     // Explicit in both directions, so a stable release clears a stale flag.
     args.push(prerelease ? '--prerelease' : '--prerelease=false');
+    if (latest === false) {
+      // Keep a newer release as Latest when publishing an older one.
+      args.push('--latest=false');
+    }
     if (target) {
       // Constrain any recreated tag to the checked merge commit.
       args.push('--target', target);
@@ -975,6 +1000,7 @@ module.exports = {
   findOpenPullRequest,
   createGitHubRelease,
   getRelease,
+  getLatestRelease,
   publishRelease,
   deleteGitHubRelease,
   getGitHubUser,

@@ -48,6 +48,7 @@ const STUB_ENV = [
   'GH_MERGE_UNMERGED',
   'GH_RELEASE_EXISTS',
   'GH_RELEASE_DRAFT',
+  'GH_LATEST_RELEASE',
   'GH_CHECK_RUNS_JSON',
   'GH_STATUS_JSON',
   'GH_DEFAULT_BRANCH',
@@ -151,13 +152,24 @@ case "$1 $2" in
     echo merged ;;
   "release view")
     log "$*"
-    if [ -n "$GH_RELEASE_EXISTS" ]; then
-      if [ -n "$GH_RELEASE_DRAFT" ] && [ ! -f "$GH_LOG.published" ]; then
-        echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true,"isPrerelease":false}'
-      else
-        echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":false,"isPrerelease":false}'
-      fi
-    else echo "release not found" >&2; exit 1; fi ;;
+    case "$3" in
+      ""|--json)
+        # No tag: the Latest release query. Reject fields the real CLI lacks.
+        case ",$4," in *,isLatest,*) echo "unknown JSON field: isLatest" >&2; exit 1 ;; esac
+        if [ -n "$GH_LATEST_RELEASE" ]; then
+          echo '{"tagName":"'"$GH_LATEST_RELEASE"'","isLatest":true}'
+        elif [ -n "$GH_RELEASE_EXISTS" ]; then
+          echo '{"tagName":"v1.1.0","isLatest":true}'
+        else echo "release not found" >&2; exit 1; fi ;;
+      *)
+        if [ -n "$GH_RELEASE_EXISTS" ]; then
+          if [ -n "$GH_RELEASE_DRAFT" ] && [ ! -f "$GH_LOG.published" ]; then
+            echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true,"isPrerelease":false}'
+          else
+            echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":false,"isPrerelease":false}'
+          fi
+        else echo "release not found" >&2; exit 1; fi ;;
+    esac ;;
   "release edit")
     log "$*"
     if [ "$5" = "--notes-file" ]; then cp "$6" "$GH_LOG.notes"; fi
@@ -644,24 +656,41 @@ describe('releasePhase2', () => {
   it('does not replace a newer Latest release when publishing an older one', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('older-than-latest');
-    // A newer release already exists on production.
-    git(['tag', '-a', 'v2.0.0', '-m', 'newer', 'v1.0.0^{commit}'], root);
-    git(['push', '-q', 'origin', 'v2.0.0'], root);
-    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
-    assert.equal(result.status, 'success', result.message);
-    assert.match(ghCalls(), /release create v1\.1\.0 /);
-    assert.match(ghCalls(), /--latest=false/);
+    // GitHub's Latest published release is newer than this one.
+    await withEnv({ GH_LATEST_RELEASE: 'v2.0.0' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.match(ghCalls(), /release create v1\.1\.0 /);
+      assert.match(ghCalls(), /--latest=false/);
+    });
   });
 
-  it('still marks a stable release Latest when only a newer pre-release exists', async () => {
+  it('keeps normal Latest selection when the Latest release is older', async () => {
     resetGhLog();
-    const { root } = makeReleaseRepo('newer-prerelease-only');
-    // A pre-release is never GitHub's Latest release.
-    git(['tag', '-a', 'v2.0.0-rc.1', '-m', 'rc', 'v1.0.0^{commit}'], root);
-    git(['push', '-q', 'origin', 'v2.0.0-rc.1'], root);
-    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
-    assert.equal(result.status, 'success', result.message);
-    assert.doesNotMatch(ghCalls(), /--latest/);
+    const { root } = makeReleaseRepo('latest-release-older');
+    await withEnv({ GH_LATEST_RELEASE: 'v1.0.0' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.doesNotMatch(ghCalls(), /--latest/);
+    });
+  });
+
+  it('does not make an older draft Latest when publishing it', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-older-latest');
+    await withEnv(
+      { GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1', GH_LATEST_RELEASE: 'v2.0.0' },
+      async () => {
+        const result = await agent.releasePhase2({
+          repoRoot: root,
+          prNumber: 10,
+          repo: 'o/r',
+          publishDraft: true,
+        });
+        assert.equal(result.status, 'success', result.message);
+        assert.match(ghCalls(), /release edit v1\.1\.0 .*--latest=false/);
+      }
+    );
   });
 
   it('refuses to report a stale tag commit for an existing release', async () => {

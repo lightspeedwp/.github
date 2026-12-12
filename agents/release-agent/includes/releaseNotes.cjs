@@ -362,22 +362,42 @@ function extractChangelogSection(changelog, version) {
   const section = [];
   let found = false;
 
-  for (const { line, fenced, nested } of scanBlocks(sourceText).lines) {
+  const lines = scanBlocks(sourceText).lines;
+  for (let index = 0; index < lines.length; index++) {
+    const { line, fenced, nested } = lines[index];
+    const next = lines[index + 1];
     // Only a top-level heading is a boundary; a nested or fenced one is content.
-    const heading = !fenced && !nested && /^ {0,3}##(?:\s|$)/.test(line);
-    if (heading) {
-      if (found) break;
-      const bracketed = line.match(/^ {0,3}##\s+\[([^\]]+)\]/);
-      const bare = bracketed ? null : line.match(/^ {0,3}##\s+(v?\d[^\s]*)/);
-      if (bracketed || bare) {
-        const label = plainVersion(bracketed ? bracketed[1] : bare[1]);
-        if (label === wanted) {
-          found = true;
-        }
-      }
+    const atx = !fenced && !nested && /^ {0,3}##(?:\s|$)/.test(line);
+    // A level-two Setext title is a heading too. The title must be a plain
+    // paragraph line, so a list item or a standalone thematic break is not one.
+    const setext =
+      !fenced &&
+      !nested &&
+      Boolean(line.trim()) &&
+      indentOf(line) < 4 &&
+      !/^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s)/.test(line) &&
+      // A thematic break is not a paragraph, so it cannot be a Setext title.
+      !/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) &&
+      next &&
+      !next.fenced &&
+      !next.nested &&
+      /^ {0,3}-+ *$/.test(next.line);
+    if (!atx && !setext) {
+      if (found) section.push(line);
       continue;
     }
-    if (found) section.push(line);
+    // The underline belongs to the heading, not to the section.
+    if (setext) index += 1;
+    if (found) break;
+    const headingText = atx ? line.replace(/^ {0,3}##\s*/, '') : line.trim();
+    const bracketed = headingText.match(/^\[([^\]]+)\]/);
+    const bare = bracketed ? null : headingText.match(/^(v?\d[^\s]*)/);
+    if (bracketed || bare) {
+      const label = plainVersion(bracketed ? bracketed[1] : bare[1]);
+      if (label === wanted) {
+        found = true;
+      }
+    }
   }
 
   if (!found) return null;
@@ -476,30 +496,69 @@ function referenceLabels(text) {
 }
 
 /**
+ * Replace inline code spans with placeholders, so link scanning treats them
+ * as opaque text.
+ * @param {string} text
+ * @returns {{masked: string, spans: string[]}}
+ */
+function maskCodeSpans(text) {
+  const spans = [];
+  let masked = '';
+  let cursor = 0;
+  while (cursor < text.length) {
+    const tick = text.indexOf('`', cursor);
+    if (tick === -1) {
+      masked += text.slice(cursor);
+      break;
+    }
+    let run = 0;
+    while (text[tick + run] === '`') run++;
+    const closing = text.indexOf('`'.repeat(run), tick + run);
+    if (closing === -1) {
+      masked += text.slice(cursor);
+      break;
+    }
+    masked += `${text.slice(cursor, tick)}\u0000${spans.length}\u0000`;
+    spans.push(text.slice(tick, closing + run));
+    cursor = closing + run;
+  }
+  return { masked, spans };
+}
+
+/**
+ * Restore the code spans masked by maskCodeSpans().
+ * @param {string} text
+ * @param {string[]} spans
+ * @returns {string}
+ */
+function restoreCodeSpans(text, spans) {
+  let out = '';
+  let cursor = 0;
+  while (cursor < text.length) {
+    const start = text.indexOf('\u0000', cursor);
+    if (start === -1) {
+      out += text.slice(cursor);
+      break;
+    }
+    const end = text.indexOf('\u0000', start + 1);
+    if (end === -1) {
+      out += text.slice(cursor);
+      break;
+    }
+    const span = spans[Number(text.slice(start + 1, end))];
+    out += text.slice(cursor, start) + (span === undefined ? text.slice(start, end + 1) : span);
+    cursor = end + 1;
+  }
+  return out;
+}
+
+/**
  * A line with its inline code spans removed.
  * @param {string} line
  * @returns {string}
  */
 function withoutCodeSpans(line) {
-  let out = '';
-  let cursor = 0;
-  while (cursor < line.length) {
-    const tick = line.indexOf('`', cursor);
-    if (tick === -1) {
-      out += line.slice(cursor);
-      break;
-    }
-    let run = 0;
-    while (line[tick + run] === '`') run++;
-    const closing = line.indexOf('`'.repeat(run), tick + run);
-    if (closing === -1) {
-      out += line.slice(cursor);
-      break;
-    }
-    out += line.slice(cursor, tick);
-    cursor = closing + run;
-  }
-  return out;
+  return maskCodeSpans(line).masked;
 }
 
 /**
@@ -570,14 +629,18 @@ function absolutiseLinks(markdown, options = {}) {
   const rewriteText = (text) =>
     text
       .replace(
-        // An angle-delimited destination may contain spaces; try it first.
-        /(!?)\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/g,
+        // A label may nest one bracket pair (a linked image); an
+        // angle-delimited destination may contain spaces, so it is tried first.
+        /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|[^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/g,
         (whole, bang, label, dest, title) => {
           // An angle-delimited destination keeps its delimiters.
           const angled = dest.startsWith('<') && dest.endsWith('>');
           const target = angled ? dest.slice(1, -1) : dest;
           const url = rewrite(target, bang ? 'raw' : 'blob');
-          return `${bang}[${label}](${angled ? `<${url}>` : url}${title})`;
+          // Rewrite nested structure inside out: a linked image's own
+          // destination is resolved before the enclosing link's.
+          const inner = rewriteLabel(label);
+          return `${bang}[${inner}](${angled ? `<${url}>` : url}${title})`;
         }
       )
       .replace(/^( {0,3}\[([^\]]+)\]:\s*)(<[^>]*>|\S+)/, (whole, prefix, label, dest) => {
@@ -588,11 +651,18 @@ function absolutiseLinks(markdown, options = {}) {
         return `${prefix}${angled ? `<${url}>` : url}`;
       });
 
+  // A nested label rewrites inside out, but its code spans stay literal.
+  function rewriteLabel(label) {
+    if (!/\[[^\]]*\]\(/.test(label)) return label;
+    const { masked, spans } = maskCodeSpans(label);
+    return restoreCodeSpans(rewriteText(masked), spans);
+  }
+
   // Inline code spans are literal: their link-shaped text is not a link, but a
   // link label may contain one. A complete link is therefore rewritten whole
   // before the scan splits at its code span.
   const linkPattern =
-    /(!?)\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/y;
+    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|[^)\s]+?)(\s*(?:"[^"]*"|'[^']*'|\([^()]*\))?\s*)\)/y;
   const rewriteLine = (line) => {
     let out = '';
     let cursor = 0;
