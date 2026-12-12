@@ -1,0 +1,121 @@
+/**
+ * Rebase-evidence test for rebasedBaseRevision(): a real temporary repository,
+ * because the property under test is exactly how git rewrites commits.
+ * Related: agents/release-agent/release.agent.js
+ */
+const { describe, it } = require('node:test');
+const { strict: assert } = require('node:assert');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const gitOps = require('../gitOps.cjs');
+const release = require('../../release.agent.js');
+
+function makeRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rebase-evidence-'));
+  const env = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
+  const git = (args, extra = {}) =>
+    execFileSync('git', args, {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, ...env, ...extra },
+    }).trim();
+  git(['init', '-q', '-b', 'main']);
+  git(['config', 'user.email', 'pr@example.com']);
+  git(['config', 'user.name', 'PR']);
+  // Ten numbered lines, so a change near the top and one near the bottom share a hunk context.
+  fs.writeFileSync(
+    path.join(dir, 'a.txt'),
+    Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n') + '\n'
+  );
+  fs.writeFileSync(path.join(dir, 'one.txt'), 'one\n');
+  git(['add', '-A']);
+  git(['commit', '-qm', 'base']);
+  git(['checkout', '-qb', 'pr']);
+  fs.writeFileSync(
+    path.join(dir, 'a.txt'),
+    fs
+      .readFileSync(path.join(dir, 'a.txt'), 'utf8')
+      .replace('line 5\n', 'line 5 changed by the PR\n')
+  );
+  git(['add', '-A']);
+  git(['commit', '-qm', 'one', '--date', '2026-01-01T00:00:00Z'], {
+    GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+    GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
+  });
+  fs.writeFileSync(path.join(dir, 'two.txt'), 'two\n');
+  git(['add', '-A']);
+  git(['commit', '-qm', 'two', '--date', '2026-01-02T00:00:00Z'], {
+    GIT_AUTHOR_DATE: '2026-01-02T00:00:00Z',
+    GIT_COMMITTER_DATE: '2026-01-02T00:00:00Z',
+  });
+  // The original commits as the GitHub API returns them: oldest first, oids of the PR branch.
+  const commits = git(['log', '--reverse', '--format=%H%x00%s%x00%ae%x00%at', '-2', 'pr'])
+    .split('\n')
+    .map((line) => {
+      const [oid, subject, email, at] = line.split('\u0000');
+      return {
+        oid,
+        messageHeadline: subject,
+        authors: [{ email }],
+        authoredDate: new Date(Number(at) * 1000).toISOString(),
+      };
+    });
+  // The base moves, in the SAME file within the PR hunk's context.
+  git(['checkout', '-q', 'main']);
+  fs.writeFileSync(
+    path.join(dir, 'a.txt'),
+    fs.readFileSync(path.join(dir, 'a.txt'), 'utf8').replace('line 7\n', 'line 7 changed on main\n')
+  );
+  git(['add', '-A']);
+  git(['commit', '-qm', 'main moves']);
+  const movedBase = git(['rev-parse', 'main']);
+  // Replay the PR: same subjects, author and date, same edits, different oids and context.
+  git(['checkout', '-q', 'pr']);
+  git(['rebase', '-q', 'main']);
+  const tip = git(['rev-parse', 'pr']);
+  return { dir, git, commits, movedBase, tip };
+}
+
+describe('rebasedBaseRevision', () => {
+  it('finds the base through a rebase whose context lines moved', () => {
+    const { dir, commits, movedBase, tip } = makeRepo();
+    try {
+      assert.equal(release.rebasedBaseRevision(gitOps, commits, tip, dir), movedBase);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects the chain when the replayed edits differ', () => {
+    const { dir, git, commits, tip } = makeRepo();
+    try {
+      fs.writeFileSync(path.join(dir, 'extra.txt'), 'extra\n');
+      git(['add', '-A']);
+      git(['commit', '-q', '--amend', '-m', 'two']);
+      const amended = git(['rev-parse', 'pr']);
+      assert.notEqual(amended, tip);
+      assert.equal(release.rebasedBaseRevision(gitOps, commits, amended, dir), null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports unreadable evidence instead of treating it as "not a rebase"', () => {
+    const { dir, commits, tip } = makeRepo();
+    try {
+      const missing = commits.map((commit, index) => ({
+        ...commit,
+        oid: `${'0'.repeat(39)}${index + 1}`,
+      }));
+      assert.throws(
+        () => release.rebasedBaseRevision(gitOps, missing, tip, dir),
+        /Cannot verify whether the PR was rebase-merged/
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

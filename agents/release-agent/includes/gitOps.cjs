@@ -37,16 +37,19 @@ function validateDirectory(directory) {
 function executeGit(args, workDir = process.cwd(), options = {}) {
   validateDirectory(workDir);
 
+  // trim: false for content where leading or trailing whitespace is data (a file's
+  // text read from git, for example). Revision ids and status lines keep the default.
+  const { trim = true, ...execOptions } = options;
   try {
     const output = execFileSync('git', args, {
       encoding: 'utf8',
-      ...options,
+      ...execOptions,
       cwd: workDir,
     });
     // A caller-supplied option (encoding, stdio) can make the output a Buffer or null.
     const text =
       typeof output === 'string' ? output : Buffer.isBuffer(output) ? output.toString('utf8') : '';
-    return text.trim();
+    return trim ? text.trim() : text;
   } catch (error) {
     throw new Error(`Git command failed: ${error.message}`, { cause: error });
   }

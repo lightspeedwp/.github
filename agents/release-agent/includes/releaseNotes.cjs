@@ -439,8 +439,16 @@ function withReferenceDefinitions(section, changelog) {
   const definitions = referenceDefinitions(changelog);
   if (!definitions.size) return section;
   const used = referenceLabels(section);
+  // A label the section already defines needs no copy: appending one would
+  // duplicate the definition (and the first one wins in Markdown anyway). A
+  // definition with no destination (`[d]:` or `[d]: <>`) does not count.
+  const own = new Set(
+    [...referenceDefinitions(section)]
+      .filter(([, entry]) => !/^\[[^\]]+\]:\s*(<>)?\s*$/.test(entry))
+      .map(([label]) => label)
+  );
   const needed = [...used]
-    .filter((label) => definitions.has(label))
+    .filter((label) => definitions.has(label) && !own.has(label))
     .map((label) => definitions.get(label));
   return needed.length ? `${section}\n\n${needed.join('\n')}` : section;
 }
@@ -729,9 +737,40 @@ function absolutiseLinks(markdown, options = {}) {
 
   // Fenced examples and indented code are literal: their links are not
   // rewritten. Inside a list item the indent is content, not code.
-  return scanBlocks(markdown)
-    .lines.map(({ line, fenced, code }) => (fenced || code ? line : rewriteLine(line)))
-    .join('\n');
+  // A definition may wrap its destination onto the next line (CommonMark): the
+  // prefix is kept pending so the wrapped destination is rewritten with its own
+  // label instead of staying relative.
+  const out = [];
+  let pending = null; // label of a definition line with no destination
+  for (const { line, fenced, code, comment } of scanBlocks(markdown).lines) {
+    if (fenced || code || comment) {
+      pending = null;
+      out.push(line);
+      continue;
+    }
+    const wrapped = pending && line.match(/^( +)(<[^>]*>|\S+)(.*)$/);
+    if (wrapped) {
+      const angled = wrapped[2].startsWith('<') && wrapped[2].endsWith('>');
+      const target = angled ? wrapped[2].slice(1, -1) : wrapped[2];
+      // A title, a fence or a code span is not a destination.
+      if (!/^["'`(]/.test(target)) {
+        const url = rewrite(target, imageLabels.has(pending) ? 'raw' : 'blob');
+        // The label line is already out: only the destination line is rewritten.
+        out.push(`${wrapped[1]}${angled ? `<${url}>` : url}${wrapped[3]}`);
+        pending = null;
+        continue;
+      }
+    }
+    pending = null;
+    const empty = line.match(/^( {0,3}\[([^\]]+)\]:[ \t]*)$/);
+    if (empty) {
+      pending = empty[2].toLowerCase();
+      out.push(line);
+      continue;
+    }
+    out.push(rewriteLine(line));
+  }
+  return out.join('\n');
 }
 
 /**

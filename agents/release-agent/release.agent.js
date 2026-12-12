@@ -503,24 +503,59 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
       return null;
     }
   };
-  // Drop the index lines and the whole hunk header: line numbers and the section
-  // heading in it are derived from the surrounding file, so a rebase changes them.
+  // Compare only the file headers and the changed lines: a clean rebase onto a
+  // moved base changes the surrounding context lines and the hunk positions, not
+  // the edits themselves. File headers keep the file identity. Deliberately lenient:
+  // two patches that differ only in context or mode compare equal, which is the
+  // right trade for metadata-gated evidence.
   const normalise = (text) =>
     text
       .split('\n')
-      .filter((line) => !line.startsWith('index '))
-      .map((line) => line.replace(/^@@.*/, '@@'))
+      .filter(
+        (line) =>
+          line.startsWith('diff --git ') ||
+          line.startsWith('new file mode ') ||
+          line.startsWith('deleted file mode ') ||
+          line.startsWith('rename ') ||
+          line.startsWith('Binary files ') ||
+          line.startsWith('+') ||
+          line.startsWith('-')
+      )
       .join('\n')
       .trim();
   const seen = patches(chain.map((entry) => entry.oid));
   const wanted = patches(expected.map((commit) => commit.oid));
-  // Unavailable evidence rejects the ambiguous match, as a wrong base would.
-  if (!seen || !wanted || normalise(seen) !== normalise(wanted)) return null;
+  if (!seen || !wanted) {
+    // Metadata matched but the patches cannot be read: report it rather than
+    // letting the caller treat the version as already present in the base.
+    throw new Error(
+      'Cannot verify whether the PR was rebase-merged: its original commits could not be ' +
+        'read locally (fetch the PR head and retry).'
+    );
+  }
+  if (normalise(seen) !== normalise(wanted)) return null;
   // The chain is the rebased PR: its parent is the integration revision.
   try {
     return git.revParse(`${mergeOid}~${commits.length}`, repoRoot);
   } catch {
     return null;
+  }
+}
+
+/**
+ * Whether a commit object exists locally.
+ * @param {Object} git - gitOps (or a stub)
+ * @param {string} oid
+ * @param {string} repoRoot
+ * @returns {boolean}
+ */
+function hasCommit(git, oid, repoRoot) {
+  if (!oid) return false;
+  try {
+    git.executeGit(['--no-replace-objects', 'cat-file', '-e', `${oid}^{commit}`], repoRoot);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -535,9 +570,10 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
  * @param {string} mergedVersion
  * @param {string} repoRoot
  * @param {Function} readCommits - Returns the full PR commit list, or null when unavailable
+ * @param {string} [remote=''] - Remote to fetch the PR head from when its commits are absent
  * @returns {boolean}
  */
-function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommits) {
+function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommits, remote = '') {
   const parents = git
     .executeGit(['--no-replace-objects', 'rev-list', '--parents', '-n', '1', mergeOid], repoRoot)
     .trim()
@@ -558,6 +594,29 @@ function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommi
       `Cannot verify whether PR #${pr.number} was rebase-merged: its complete commit list ` +
         'is unavailable. Fetch it and retry.'
     );
+  }
+  // A rebase rewrites the PR commits, so they may be absent from the fetched
+  // branches: fetch the PR head when an object is missing, before the patch
+  // evidence is read (it is reported if that still leaves them unavailable).
+  if (remote && commits.some((commit) => !hasCommit(git, commit.oid, repoRoot))) {
+    try {
+      // --refmap= and --no-write-fetch-head: write no branch and no FETCH_HEAD, like
+      // fetchBranch; no submodule recursion.
+      git.executeGit(
+        [
+          'fetch',
+          '--no-tags',
+          '--refmap=',
+          '--recurse-submodules=no',
+          '--no-write-fetch-head',
+          remote,
+          `pull/${pr.number}/head`,
+        ],
+        repoRoot
+      );
+    } catch {
+      // The verification below reports the missing evidence.
+    }
   }
   const rebasedBase = rebasedBaseRevision(git, commits, mergeOid, repoRoot);
   if (!rebasedBase) {
@@ -1193,7 +1252,8 @@ async function releasePhase2(options = {}) {
         mergeOid,
         releaseNotes.plainVersion(mergeVersion || ''),
         repoRoot,
-        () => readPhase1Commits(gh, pr, prNumber, repoRoot)
+        () => readPhase1Commits(gh, pr, prNumber, repoRoot),
+        remote
       );
       if (!introduced) {
         throw new Error(
@@ -1375,6 +1435,7 @@ async function releasePhase2(options = {}) {
           repoRoot,
           {
             maxBuffer: 64 * 1024 * 1024,
+            trim: false, // the file's own leading indentation is data
           }
         );
       }
@@ -1756,6 +1817,7 @@ async function releasePhase2(options = {}) {
         repoRoot,
         {
           maxBuffer: 64 * 1024 * 1024,
+          trim: false, // the file's own leading indentation is data
         }
       );
     }
@@ -2127,4 +2189,6 @@ module.exports = {
   summariseChecks,
   expectedReleaseChecks,
   REQUIRED_RELEASE_CHECKS,
+  // Exposed for the rebase-evidence test with a real repository.
+  rebasedBaseRevision,
 };

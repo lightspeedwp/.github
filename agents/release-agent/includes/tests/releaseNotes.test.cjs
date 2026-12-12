@@ -788,6 +788,31 @@ describe('absolutiseLinks', () => {
     );
   });
 
+  it('rewrites a definition whose destination wraps to the next line', () => {
+    assert.match(
+      notes.absolutiseLinks('[guide][g]\n\n[g]:\n  docs/GUIDE.md', options),
+      /\[g\]:\n  https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
+  it('does not copy a definition the section already carries', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][d]).',
+      '',
+      '[d]: https://example.com/section',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[d]: https://example.com/global',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.equal(section.match(/\[d\]:/g).length, 1);
+  });
+
   it('keeps angle-delimited absolute links and pins relative ones', () => {
     assert.equal(
       notes.absolutiseLinks('[guide](<https://example.com/guide>)', options),
