@@ -318,13 +318,17 @@ function scanBlocks(text) {
     const outerContainer = listIndents.length ? listIndents[listIndents.length - 1] : 0;
     const code = !blank && leading - outerContainer >= 4 && !paragraph;
     if (!blank && !code) {
-      const itemIndent = listItemContentIndent(line);
+      // The marker is matched after removing the parent container's indentation,
+      // and the content start is recorded in absolute columns: a nested item can
+      // sit four or more spaces in without being mistaken for indented code.
+      const containerLine = dedentColumns(line, outerContainer);
+      const itemIndent = listItemContentIndent(containerLine);
       if (itemIndent !== null) {
-        listIndents.push(itemIndent);
+        listIndents.push(outerContainer + itemIndent);
         // Content starts after the marker; five or more spaces start indented code.
-        const marker = line.match(/^( {0,3})([-*+]|\d+[.)])( +)/);
+        const marker = containerLine.match(/^( {0,3})([-*+]|\d+[.)])( +)/);
         const spaces = marker[3].length >= 5 ? 1 : marker[3].length;
-        itemContentStart = marker[1].length + marker[2].length + spaces;
+        itemContentStart = outerContainer + marker[1].length + marker[2].length + spaces;
       }
     }
     const nested = listIndents.length > 0 && leading >= listIndents[listIndents.length - 1];
@@ -474,14 +478,18 @@ function referenceDefinitions(text) {
         index += 1;
       }
     }
-    if (destination && !definitions.has(label)) {
-      definitions.set(label, `[${match[1]}]: ${destination}`);
-    }
+    let entry = `[${match[1]}]: ${destination}`;
     // A title may sit on the next line; it belongs to this definition, so the
-    // following definition still starts a block.
+    // following definition still starts a block - and it is kept (and therefore
+    // counts against the condensation budget) because the definition is not
+    // valid without it when the title carries the only URL.
     const titleLine = lines[index + 1];
-    if (titleLine && !titleLine.fenced && /^\s+["'(]/.test(titleLine.line)) {
+    if (titleLine && !titleLine.fenced && !titleLine.code && /^\s+["'(]/.test(titleLine.line)) {
+      entry += ` ${titleLine.line.trim()}`;
       index += 1;
+    }
+    if (destination && !definitions.has(label)) {
+      definitions.set(label, entry);
     }
   }
   return definitions;
@@ -641,8 +649,9 @@ function absolutiseLinks(markdown, options = {}) {
       imageLabels.add((match[2] || match[1] || '').toLowerCase());
     }
   };
-  for (const { line, fenced } of scanBlocks(String(markdown)).lines) {
-    if (!fenced) collectImageLabels(withoutCodeSpans(line));
+  for (const { line, fenced, code } of scanBlocks(String(markdown)).lines) {
+    // Indented code is as literal as a fenced block: its image-like text is not a reference.
+    if (!fenced && !code) collectImageLabels(withoutCodeSpans(line));
   }
 
   const rewriteText = (text) =>
@@ -897,7 +906,7 @@ function condenseReleaseNotes(body, options = {}) {
   if (condensed.length + separator.length + tail.length > maxLength) {
     if (marker.length + separator.length + tail.length > maxLength) {
       throw new Error(
-        `The compare link and changelog footer need ${marker.length + separator.length + tail.length} characters, more than the ${maxLength} limit.`
+        `The compare link, changelog footer and reference definitions need ${marker.length + separator.length + tail.length} characters, more than the ${maxLength} limit.`
       );
     }
     const budget = maxLength - separator.length - tail.length - marker.length;

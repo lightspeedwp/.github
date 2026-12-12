@@ -768,6 +768,26 @@ describe('absolutiseLinks', () => {
     );
   });
 
+  it('treats image text in indented code as literal', () => {
+    // Indented code is as literal as a fence: its image-like text is not a reference.
+    assert.match(
+      notes.absolutiseLinks('    ![diagram][image]\n\n[image]: docs/diagram.png', options),
+      /\[image\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/diagram\.png/
+    );
+  });
+
+  it('recognises a nested list item four spaces in', () => {
+    // After a blank line the code classification applies: columns past the item's
+    // content indent are still item content, not indented code.
+    assert.match(
+      notes.absolutiseLinks(
+        '- a\n    - b\n\n        ![diagram][image]\n\n[image]: docs/diagram.png',
+        options
+      ),
+      /\[image\]: https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png/
+    );
+  });
+
   it('keeps angle-delimited absolute links and pins relative ones', () => {
     assert.equal(
       notes.absolutiseLinks('[guide](<https://example.com/guide>)', options),
@@ -874,6 +894,12 @@ describe('compileReleaseNotes', () => {
       /Full changelog: https:\/\/github\.com\/o\/r\/blob\/v2\.0\.0\/CHANGELOG\.md/
     );
     assert.doesNotMatch(out.body, /detail detail detail detail detail detail/);
+  });
+
+  it('keeps a definition title with its destination when condensing', () => {
+    const body = '- Fixed a thing ([docs][d]).\n\n[d]: https://example.com/x\n  "Docs title"';
+    const out = notes.condenseReleaseNotes(body, { maxLength: 100000 });
+    assert.match(out, /\[d\]: https:\/\/example\.com\/x "Docs title"/);
   });
 
   it('drops headings and items inside fenced blocks when condensing', () => {

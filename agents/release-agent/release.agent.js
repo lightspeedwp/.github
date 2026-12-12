@@ -466,10 +466,11 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
     .split('\n')
     .filter(Boolean)
     .map((entry) => {
-      const [, subject, email, at] = entry.split('\u0000');
-      return { subject, email, at };
+      const [oid, subject, email, at] = entry.split('\u0000');
+      return { oid, subject, email, at };
     });
   const expected = [...commits].reverse().map((commit) => ({
+    oid: commit.oid,
     subject: commit.messageHeadline,
     email: commit.authors && commit.authors[0] ? commit.authors[0].email : '',
     at: commit.authoredDate
@@ -486,6 +487,35 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
         entry.at === expected[index].at
     );
   if (!replayed) return null;
+  // Metadata alone can be imitated by an edited squash message, so compare the
+  // replayed patches with the PR's own too. A rebase changes the parent, the blob
+  // hashes and the hunk line numbers; the patch text itself is what survives.
+  const patches = (oids) => {
+    try {
+      return git.executeGit(
+        // --no-commit-id: no oid line per commit (they differ after a rebase, and
+        // would be 64 hex in a SHA-256 repository).
+        ['--no-replace-objects', 'diff-tree', '--stdin', '--no-commit-id', '-p', '--no-renames'],
+        repoRoot,
+        { input: `${oids.join('\n')}\n`, maxBuffer: 64 * 1024 * 1024 }
+      );
+    } catch {
+      return null;
+    }
+  };
+  // Drop the index lines and the whole hunk header: line numbers and the section
+  // heading in it are derived from the surrounding file, so a rebase changes them.
+  const normalise = (text) =>
+    text
+      .split('\n')
+      .filter((line) => !line.startsWith('index '))
+      .map((line) => line.replace(/^@@.*/, '@@'))
+      .join('\n')
+      .trim();
+  const seen = patches(chain.map((entry) => entry.oid));
+  const wanted = patches(expected.map((commit) => commit.oid));
+  // Unavailable evidence rejects the ambiguous match, as a wrong base would.
+  if (!seen || !wanted || normalise(seen) !== normalise(wanted)) return null;
   // The chain is the rebased PR: its parent is the integration revision.
   try {
     return git.revParse(`${mergeOid}~${commits.length}`, repoRoot);
@@ -1254,6 +1284,25 @@ async function releasePhase2(options = {}) {
         !recoveredChecks.fail.length &&
         !recoveredChecks.missing.length &&
         recoveredChecks.pass.length > 0;
+      // A promotion merge adds nothing: the commit that would be tagged must carry
+      // exactly the checked integration parent's tree. A conflict resolution or an
+      // extra commit inside the merge changes it, and none of the checks above notice.
+      const sameTree = (a, b) => {
+        const tree = (rev) => {
+          try {
+            // revParse peels to a commit (^{commit}), so ask for the tree separately.
+            const commit = git.revParse(rev, repoRoot);
+            return git.executeGit(
+              ['--no-replace-objects', 'rev-parse', '--verify', `${commit}^{tree}`],
+              repoRoot
+            );
+          } catch {
+            return null;
+          }
+        };
+        const left = a ? tree(a) : null;
+        return Boolean(left) && left === (b ? tree(b) : null);
+      };
       const valid =
         // Production's parent must be contained in integration's parent, or
         // the promotion brought commits integration never had.
@@ -1262,6 +1311,7 @@ async function releasePhase2(options = {}) {
         releaseNotes.plainVersion(recordedVersion || '') === version &&
         // The merge commit that would be tagged must carry the release version too.
         releaseNotes.plainVersion(readVersionAt(git, candidate, repoRoot) || '') === version &&
+        sameTree(candidate, parents[1]) &&
         recoveredCiGreen &&
         (!phase1Merge || isAncestor(git, phase1Merge, parents[1], repoRoot));
       if (valid) {
