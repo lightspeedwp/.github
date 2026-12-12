@@ -2,8 +2,8 @@
 file_type: readme
 title: Release Agent
 description: Portable agent for multi-repository version management and release automation
-version: "1.0.0"
-last_updated: "2026-08-20"
+version: '1.1.0'
+last_updated: '2026-12-09'
 owners:
   - Ash Shaw
 tags:
@@ -19,7 +19,9 @@ Portable, production-grade agent for managing releases across multiple repositor
 
 ## Overview
 
-The Release Agent automates the release preparation workflow (Phase 1):
+The Release Agent automates both halves of a release.
+
+**Phase 1** (`releaseWorkflow()`), the release preparation workflow:
 
 1. **Detect** repository type (control-plane, plugin, or theme)
 2. **Validate** version consistency across all version files
@@ -27,7 +29,18 @@ The Release Agent automates the release preparation workflow (Phase 1):
 4. **Commit** version changes with proper messaging
 5. **Push** the version-bump commit to origin, then **Create PR** against `baseBranch` or the repository's default branch (no hard-coded `develop`)
 
-**Phase 2 (planned):** Create PR to main, tag, and GitHub release
+**Phase 2** (`releasePhase2()`), the release execution after that PR merges:
+
+1. **Verify** the Phase 1 PR is merged, CI on the release head is green, and `VERSION` matches
+2. **Check drift**: stop when production has commits the integration branch does not
+3. **Merge** integration → production through a PR with a merge commit (never squash, never deleting the integration branch)
+4. **Tag** the production merge commit with an annotated `vX.Y.Z` (an existing tag is never moved)
+5. **Publish** a GitHub Release from the changelog section plus a compare link, condensed to fit GitHub's 125,000-character limit
+6. **Dry run** with `dryRun: true`: fetches both branches (updating local remote-tracking refs) and reports planned actions, but does not merge, tag or publish
+
+> Phase 2 requires `VERSION` on the integration head, even when `options.version` is supplied. This does not change Phase 1's optional-`VERSION` guidance for plugins and themes.
+>
+> When Phase 2 will follow, run Phase 1 with `baseBranch: 'develop'`: Phase 2 promotes `develop` to production, so the release PR must target `develop`, not the repository's default `main`.
 
 ```mermaid
 flowchart TD
@@ -46,6 +59,31 @@ flowchart TD
 
 Text alternative: detect the repository type, detect the version files, validate that they agree (stop on a mismatch), resolve the pull request base and verify it on the target repository, preflight the version constants and the header window, bump the versions, stage and commit, push the release branch, then create the pull request against the resolved base.
 
+Phase 2 continues after that PR is merged:
+
+```mermaid
+flowchart TD
+  accTitle: Phase 2 release execution
+  accDescr: Verify the merged release PR, green CI and matching VERSION. On production drift, retry with the completed productionPrNumber if the production merge already landed, otherwise stop. Validate the changelog section before merging integration into production with a merge commit, compile and validate the release notes, tag the merge commit and publish the release.
+  A[Merged Phase 1 PR + green CI + VERSION match] -->|not ready| X[Refuse and report]
+  A --> B{Production has commits integration lacks?}
+  B -->|yes| Y{Production merge already completed?}
+  Y -->|yes| R[Retry with productionPrNumber]
+  Y -->|no| Z[Stop and report drift]
+  R --> V{Promotion valid, no extra drift?}
+  V -->|yes| F
+  V -->|no| W[Stop: reconcile tag and drift]
+  B -->|no| C{Changelog section exists on integration?}
+  C -->|no| Z2[Stop before production changes]
+  C -->|yes| D[Open or reuse integration to production PR]
+  D --> E[Merge with a merge commit; keep integration branch]
+  E --> F[Compile notes + compare link; condense above 125,000 chars]
+  F --> G[Annotated tag vX.Y.Z on the merge commit]
+  G --> H[Create GitHub Release]
+```
+
+Text alternative: verify the Phase 1 pull request is merged, the CI checks are green and `VERSION` matches; on production drift, retry with the completed `productionPrNumber` when the production merge already landed (before syncing) and resume at note compilation only after the promotion validates with no extra drift, otherwise stop and report; stop before production changes when the version's changelog section is missing; open or reuse the integration-to-production pull request, merge it with a merge commit while keeping the integration branch, compile and validate the release notes, tag the production merge commit, then publish the GitHub Release.
+
 Supports:
 
 - Control-plane repositories (`.github` with VERSION + package.json)
@@ -54,9 +92,9 @@ Supports:
 
 ## Architecture
 
-```
-agents/release/
-├── release.agent.js          # Main orchestrator (ESM)
+```text
+agents/release-agent/
+├── release.agent.js          # Main orchestrator (CommonJS)
 ├── package.json
 ├── README.md
 └── includes/
@@ -64,13 +102,18 @@ agents/release/
     ├── versionManager.cjs    # Version file handling
     ├── gitOps.cjs            # Git operations
     ├── githubOps.cjs         # GitHub API
+    ├── releaseNotes.cjs      # Release notes compilation and condensing
     └── tests/
         ├── repoDetector.test.cjs
         ├── versionManager.test.cjs
-        └── integration.test.cjs
+        ├── releaseNotes.test.cjs
+        ├── releasePhase2.test.cjs
+        └── releaseWorkflow.regression.test.cjs
 ```
 
 ## Usage
+
+All examples in this section run from this directory (`agents/release-agent/`), so `require('./release.agent.js')` resolves; adjust the path if you run them elsewhere.
 
 ### Basic Release (Patch Version)
 
@@ -78,9 +121,10 @@ agents/release/
 const { releaseWorkflow } = require('./release.agent.js');
 
 const result = await releaseWorkflow({
-  scope: 'patch',  // 'patch', 'minor', or 'major'
+  scope: 'patch', // 'patch', 'minor', or 'major'
   message: 'Bug fixes and improvements',
-  repoRoot: process.cwd(),
+  // The root of the repository being released, not the release-agent directory.
+  repoRoot: '/path/to/the/repository-being-released',
 });
 
 console.log(result);
@@ -98,8 +142,46 @@ console.log(result);
 ```javascript
 const result = await releaseWorkflow({
   scope: 'minor',
-  dryRun: true,  // No commits or PRs created
+  dryRun: true, // No commits or PRs created
+  repoRoot: '/path/to/the/repository-being-released',
 });
+```
+
+### Phase 2: Execute the Release After the PR Merges
+
+```javascript
+const { releasePhase2 } = require('./release.agent.js');
+
+(async () => {
+  const result = await releasePhase2({
+    // The root of the repository being released, not the release-agent directory.
+    repoRoot: '/path/to/the/repository-being-released',
+    prNumber: 42, // the merged Phase 1 release PR
+    integrationBranch: 'develop',
+    productionBranch: 'main', // or 'master'
+    dryRun: false,
+  });
+
+  if (result.status === 'failed') {
+    console.error(result.message); // the real gh/git error, not a swallowed one
+  }
+})();
+```
+
+### Phase 2 dry run
+
+```javascript
+const { releasePhase2 } = require('./release.agent.js');
+
+(async () => {
+  const result = await releasePhase2({
+    repoRoot: '/path/to/the/repository-being-released',
+    prNumber: 42,
+    dryRun: true,
+  });
+  // Fetches both branches (updating local remote-tracking refs) and reports
+  // planned actions: nothing is merged, tagged or published.
+})();
 ```
 
 ### Validate Before Release
@@ -282,23 +364,94 @@ Main release orchestrator.
     number: number,
     url: string,
   },
-  prMain: {                          // After develop merges
-    number: number,
-    url: string,
-  },
-  tag: string,                       // e.g. "v1.2.4"
-  release: {
-    id: string,
-    url: string,
-  },
-  status: 'success' | 'partial' | 'failed',
+  status: 'success' | 'failed',
   message: string,
   steps: [
-    { step: string, status: 'complete' | 'in-progress' | 'failed' },
+    { step: string, status: 'complete' | 'in-progress' | 'pending' | 'failed' },
     ...
   ],
 }
 ```
+
+### `releasePhase2(options)`
+
+Executes the release after the Phase 1 PR is merged: verify, merge to production, tag and publish.
+
+**Configuration options:**
+
+```javascript
+{
+  repoRoot: string,                 // Default: process.cwd()
+  prNumber: number | string,        // Required: merged Phase 1 release PR
+  version: string,                  // Default: VERSION
+  integrationBranch: string,        // Default: 'develop'
+  productionBranch: string,         // Default: 'main'; pass 'master' for master-only repositories
+  remote: string,                   // Default: 'origin'
+  dryRun: boolean,                  // Default: false; nothing is merged, tagged or released
+  repo: string,                     // owner/name override for links
+  previousTag: string,              // Compare base; default: latest tag on production
+  productionPrNumber: number,       // Reuse an integration → production PR
+  requiredChecks: string[],        // Extra check names every release must report on the integration head
+  publishDraft: boolean,            // Default: false; publish a draft release found for the tag
+}
+```
+
+**Returns:**
+
+```javascript
+{
+  dryRun: boolean,
+  version: string,                  // e.g. "1.2.4" (no leading v)
+  tag: {                            // null before VERSION is read; a string (vX.Y.Z) if readiness fails after it
+    name: string,                   // e.g. "v1.2.4"
+    commit: string | null,          // null until the merge or tag exists
+    object?: string,                // the tag object pushed, when one was
+    created: boolean,
+    existing: boolean,              // reported, never moved
+    message: string,
+  },
+  integrationBranch: string,
+  productionBranch: string,
+  productionPr: {
+    number: number | null,
+    url: string | null,
+    existing?: boolean,
+    planned?: boolean,              // dry run
+  },
+  mergeCommit: string | null,       // production merge commit; null when a dry run could not create it
+  release: {
+    id: string,
+    url: string,
+    existing?: boolean,
+    draft?: boolean,                // a draft was found and not published
+    published?: boolean,            // the draft edit succeeded; not proof of publication
+    verified?: boolean,             // the follow-up read confirmed a published release
+    verificationError?: string,     // why the follow-up read was inconclusive
+  } | null,                         // null when absent (e.g. a dry run with no release)
+  releaseNotes: {
+    condensed: boolean,             // true when GitHub's 125,000 limit forced condensing
+    originalLength: number,
+    length: number,
+    compareLink: string,
+    body: string,
+  },
+  drift: {
+    drifted: boolean,
+    message: string,
+    resolution: string,
+  },
+  status: 'success' | 'failed',
+  message: string,
+  steps: [
+    { step: string, status: 'complete' | 'in-progress' | 'pending' | 'failed' },
+    ...
+  ],
+}
+```
+
+Fields are filled as the flow reaches them: a successful dry run can return `release: null` when no release exists, a pending dry run cannot provide a future `mergeCommit`, and an early failure may leave later fields unset or null. Check each field you use instead of inferring its availability from `status` alone.
+
+A successful draft edit can return `published: true`, `verified: false` and `status: 'success'` when the verification read is inconclusive. `published` records the edit, not confirmed publication, so do not treat it alone as confirmation.
 
 ### `validateRelease(options)`
 
@@ -368,7 +521,11 @@ Git operations: branches, commits, tags, pushes.
 
 - `createBranch(branchName)` — Create branch
 - `commitChanges(message, options)` — Commit changes
-- `createTag(tagName, message)` — Create tag
+- `createTag(tagName, message, workDir, target)` — Create an annotated tag at `target` (default `HEAD`)
+- `pushTag(tagName, remote, workDir)` — Push one tag; throws with the git error
+- `fetchBranch(branch, remote, workDir)` — Update the remote-tracking ref
+- `revParse(ref, workDir)` — Resolve a ref to a commit SHA
+- `remoteTagExists(tagName, remote, workDir)` — Check a tag on the remote
 - `push(branch, remote)` — Push to remote
 - `getLatestTag()` — Get latest tag
 
@@ -379,10 +536,24 @@ GitHub API operations: PRs, releases.
 **Key functions:**
 
 - `resolveBaseBranch({ base, cwd })` — PR base: explicit `base`, else the repo's default branch from GitHub; throws if neither is available (no hard-coded fallback)
-- `createPullRequest(options)` — Create PR; throws with the underlying reason on failure
-- `mergePullRequest(prNumber)` — Merge PR
-- `createGitHubRelease(options)` — Create release
+- `createPullRequest(options, { cwd })` — Create PR; throws with the underlying reason on failure
+- `mergePullRequest(prNumber, { method, deleteAfter, cwd })` — Merge PR; defaults to a merge commit and keeps the branch, and refuses to delete `develop`, `main` or `master`
+- `getPullRequestState(prNumber, { cwd })` — PR state, merged commit, head and CI rollup; throws on failure
+- `findOpenPullRequest({ base, head, cwd })` — Find open PRs
+- `createGitHubRelease(options, { cwd })` — Create release; throws with GitHub's reason (including a body over 125,000 characters)
+- `getRelease(tag, { cwd })` — Release for a tag, or null
 - `getGitHubUser()` — Get authenticated user
+
+### `releaseNotes.cjs`
+
+Compiles and condenses release notes.
+
+**Key functions:**
+
+- `extractChangelogSection(changelog, version)` — One version's Keep a Changelog section
+- `buildCompareLink({ repo, previousTag, tag })` — Compare URL
+- `condenseReleaseNotes(body, options)` — Headings and item titles. A full-changelog link is added only when `options.fullChangelogUrl` (or a link already in `body`) supplies it; `options.compareLink` adds the compare line.
+- `compileReleaseNotes(options)` — Section plus compare link, condensed when over GitHub's limit
 
 ## Testing
 
@@ -400,17 +571,19 @@ npm run test:unit
 
 ### Run Integration Tests
 
+Phase 2 (merge, tag and release) runs against real git repositories, a bare remote and a stub `gh`:
+
 ```bash
-npm run test:integration
+node --test includes/tests/releasePhase2.test.cjs
+# or: npm run test:integration
 ```
 
 **Test coverage:**
 
-- 18 tests for repo type detection
-- 24 tests for version management
-- Integration tests for multi-repo scenarios
-
-All tests passing: ✓ 42/42
+- Repo type detection and version management
+- Release workflow regressions with real git repositories and a stub `gh`
+- Release notes compilation and condensing
+- Phase 2 readiness, drift, tag and dry-run decisions
 
 ## Requirements
 
@@ -475,14 +648,14 @@ if (validation.isValid) {
 
 ## Error Handling
 
-`releaseWorkflow()` reports failure in its result; the GitHub helpers (`createPullRequest()`, `resolveBaseBranch()`) throw instead, so call them directly inside a try/catch. Check the agent result `status` field:
+`releaseWorkflow()` and `releasePhase2()` report failure in their result; the GitHub helpers (`createPullRequest()`, `mergePullRequest()`, `getPullRequestState()`, `createGitHubRelease()`, `getRelease()`, `resolveBaseBranch()`) throw instead, so call them directly inside a try/catch. Phase 2 puts the real helper message in `result.message` instead of swallowing it. Check the agent result `status` field:
 
 ```javascript
 const result = await releaseWorkflow({ scope: 'patch' });
 
 if (result.status === 'failed') {
   console.error(result.message);
-  console.error(result.steps);  // See which step failed
+  console.error(result.steps); // See which step failed
 }
 ```
 
@@ -508,6 +681,24 @@ Create a release branch first. The agent resolves the PR base (`baseBranch` opti
 
 Commit or stash uncommitted changes before running `releaseWorkflow()`.
 
+### "Phase 2 refused: ..."
+
+`releasePhase2()` stops unless the Phase 1 PR is merged, every CI check on the release head is green and `VERSION` matches the version being released. Fix the named condition (merge the PR, wait for or fix CI, correct `VERSION`) and run it again.
+
+### "main has N commit(s) that develop does not"
+
+Production drifted from integration. Follow the resolution Phase 2 prints, which uses your configured remote and branch names (`git merge <remote>/<productionBranch>`, then push the integration branch). Resolve any conflicts, push the integration branch, and run Phase 2 again. Do not tag or release until both branches agree.
+
+If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of merging production back first: Phase 2 recognises the verified promotion and resumes tagging and publication.
+
+### "Tag vX.Y.Z already exists at ...; refusing to move it"
+
+The tag names a different commit than the production merge commit. Phase 2 never moves a tag. If the tag is wrong, delete it deliberately (`git tag -d vX.Y.Z`, `git push <remote> --delete vX.Y.Z` with your configured remote, `origin` by default), then re-run.
+
+### "Release notes are ... characters; GitHub accepts at most 125000"
+
+`releasePhase2()` condenses notes automatically and reports that it did. A direct `createGitHubRelease()` call still has to fit; shorten the changelog section or pass condensed notes.
+
 ### "Not authenticated with GitHub"
 
 Run `gh auth login` to authenticate with GitHub CLI.
@@ -521,10 +712,10 @@ Run `gh auth login` to authenticate with GitHub CLI.
 
 ---
 
-*Maintained by the 🤖 LightSpeedWP Automation Team*
+_Maintained by the 🤖 LightSpeedWP Automation Team_
 
 ## Contributing
 
 Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
-*Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP*
+_Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP_

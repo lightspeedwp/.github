@@ -37,6 +37,7 @@ case "$1 $2" in
   "pr view") echo "\${GH_HEAD:-release/x}" ;;
   "pr merge") [ -n "$GH_FAIL" ] && { echo "boom from gh" >&2; exit 1; }; echo merged ;;
   "release create") echo "https://github.com/x/y/releases/tag/v1" ;;
+  "api "*"/commits") printf '%s\\n' "\${GH_COMMITS_JSON:-[]}" ;;
 esac
 `,
     { mode: 0o755 }
@@ -87,6 +88,29 @@ describe('mergePullRequest', () => {
       assert.throws(() => githubOps.mergePullRequest(1), /boom from gh/);
     } finally {
       delete process.env.GH_FAIL;
+    }
+  });
+});
+
+describe('getPullRequestCommits', () => {
+  it('builds the headline with git subject rules', () => {
+    // Git whitespace is space, tab and carriage return only: U+00A0, vertical
+    // tab and form feed stay content, while trailing spaces and tabs are
+    // stripped and the paragraph's lines are joined with one space.
+    process.env.GH_COMMITS_JSON = JSON.stringify([
+      {
+        sha: 'a1',
+        commit: {
+          message: 'feat: keep\u00a0nbsp\v\f  \nsecond line\t\n\nbody text',
+          author: { email: 'a@b', date: 'd' },
+        },
+      },
+    ]);
+    try {
+      const [commit] = githubOps.getPullRequestCommits(5);
+      assert.equal(commit.messageHeadline, 'feat: keep\u00a0nbsp\v\f second line');
+    } finally {
+      delete process.env.GH_COMMITS_JSON;
     }
   });
 });

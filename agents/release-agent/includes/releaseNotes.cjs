@@ -1,0 +1,1154 @@
+/**
+ * Release Notes
+ * Compiles GitHub release notes from a Keep a Changelog section and condenses
+ * them to fit GitHub's 125,000-character release body limit.
+ */
+
+/** GitHub rejects a release body longer than this with HTTP 422. */
+const GITHUB_RELEASE_BODY_LIMIT = 125000;
+
+/** Longest list-item title kept when condensing. */
+const CONDENSED_ITEM_LENGTH = 160;
+
+/**
+ * Plain version form: trimmed, without a leading `v` or `V`.
+ * @param {string} version
+ * @returns {string}
+ */
+function plainVersion(version) {
+  return String(version || '')
+    .trim()
+    .replace(/^v/i, '');
+}
+
+/**
+ * Advance fenced-block state for one line.
+ * A fence closes only on a matching character, at least as long, with no trailing content.
+ * @param {{char: string, length: number}|null} fence - Open fence, if any
+ * @param {string} line
+ * @returns {{char: string, length: number}|null} The open fence after this line
+ */
+function nextFence(fence, line) {
+  // Up to three leading spaces; four-space-indented code is not a fence.
+  const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  // A backtick fence's info string cannot contain backticks (CommonMark).
+  const opener = match && !(match[1][0] === '`' && match[2].includes('`')) ? match : null;
+  if (fence) {
+    if (
+      match &&
+      match[1][0] === fence.char &&
+      match[1].length >= fence.length &&
+      // Only spaces and tabs may follow a closing fence (CommonMark).
+      /^[ \t]*$/.test(match[2])
+    ) {
+      return null;
+    }
+    return fence;
+  }
+  return opener ? { char: opener[1][0], length: opener[1].length } : null;
+}
+
+/**
+ * Close a Markdown code fence left open at the end of text.
+ * @param {string} text
+ * @returns {string} The text, with a matching closing fence when one is needed
+ */
+function closeOpenFence(text) {
+  if (!text) return text;
+  // Block context decides whether a fence is really still open at the end:
+  // one opened in a list item ends with that item.
+  const { openFence } = scanBlocks(text);
+  if (!openFence) return text;
+  // Close at the fence's own container: a list-item fence closes inside the
+  // item instead of opening a new top-level fence. A top-level one stays bare.
+  const indent = ' '.repeat(openFence.container || 0);
+  return `${text}\n${indent}${openFence.char.repeat(openFence.length)}`;
+}
+
+/**
+ * Whether the character at index is escaped by an odd run of backslashes.
+ * @param {string} text
+ * @param {number} index
+ * @returns {boolean}
+ */
+function isEscaped(text, index) {
+  let count = 0;
+  for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) {
+    count++;
+  }
+  return count % 2 === 1;
+}
+
+/**
+ * Advance HTML-comment state across one line. Inline code spans are literal,
+ * and an escaped opener is prose.
+ * @param {string} line
+ * @param {boolean} inComment - Whether a comment was open before this line
+ * @returns {boolean} Whether a comment is still open after it
+ */
+function nextCommentState(line, inComment) {
+  let cursor = 0;
+  // Cache the next opener; only re-search once the cursor passes it.
+  let open = line.indexOf('<!--');
+  while (cursor < line.length) {
+    if (inComment) {
+      const end = line.indexOf('-->', cursor);
+      if (end === -1) return true;
+      inComment = false;
+      cursor = end + 3;
+      if (open !== -1 && open < cursor) open = line.indexOf('<!--', cursor);
+      continue;
+    }
+    if (open === -1) return false;
+    const tick = line.indexOf('`', cursor);
+    if (tick !== -1 && tick < open) {
+      let runLength = 0;
+      while (line[tick + runLength] === '`') runLength++;
+      const close = line.indexOf('`'.repeat(runLength), tick + runLength);
+      if (close !== -1) {
+        cursor = close + runLength;
+        if (open < cursor) open = line.indexOf('<!--', cursor);
+        continue;
+      }
+    }
+    if (isEscaped(line, open)) {
+      cursor = open + 4;
+      open = line.indexOf('<!--', cursor);
+      continue;
+    }
+    inComment = true;
+    cursor = open + 4;
+    open = line.indexOf('<!--', cursor);
+  }
+  return inComment;
+}
+
+/**
+ * Remove HTML comments while leaving fenced code untouched.
+ * Comment text in a fence is literal content, not a comment.
+ * @param {string} text
+ * @returns {string} Text with comments removed (their newlines kept)
+ */
+function stripHtmlComments(text) {
+  const out = [];
+  // The same block context as extraction: a list-item fence ends with its item.
+  // The comment state comes from scanBlocks, so fence and comment state cannot
+  // disagree.
+  for (const { line, fenced, code, comment } of scanBlocks(text).lines) {
+    let inComment = comment;
+    // Whether this line starts inside a block comment opened on an earlier line.
+    const blockComment = inComment;
+    // Indented code and fenced blocks are literal: a comment marker in them is
+    // not a comment. The scanner already knows whether this line is code - use
+    // its answer rather than a second, absolute-indentation heuristic. An open
+    // comment still wins over both.
+    if (!inComment && (fenced || code)) {
+      out.push(line);
+      continue;
+    }
+    let visible = '';
+    let cursor = 0;
+    // Cache both openers; only re-search once the cursor passes them.
+    let nextComment = line.indexOf('<!--');
+    let nextTick = line.indexOf('`');
+    while (cursor < line.length) {
+      if (inComment) {
+        const end = line.indexOf('-->', cursor);
+        if (end === -1) {
+          break;
+        }
+        inComment = false;
+        cursor = end + 3;
+        // A block comment ends WITH the line carrying `-->`: that whole line is
+        // part of the block (CommonMark), so its trailing text is not Markdown.
+        if (blockComment) break;
+        if (nextComment !== -1 && nextComment < cursor) {
+          nextComment = line.indexOf('<!--', cursor);
+        }
+        if (nextTick !== -1 && nextTick < cursor) {
+          nextTick = line.indexOf('`', cursor);
+        }
+      } else if (fenced) {
+        // Inside a fence everything is literal, including comment markers.
+        visible += line.slice(cursor);
+        cursor = line.length;
+      } else {
+        if (nextTick !== -1 && nextTick < cursor) {
+          nextTick = line.indexOf('`', cursor);
+        }
+        if (nextTick !== -1 && (nextComment === -1 || nextTick < nextComment)) {
+          let runLength = 0;
+          while (line[nextTick + runLength] === '`') runLength++;
+          const run = '`'.repeat(runLength);
+          const close = line.indexOf(run, nextTick + runLength);
+          if (close !== -1) {
+            // Inline code span: markers inside it are literal.
+            const end = close + runLength;
+            visible += line.slice(cursor, end);
+            cursor = end;
+            if (nextComment !== -1 && nextComment < cursor) {
+              nextComment = line.indexOf('<!--', cursor);
+            }
+            nextTick = line.indexOf('`', cursor);
+            continue;
+          }
+        }
+        if (nextComment === -1) {
+          visible += line.slice(cursor);
+          cursor = line.length;
+        } else if (nextComment > 0 && isEscaped(line, nextComment)) {
+          // Escaped opener: changelog prose, not a comment.
+          visible += line.slice(cursor, nextComment + 4);
+          cursor = nextComment + 4;
+          nextComment = line.indexOf('<!--', cursor);
+          if (nextTick !== -1 && nextTick < cursor) {
+            nextTick = line.indexOf('`', cursor);
+          }
+        } else {
+          visible += line.slice(cursor, nextComment);
+          inComment = true;
+          cursor = nextComment + 4;
+          nextComment = line.indexOf('<!--', cursor);
+          if (nextTick !== -1 && nextTick < cursor) {
+            nextTick = line.indexOf('`', cursor);
+          }
+        }
+      }
+    }
+    out.push(visible);
+  }
+  return out.join('\n');
+}
+
+/**
+ * Leading indentation of a line in columns, expanding tabs to 4-column stops.
+ * @param {string} line
+ * @returns {number}
+ */
+function indentOf(line) {
+  let column = 0;
+  for (const char of line) {
+    if (char === ' ') {
+      column++;
+    } else if (char === '\t') {
+      column += 4 - (column % 4);
+    } else {
+      break;
+    }
+  }
+  return column;
+}
+
+/**
+ * Remove leading whitespace up to a column count, measuring tabs in columns.
+ * A tab crossing the boundary leaves the remaining columns as spaces.
+ * @param {string} line
+ * @param {number} columns
+ * @returns {string}
+ */
+function dedentColumns(line, columns) {
+  if (!columns) return line;
+  let removed = 0;
+  let index = 0;
+  while (index < line.length && removed < columns) {
+    const char = line[index];
+    if (char === ' ') {
+      removed++;
+      index++;
+    } else if (char === '\t') {
+      removed += 4 - (removed % 4);
+      index++;
+    } else {
+      break;
+    }
+  }
+  return ' '.repeat(Math.max(0, removed - columns)) + line.slice(index);
+}
+
+/**
+ * Parse a Markdown list marker at the start of a line.
+ * A list item's content starts after its marker and following whitespace (one
+ * column when the marker is followed by five or more, which starts indented
+ * code). A thematic break is not a list item: CommonMark gives it precedence.
+ * @param {string} line
+ * @param {number} [baseColumn=0] - The container's column, for absolute tab stops
+ * @returns {{column: number, index: number}|null} Content column, and its character index
+ */
+function listMarker(line, baseColumn = 0, allowEmpty = false) {
+  if (/^ {0,3}(?:(\*[ \t]*){3,}|(-[ \t]*){3,}|(_[ \t]*){3,})$/.test(line)) return null;
+  // A bare marker starts an item only at a block boundary: an empty item cannot
+  // interrupt a paragraph (CommonMark), hence allowEmpty.
+  const match = line.match(
+    allowEmpty ? /^( {0,3})([-*+]|\d+[.)])([ \t]+|$)/ : /^( {0,3})([-*+]|\d+[.)])([ \t]+)(?=\S)/
+  );
+  if (!match) return null;
+  const before = match[1].length + match[2].length;
+  const whitespace = match[3] || '';
+  if (!whitespace) {
+    // `-` alone: the content is one column in, where the next line's text goes.
+    return { column: baseColumn + before + 1, index: before };
+  }
+  // Columns, not characters: a tab after the marker advances to the next stop
+  // (indentOf's policy). Five or more whitespace columns start indented code,
+  // so the content is then one whitespace character past the marker.
+  // A tab stop is absolute, so the count starts at the container's column.
+  let column = baseColumn + before;
+  for (const char of whitespace) column += char === '\t' ? 4 - (column % 4) : 1;
+  return column - (baseColumn + before) >= 5
+    ? { column: baseColumn + before + 1, index: before + 1 }
+    : { column, index: before + whitespace.length };
+}
+
+/**
+ * Scan Markdown lines with block context: open list items, a fence scoped to
+ * the container it opened in, open HTML comments, and indented code. A fence
+ * opened in a list item ends when the item ends (CommonMark), and a fence
+ * marker inside an HTML comment neither opens nor closes a fence. One state
+ * serves extraction, repair, rewriting and condensation.
+ * @param {string} text
+ * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean, lazy: boolean}>, openFence: Object|null}}
+ */
+function scanBlocks(text) {
+  const scanned = [];
+  const listIndents = [];
+  let fence = null;
+  let inComment = false;
+  // The list-item container that opened the open comment, or null at top level.
+  let commentContainer = null;
+  let paragraph = false;
+  for (const line of String(text).split(/\r?\n/)) {
+    const blank = !line.trim();
+    const leading = indentOf(line);
+    if (fence) {
+      paragraph = false;
+      if (!blank && leading < fence.container) {
+        // The enclosing list item ended: so did its fence.
+        fence = null;
+      } else {
+        // Inside a fence everything is literal, comment markers included.
+        fence = nextFence(fence, dedentColumns(line, fence.container));
+        scanned.push({ line, fenced: true, nested: false, comment: false, code: false });
+        continue;
+      }
+    }
+    let itemContentStart = null;
+    // A paragraph line less indented than its list item is a lazy continuation:
+    // a following --- is a thematic break, not a Setext underline for it. Only
+    // plain paragraph text can be lazy - a fence, heading, break or marker is a
+    // new block that ends the item normally.
+    const lazy =
+      !blank &&
+      paragraph &&
+      listIndents.length > 0 &&
+      leading < listIndents[listIndents.length - 1] &&
+      !/^ {0,3}#{1,6}(\s|$)/.test(line) &&
+      !/^ {0,3}(?:`{3,}|~{3,})/.test(line) &&
+      !/^ {0,3}<!--/.test(line) &&
+      !/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) &&
+      // A marker WITH content starts a block; a bare marker cannot interrupt a paragraph.
+      !/^ {0,3}(?:[-*+]|\d+[.)])[ \t]+\S/.test(line);
+    if (!blank && !lazy) {
+      // Track open list items; a less-indented line ends the deeper ones. A lazy
+      // continuation does not end the item (CommonMark), so it must not empty the
+      // stack either - otherwise a second lazy line is no longer recognised.
+      while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
+        listIndents.pop();
+      }
+    }
+    // An unclosed HTML comment inside a list item ends with that item (the item is
+    // a CommonMark container); a top-level comment stays open to its marker or the
+    // end of the document.
+    if (commentContainer !== null && !listIndents.some((indent) => indent >= commentContainer)) {
+      inComment = false;
+      commentContainer = null;
+    }
+    const comment = inComment;
+    // An indented line is code only four columns past its container, and
+    // CommonMark code cannot interrupt a paragraph: a lazy continuation stays
+    // paragraph text.
+    const outerContainer = listIndents.length ? listIndents[listIndents.length - 1] : 0;
+    const code = !blank && leading - outerContainer >= 4 && !paragraph;
+    if (!blank && !code) {
+      // The marker is matched after removing the parent container's indentation,
+      // and the content start is recorded in absolute columns: a nested item can
+      // sit four or more spaces in without being mistaken for indented code.
+      const containerLine = dedentColumns(line, outerContainer);
+      const containerChars = line.length - containerLine.length;
+      const marker = listMarker(containerLine, outerContainer, !paragraph);
+      if (marker !== null) {
+        listIndents.push(marker.column);
+        // A character index (a tab is one character but several columns) for slicing.
+        itemContentStart = containerChars + marker.index;
+      }
+    }
+    const nested = listIndents.length > 0 && leading >= listIndents[listIndents.length - 1];
+    const container = listIndents.length ? listIndents[listIndents.length - 1] : 0;
+    // Fence markers are relative to the list item's content: a marker line's
+    // content starts after the marker, later lines by indentation. One inside
+    // an open comment is comment text.
+    const fenceLine =
+      itemContentStart !== null ? line.slice(itemContentStart) : dedentColumns(line, container);
+    const opener = inComment || code ? null : nextFence(null, fenceLine);
+    if (opener) {
+      fence = { ...opener, container };
+      paragraph = false;
+      scanned.push({ line, fenced: true, nested: false, comment });
+      continue;
+    }
+    // Indented code is literal, as in stripHtmlComments(): it cannot open a
+    // comment, but an open comment still closes through it.
+    if (inComment || !code) {
+      const wasOpen = inComment;
+      inComment = nextCommentState(line, inComment);
+      if (!wasOpen && inComment) {
+        // The innermost open item owns it (the current line's marker is already pushed);
+        // null = top level.
+        commentContainer = listIndents.length ? listIndents[listIndents.length - 1] : null;
+      } else if (!inComment) {
+        commentContainer = null;
+      }
+    }
+    scanned.push({ line, fenced: false, nested, comment, code, lazy });
+    // Track whether a paragraph is open: code and block starts close it, a
+    // list marker or any other text opens (or continues) one. An HTML comment
+    // is a block of its own, so indented code may follow its end directly.
+    const blockStart =
+      /^ {0,3}#{1,6}(?:\s|$)/.test(line) ||
+      /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) ||
+      comment ||
+      /^ {0,3}<!--/.test(line);
+    paragraph = !blank && !code && !blockStart;
+  }
+  return { lines: scanned, openFence: fence };
+}
+
+/**
+ * Extract one version's section from a Keep a Changelog file.
+ *
+ * Matches `## [1.2.3] - 2026-01-01`, `## [1.2.3]` and `## v1.2.3`, and stops at
+ * the next top-level level-2 heading. `[Unreleased]` never matches.
+ *
+ * Block context decides what is top-level: a heading nested in a list item is
+ * that item's content, and a fence opened in a list item ends with the item.
+ *
+ * @param {string} changelog - Full CHANGELOG.md content
+ * @param {string} version - Version to find (with or without a leading v)
+ * @returns {string|null} Section body without the heading; null when absent
+ */
+function extractChangelogSection(changelog, version) {
+  const wanted = plainVersion(version);
+  if (!changelog || !wanted) return null;
+
+  const sourceText = stripHtmlComments(changelog);
+  const section = [];
+  let found = false;
+
+  const lines = scanBlocks(sourceText).lines;
+  for (let index = 0; index < lines.length; index++) {
+    const { line, fenced, nested, lazy } = lines[index];
+    const next = lines[index + 1];
+    // Only a top-level heading is a boundary; a nested or fenced one is content.
+    const atx = !fenced && !nested && /^ {0,3}##(?:\s|$)/.test(line);
+    // A level-two Setext title is a heading too. The title must be a plain
+    // paragraph line, so a list item or a standalone thematic break is not one.
+    const setext =
+      !fenced &&
+      !nested &&
+      Boolean(line.trim()) &&
+      indentOf(line) < 4 &&
+      !/^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s)/.test(line) &&
+      // A reference definition is not a paragraph title (`[g]: docs/GUIDE.md` + `---`).
+      !/^ {0,3}\[[^\]]+\]:/.test(line) &&
+      // A thematic break is not a paragraph, so it cannot be a Setext title.
+      !/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) &&
+      // A lazy continuation of a list paragraph cannot become a Setext title.
+      !lazy &&
+      next &&
+      !next.fenced &&
+      !next.nested &&
+      /^ {0,3}-+[ \t]*$/.test(next.line);
+    if (!atx && !setext) {
+      if (found) section.push(line);
+      continue;
+    }
+    // The underline belongs to the heading, not to the section.
+    if (setext) index += 1;
+    if (found) break;
+    const headingText = atx ? line.replace(/^ {0,3}##\s*/, '') : line.trim();
+    const bracketed = headingText.match(/^\[([^\]]+)\]/);
+    const bare = bracketed ? null : headingText.match(/^(v?\d[^\s]*)/);
+    if (bracketed || bare) {
+      const label = plainVersion(bracketed ? bracketed[1] : bare[1]);
+      if (label === wanted) {
+        found = true;
+      }
+    }
+  }
+
+  if (!found) return null;
+  const body = section.join('\n').trimEnd();
+  return body.trim() ? withReferenceDefinitions(closeOpenFence(body), sourceText) : null;
+}
+
+/**
+ * Append the reference-link definitions the section uses, taken from the full
+ * changelog: a definition may sit below the next release heading.
+ * @param {string} section
+ * @param {string} changelog
+ * @returns {string}
+ */
+function withReferenceDefinitions(section, changelog) {
+  const definitions = referenceDefinitions(changelog);
+  if (!definitions.size) return section;
+  const used = referenceLabels(section);
+  // A label the section already defines is handled below: it is either the first
+  // definition (leave it) or a later duplicate (publish the first one instead).
+  const own = referenceDefinitions(section);
+  const usable = ([, entry]) => !/^\[[^\]]+\]:\s*$/.test(entry);
+  const ownLabels = new Set([...own].filter(usable).map(([label]) => label));
+  const needed = [];
+  let body = section;
+  for (const label of used) {
+    const first = definitions.get(label);
+    if (!first) continue;
+    if (!ownLabels.has(label)) {
+      needed.push(first);
+      continue;
+    }
+    const mine = own.get(label);
+    if (mine === first) continue; // the section's own definition is the first one: leave it
+    // The section repeats a label the full changelog already defined earlier with
+    // another destination. Markdown resolves to the first, so publish that one -
+    // replacing the COMPLETE local definition (line and continuation lines), so a
+    // local title cannot survive beside the published one.
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const localPattern = new RegExp(`^ {0,3}\\[${escaped}\\]:`, 'i');
+    const lines = body.split('\n');
+    const scanned = scanBlocks(body).lines;
+    const at = scanned.findIndex(
+      ({ line: l, fenced, code }) => !fenced && !code && localPattern.test(l)
+    );
+    if (at === -1) {
+      needed.push(first);
+      continue;
+    }
+    let end = at + 1;
+    while (
+      end < lines.length &&
+      end - at <= 2 &&
+      scanned[end] &&
+      !scanned[end].fenced &&
+      !scanned[end].code &&
+      /^\s+\S/.test(lines[end]) &&
+      !/^ {0,3}\[[^\]]+\]:/.test(lines[end])
+    ) {
+      end += 1;
+    }
+    lines.splice(at, end - at, first);
+    body = lines.join('\n');
+  }
+  return needed.length ? `${body}\n\n${needed.join('\n')}` : body;
+}
+
+/**
+ * Reference-link definitions in Markdown, ignoring fenced examples.
+ * The first definition of a label wins.
+ * @param {string} text
+ * @returns {Map<string, string>}
+ */
+function referenceDefinitions(text) {
+  const definitions = new Map();
+  const lines = scanBlocks(text).lines;
+  // A definition cannot interrupt a paragraph: only a block boundary starts
+  // one. Headings and thematic breaks are boundaries; prose is not.
+  let atBlockStart = true;
+  for (let index = 0; index < lines.length; index++) {
+    const { line, fenced } = lines[index];
+    if (fenced || !line.trim()) {
+      atBlockStart = true;
+      continue;
+    }
+    const match = line.match(/^ {0,3}\[([^\]]+)\]:\s*(.*)$/);
+    if (!match || !atBlockStart) {
+      atBlockStart = /^ {0,3}#{1,6}(\s|$)/.test(line) || /^ {0,3}([-*_])( *\1){2,} *$/.test(line);
+      continue;
+    }
+    const label = match[1].toLowerCase();
+    let destination = match[2].trim();
+    if (!destination) {
+      // A wrapped definition puts the destination on the next line; it may even be
+      // unindented (CommonMark), but a block start is never a destination.
+      const next = lines[index + 1] ? lines[index + 1].line : '';
+      const wrappedIndented = /^\s+\S/.test(next);
+      const wrappedBare =
+        /^\S+\s*$/.test(next) &&
+        !/^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s|\[[^\]]+\]:|`{3,}|~{3,})/.test(next);
+      if (wrappedIndented || wrappedBare) {
+        destination = next.trim();
+        index += 1;
+      }
+    }
+    let entry = `[${match[1]}]: ${destination}`;
+    // A title may sit on the next line; it belongs to this definition, so the
+    // following definition still starts a block - and it is kept (and therefore
+    // counts against the condensation budget) because the definition is not
+    // valid without it when the title carries the only URL.
+    const titleLine = lines[index + 1];
+    if (titleLine && !titleLine.fenced && !titleLine.code && /^\s+["'(]/.test(titleLine.line)) {
+      entry += ` ${titleLine.line.trim()}`;
+      index += 1;
+    }
+    if (destination && !definitions.has(label)) {
+      definitions.set(label, entry);
+    }
+  }
+  return definitions;
+}
+
+/**
+ * Reference labels a Markdown text points at, scanned forward only.
+ * @param {string} text
+ * @returns {Set<string>} Lower-case labels
+ */
+function referenceLabels(text) {
+  const labels = new Set();
+  let index = 0;
+  while ((index = text.indexOf('[', index)) !== -1) {
+    const close = text.indexOf(']', index + 1);
+    if (close === -1) break;
+    const label = text.slice(index + 1, close);
+    let ref = label;
+    let next = close + 1;
+    if (text[next] === '[') {
+      const refClose = text.indexOf(']', next + 1);
+      if (refClose !== -1) {
+        ref = text.slice(next + 1, refClose) || label;
+        next = refClose + 1;
+      }
+    }
+    labels.add(ref.toLowerCase());
+    index = next;
+  }
+  return labels;
+}
+
+/**
+ * Replace inline code spans with placeholders, so link scanning treats them
+ * as opaque text.
+ * @param {string} text
+ * @returns {{masked: string, spans: string[]}}
+ */
+function maskCodeSpans(text) {
+  const spans = [];
+  let masked = '';
+  let cursor = 0;
+  while (cursor < text.length) {
+    const tick = text.indexOf('`', cursor);
+    if (tick === -1) {
+      masked += text.slice(cursor);
+      break;
+    }
+    let run = 0;
+    while (text[tick + run] === '`') run++;
+    const closing = text.indexOf('`'.repeat(run), tick + run);
+    if (closing === -1) {
+      masked += text.slice(cursor);
+      break;
+    }
+    masked += `${text.slice(cursor, tick)}\u0000${spans.length}\u0000`;
+    spans.push(text.slice(tick, closing + run));
+    cursor = closing + run;
+  }
+  return { masked, spans };
+}
+
+/**
+ * Restore the code spans masked by maskCodeSpans().
+ * @param {string} text
+ * @param {string[]} spans
+ * @returns {string}
+ */
+function restoreCodeSpans(text, spans) {
+  let out = '';
+  let cursor = 0;
+  while (cursor < text.length) {
+    const start = text.indexOf('\u0000', cursor);
+    if (start === -1) {
+      out += text.slice(cursor);
+      break;
+    }
+    const end = text.indexOf('\u0000', start + 1);
+    if (end === -1) {
+      out += text.slice(cursor);
+      break;
+    }
+    const span = spans[Number(text.slice(start + 1, end))];
+    out += text.slice(cursor, start) + (span === undefined ? text.slice(start, end + 1) : span);
+    cursor = end + 1;
+  }
+  return out;
+}
+
+/**
+ * A line with its inline code spans removed.
+ * @param {string} line
+ * @returns {string}
+ */
+function withoutCodeSpans(line) {
+  return maskCodeSpans(line).masked;
+}
+
+/**
+ * Rewrite relative file links and images in Markdown to absolute URLs at a ref.
+ * Anchors (`#x`), existing absolute URLs and other schemes are left unchanged.
+ * Paths resolve from the repository root (the changelog's directory), not from
+ * the release page URL; a path that escapes the repository is left as written.
+ * @param {string} markdown
+ * @param {Object} options - { repo, ref, webBaseUrl }
+ * @returns {string}
+ */
+function absolutiseLinks(markdown, options = {}) {
+  const { repo = '', ref = '', webBaseUrl = 'https://github.com' } = options;
+  if (!markdown || !repo || !ref) return markdown;
+  const base = `${String(webBaseUrl).replace(/\/+$/, '')}/${repo}`;
+
+  const rewrite = (destination, view) => {
+    // A Markdown destination may escape punctuation (`Guide\(v2\).md`): decode
+    // those escapes first, or the URL names a file with backslashes. Existing
+    // percent escapes are left to the segment handling below.
+    const dest = String(destination)
+      .trim()
+      .replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g, '$1');
+    // Leave anchors, protocol-relative URLs, absolute URLs and other schemes.
+    if (
+      !dest ||
+      dest.startsWith('#') ||
+      dest.startsWith('//') ||
+      /^[A-Za-z][A-Za-z0-9+.-]*:/.test(dest)
+    ) {
+      return destination;
+    }
+    const hashIndex = dest.indexOf('#');
+    const pathPart = hashIndex === -1 ? dest : dest.slice(0, hashIndex);
+    const anchor = hashIndex === -1 ? '' : dest.slice(hashIndex);
+    const segments = [];
+    for (const part of pathPart.split('/')) {
+      if (!part || part === '.') continue;
+      if (part === '..') {
+        // Escaping the repository cannot be pinned to the release tag.
+        if (!segments.length) return destination;
+        segments.pop();
+      } else {
+        segments.push(part);
+      }
+    }
+    if (!segments.length) return destination;
+    // Keep valid existing escapes (%20); encode only the unescaped characters.
+    const file = segments
+      .join('/')
+      .split(/(%[0-9A-Fa-f]{2})/)
+      .map((part) =>
+        /^%[0-9A-Fa-f]{2}$/.test(part)
+          ? part
+          : // Parentheses are legal in a URL only when balanced, and a decoded
+            // escape can unbalance them: encode them (GitHub resolves %28/%29).
+            encodeURI(part).replace(/[()]/g, (char) => (char === '(' ? '%28' : '%29'))
+      )
+      .join('');
+    return `${base}/${view}/${encodeURIComponent(ref)}/${file}${anchor}`;
+  };
+
+  // A definition used by an image must serve raw bytes, not the file page.
+  // Code spans and fenced examples are literal: their image-like text is not
+  // a reference.
+  const imageLabels = new Set();
+  const collectImageLabels = (text) => {
+    for (const match of text.matchAll(/!\[([^\]]*)\](?:\[([^\]]*)\])?/g)) {
+      // A shortcut image (![Diagram]) uses its own text as the label; an inline
+      // image has a destination instead of a reference.
+      if (match[2] === undefined && text[match.index + match[0].length] === '(') continue;
+      imageLabels.add((match[2] || match[1] || '').toLowerCase());
+    }
+  };
+  for (const { line, fenced, code } of scanBlocks(String(markdown)).lines) {
+    // Indented code is as literal as a fenced block: its image-like text is not a reference.
+    if (!fenced && !code) collectImageLabels(withoutCodeSpans(line));
+  }
+
+  const rewriteText = (text) =>
+    text
+      .replace(
+        // A label may nest one bracket pair (a linked image); an
+        // angle-delimited destination may contain spaces, so it is tried first.
+        /(?<!\\)(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/g,
+        (whole, bang, label, dest, title) => {
+          // An angle-delimited destination keeps its delimiters.
+          const angled = dest.startsWith('<') && dest.endsWith('>');
+          const target = angled ? dest.slice(1, -1) : dest;
+          const url = rewrite(target, bang ? 'raw' : 'blob');
+          // Rewrite nested structure inside out: a linked image's own
+          // destination is resolved before the enclosing link's.
+          const inner = rewriteLabel(label);
+          return `${bang}[${inner}](${angled ? `<${url}>` : url}${title})`;
+        }
+      )
+      .replace(/^( {0,3}\[([^\]]+)\]:\s*)(<[^>]*>|\S+)/, (whole, prefix, label, dest) => {
+        // An angle-delimited destination keeps its delimiters, as inline links do.
+        const angled = dest.startsWith('<') && dest.endsWith('>');
+        const target = angled ? dest.slice(1, -1) : dest;
+        const url = rewrite(target, imageLabels.has(label.toLowerCase()) ? 'raw' : 'blob');
+        return `${prefix}${angled ? `<${url}>` : url}`;
+      });
+
+  // A nested label rewrites inside out, but its code spans stay literal.
+  function rewriteLabel(label) {
+    if (!/\[[^\]]*\]\(/.test(label)) return label;
+    const { masked, spans } = maskCodeSpans(label);
+    return restoreCodeSpans(rewriteText(masked), spans);
+  }
+
+  // Inline code spans are literal: their link-shaped text is not a link, but a
+  // link label may contain one. A complete link is therefore rewritten whole
+  // before the scan splits at its code span.
+  const linkPattern =
+    /(?<!\\)(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/y;
+  const rewriteLine = (line) => {
+    let out = '';
+    let cursor = 0;
+    while (cursor < line.length) {
+      const tick = line.indexOf('`', cursor);
+      const open = line.indexOf('[', cursor);
+      if (open !== -1 && (tick === -1 || open < tick)) {
+        // Include a preceding '!' so an image is matched as one link.
+        const start = open > cursor && line[open - 1] === '!' ? open - 1 : open;
+        linkPattern.lastIndex = start;
+        const link = linkPattern.exec(line);
+        if (link) {
+          out += rewriteText(line.slice(cursor, start)) + rewriteText(link[0]);
+          cursor = linkPattern.lastIndex;
+          continue;
+        }
+        // Not a complete link: fall through, so a reference definition still
+        // reaches rewriteText with its leading bracket intact.
+      }
+      if (tick === -1) {
+        out += rewriteText(line.slice(cursor));
+        break;
+      }
+      let run = 0;
+      while (line[tick + run] === '`') run++;
+      const closing = line.indexOf('`'.repeat(run), tick + run);
+      if (closing === -1) {
+        out += rewriteText(line.slice(cursor));
+        break;
+      }
+      out += rewriteText(line.slice(cursor, tick)) + line.slice(tick, closing + run);
+      cursor = closing + run;
+    }
+    return out;
+  };
+
+  // Fenced examples and indented code are literal: their links are not
+  // rewritten. Inside a list item the indent is content, not code.
+  // A definition may wrap its destination onto the next line (CommonMark): the
+  // prefix is kept pending so the wrapped destination is rewritten with its own
+  // label instead of staying relative.
+  const out = [];
+  let pending = null; // label of a definition line with no destination
+  for (const { line, fenced, code, comment } of scanBlocks(markdown).lines) {
+    if (fenced || code || comment) {
+      pending = null;
+      out.push(line);
+      continue;
+    }
+    const wrapped = pending && line.match(/^( +)(<[^>]*>|\S+)(.*)$/);
+    if (wrapped) {
+      const angled = wrapped[2].startsWith('<') && wrapped[2].endsWith('>');
+      const target = angled ? wrapped[2].slice(1, -1) : wrapped[2];
+      // A title, a fence or a code span is not a destination.
+      if (!/^["'`(]/.test(target)) {
+        const url = rewrite(target, imageLabels.has(pending) ? 'raw' : 'blob');
+        // The label line is already out: only the destination line is rewritten.
+        out.push(`${wrapped[1]}${angled ? `<${url}>` : url}${wrapped[3]}`);
+        pending = null;
+        continue;
+      }
+    }
+    pending = null;
+    const empty = line.match(/^( {0,3}\[([^\]]+)\]:[ \t]*)$/);
+    if (empty) {
+      pending = empty[2].toLowerCase();
+      out.push(line);
+      continue;
+    }
+    out.push(rewriteLine(line));
+  }
+  return out.join('\n');
+}
+
+/**
+ * Compare link for a release, or an empty string when the repository is unknown.
+ * Without a previous tag GitHub compares the tag with the default branch.
+ * @param {Object} options - { repo, previousTag, tag, webBaseUrl }
+ * @returns {string}
+ */
+function buildCompareLink({
+  repo = '',
+  previousTag = '',
+  tag = '',
+  webBaseUrl = 'https://github.com',
+} = {}) {
+  if (!repo || !tag) return '';
+  const base = `${String(webBaseUrl).replace(/\/+$/, '')}/${repo}`;
+  const to = encodeURIComponent(tag);
+  return previousTag
+    ? `${base}/compare/${encodeURIComponent(previousTag)}...${to}`
+    : `${base}/compare/${to}`;
+}
+
+/**
+ * Move a cut index back when it would split a UTF-16 surrogate pair.
+ * @param {string} text
+ * @param {number} index
+ * @returns {number}
+ */
+function safeCut(text, index) {
+  if (index <= 0 || index >= text.length) return index;
+  const before = text.charCodeAt(index - 1);
+  const after = text.charCodeAt(index);
+  const splitsPair = before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
+  return splitsPair ? index - 1 : index;
+}
+
+/**
+ * Cut Markdown text to at most `max` characters without splitting a link.
+ * A link that fits is kept whole; one that does not is replaced by its label,
+ * so a destination is never truncated. A complete link may extend past `max`
+ * up to `hardMax`, the caller's hard limit.
+ * @param {string} text
+ * @param {number} max - Preferred cut
+ * @param {number} [hardMax=max] - Hard limit for a complete link
+ * @returns {string}
+ */
+function cutMarkdown(text, max, hardMax = max) {
+  const value = String(text);
+  if (value.length <= max) return value;
+  const cut = safeCut(value, max);
+  const links = [];
+  // Inline [label](destination) and reference [label][ref] links. A label may
+  // nest one bracket pair, so a linked image is one unit.
+  const pattern =
+    /\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)|\[((?:[^[\]]|\[[^\]]*\])*)\]\[[^\]]*\]/g;
+  for (const match of value.matchAll(pattern)) {
+    links.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      label: match[1] !== undefined ? match[1] : match[2],
+    });
+  }
+  for (const link of links) {
+    if (link.start >= cut || link.end <= cut) continue;
+    // The cut falls inside this link.
+    if (link.end <= hardMax) {
+      // The complete link fits the hard limit: keep it and stop after it.
+      return value.slice(0, link.end);
+    }
+    // Too long to keep: keep the readable label, never part of the destination.
+    const head = value.slice(0, link.start);
+    const room = hardMax - head.length;
+    if (room <= 0) return head;
+    // A linked image reads as its alt text, not as its destinations.
+    const readable = link.label
+      .replace(/!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+      .replace(/!\[([^\]]*)\]\[[^\]]*\]/g, '$1')
+      .replace(/!\[([^\]]*)\]/g, '$1');
+    return `${head}${readable.slice(0, safeCut(readable, room))}`;
+  }
+  return value.slice(0, cut);
+}
+
+/**
+ * Shorten one line to a preferred maximum length, marking the cut with an
+ * ellipsis. The hard maximum caps the result: a complete link may extend past
+ * the preferred cut but never past it.
+ * @param {string} line
+ * @param {number} max - Preferred maximum
+ * @param {number} [hardMax=max] - Hard maximum
+ * @returns {string}
+ */
+function shorten(line, max, hardMax = max) {
+  const limit = Math.min(max, hardMax);
+  if (limit <= 0) return '';
+  if (line.length <= limit) return line;
+  const cut = cutMarkdown(line, limit - 1, hardMax).trimEnd();
+  // A preserved complete link can use the whole hard budget: an ellipsis then
+  // would exceed it. Keep it only when there is room.
+  return cut.length + 1 > hardMax ? cut : `${cut}…`;
+}
+
+/**
+ * Condense release notes: keep headings and the first line (title) of each list
+ * item, drop wrapped continuation text and prose, and link to the full notes.
+ *
+ * The result is always no longer than `maxLength`.
+ *
+ * @param {string} body - Compiled release notes
+ * @param {Object} options - { maxLength, fullChangelogUrl }
+ * @returns {string}
+ */
+function condenseReleaseNotes(body, options = {}) {
+  const {
+    maxLength = GITHUB_RELEASE_BODY_LIMIT,
+    fullChangelogUrl = '',
+    compareLink = '',
+  } = options;
+  const kept = [];
+  let keptLength = 0;
+  // Each kept line also costs its newline, so the next cut sees what is left.
+  const keep = (text) => {
+    kept.push(text);
+    keptLength += text.length + 1;
+  };
+  let listIndents = [];
+
+  for (const { line, fenced, nested } of scanBlocks(body).lines) {
+    if (!line.trim()) continue;
+    // Fenced examples are code, not headings or items (opening, inside or closing).
+    if (fenced) continue;
+    // Classify the original line, so indented code is not structure.
+    // A heading nested under a list item is that item's detail: emitting it at
+    // the top level would invent structure, so it is dropped like other detail.
+    const heading = !nested && line.match(/^ {0,3}#{2,4}\s/);
+    // Ordered items (1. Enable the setting) are list items too.
+    const item = line.match(/^( *)(?:[-*+]|\d+[.)])\s+/);
+    const trimmed = line.trim();
+    if (heading) {
+      keep(trimmed);
+      listIndents = [];
+    } else if (item) {
+      const indent = item[1].length;
+      // A deeply indented item is nested only under a shallower one.
+      if (indent < 4 || listIndents.some((seen) => seen < indent)) {
+        // The item limit is the preferred cut; the body budget lets a complete
+        // link extend past it, and the final cut enforces the budget itself.
+        const remaining = Math.max(CONDENSED_ITEM_LENGTH, maxLength - keptLength);
+        keep(`${item[1]}${shorten(trimmed, CONDENSED_ITEM_LENGTH, remaining)}`);
+        listIndents.push(indent);
+      }
+    } else if (trimmed.startsWith('**Full Changelog**') || /^https?:\/\//.test(trimmed)) {
+      keep(trimmed);
+    }
+    // Anything else is continuation text or prose: dropped.
+  }
+
+  // The compare link and the changelog footer are built here, outside the
+  // truncatable content, so the published notes always keep them.
+  const compareLine = compareLink ? `**Full Changelog**: ${compareLink}` : '';
+  const footer =
+    fullChangelogUrl && !kept.some((line) => line.includes(fullChangelogUrl))
+      ? `Full changelog: ${fullChangelogUrl}`
+      : '';
+  const items = kept.filter((line) => line !== compareLine && line !== footer);
+  // Definitions used by retained entries stay with them (they are dropped above).
+  const definitions = referenceDefinitions(body);
+  const keptLabels = referenceLabels(items.join('\n'));
+  const keptDefinitions = [...keptLabels]
+    .filter((label) => definitions.has(label))
+    .map((label) => definitions.get(label));
+  const tail = [compareLine, footer, ...keptDefinitions].filter(Boolean).join('\n\n');
+  const separator = tail ? '\n\n' : '';
+
+  const marker = '\n\n[Notes truncated: see the full changelog for every entry.]';
+  let condensed = items.join('\n');
+  if (condensed.length + separator.length + tail.length > maxLength) {
+    if (marker.length + separator.length + tail.length > maxLength) {
+      throw new Error(
+        `The compare link, changelog footer and reference definitions need ${marker.length + separator.length + tail.length} characters, more than the ${maxLength} limit.`
+      );
+    }
+    const budget = maxLength - separator.length - tail.length - marker.length;
+    condensed = `${cutMarkdown(condensed, budget).trimEnd()}${marker}`;
+  }
+  return `${condensed}${separator}${tail}`;
+}
+
+/**
+ * Compile release notes from the version's changelog section plus a compare link.
+ * Condenses the notes when they would exceed GitHub's body limit.
+ *
+ * @param {Object} options
+ * @param {string} options.changelog - CHANGELOG.md content
+ * @param {string} options.version - Version being released
+ * @param {string} [options.tag] - Tag name (default: v<version>)
+ * @param {string} [options.repo] - owner/name for links
+ * @param {string} [options.previousTag] - Compare base
+ * @param {string} [options.webBaseUrl='https://github.com'] - Web base of the repository host
+ * @param {number} [options.limit] - Body limit (default: GitHub's 125,000)
+ * @returns {Object} { body, condensed, originalLength, length, compareLink, sectionFound }
+ */
+function compileReleaseNotes(options = {}) {
+  const {
+    changelog = '',
+    version,
+    tag = `v${plainVersion(version)}`,
+    repo = '',
+    previousTag = '',
+    webBaseUrl = 'https://github.com',
+    limit = GITHUB_RELEASE_BODY_LIMIT,
+  } = options;
+
+  // Relative changelog links are pinned to the release tag, so they resolve
+  // from the repository instead of the release page URL. Both the full and
+  // the condensed notes derive from this section.
+  const section = absolutiseLinks(extractChangelogSection(changelog, version), {
+    repo,
+    ref: tag,
+    webBaseUrl,
+  });
+  const compareLink = buildCompareLink({ repo, previousTag, tag, webBaseUrl });
+  const webBase = String(webBaseUrl).replace(/\/+$/, '');
+  const fullChangelogUrl = repo
+    ? `${webBase}/${repo}/blob/${encodeURIComponent(tag)}/CHANGELOG.md`
+    : '';
+
+  const parts = [`## ${tag}`];
+  parts.push(closeOpenFence(section) || `No changelog section found for ${plainVersion(version)}.`);
+  if (compareLink) parts.push(`**Full Changelog**: ${compareLink}`);
+
+  const original = parts.join('\n\n');
+  const originalLength = original.length;
+  if (originalLength <= limit) {
+    return {
+      body: original,
+      condensed: false,
+      originalLength,
+      length: originalLength,
+      compareLink,
+      sectionFound: Boolean(section),
+    };
+  }
+
+  const body = condenseReleaseNotes(original, {
+    maxLength: limit,
+    fullChangelogUrl: fullChangelogUrl || compareLink,
+    compareLink,
+  });
+  return {
+    body,
+    condensed: true,
+    originalLength,
+    length: body.length,
+    compareLink,
+    sectionFound: Boolean(section),
+  };
+}
+
+module.exports = {
+  GITHUB_RELEASE_BODY_LIMIT,
+  plainVersion,
+  extractChangelogSection,
+  buildCompareLink,
+  absolutiseLinks,
+  condenseReleaseNotes,
+  compileReleaseNotes,
+};

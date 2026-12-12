@@ -1,0 +1,1973 @@
+/**
+ * Tests for Phase 2 release execution (#4195): merge, tag and release.
+ * Uses real git repositories, a local bare remote and a stub `gh`.
+ * Author: LightSpeed Team
+ * Date: 2026-12-09
+ * Related: agents/release-agent/release.agent.js, includes/githubOps.cjs, includes/gitOps.cjs
+ */
+const { describe, it, before, after } = require('node:test');
+const { strict: assert } = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+
+const agent = require('../../release.agent.js');
+
+const git = (args, cwd) =>
+  cp.execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+const MERGED_PR = {
+  number: 10,
+  title: 'chore: Release v1.1.0',
+  state: 'MERGED',
+  mergedAt: '2026-12-04T10:00:00Z',
+  mergeCommit: { oid: '__MERGE__' },
+  headRefOid: 'abc',
+  headRefName: 'release/1.1.0',
+  baseRefName: 'develop',
+  url: 'https://github.com/x/y/pull/10',
+  statusCheckRollup: [
+    { __typename: 'CheckRun', name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' },
+  ],
+};
+
+let tmp;
+let ghLog;
+const originalPath = process.env.PATH;
+const originalGitConfig = {
+  global: process.env.GIT_CONFIG_GLOBAL,
+  nosystem: process.env.GIT_CONFIG_NOSYSTEM,
+};
+const savedCommandConfig = {};
+const STUB_ENV = [
+  'GH_PR_JSON',
+  'GH_PR_10_JSON',
+  'GH_PR_LIST',
+  'GH_MERGE_FAIL',
+  'GH_MERGE_UNMERGED',
+  'GH_RELEASE_EXISTS',
+  'GH_RELEASE_DRAFT',
+  'GH_LATEST_RELEASE',
+  'GH_CHECK_RUNS_JSON',
+  'GH_STATUS_JSON',
+  'GH_DEFAULT_BRANCH',
+  'BARE',
+  'WORK',
+  'GH_PRODUCTION',
+  'GH_PRODUCTION_PR_STATE',
+  'GH_PRODUCTION_PR_DRAFT',
+  'GH_INTEGRATION',
+  'GH_PHASE1_MERGE',
+  'GH_REPO',
+  'GH_PR_CREATE_URL',
+  'GH_RED_CI_SHA',
+  'GH_DELETE_BRANCH_ON_MERGE',
+  'GH_BRANCH_PROTECTED',
+  'GH_ALLOW_MERGE_COMMIT',
+  'GH_PULLS_OPEN',
+  'GH_PULLS_MERGED',
+  'GH_MERGE_QUEUE_RULES',
+  'GH_PR_COMMITS_JSON',
+];
+const originalStubEnv = {};
+
+before(() => {
+  // Isolate the stub from environment variables inherited from the parent process.
+  for (const key of STUB_ENV) {
+    originalStubEnv[key] = process.env[key];
+    delete process.env[key];
+  }
+  // Clear the WHOLE GIT_* namespace first: an inherited variable (GIT_DIR,
+  // GIT_CONFIG_COUNT, GIT_TEMPLATE_DIR, ...) redirects the fixture's git despite
+  // its cwd. Then pin global/system config to nothing.
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('GIT_')) {
+      savedCommandConfig[key] = process.env[key];
+      delete process.env[key];
+    }
+  }
+  process.env.GIT_CONFIG_GLOBAL = os.devNull;
+  process.env.GIT_CONFIG_NOSYSTEM = '1';
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-phase2-'));
+  fs.mkdirSync(path.join(tmp, 'bin'));
+  ghLog = path.join(tmp, 'gh.log');
+  process.env.GH_LOG = ghLog;
+  fs.writeFileSync(
+    path.join(tmp, 'bin', 'gh'),
+    `#!/bin/sh
+log() { echo "$*" >> "$GH_LOG"; }
+merge_sha() { git --git-dir="$BARE" rev-parse "$GH_PRODUCTION" 2>/dev/null || echo abc; }
+case "$1 $2" in
+  "pr view")
+    log "$*"
+    if [ "$3" = "10" ] && [ -n "$GH_PR_10_JSON" ]; then printf '%s\\n' "$GH_PR_10_JSON"; elif [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else
+      if [ "$3" = "10" ]; then target=\${GH_PHASE1_MERGE:-$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")}; else target=$(merge_sha); fi
+      json=$(printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$target/")
+      if [ "$3" != "10" ]; then
+        json=$(printf '%s' "$json" | sed 's/"baseRefName":"develop"/"baseRefName":"'"$GH_PRODUCTION"'"/; s|"headRefName":"release/1.1.0"|"headRefName":"develop"|')
+      fi
+      if [ "$3" != "10" ] && [ -n "$GH_PRODUCTION_PR_STATE" ]; then
+        json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"'"$GH_PRODUCTION_PR_STATE"'"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+      fi
+      if [ "$3" != "10" ] && [ -n "$GH_PRODUCTION_PR_DRAFT" ]; then
+        json=$(printf '%s' "$json" | sed 's/"url":/"isDraft":true,"url":/')
+      fi
+      if [ "$3" != "10" ] && [ -n "$3" ]; then
+        json=$(printf '%s' "$json" | sed 's/"number":10/"number":'"$3"'/')
+      fi
+      if [ -n "$GH_MERGE_UNMERGED" ] && [ -f "$GH_LOG.merged" ]; then
+        json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+      fi
+      printf '%s\\n' "$json"
+    fi ;;
+  "pr list")
+    log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
+  "api repos/x/y/pulls/"*"/commits"* | "api repos/{owner}/{repo}/pulls/"*"/commits"*)
+    printf '%s\n' "\${GH_PR_COMMITS_JSON:-[]}" ;;
+  "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
+    case "$*" in
+      *state=open*) printf '%s\n' "\${GH_PULLS_OPEN:-[]}" ;;
+      *) printf '%s\n' "\${GH_PULLS_MERGED:-[]}" ;;
+    esac ;;
+  "api repos/x/y/rules/branches/"* | "api repos/{owner}/{repo}/rules/branches/"*)
+    printf '%s\n' "\${GH_MERGE_QUEUE_RULES:-[]}" ;;
+  "release list")
+    log "$*"
+    fields=$(echo "$*" | sed 's/.*--json //; s/ .*//')
+    case ",$fields," in
+      *,url,*) echo "unknown JSON field: url" >&2; exit 1 ;;
+    esac
+    echo '[]' ;;
+  "pr create")
+    log "$*"; echo "\${GH_PR_CREATE_URL:-https://github.com/x/y/pull/11}" ;;
+  "pr merge")
+    log "$*"
+    if [ -n "$GH_MERGE_FAIL" ]; then echo "boom from gh merge" >&2; exit 1; fi
+    if [ "$5" = "--match-head-commit" ] && [ "$6" != "$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")" ]; then
+      echo "match-head-commit mismatch: $6" >&2; exit 1
+    fi
+    if [ -n "$GH_MERGE_UNMERGED" ]; then
+      # A queued merge returns success before the merge lands.
+      touch "$GH_LOG.merged"; echo queued; exit 0
+    fi
+    base=$(git --git-dir="$BARE" rev-parse "$GH_PRODUCTION")
+    head=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")
+    tree=$(git --git-dir="$BARE" rev-parse "$head^{tree}")
+    sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11")
+    git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha"
+    case "$*" in *--delete-branch*) git --git-dir="$BARE" update-ref -d "refs/heads/$GH_INTEGRATION" ;; esac
+    echo merged ;;
+  "release view")
+    log "$*"
+    case "$3" in
+      ""|--json)
+        # No tag: the Latest release query. Reject fields the real CLI lacks.
+        case ",$4," in *,isLatest,*) echo "unknown JSON field: isLatest" >&2; exit 1 ;; esac
+        if [ -n "$GH_LATEST_RELEASE" ]; then
+          echo '{"tagName":"'"$GH_LATEST_RELEASE"'","isLatest":true}'
+        elif [ -n "$GH_RELEASE_EXISTS" ]; then
+          echo '{"tagName":"v1.1.0","isLatest":true}'
+        else echo "release not found" >&2; exit 1; fi ;;
+      *)
+        if [ -n "$GH_RELEASE_EXISTS" ]; then
+          if [ -n "$GH_RELEASE_DRAFT" ] && [ ! -f "$GH_LOG.published" ]; then
+            echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true,"isPrerelease":false}'
+          else
+            echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":false,"isPrerelease":false}'
+          fi
+        else echo "release not found" >&2; exit 1; fi ;;
+    esac ;;
+  "release edit")
+    log "$*"
+    if [ "$5" = "--notes-file" ]; then cp "$6" "$GH_LOG.notes"; fi
+    touch "$GH_LOG.published"; echo "https://github.com/x/y/releases/tag/v1.1.0" ;;
+  "release create")
+    log "release create $*"
+    if [ "$6" = "--notes-file" ]; then printf '%s' "$7" > "$GH_LOG.notespath"; cp "$7" "$GH_LOG.notes"; fi
+    echo "https://github.com/x/y/releases/tag/$3" ;;
+  "repo view")
+    case "$*" in *nameWithOwner*) echo "x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
+  "api repos/x/y" | "api repos/{owner}/{repo}")
+    if [ "\${GH_ALLOW_MERGE_COMMIT:-true}" = omit ]; then
+      echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"'}'
+    else
+      echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"',"allow_merge_commit":'"\${GH_ALLOW_MERGE_COMMIT:-true}"'}'
+    fi ;;
+  "api repos/x/y/branches/"* | "api repos/{owner}/{repo}/branches/"*)
+    if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
+  "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
+    case "$*" in
+      *check-runs*) if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
+      *status*) if [ -n "$GH_STATUS_JSON" ]; then printf '%s\\n' "$GH_STATUS_JSON"; else echo '{"statuses":[]}'; fi ;;
+    esac ;;
+esac
+`,
+    { mode: 0o755 }
+  );
+  process.env.PATH = `${path.join(tmp, 'bin')}${path.delimiter}${originalPath}`;
+});
+
+after(() => {
+  process.env.PATH = originalPath;
+  delete process.env.GH_LOG;
+  for (const key of STUB_ENV) {
+    if (originalStubEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = originalStubEnv[key];
+  }
+  if (originalGitConfig.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+  else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
+  if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+  else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
+  for (const [key, value] of Object.entries(savedCommandConfig)) {
+    process.env[key] = value;
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+/** Run fn with temporary environment variables, restoring them afterwards. */
+async function withEnv(vars, fn) {
+  const saved = {};
+  for (const [key, value] of Object.entries(vars)) {
+    saved[key] = process.env[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+const ghCalls = () => (fs.existsSync(ghLog) ? fs.readFileSync(ghLog, 'utf8') : '');
+const resetGhLog = () => {
+  fs.rmSync(ghLog, { force: true });
+  fs.rmSync(`${ghLog}.notes`, { force: true });
+  fs.rmSync(`${ghLog}.notespath`, { force: true });
+  fs.rmSync(`${ghLog}.published`, { force: true });
+  fs.rmSync(`${ghLog}.merged`, { force: true });
+};
+
+/**
+ * Create a repository with a bare origin: main at v1.0.0, develop at the release
+ * version. Optionally add a commit to main (drift) or a huge changelog section.
+ */
+function makeReleaseRepo(name, options = {}) {
+  const { version = '1.1.0', drift = false, items = 1, productionBranch = 'main' } = options;
+  const root = path.join(tmp, name);
+  const bare = path.join(tmp, `${name}.git`);
+  fs.mkdirSync(root);
+  git(['init', '-q', '--template=', '--bare', '-b', 'main', bare]);
+  git(['init', '-q', '--template=', '-b', 'main', root]);
+  git(['config', 'user.email', 't@example.com'], root);
+  git(['config', 'user.name', 'T'], root);
+  git(['config', 'commit.gpgsign', 'false'], root);
+
+  fs.writeFileSync(path.join(root, 'VERSION'), '1.0.0\n');
+  fs.writeFileSync(
+    path.join(root, 'CHANGELOG.md'),
+    '# Changelog\n\n## [1.0.0] - 2026-08-24\n\n### Added\n\n- First release.\n'
+  );
+  fs.writeFileSync(path.join(root, 'README.md'), '# release fixture\n');
+  git(['add', '-A'], root);
+  git(['commit', '-qm', 'chore: initial release'], root);
+  git(['tag', '-a', 'v1.0.0', '-m', 'v1.0.0'], root);
+  git(['remote', 'add', 'origin', bare], root);
+  git(['push', '-q', 'origin', 'main', '--tags'], root);
+  if (productionBranch !== 'main') {
+    git(['push', '-q', 'origin', `main:${productionBranch}`], root);
+  }
+
+  git(['checkout', '-q', '-b', 'develop'], root);
+  fs.writeFileSync(path.join(root, 'VERSION'), `${version}\n`);
+  const changelogItems = Array.from(
+    { length: items },
+    (_, index) => `- Item ${index} ${'detail '.repeat(20)}`
+  );
+  fs.appendFileSync(
+    path.join(root, 'CHANGELOG.md'),
+    `\n## [${version}] - 2026-12-04\n\n### Added\n\n${changelogItems.join('\n')}\n\n### Fixed\n\n- One fix.\n`
+  );
+  git(['add', '-A'], root);
+  git(['commit', '-qm', `chore: release ${version}`], root);
+  git(['push', '-q', 'origin', 'develop'], root);
+  // The Phase 1 PR was merged at this develop head; later work builds on it.
+  process.env.GH_PHASE1_MERGE = git(['rev-parse', 'develop'], root);
+
+  if (drift) {
+    git(['checkout', '-q', 'main'], root);
+    fs.writeFileSync(path.join(root, 'hotfix.txt'), 'production only\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'fix: production hotfix'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+  }
+
+  process.env.BARE = bare;
+  process.env.WORK = root;
+  process.env.GH_PRODUCTION = productionBranch;
+  process.env.GH_INTEGRATION = 'develop';
+  return { root, bare };
+}
+
+describe('releasePhase2', () => {
+  it('merges with a merge commit, keeps develop, tags production and publishes a release', async () => {
+    resetGhLog();
+    const { root, bare } = makeReleaseRepo('happy');
+    const expectedIntegration = git(['rev-parse', 'origin/develop'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+
+    assert.equal(result.status, 'success', result.message);
+    const log = ghCalls();
+    assert.match(log, /pr create .*--base main .*--head develop/);
+    assert.match(log, /pr merge 11 --merge/);
+    assert.match(log, new RegExp(`--match-head-commit ${expectedIntegration}`));
+    assert.doesNotMatch(log, /--delete-branch/);
+    assert.match(log, /release create v1\.1\.0 /);
+    assert.match(log, /--verify-tag/);
+    // A normal release is public and its URL reaches the result.
+    assert.doesNotMatch(log, /--draft/);
+    assert.equal(result.release.url, 'https://github.com/x/y/releases/tag/v1.1.0');
+
+    // Annotated tag on the production merge commit, integration branch kept.
+    assert.equal(git(['cat-file', '-t', 'v1.1.0'], root), 'tag');
+    const tagged = git(['rev-parse', 'v1.1.0^{commit}'], root);
+    assert.equal(tagged, git(['rev-parse', 'origin/main'], root));
+    assert.equal(result.tag.object, git(['rev-parse', 'v1.1.0'], root));
+    // A real merge commit: two parents, and not the integration head itself.
+    assert.equal(git(['rev-list', '--parents', '-n', '1', tagged], root).split(' ').length, 3);
+    assert.notEqual(tagged, git(['rev-parse', 'origin/develop'], root));
+    assert.match(git(['branch', '--list', 'develop'], root), /develop/);
+    // The remote integration branch is still at the promoted revision.
+    assert.equal(git(['--git-dir', bare, 'rev-parse', 'develop'], root), expectedIntegration);
+
+    // Release notes come from the changelog section plus a compare link.
+    assert.match(result.releaseNotes.body, /Phase 2|Item 0/);
+    assert.match(result.releaseNotes.body, /One fix\./);
+    assert.match(result.releaseNotes.body, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+    assert.equal(result.releaseNotes.condensed, false);
+  });
+
+  it('refuses when the Phase 1 PR is not merged', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('unmerged');
+    const openPr = { ...MERGED_PR, state: 'OPEN', mergedAt: null };
+    await withEnv({ GH_PR_JSON: JSON.stringify(openPr) }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /not merged/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+  });
+
+  it('refuses when CI on the integration head is red', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('red-ci');
+    const redChecks = JSON.stringify({
+      check_runs: [{ name: 'tests', status: 'COMPLETED', conclusion: 'FAILURE' }],
+    });
+    await withEnv({ GH_CHECK_RUNS_JSON: redChecks }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /CI is red on the integration head: tests/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses when the integration head has no CI results', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('no-ci');
+    await withEnv({ GH_CHECK_RUNS_JSON: '{"check_runs":[]}' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /No CI results/);
+    });
+  });
+
+  it('refuses when a legacy status on the integration head is failing', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('bad-status');
+    const statuses = JSON.stringify({ statuses: [{ context: 'legacy', state: 'FAILURE' }] });
+    await withEnv({ GH_STATUS_JSON: statuses }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /CI is red on the integration head: legacy/);
+    });
+  });
+
+  it('refuses when an expected release check is missing on the integration head', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('missing-expected-check');
+    // The release PR reported "tests", but the integration head only has "lint".
+    const onlyLint = JSON.stringify({
+      check_runs: [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+    });
+    await withEnv({ GH_CHECK_RUNS_JSON: onlyLint }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        requiredChecks: ['tests'],
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /missing on the integration head: tests/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('rechecks the expected checks before merging production', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('merge-gate-missing-check');
+    const githubOps = require('../githubOps.cjs');
+    let reads = 0;
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        getCommitChecks: () => {
+          reads += 1;
+          // Readiness sees the release PR's check; the merge gate re-read does not.
+          return reads === 1
+            ? [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+            : [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+        },
+      },
+    };
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /tests \(missing\)/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses a Phase 1 PR that did not introduce the release version', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('version-inherited');
+    // A later merge commit whose base already carried 1.1.0.
+    fs.appendFileSync(path.join(root, 'README.md'), 'later\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: later'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const inherited = git(['rev-parse', 'develop'], root);
+
+    await withEnv(
+      {
+        GH_PHASE1_MERGE: inherited,
+        GH_PR_COMMITS_JSON: JSON.stringify([{ oid: 'ccc', messageHeadline: 'docs: later' }]),
+      },
+      async () => {
+        const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+        assert.equal(result.status, 'failed');
+        assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
+      }
+    );
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('treats an empty REST commit list as unavailable evidence', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('empty-commit-list');
+    fs.appendFileSync(path.join(root, 'README.md'), 'later\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: later'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const inherited = git(['rev-parse', 'develop'], root);
+    await withEnv({ GH_PHASE1_MERGE: inherited, GH_PR_COMMITS_JSON: '[]' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /complete commit list is unavailable/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('accepts a rebase-merged Phase 1 PR whose first parent already has the version', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('rebase-merged-version');
+    // A notes commit on top of the bump: the rebased result keeps both commits.
+    fs.appendFileSync(path.join(root, 'README.md'), 'notes\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: notes'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const finalCommit = git(['rev-parse', 'develop'], root);
+    // The PR's commits as the REST list returns them, oldest first, with the
+    // identity a rebase preserves.
+    const commits = git(['log', '--format=%H%x00%s%x00%ae%x00%aI', '-2', 'HEAD'], root)
+      .split('\n')
+      .filter(Boolean)
+      .reverse()
+      .map((entry) => {
+        const [sha, subject, email, date] = entry.split('\u0000');
+        return { sha, commit: { message: `${subject}\n`, author: { email, date } } };
+      });
+    const pr = JSON.stringify({ ...MERGED_PR, mergeCommit: { oid: finalCommit } });
+    await withEnv({ GH_PR_10_JSON: pr, GH_PR_COMMITS_JSON: JSON.stringify(commits) }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+    });
+  });
+
+  it('normalises a multiline REST subject to match git %s', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('rebase-multiline-subject');
+    fs.appendFileSync(path.join(root, 'README.md'), 'notes\n');
+    git(['add', '-A'], root);
+    // A wrapped subject whose continuation keeps its leading spaces.
+    git(['commit', '-qm', 'docs: notes\n  continued subject\n\nA body paragraph.'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const finalCommit = git(['rev-parse', 'develop'], root);
+    // The PR's commits as the REST list returns them: raw messages.
+    const commits = git(['log', '--format=%H%x00%B%x00%ae%x00%aI%x1e', '-2', 'HEAD'], root)
+      .split('\u001e')
+      .map((entry) => entry.replace(/^\n+/, ''))
+      .filter((entry) => entry.trim())
+      .reverse()
+      .map((entry) => {
+        const [sha, message, email, date] = entry.split('\u0000');
+        // REST messages are raw: keep trailing whitespace that git strips on commit.
+        return {
+          sha,
+          commit: { message: message.replace('\n', '  \n'), author: { email, date } },
+        };
+      });
+    const pr = JSON.stringify({ ...MERGED_PR, mergeCommit: { oid: finalCommit } });
+    await withEnv({ GH_PR_10_JSON: pr, GH_PR_COMMITS_JSON: JSON.stringify(commits) }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+    });
+  });
+
+  it('reports when a rebase cannot be verified from an incomplete commit list', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('incomplete-commit-list');
+    // A second commit, so the first parent already carries the bump.
+    fs.appendFileSync(path.join(root, 'README.md'), 'later\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: later'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const githubOps = require('../githubOps.cjs');
+    // No paginated lookup: gh pr view caps at 100 commits, so the list may be short.
+    const deps = { githubOps: { ...githubOps, getPullRequestCommits: undefined } };
+    const pr = JSON.stringify({
+      ...MERGED_PR,
+      mergeCommit: { oid: git(['rev-parse', 'develop'], root) },
+      commits: Array.from({ length: 100 }, (_, index) => ({
+        oid: String(index),
+        messageHeadline: `commit ${index}`,
+      })),
+    });
+    await withEnv({ GH_PR_10_JSON: pr }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /complete commit list is unavailable/);
+    });
+  });
+
+  it('treats a commit list at the REST cap as incomplete', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('capped-commit-list');
+    // A second commit, so the first parent already carries the bump.
+    fs.appendFileSync(path.join(root, 'README.md'), 'later\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: later'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const githubOps = require('../githubOps.cjs');
+    // GitHub caps pulls/{n}/commits at 250, so a full list may be truncated.
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        getPullRequestCommits: () =>
+          Array.from({ length: 250 }, (_, index) => ({
+            oid: String(index),
+            messageHeadline: `commit ${index}`,
+            authors: [{ email: 't@example.com' }],
+            authoredDate: '2026-01-01T00:00:00Z',
+          })),
+      },
+    };
+    const pr = JSON.stringify({
+      ...MERGED_PR,
+      mergeCommit: { oid: git(['rev-parse', 'develop'], root) },
+    });
+    await withEnv({ GH_PR_10_JSON: pr }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /complete commit list is unavailable/);
+    });
+  });
+
+  it('rejects a docs-only PR merged after integration bumped the version', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('docs-only-after-bump');
+    fs.appendFileSync(path.join(root, 'README.md'), 'docs only\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: fix a typo'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const merged = git(['rev-parse', 'develop'], root);
+    const pr = JSON.stringify({
+      ...MERGED_PR,
+      mergeCommit: { oid: merged },
+      commits: [{ oid: 'ccc', messageHeadline: 'docs: fix a typo' }],
+    });
+    await withEnv(
+      {
+        GH_PR_10_JSON: pr,
+        GH_PR_COMMITS_JSON: JSON.stringify([{ oid: 'ccc', messageHeadline: 'docs: fix a typo' }]),
+      },
+      async () => {
+        const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+        assert.equal(result.status, 'failed');
+        assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
+      }
+    );
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses when VERSION does not match the version being released', async () => {
+    const { root } = makeReleaseRepo('version-mismatch');
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      version: '1.2.0',
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /VERSION is 1\.1\.0 but the version being released is 1\.2\.0/);
+  });
+
+  it('stops and suggests a resolution when production has commits integration lacks', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('drift', { drift: true });
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+    assert.equal(result.status, 'failed');
+    assert.equal(result.drift.drifted, true);
+    assert.match(result.message, /main has 1 commit\(s\) that develop does not/);
+    assert.match(result.message, /Merge main into develop/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+  });
+
+  it('supports master as the production branch', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('master-prod', { productionBranch: 'master' });
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      productionBranch: 'master',
+      repo: 'o/r',
+    });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(ghCalls(), /pr create .*--base master .*--head develop/);
+    assert.equal(
+      git(['rev-parse', 'v1.1.0^{commit}'], root),
+      git(['rev-parse', 'origin/master'], root)
+    );
+  });
+
+  it('reports an existing tag at the merge commit instead of moving it', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-existing');
+    // A completed earlier release: main merged develop, develop synced back, tag on the merge.
+    git(['fetch', '-q', 'origin'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'pre-existing'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
+    const before = git(['rev-parse', 'v1.1.0^{commit}'], root);
+
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(result.status, 'success', result.message);
+    assert.equal(result.tag.existing, true);
+    assert.equal(result.tag.created, false);
+    assert.match(result.message, /already existed and was not moved/);
+    assert.equal(git(['rev-parse', 'v1.1.0^{commit}'], root), before);
+  });
+
+  it('does not replace a newer Latest release when publishing an older one', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('older-than-latest');
+    // GitHub's Latest published release is newer than this one.
+    await withEnv({ GH_LATEST_RELEASE: 'v2.0.0' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.match(ghCalls(), /release create v1\.1\.0 /);
+      assert.match(ghCalls(), /--latest=false/);
+    });
+  });
+
+  it('keeps normal Latest selection when the Latest release is older', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('latest-release-older');
+    await withEnv({ GH_LATEST_RELEASE: 'v1.0.0' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.doesNotMatch(ghCalls(), /--latest/);
+    });
+  });
+
+  it('does not make an older draft Latest when publishing it', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-older-latest');
+    await withEnv(
+      { GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1', GH_LATEST_RELEASE: 'v2.0.0' },
+      async () => {
+        const result = await agent.releasePhase2({
+          repoRoot: root,
+          prNumber: 10,
+          repo: 'o/r',
+          publishDraft: true,
+        });
+        assert.equal(result.status, 'success', result.message);
+        assert.match(ghCalls(), /release edit v1\.1\.0 .*--latest=false/);
+      }
+    );
+  });
+
+  it('refuses to report a stale tag commit for an existing release', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-stale-report');
+    // A completed earlier release: main merged develop, develop synced back, tag on the merge.
+    git(['fetch', '-q', 'origin'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'pre-existing'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
+
+    const gitOps = require('../gitOps.cjs');
+    let reads = 0;
+    const deps = {
+      gitOps: {
+        ...gitOps,
+        // The tag moves after the tag step: the release report must refuse it.
+        remoteTagInfo: (...args) =>
+          ++reads <= 2
+            ? gitOps.remoteTagInfo(...args)
+            : { commit: '0'.repeat(40), annotated: true },
+      },
+    };
+    await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+        deps,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /refusing to report a stale commit/);
+    });
+  });
+
+  it('condenses oversized release notes and says so in the result', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('huge-notes', { items: 3000 });
+    // A TMPDIR with spaces must survive into the notes path.
+    const spacedTmp = path.join(tmp, 'tmp dir with spaces');
+    fs.mkdirSync(spacedTmp, { recursive: true });
+    const result = await withEnv({ TMPDIR: spacedTmp }, () =>
+      agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' })
+    );
+    assert.equal(result.status, 'success', result.message);
+    assert.equal(result.releaseNotes.condensed, true);
+    assert.match(result.message, /condensed/);
+    assert.ok(result.releaseNotes.length <= 125000);
+    assert.match(ghCalls(), /release create v1\.1\.0 /);
+    const notesPath = fs.readFileSync(`${ghLog}.notespath`, 'utf8');
+    assert.ok(notesPath.startsWith(spacedTmp), notesPath);
+    assert.equal(fs.readFileSync(`${ghLog}.notes`, 'utf8'), result.releaseNotes.body);
+    assert.equal(fs.existsSync(notesPath), false, 'the temporary notes file is cleaned up');
+  });
+
+  it('finds the previous release on the remote when no local tag exists', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('remote-tag');
+    // An unrelated remote tag must not win over production's history.
+    git(['checkout', '-q', '--orphan', 'other'], root);
+    git(['commit', '-qm', 'unrelated'], root);
+    git(['tag', '-a', 'v9.0.0', '-m', 'unrelated'], root);
+    git(['push', '-q', 'origin', 'v9.0.0'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['tag', '-d', 'v1.0.0', 'v9.0.0'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+  });
+
+  it('orders pre-release tags by full SemVer for the compare base', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('prerelease-tags');
+    git(['tag', '-a', 'v1.1.0-rc.1', '-m', 'rc1', 'v1.0.0^{commit}'], root);
+    git(['tag', '-a', 'v1.1.0-rc.2', '-m', 'rc2', 'v1.0.0^{commit}'], root);
+    git(['push', '-q', 'origin', '--tags'], root);
+    git(['tag', '-d', 'v1.0.0', 'v1.1.0-rc.1', 'v1.1.0-rc.2'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.releaseNotes.compareLink, /compare\/v1\.1\.0-rc\.2\.\.\.v1\.1\.0/);
+  });
+
+  it('compares large pre-release identifiers exactly', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('prerelease-big');
+    git(['tag', '-a', 'v1.1.0-rc.18446744073709551616', '-m', 'low', 'v1.0.0^{commit}'], root);
+    git(['tag', '-a', 'v1.1.0-rc.18446744073709551617', '-m', 'high', 'v1.0.0^{commit}'], root);
+    git(['push', '-q', 'origin', '--tags'], root);
+    git(
+      ['tag', '-d', 'v1.0.0', 'v1.1.0-rc.18446744073709551616', 'v1.1.0-rc.18446744073709551617'],
+      root
+    );
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(
+      result.releaseNotes.compareLink,
+      /compare\/v1\.1\.0-rc\.18446744073709551617\.\.\.v1\.1\.0/
+    );
+  });
+
+  it('finds the previous release in a fresh no-tags clone', async () => {
+    resetGhLog();
+    const { bare } = makeReleaseRepo('no-tags-source');
+    const clone = path.join(tmp, 'no-tags-clone');
+    // A real clone with --no-tags: no tag objects exist locally (deleting refs is not enough).
+    cp.execFileSync('git', ['clone', '-q', '--no-tags', '--branch', 'develop', bare, clone]);
+    git(['config', 'user.email', 't@example.com'], clone);
+    git(['config', 'user.name', 'T'], clone);
+    git(['config', 'commit.gpgsign', 'false'], clone);
+    // A local clone hardlinks tag objects even with --no-tags: remove them too.
+    const tagObject = git(['rev-parse', 'v1.0.0'], bare);
+    if (git(['tag', '--list', 'v1.0.0'], clone)) {
+      git(['tag', '-d', 'v1.0.0'], clone);
+      cp.execFileSync('git', ['gc', '--prune=now', '--quiet'], { cwd: clone });
+    }
+    assert.throws(() => git(['cat-file', '-e', tagObject], clone));
+
+    const result = await agent.releasePhase2({ repoRoot: clone, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+  });
+
+  it('excludes suffix-marked tags from the compare base', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-suffix');
+    git(['tag', '-a', 'v1.1.0.bak', '-m', 'backup', 'v1.0.0^{commit}'], root);
+    git(['push', '-q', 'origin', 'v1.1.0.bak'], root);
+    git(['tag', '-d', 'v1.0.0', 'v1.1.0.bak'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+  });
+
+  it('ignores a local-only tag when choosing the compare base', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('local-only-tag');
+    // The tag exists in this checkout but was never published.
+    git(['push', '-q', 'origin', ':refs/tags/v1.0.0'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.equal(result.releaseNotes.compareLink, 'https://github.com/o/r/compare/v1.1.0');
+  });
+
+  it('does not report a reused local tag as created', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-push-retry');
+    // Production already contains the release; only the tag push is missing.
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'local only'], root);
+
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(result.status, 'success', result.message);
+    assert.equal(result.tag.existing, true);
+    assert.equal(result.tag.created, false);
+    assert.match(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('refuses to push a lightweight tag', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-lightweight');
+    // Production already contains the release; only a lightweight tag exists.
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', 'v1.1.0'], root);
+
+    // A preview reports the same refusal without pushing anything.
+    const preview = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+      dryRun: true,
+    });
+    assert.equal(preview.status, 'failed');
+    assert.match(preview.message, /lightweight commit/);
+
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /lightweight commit/);
+    assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('refuses a lightweight tag on the remote', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('remote-lightweight');
+    // Production already contains the release, so no new merge is created.
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', 'v1.1.0'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
+    git(['tag', '-d', 'v1.1.0'], root);
+
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /lightweight tag/);
+  });
+
+  it('validates a recovered promotion even after the branches are synced', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('recovered-red-ci');
+    // A production merge whose integration parent has red CI...
+    git(['checkout', '-q', '-b', 'red', 'develop'], root);
+    fs.appendFileSync(path.join(root, 'README.md'), 'red ci\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'test: red ci'], root);
+    const redSha = git(['rev-parse', 'HEAD'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'red', '-m', 'Merge red'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    // ...then synced back, so the drift check sees nothing.
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main', '-m', 'Sync main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    await withEnv({ GH_RED_CI_SHA: redSha }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      });
+      assert.equal(result.status, 'failed');
+      // The recorded parent's red CI is caught by the readiness gate.
+      assert.match(result.message, /CI is red/);
+      assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+    });
+  });
+
+  it('refuses a recovered promotion whose merge commit carries another VERSION', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('recovered-merge-version');
+    // A production merge that resolved VERSION differently from its parents...
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    fs.writeFileSync(path.join(root, 'VERSION'), '9.9.9\n');
+    git(['add', '-A'], root);
+    git(['commit', '-q', '--amend', '--no-edit'], root);
+    git(['push', '-q', '-f', 'origin', 'main'], root);
+    // ...then synced back, so only the merge's own VERSION can explain drift.
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /failed validation \(parents, VERSION, CI or Phase 1 ancestry\)/);
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+    assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('resumes a recorded promotion after VERSION is removed from develop', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-retry-no-version');
+    const gitOps = require('../gitOps.cjs');
+    const failingPush = {
+      ...gitOps,
+      pushTag: () => {
+        throw new Error('network down');
+      },
+    };
+    const first = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      deps: { gitOps: failingPush },
+    });
+    assert.equal(first.status, 'failed');
+
+    fs.rmSync(path.join(root, 'VERSION'));
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'chore: drop VERSION'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    const second = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(second.status, 'success', second.message);
+    assert.equal(second.version, '1.1.0');
+  });
+
+  it('resumes a recorded promotion after develop moves to a new version', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-retry-next-version');
+    const gitOps = require('../gitOps.cjs');
+    const failingPush = {
+      ...gitOps,
+      pushTag: () => {
+        throw new Error('network down');
+      },
+    };
+    const first = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      deps: { gitOps: failingPush },
+    });
+    assert.equal(first.status, 'failed');
+
+    // develop moves on to the next release.
+    fs.writeFileSync(path.join(root, 'VERSION'), '1.2.0\n');
+    fs.appendFileSync(
+      path.join(root, 'CHANGELOG.md'),
+      '\n## [1.2.0] - 2027-01-01\n\n### Added\n\n- Next.\n'
+    );
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'chore: start 1.2.0'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    const second = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(second.status, 'success', second.message);
+    // The recorded release is resumed, not the new develop head.
+    assert.equal(second.version, '1.1.0');
+    assert.match(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('validates a discovered merged production PR like a supplied one', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('discovered-red-ci');
+    // A production merge whose integration parent has red CI...
+    git(['checkout', '-q', '-b', 'red', 'develop'], root);
+    fs.appendFileSync(path.join(root, 'README.md'), 'red ci\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'test: red ci'], root);
+    const redSha = git(['rev-parse', 'HEAD'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'red', '-m', 'Merge red'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    // ...then synced back, so commitsToPromote is zero.
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main', '-m', 'Sync main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['fetch', '-q', 'origin'], root);
+    const productionHead = git(['rev-parse', 'origin/main'], root);
+    const discovered = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'MERGED',
+        mergeCommit: { oid: productionHead },
+        mergedAt: '2026-12-10T00:00:00Z',
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'x/y' },
+        headRepositoryOwner: { login: 'x' },
+      },
+    ]);
+
+    await withEnv({ GH_RED_CI_SHA: redSha, GH_PULLS_MERGED: discovered }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      // The recorded parent's red CI is caught by the readiness gate.
+      assert.match(result.message, /CI is red/);
+    });
+  });
+
+  it('judges a discovered recorded promotion by its own expected checks', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('recovery-expected-checks');
+    // The production merge records the current develop head as its parent.
+    const recorded = git(['rev-parse', 'develop'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    // Sync production back, so commitsToPromote is zero and discovery runs.
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main', '-m', 'Sync main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['fetch', '-q', 'origin'], root);
+    const productionHead = git(['rev-parse', 'origin/main'], root);
+    const discovered = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'MERGED',
+        mergeCommit: { oid: productionHead },
+        mergedAt: '2026-12-10T00:00:00Z',
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'x/y' },
+        headRepositoryOwner: { login: 'x' },
+      },
+    ]);
+    const githubOps = require('../githubOps.cjs');
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        // The tip gained a check after the recorded parent was merged.
+        getCommitChecks: (sha) => {
+          const base = [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+          return sha === recorded
+            ? base
+            : [...base, { name: 'later-check', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+        },
+      },
+    };
+    await withEnv({ GH_PULLS_MERGED: discovered }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+      assert.equal(result.status, 'success', result.message);
+    });
+  });
+
+  it('does not exempt a production PR whose head is not this promotion', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('fake-promotion', { drift: true });
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /has 1 commit\(s\) that develop does not/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('reads the PR number from a GitHub Enterprise URL', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('ghes-pr-url');
+    await withEnv({ GH_PR_CREATE_URL: 'https://ghes.example.com/o/r/pull/11' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.equal(result.productionPr.number, 11);
+    });
+  });
+
+  it('uses the selected repository host for release links', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('ghes-links');
+    await withEnv({ GH_REPO: 'ghes.example.com/o/r' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'success', result.message);
+      assert.match(
+        result.releaseNotes.compareLink,
+        /^https:\/\/ghes\.example\.com\/o\/r\/compare\//
+      );
+    });
+  });
+
+  it('marks a SemVer pre-release as a GitHub pre-release', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('prerelease', { version: '1.1.0-rc.1' });
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(ghCalls(), /release create v1\.1\.0-rc\.1 .*--prerelease(?:\s|$)/);
+  });
+
+  it('refuses to merge when the integration branch could be deleted', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('delete-on-merge');
+    await withEnv({ GH_DELETE_BRANCH_ON_MERGE: '1', GH_BRANCH_PROTECTED: 'false' }, async () => {
+      // The preview refuses too, not only the live merge.
+      const preview = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        dryRun: true,
+      });
+      assert.equal(preview.status, 'failed');
+      assert.match(preview.message, /could be deleted/);
+
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /could be deleted/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('ignores local replacement objects when reading the release', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('replace-objects');
+    const releaseHead = git(['rev-parse', 'develop'], root);
+    // A replacement commit whose tree has no 1.1.0 changelog section.
+    fs.writeFileSync(path.join(root, 'CHANGELOG.md'), '# Changelog\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'chore: replacement'], root);
+    git(['replace', releaseHead, git(['rev-parse', 'HEAD'], root)], root);
+    try {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+    } finally {
+      git(['replace', '-d', releaseHead], root);
+    }
+  });
+
+  it('reports only an observed remote tag when the release already exists', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('release-report-only');
+    // Production already contains the release and the release exists, but no tag does.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.equal(result.release.existing, true);
+      assert.equal(result.tag.commit, null);
+    });
+  });
+
+  it('refuses a local-only tag without a verified production merge', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('local-tag-no-promotion');
+    // main fast-forwards to develop: nothing to promote, no production PR.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'local only'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /exists only locally/);
+    assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('refuses when the repository disallows merge commits', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('no-merge-commit');
+    await withEnv({ GH_ALLOW_MERGE_COMMIT: 'false' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /does not allow merge commits/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses when the merge-commit setting cannot be read', async () => {
+    // GitHub omits allow_merge_commit for a token without contents:write:
+    // an absent value is unknown, not enabled.
+    resetGhLog();
+    const { root } = makeReleaseRepo('unknown-merge-commit');
+    await withEnv({ GH_ALLOW_MERGE_COMMIT: 'omit' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /Cannot confirm that the repository allows merge commits/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('reuses an open production PR from discovery', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('discovery-open');
+    const openPr = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'OPEN',
+        mergeCommit: null,
+        mergedAt: null,
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'x/y' },
+        headRepositoryOwner: { login: 'x' },
+      },
+    ]);
+    await withEnv({ GH_PULLS_OPEN: openPr }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.equal(result.productionPr.existing, true);
+      assert.doesNotMatch(ghCalls(), /pr create/);
+    });
+  });
+
+  it('ignores a fork production PR when the remote identity is unknown', async () => {
+    // With a local-path remote, gitRepo is empty: the GH_REPO identity still
+    // refuses a head from another repository instead of accepting any PR.
+    resetGhLog();
+    const { root } = makeReleaseRepo('fork-production-pr');
+    const openPr = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'OPEN',
+        mergeCommit: null,
+        mergedAt: null,
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'someone/fork' },
+        headRepositoryOwner: { login: 'someone' },
+      },
+    ]);
+    await withEnv(
+      { GH_PULLS_OPEN: openPr, GH_REPO: 'o/r', GH_PR_CREATE_URL: 'https://github.com/x/y/pull/12' },
+      async () => {
+        const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+        assert.notEqual(result.productionPr && result.productionPr.number, 11);
+        assert.match(ghCalls(), /pr create/);
+      }
+    );
+  });
+
+  it('refuses a closed, unmerged production PR before planning the merge', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('closed-production-pr');
+    await withEnv({ GH_PRODUCTION_PR_STATE: 'CLOSED' }, async () => {
+      // The preview and the live run refuse alike.
+      const preview = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+        dryRun: true,
+      });
+      assert.equal(preview.status, 'failed');
+      assert.match(preview.message, /closed without being merged/);
+
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /closed without being merged/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('reports a draft production PR as blocked and never merges it', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-production-pr');
+    await withEnv({ GH_PRODUCTION_PR_STATE: 'OPEN', GH_PRODUCTION_PR_DRAFT: '1' }, async () => {
+      // The preview names the draft as blocked instead of planning its merge.
+      const preview = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+        dryRun: true,
+      });
+      assert.equal(preview.status, 'success', preview.message);
+      assert.match(
+        preview.steps.map((entry) => entry.step).join('\n'),
+        /draft; it must be marked ready/
+      );
+      // The live run refuses before merging.
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /draft; mark it ready/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('reports a remote tag whose target is unavailable', () => {
+    const { root, bare } = makeReleaseRepo('unavailable-tag');
+    // A commit and tag created in another checkout, pushed to the remote.
+    const other = path.join(tmp, 'unavailable-source');
+    cp.execFileSync('git', ['clone', '-q', bare, other]);
+    git(['config', 'user.email', 't@example.com'], other);
+    git(['config', 'user.name', 'T'], other);
+    fs.writeFileSync(path.join(other, 'remote.txt'), 'x\n');
+    git(['add', '-A'], other);
+    git(['commit', '-qm', 'remote only'], other);
+    git(['tag', '-a', 'remote-only', '-m', 'remote'], other);
+    git(['push', '-q', 'origin', 'HEAD:refs/heads/throwaway', 'remote-only'], other);
+
+    const gitOps = require('../gitOps.cjs');
+    const info = gitOps.remoteTagInfo('remote-only', 'origin', root);
+    assert.equal(info.target, 'unavailable');
+    assert.throws(
+      () => gitOps.remoteTagCommit('remote-only', 'origin', root),
+      /fetch tags and retry/
+    );
+  });
+
+  it('distinguishes a non-commit remote tag from an unavailable one', () => {
+    const { root } = makeReleaseRepo('non-commit-tag');
+    const blob = cp
+      .execFileSync('git', ['hash-object', '-w', '--stdin'], {
+        cwd: root,
+        input: 'x\n',
+        encoding: 'utf8',
+      })
+      .trim();
+    git(['tag', 'odd', blob], root);
+    git(['push', '-q', 'origin', 'odd'], root);
+    const gitOps = require('../gitOps.cjs');
+    const info = gitOps.remoteTagInfo('odd', 'origin', root);
+    assert.equal(info.target, 'non-commit');
+    assert.throws(() => gitOps.remoteTagCommit('odd', 'origin', root), /not a commit/);
+  });
+
+  it('refuses a merge queue that squashes or rebases', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('squash-queue');
+    const rules = JSON.stringify([{ type: 'merge_queue', parameters: { merge_method: 'SQUASH' } }]);
+    await withEnv({ GH_MERGE_QUEUE_RULES: rules }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /merge queue applies squash/);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses a remote with more than one push destination', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('multi-push');
+    git(['remote', 'set-url', '--push', 'origin', 'https://github.com/a/one.git'], root);
+    git(['remote', 'set-url', '--add', '--push', 'origin', 'https://github.com/b/two.git'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /multiple push destinations/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('resumes tagging after a tag-push failure with the production PR number', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-push-retry-after-failure');
+    const gitOps = require('../gitOps.cjs');
+    const failingPush = {
+      ...gitOps,
+      pushTag: () => {
+        throw new Error('network down');
+      },
+    };
+    const first = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      deps: { gitOps: failingPush },
+    });
+    assert.equal(first.status, 'failed');
+    assert.match(first.message, /network down/);
+    // The annotated tag exists locally but never reached the remote.
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), 'v1.1.0');
+    // Develop moves on: the retry resumes the recorded promotion revision.
+    fs.appendFileSync(path.join(root, 'README.md'), 'later work\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'feat: later work'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    const second = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      productionPrNumber: 11,
+    });
+    assert.equal(second.status, 'success', second.message);
+    assert.equal(second.tag.existing, true);
+    assert.equal(second.tag.created, false);
+    assert.equal(second.steps.filter((entry) => entry.status === 'in-progress').length, 0);
+    assert.match(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+  });
+
+  it('stops before production when the changelog section is missing', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('missing-section');
+    fs.writeFileSync(
+      path.join(root, 'CHANGELOG.md'),
+      '# Changelog\n\n## [1.0.0] - 2026-08-24\n\n### Added\n\n- First release.\n'
+    );
+    git(['add', 'CHANGELOG.md'], root);
+    git(['commit', '-qm', 'chore: drop the release section'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /No changelog section for 1\.1\.0/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('stops before production when the release notes cannot compile', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('notes-do-not-compile');
+    // A definition used by an item, too large for the release body budget.
+    fs.appendFileSync(
+      path.join(root, 'CHANGELOG.md'),
+      `- See [g][g].\n\n[g]: https://example.com/${'x'.repeat(126000)}\n`
+    );
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: huge definition'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /Release notes for v1\.1\.0 do not compile/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('reports an inconclusive verification after un-drafting', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-unverified');
+    const githubOps = require('../githubOps.cjs');
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        publishRelease: () => ({
+          edited: true,
+          verified: false,
+          release: { tagName: 'v1.1.0', url: 'https://github.com/x/y/releases/tag/v1.1.0' },
+          verificationError: 'gh read failed',
+        }),
+      },
+    };
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        publishDraft: true,
+        deps,
+      });
+      assert.equal(result.status, 'success', result.message);
+      assert.equal(result.release.published, true);
+      assert.equal(result.release.verified, false);
+      assert.equal(result.release.verificationError, 'gh read failed');
+      assert.equal(result.release.url, 'https://github.com/x/y/releases/tag/v1.1.0');
+      assert.match(result.message, /could not be verified/);
+    });
+  });
+
+  it('stops when the production PR is not merged after the merge call', async () => {
+    resetGhLog();
+    const { root, bare } = makeReleaseRepo('merge-unconfirmed');
+    const productionBefore = git(['--git-dir', bare, 'rev-parse', 'main'], root);
+    await withEnv({ GH_MERGE_UNMERGED: '1' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /not merged yet/);
+    });
+    // The queued merge did not land: production keeps its original head.
+    assert.equal(git(['--git-dir', bare, 'rev-parse', 'main'], root), productionBefore);
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+  });
+
+  it('refuses conflicting local and remote tags before merging production', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-conflict');
+    // The remote tag is on the first release, the local tag on the new one.
+    git(['tag', '-a', 'v1.1.0', '-m', 'remote', 'v1.0.0^{commit}'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
+    git(['tag', '-d', 'v1.1.0'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'local', 'origin/develop'], root);
+
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /refusing to merge production/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses to report a draft release as published', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-release');
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /exists as a draft/);
+      assert.match(result.message, /publishDraft: true/);
+    });
+  });
+
+  it('dryRun reports a draft release instead of refusing it', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-dry-run');
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        dryRun: true,
+      });
+      assert.equal(result.status, 'success', result.message);
+      assert.equal(result.release.draft, true);
+      assert.ok(
+        result.steps.some((entry) => /Draft release v1\.1\.0 exists/.test(entry.step)),
+        'a step reports the draft release'
+      );
+    });
+  });
+
+  it('dryRun refuses a vanished release when no promotion verifies it', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('dry-run-vanished-release');
+    // Nothing to promote: main already contains develop, so no production PR exists.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    const githubOps = require('../githubOps.cjs');
+    let reads = 0;
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        // Present for the preflight and the tag decision, gone at publication.
+        getRelease: () =>
+          ++reads <= 2
+            ? {
+                tagName: 'v1.1.0',
+                isDraft: false,
+                url: 'https://github.com/x/y/releases/tag/v1.1.0',
+              }
+            : null,
+      },
+    };
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      dryRun: true,
+      deps,
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /refusing to recreate/);
+    assert.doesNotMatch(result.message, /Would publish/);
+  });
+
+  it('refuses to create a release when the tag moved after the tag step', async () => {
+    // The last tag read before creation sees a moved tag: the pre-create check
+    // must refuse rather than let --verify-tag accept the existing tag.
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-moved-before-release');
+    const gitOps = require('../gitOps.cjs');
+    let reads = 0;
+    const deps = {
+      gitOps: {
+        ...gitOps,
+        // Reads 1-3 are the pre-merge and tag-step checks; the 4th is the pre-create one.
+        remoteTagInfo: (...args) =>
+          ++reads >= 4
+            ? { commit: '0'.repeat(40), annotated: true }
+            : gitOps.remoteTagInfo(...args),
+      },
+    };
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /refusing to create the release/);
+    assert.doesNotMatch(ghCalls(), /release create/);
+  });
+
+  it('refuses to publish a draft another operator already published', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-raced');
+    const githubOps = require('../githubOps.cjs');
+    let reads = 0;
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        // The preflight and the release read see the draft; by the re-read
+        // before the edit another operator has published it.
+        getRelease: (...args) => {
+          const release = githubOps.getRelease(...args);
+          return ++reads >= 3 && release ? { ...release, isDraft: false } : release;
+        },
+      },
+    };
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        publishDraft: true,
+        deps,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /no longer a draft/);
+    });
+    assert.doesNotMatch(ghCalls(), /release edit/);
+  });
+
+  it('publishes a draft release when asked', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('draft-publish');
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        publishDraft: true,
+      });
+      assert.equal(result.status, 'success', result.message);
+      assert.match(ghCalls(), /release edit v1\.1\.0 --draft=false/);
+      assert.equal(result.release.published, true);
+      assert.equal(result.release.verified, true);
+      assert.equal(fs.readFileSync(`${ghLog}.notes`, 'utf8'), result.releaseNotes.body);
+    });
+  });
+
+  it('builds release links for the repository receiving the release', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('fork-links');
+    const githubOps = require('../githubOps.cjs');
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        remoteRepo: () => 'upstream-owner/upstream-repo',
+        originRepo: () => 'fork-owner/fork-repo',
+        createPullRequest: () => ({ number: 11, url: 'https://github.com/x/y/pull/11' }),
+      },
+    };
+    await withEnv({ GH_REPO: 'upstream-owner/upstream-repo' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, deps });
+      assert.equal(result.status, 'success', result.message);
+      assert.match(
+        result.releaseNotes.compareLink,
+        /^https:\/\/github\.com\/upstream-owner\/upstream-repo\/compare\//
+      );
+    });
+  });
+
+  it('resolves fetched branches by full ref names, not local tags', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('ref-shadow');
+    // refs/tags wins over refs/remotes for a short name; the branch must still win.
+    git(['tag', 'origin/develop', 'v1.0.0^{commit}'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'success', result.message);
+    assert.equal(result.version, '1.1.0');
+  });
+
+  it('dryRun merges, tags and releases nothing', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('dry-run');
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, dryRun: true });
+
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.message, /Dry run/);
+    const log = ghCalls();
+    assert.doesNotMatch(log, /pr create/);
+    assert.doesNotMatch(log, /pr merge/);
+    assert.doesNotMatch(log, /release create/);
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+    assert.equal(result.tag.created, false);
+    assert.equal(result.productionPr.planned, true);
+    assert.equal(result.mergeCommit, null);
+  });
+
+  it('reports a real helper error in the workflow result', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('merge-fails');
+    await withEnv({ GH_MERGE_FAIL: '1' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /boom from gh merge/);
+    });
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+  });
+});
+
+describe('releasePhase2 decisions', () => {
+  it('refuses readiness on an unmerged PR, red CI or a version mismatch', () => {
+    const base = { pr: MERGED_PR, version: '1.1.0', repoVersion: '1.1.0' };
+    assert.equal(agent.decidePhase2Readiness(base).ready, true);
+
+    const unmerged = agent.decidePhase2Readiness({
+      ...base,
+      pr: { ...MERGED_PR, state: 'OPEN', mergedAt: null },
+    });
+    assert.equal(unmerged.ready, false);
+    assert.match(unmerged.errors.join(' '), /not merged/);
+
+    const red = agent.decidePhase2Readiness({
+      ...base,
+      pr: {
+        ...MERGED_PR,
+        statusCheckRollup: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }],
+      },
+    });
+    assert.match(red.errors.join(' '), /CI is red/);
+
+    const mismatch = agent.decidePhase2Readiness({ ...base, repoVersion: '1.0.0' });
+    assert.match(mismatch.errors.join(' '), /VERSION is 1\.0\.0/);
+
+    const noResults = agent.decidePhase2Readiness({ ...base, integrationChecks: [] });
+    assert.match(noResults.errors.join(' '), /No CI results/);
+    const emptyRollup = agent.decidePhase2Readiness({
+      ...base,
+      pr: { ...MERGED_PR, statusCheckRollup: [] },
+    });
+    assert.equal(emptyRollup.ready, false);
+    assert.match(emptyRollup.errors.join(' '), /No CI results/);
+    const redHead = agent.decidePhase2Readiness({
+      ...base,
+      integrationChecks: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }],
+    });
+    assert.match(redHead.errors.join(' '), /CI is red on the integration head/);
+  });
+
+  it('requires configured checks but not pull-request-only ones', () => {
+    const integrationChecks = [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+    assert.deepEqual(agent.expectedReleaseChecks(['release-gate'], integrationChecks), [
+      'release-gate',
+      'lint',
+    ]);
+    const summary = agent.summariseChecks(integrationChecks, ['lint', 'release-gate']);
+    assert.deepEqual(summary.missing, ['release-gate']);
+
+    const readiness = agent.decidePhase2Readiness({
+      pr: MERGED_PR,
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      integrationChecks,
+      requiredChecks: ['release-gate'],
+    });
+    assert.equal(readiness.ready, false);
+    assert.match(readiness.errors.join(' '), /missing on the integration head: release-gate/);
+
+    // The release PR's own PR-only checks are not required on the integration commit.
+    const portable = agent.decidePhase2Readiness({
+      pr: MERGED_PR,
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      integrationChecks,
+    });
+    assert.equal(portable.ready, true);
+  });
+
+  it('checks required names against the selected CI source', () => {
+    const pr = {
+      ...MERGED_PR,
+      statusCheckRollup: [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+    };
+    const missing = agent.decidePhase2Readiness({
+      pr,
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      requiredChecks: ['lint'],
+    });
+    assert.equal(missing.ready, false);
+    assert.match(missing.errors.join(' '), /missing on the release head: lint/);
+
+    const present = agent.decidePhase2Readiness({
+      pr,
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      requiredChecks: ['tests'],
+    });
+    assert.equal(present.ready, true);
+  });
+
+  it('classifies status contexts and check runs', () => {
+    assert.equal(agent.classifyCheck({ state: 'SUCCESS' }), 'pass');
+    assert.equal(agent.classifyCheck({ state: 'PENDING' }), 'pending');
+    assert.equal(agent.classifyCheck({ state: 'ERROR' }), 'fail');
+    assert.equal(agent.classifyCheck({ status: 'IN_PROGRESS', conclusion: null }), 'pending');
+    assert.equal(agent.classifyCheck({ status: 'COMPLETED', conclusion: 'SKIPPED' }), 'pass');
+    assert.equal(agent.classifyCheck({ status: 'COMPLETED', conclusion: 'CANCELLED' }), 'fail');
+  });
+
+  it('flags drift only when production is ahead', () => {
+    assert.equal(agent.decideDrift({ productionAhead: 0 }).drifted, false);
+    const drift = agent.decideDrift({ productionAhead: 2, commits: ['a', 'b'] });
+    assert.equal(drift.drifted, true);
+    assert.match(drift.message, /2 commit\(s\)/);
+    assert.match(drift.resolution, /Merge main into develop/);
+    assert.match(drift.resolution, /git merge refs\/remotes\/origin\/main/);
+    assert.match(drift.resolution, /chore\/sync-main-into-develop/);
+    assert.match(drift.resolution, /refs\/remotes\/origin\/develop/);
+    assert.match(drift.resolution, /merge commit/);
+    assert.match(drift.resolution, /pull request to develop/);
+    assert.doesNotMatch(drift.resolution, /push origin develop/);
+    const upstream = agent.decideDrift({ productionAhead: 1, remote: 'upstream' });
+    assert.match(upstream.resolution, /git merge refs\/remotes\/upstream\/main/);
+    assert.match(upstream.resolution, /pull request to develop/);
+  });
+
+  it('creates, pushes, reports or refuses a tag without ever moving it', () => {
+    assert.equal(agent.decideTagAction({ tag: 'v1', targetCommit: 'a' }).action, 'create');
+    assert.equal(
+      agent.decideTagAction({ tag: 'v1', targetCommit: 'a', existingCommit: 'a' }).action,
+      'push'
+    );
+    assert.equal(
+      agent.decideTagAction({
+        tag: 'v1',
+        targetCommit: 'a',
+        existingCommit: 'a',
+        remoteCommit: 'a',
+      }).action,
+      'report'
+    );
+    const refused = agent.decideTagAction({
+      tag: 'v1',
+      targetCommit: 'a',
+      existingCommit: 'b',
+    });
+    assert.equal(refused.action, 'refuse');
+    assert.match(refused.message, /refusing to move/);
+    const conflicting = agent.decideTagAction({
+      tag: 'v1',
+      targetCommit: 'a',
+      existingCommit: 'a',
+      remoteCommit: 'b',
+    });
+    assert.equal(conflicting.action, 'refuse');
+    const lightweightRemote = agent.decideTagAction({
+      tag: 'v1',
+      targetCommit: 'a',
+      remoteCommit: 'a',
+      remoteAnnotated: false,
+    });
+    assert.equal(lightweightRemote.action, 'refuse');
+    assert.match(lightweightRemote.message, /lightweight/);
+  });
+});

@@ -9,7 +9,7 @@
   "scripts": {
     "test": "node --test includes/tests/**/*.test.cjs",
     "test:unit": "node --test includes/tests/*.test.cjs",
-    "test:integration": "node --test includes/tests/integration.test.cjs",
+    "test:integration": "node --test includes/tests/releasePhase2.test.cjs",
     "lint": "eslint ."
   },
   "keywords": [

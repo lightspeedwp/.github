@@ -22,7 +22,7 @@ jobs:
     # string, not left as (or overridden to) the bare job id. A prior fix
     # that just removed the override to "validate-release-branch" changed
     # nothing, since that string was already identical to the job id.
-    name: "Main Branch Guard / validate-release-branch"
+    name: 'Main Branch Guard / validate-release-branch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,6 +30,9 @@ jobs:
           fetch-depth: 1
       - uses: actions/setup-node@v7
         with:
-          node-version-file: ".nvmrc"
+          node-version-file: '.nvmrc'
       - name: Validate release branch name
         run: node scripts/workflows/branch-policy/validate-main-branch-pr.cjs
+        env:
+          # Forks can carry the same branch names: the guard checks the origin.
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}

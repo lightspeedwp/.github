@@ -1,17 +1,17 @@
 ---
-title: "Main Agent Index"
-version: "v2.1"
-last_updated: "2026-11-30"
-author: "LightSpeed"
-maintainer: "Ash Shaw"
-owners: ["Ash Shaw"]
-description: "Directory index referencing all agents, instructions, PR templates, and cross-references."
-tags: ["lightspeed", "templates", "copilot", "agents", "prompts", "models"]
-file_type: "agent-index"
-status: "active"
-stability: "stable"
-domain: "governance"
-language: "en"
+title: 'Main Agent Index'
+version: 'v2.2'
+last_updated: '2026-12-10'
+author: 'LightSpeed'
+maintainer: 'Ash Shaw'
+owners: ['Ash Shaw']
+description: 'Directory index referencing all agents, instructions, PR templates, and cross-references.'
+tags: ['lightspeed', 'templates', 'copilot', 'agents', 'prompts', 'models']
+file_type: 'agent-index'
+status: 'active'
+stability: 'stable'
+domain: 'governance'
+language: 'en'
 ---
 
 # LightSpeed Agent Index
@@ -44,13 +44,14 @@ All agent specs are in the `agents/` directory:
 
 ## Discoverability & Workflow Integration
 
-| Resource Name           | Reference                                                    | Purpose / Notes                                  |
-| ----------------------- | ------------------------------------------------------------ | ------------------------------------------------ |
-| **Main Agent Index**    | [agent.md](./agent.md)                                       | Directory of agent specs and usage               |
-| **Instructions Guide**  | [../instructions/instructions.instructions.md](../instructions/instructions.instructions.md) | Guide for authoring and maintaining instruction files |
-| **Global AI Rules**     | [../AGENTS.md](../AGENTS.md)                                              | Organisation-wide AI agent rules                 |
-| **Prompts Index**       | [../.github/prompts/prompts.md](../.github/prompts/prompts.md)               | Master prompt index and conventions              |
-| **Automation Standards**| [../instructions/automation.instructions.md](../instructions/automation.instructions.md) | Comprehensive automation standards for agents    |
+| Resource Name            | Reference                                                                                                                                                                                   | Purpose / Notes                                                                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Main Agent Index**     | [agent.md](./agent.md)                                                                                                                                                                      | Directory of agent specs and usage                                                                                                                                                                                |
+| **Instructions Guide**   | [../instructions/instructions.instructions.md](../instructions/instructions.instructions.md)                                                                                                | Guide for authoring and maintaining instruction files                                                                                                                                                             |
+| **Global AI Rules**      | [../AGENTS.md](../AGENTS.md)                                                                                                                                                                | Organisation-wide AI agent rules                                                                                                                                                                                  |
+| **Prompts Index**        | [../.github/prompts/prompts.md](../.github/prompts/prompts.md)                                                                                                                              | Master prompt index and conventions                                                                                                                                                                               |
+| **Automation Standards** | [../instructions/automation.instructions.md](../instructions/automation.instructions.md)                                                                                                    | Comprehensive automation standards for agents                                                                                                                                                                     |
+| **Release Agent Tests**  | [release-agent/includes/tests/releasePhase2.test.cjs](./release-agent/includes/tests/releasePhase2.test.cjs), [releaseNotes.test.cjs](./release-agent/includes/tests/releaseNotes.test.cjs) | Phase 2 merge/tag/release and release-notes suites: `node --test agents/release-agent/includes/tests/releasePhase2.test.cjs agents/release-agent/includes/tests/releaseNotes.test.cjs` (from the repository root) |
 
 ---
 
@@ -58,16 +59,16 @@ All agent specs are in the `agents/` directory:
 
 The following instruction files provide detailed standards for agent development and automation:
 
-| Instruction File | Purpose | Agent(s) |
-|-----------------|---------|----------|
-| [automation.instructions.md](../instructions/automation.instructions.md) | Comprehensive automation standards for agents, workflows, and repository health | All agents |
-| [labeling.instructions.md](../instructions/labeling.instructions.md) | Unified labelling automation system (config-driven) | labeling.agent.md |
-| [metrics.instructions.md](../instructions/metrics.instructions.md) | Metrics collection, aggregation, and reporting standards | metrics.agent.md |
-| [planner.instructions.md](../instructions/planner.instructions.md) | PR planning, checklist generation, and merge readiness validation | planner.agent.md (to be created) |
-| [project-meta-sync.instructions.md](../instructions/project-meta-sync.instructions.md) | GitHub Project board field synchronisation from labels | project-meta-sync.agent.md |
-| [release.instructions.md](../instructions/release.instructions.md) | Release management, semantic versioning, and changelog compliance | release.agent.md |
-| [workflows.instructions.md](../instructions/workflows.instructions.md) | GitHub Actions workflow standards and patterns | All workflow files |
-| [reporting.instructions.md](../instructions/reporting.instructions.md) | Report generation, storage, and formatting standards | All agents that generate reports |
+| Instruction File                                                                       | Purpose                                                                         | Agent(s)                         |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------- |
+| [automation.instructions.md](../instructions/automation.instructions.md)               | Comprehensive automation standards for agents, workflows, and repository health | All agents                       |
+| [labeling.instructions.md](../instructions/labeling.instructions.md)                   | Unified labelling automation system (config-driven)                             | labeling.agent.md                |
+| [metrics.instructions.md](../instructions/metrics.instructions.md)                     | Metrics collection, aggregation, and reporting standards                        | metrics.agent.md                 |
+| [planner.instructions.md](../instructions/planner.instructions.md)                     | PR planning, checklist generation, and merge readiness validation               | planner.agent.md (to be created) |
+| [project-meta-sync.instructions.md](../instructions/project-meta-sync.instructions.md) | GitHub Project board field synchronisation from labels                          | project-meta-sync.agent.md       |
+| [release.instructions.md](../instructions/release.instructions.md)                     | Release management, semantic versioning, and changelog compliance               | release.agent.md                 |
+| [workflows.instructions.md](../instructions/workflows.instructions.md)                 | GitHub Actions workflow standards and patterns                                  | All workflow files               |
+| [reporting.instructions.md](../instructions/reporting.instructions.md)                 | Report generation, storage, and formatting standards                            | All agents that generate reports |
 
 ---
 

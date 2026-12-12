@@ -4,6 +4,9 @@
  */
 
 const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 /**
  * Execute gh (GitHub CLI) command with arguments array
@@ -15,8 +18,12 @@ const { execFileSync } = require('child_process');
  */
 function executeGhSafe(args, options = {}) {
   try {
-    const execOpts = { encoding: 'utf8' };
+    // Machine-readable reads: no terminal colours or forced TTY formatting.
+    const env = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', CLICOLOR: '0' };
+    delete env.GH_FORCE_TTY;
+    const execOpts = { encoding: 'utf8', env };
     if (options.cwd) execOpts.cwd = options.cwd;
+    if (options.maxBuffer) execOpts.maxBuffer = options.maxBuffer;
     return execFileSync('gh', args, execOpts).trim();
   } catch (error) {
     throw new Error(`GitHub CLI command failed: ${args.join(' ')}\n${error.message}`, {
@@ -55,19 +62,54 @@ function resolveApiHost(host) {
 }
 
 /**
- * API host for the checkout's origin, with SSH aliases resolved.
+ * GitHub host for a checkout: GH_REPO's host, else the selected remote's.
+ * SSH aliases are resolved only for SSH remotes; ssh.github.com maps to github.com.
  * @param {string} [cwd]
+ * @param {string} [remote='origin']
  * @returns {string|null}
  */
-function apiHostname(cwd) {
+function githubHost(cwd, remote = 'origin') {
+  let host = '';
+  let ssh = false;
   // GH_REPO may select a repository on another host: [HOST/]OWNER/REPO.
   const envRepo = process.env.GH_REPO;
   if (envRepo) {
     const parts = envRepo.split('/');
-    if (parts.length === 3) return resolveApiHost(parts[0]);
+    if (parts.length === 3) host = parts[0];
   }
-  const host = originParts(cwd)?.host;
-  return host ? resolveApiHost(host) : null;
+  if (!host) {
+    const parts = remoteParts(remote, cwd);
+    if (parts) {
+      host = parts.host;
+      ssh = parts.ssh;
+    }
+  }
+  if (!host) return null;
+  // An HTTPS host is already real; only an SSH alias needs resolving.
+  const resolved = ssh ? resolveApiHost(host) : host;
+  return resolved.toLowerCase() === 'ssh.github.com' ? 'github.com' : resolved;
+}
+
+/**
+ * API host for the checkout, following {@link githubHost}.
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function apiHostname(cwd) {
+  return githubHost(cwd);
+}
+
+/**
+ * Append --hostname when the checkout resolves to a GitHub host.
+ * @param {string[]} args
+ * @param {string} [cwd]
+ * @returns {string[]}
+ */
+function withHost(args, cwd) {
+  const host = apiHostname(cwd);
+  // ssh.github.com is the SSH transport endpoint for github.com, not a host.
+  const apiHost = host && host.toLowerCase() === 'ssh.github.com' ? 'github.com' : host;
+  return apiHost ? [...args, '--hostname', apiHost] : args;
 }
 
 /**
@@ -153,16 +195,28 @@ function resolveBaseBranch(options = {}) {
  * @returns {string|null}
  */
 function originParts(cwd) {
+  return remoteParts('origin', cwd);
+}
+
+/**
+ * Parse a remote URL into host, owner, repo and whether it is SSH.
+ * @param {string} remote
+ * @param {string} [cwd]
+ * @returns {{host: string, owner: string, repo: string, ssh: boolean}|null}
+ */
+function remoteParts(remote, cwd) {
   try {
-    const url = execFileSync('git', ['remote', 'get-url', '--push', 'origin'], {
+    const url = execFileSync('git', ['remote', 'get-url', '--push', remote], {
       cwd,
       encoding: 'utf8',
     }).trim();
+    // scp-style needs no user name (host:path); a URL scheme is not scp-style.
+    const ssh = /^(ssh:\/\/|(?:[^@/]+@)?[^:/]+:(?!\/\/))/i.test(url);
     // Covers https, git@host:owner/repo, ssh://host:port/owner/repo and GHES hosts.
     const match = url.match(
       /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
     );
-    return match ? { host: match[1], owner: match[2], repo: match[3] } : null;
+    return match ? { host: match[1], owner: match[2], repo: match[3], ssh } : null;
   } catch {
     return null;
   }
@@ -239,8 +293,12 @@ function createPullRequest(options = {}, execOptions = {}) {
   if (draft) args.push('--draft');
 
   const output = executeGhSafe(args, execOptions);
-  const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
+  // Any host: GitHub.com or GitHub Enterprise Server.
+  const urlMatch = output.match(/https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/(\d+)/);
   const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
+  if (number === null) {
+    throw new Error(`Could not read the pull request number from gh output: ${output}`);
+  }
   return { number, url: output, id: number };
 }
 
@@ -249,26 +307,26 @@ function createPullRequest(options = {}, execOptions = {}) {
  * Defaults to a merge commit and keeps the source branch: a squash of a
  * develop -> main release would delete the integration branch's history.
  * @param {number|string} prNumber
- * @param {Object} options - { method, deleteAfter }
+ * @param {Object} options - { method, deleteAfter, cwd }
  * @returns {boolean}
  * @throws {Error} If the method is invalid, the branch is protected, or gh fails
  */
 function mergePullRequest(prNumber, options = {}) {
-  const { method = 'merge', deleteAfter = false } = options;
+  const { method = 'merge', deleteAfter = false, matchHeadCommit, cwd } = options;
+  const execOptions = cwd ? { cwd } : {};
   if (!['merge', 'squash', 'rebase'].includes(method)) {
     throw new Error(`Invalid merge method '${method}': use merge, squash or rebase`);
   }
   const args = ['pr', 'merge', String(prNumber), `--${method}`];
+  if (matchHeadCommit) {
+    // Server-side precondition: GitHub rejects the merge if the head moved.
+    args.push('--match-head-commit', String(matchHeadCommit));
+  }
   if (deleteAfter) {
-    const head = executeGhSafe([
-      'pr',
-      'view',
-      String(prNumber),
-      '--json',
-      'headRefName',
-      '-q',
-      '.headRefName',
-    ]);
+    const head = executeGhSafe(
+      ['pr', 'view', String(prNumber), '--json', 'headRefName', '-q', '.headRefName'],
+      execOptions
+    );
     if (['develop', 'main', 'master'].includes(head)) {
       throw new Error(
         `Refusing to delete protected branch '${head}' after merging PR #${prNumber}`
@@ -276,36 +334,457 @@ function mergePullRequest(prNumber, options = {}) {
     }
     args.push('--delete-branch');
   }
-  executeGhSafe(args);
+  executeGhSafe(args, execOptions);
   return true;
 }
 
 /**
- * Create a GitHub release
- * @param {Object} options - { tag, title, body, draft, prerelease }
- * @returns {Object} { id, url } or null
+ * Get a pull request's state, merged commit, head and CI rollup.
+ * Unlike getPullRequest(), a gh failure is thrown instead of hidden.
+ * @param {number|string} prNumber
+ * @param {Object} options - Optional { cwd }
+ * @returns {Object} gh JSON: number, title, state, mergedAt, mergeCommit,
+ *   headRefOid, headRefName, headRepository, headRepositoryOwner, baseRefName,
+ *   isDraft, draft, url, statusCheckRollup
+ * @throws {Error} With the gh error
  */
-function createGitHubRelease(options = {}) {
+function getPullRequestState(prNumber, options = {}) {
+  const fields =
+    'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,isDraft,url,statusCheckRollup';
+  const output = executeGhSafe(
+    ['pr', 'view', String(prNumber), '--json', fields],
+    options.cwd ? { cwd: options.cwd } : {}
+  );
+  const state = JSON.parse(output);
+  // `draft` is the field the release flow reads; isDraft is gh's own name.
+  return { ...state, draft: Boolean(state.isDraft) };
+}
+
+/**
+ * List pull requests, optionally filtered by base, head and state.
+ * The REST list filters by head repository server-side, before any page limit,
+ * so a fork PR cannot crowd out the matching same-repository PR.
+ * @param {Object} options - { base, head, headRepository, state, cwd }
+ * @returns {Array} Array of { number, url, title, state, draft, mergeCommit, mergedAt,
+ *   baseRefName, headRefName, headRepository, headRepositoryOwner }
+ * @throws {Error} With the gh error
+ */
+function findPullRequest(options = {}) {
+  const { base, head, cwd, state = 'open', headRepository = '' } = options;
+  const params = new URLSearchParams({ per_page: '100' });
+  params.set('state', state === 'merged' ? 'closed' : state);
+  if (head) {
+    // The REST head filter is owner:branch; the owner is the head repository's.
+    const owner = headRepository ? String(headRepository).split('/')[0] : '';
+    params.set('head', owner ? `${owner}:${head}` : head);
+  }
+  if (base) params.set('base', base);
+  const select = [
+    '[.[]',
+    state === 'merged' ? '| select(.merged_at != null)' : '',
+    '| {number, url: .html_url, title, state, mergedAt: .merged_at, draft,',
+    'mergeCommit: (if .merge_commit_sha then {oid: .merge_commit_sha} else null end),',
+    'baseRefName: .base.ref, headRefName: .head.ref,',
+    'headRepository: (if .head.repo then {nameWithOwner: .head.repo.full_name} else null end),',
+    'headRepositoryOwner: (if .head.repo then {login: .head.repo.owner.login} else null end)}]',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const output = executeGhSafe(
+    withHost(
+      ['api', `repos/{owner}/{repo}/pulls?${params.toString()}`, '--paginate', '--jq', select],
+      cwd
+    ),
+    cwd ? { cwd } : {}
+  );
+  // One JSON array per page: parse concatenated pages, never line-oriented text.
+  const list = parseJsonPages(output).flat();
+  // The server-side owner filter stays; the branch is matched exactly here.
+  return head ? list.filter((pull) => pull.headRefName === head) : list;
+}
+
+/**
+ * Find open pull requests, optionally filtered by base and head branch.
+ * @param {Object} options - { base, head, cwd }
+ * @returns {Array} Array of { number, url, title }
+ * @throws {Error} With the gh error
+ */
+function findOpenPullRequest(options = {}) {
+  return findPullRequest({ ...options, state: 'open' });
+}
+
+/**
+ * owner/name of the repository a git remote points at.
+ * @param {string} remote - Default: 'origin'
+ * @param {string} [cwd]
+ * @returns {string|null}
+ * @throws {Error} When the remote has more than one distinct push destination
+ */
+function remoteRepo(remote = 'origin', cwd) {
+  let urls;
   try {
-    const { tag = '', title = '', body = '', draft = false, prerelease = false } = options;
+    urls = execFileSync('git', ['remote', 'get-url', '--push', '--all', remote], {
+      cwd,
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .map((url) => url.trim())
+      .filter(Boolean);
+  } catch {
+    return null;
+  }
+  const repos = urls
+    .map((url) => {
+      const match = url.match(
+        /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
+      );
+      // The host is kept for the duplicate check: two hosts can serve the same
+      // owner/repository, and a push would go to both.
+      return match
+        ? { name: `${match[2]}/${match[3]}`, identity: `${match[1]}/${match[2]}/${match[3]}` }
+        : null;
+    })
+    .filter(Boolean);
+  const distinct = [...new Set(repos.map((r) => r.identity.toLowerCase()))];
+  if (distinct.length > 1) {
+    // git push may use any configured destination: refuse before production changes.
+    throw new Error(
+      `The '${remote}' remote has multiple push destinations (${distinct.join(', ')}); ` +
+        'configure exactly one so the release tag cannot go to an unvalidated repository.'
+    );
+  }
+  return repos[0] ? repos[0].name : null;
+}
 
-    const args = ['release', 'create', tag];
+/**
+ * Web base URL of the repository a remote points at, e.g. https://github.com.
+ * Falls back to GH_REPO's host, then origin's host, then GitHub.com.
+ * @param {string} remote - Default: 'origin'
+ * @param {string} [cwd]
+ * @returns {string}
+ */
+function webBaseUrl(remote = 'origin', cwd) {
+  // Same host decision as the API calls, so links and requests agree.
+  return `https://${githubHost(cwd, remote) || 'github.com'}`;
+}
 
-    if (title) {
-      args.push('--title', title);
+/**
+ * Parse concatenated JSON values: `gh api --paginate` emits one object per page.
+ * Each page is mapped as it is parsed, so only the selected fields are kept.
+ * @param {string} output
+ * @param {Function} [select] - Maps one parsed page before it is collected
+ * @returns {Array}
+ */
+function parseJsonPages(output, select = (page) => page) {
+  const pages = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < output.length; i++) {
+    const ch = output[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
     }
-
-    if (body) {
-      args.push('--notes', body);
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{' || ch === '[') {
+      if (depth === 0) {
+        start = i;
+      }
+      depth++;
+    } else if (ch === '}' || ch === ']') {
+      depth--;
+      if (depth === 0 && start !== -1) {
+        pages.push(select(JSON.parse(output.slice(start, i + 1))));
+        start = -1;
+      }
     }
+  }
+  return pages;
+}
 
-    if (draft) {
-      args.push('--draft');
-    }
+/**
+ * Check runs and legacy statuses for one commit, shaped like a statusCheckRollup.
+ * @param {string} sha - Commit SHA
+ * @param {Object} options - Optional { cwd }
+ * @returns {Array} Check entries: { name, status, conclusion } or { context, state }
+ * @throws {Error} With the gh error
+ */
+function getCommitChecks(sha, options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  // Keep only the fields needed, page by page, instead of buffering whole API pages.
+  const runs = parseJsonPages(
+    executeGhSafe(
+      withHost(
+        ['api', `repos/{owner}/{repo}/commits/${sha}/check-runs`, '--paginate'],
+        options.cwd
+      ),
+      opts
+    ) || '',
+    (page) =>
+      (page.check_runs || []).map(({ name, status, conclusion }) => ({ name, status, conclusion }))
+  ).flat();
+  const statuses = parseJsonPages(
+    executeGhSafe(
+      withHost(['api', `repos/{owner}/{repo}/commits/${sha}/status`, '--paginate'], options.cwd),
+      opts
+    ) || '',
+    (page) => (page.statuses || []).map(({ context, state }) => ({ context, state }))
+  ).flat();
+  return [...runs, ...statuses];
+}
 
-    if (prerelease) {
-      args.push('--prerelease');
+/**
+ * Whether merging a PR can delete its head branch, and whether that branch is protected.
+ * @param {string} branch - Head branch of the production PR
+ * @param {Object} options - Optional { cwd }
+ * @returns {{deleteOnMerge: boolean, protectedBranch: boolean, allowMergeCommit: boolean|undefined}}
+ * @throws {Error} With the gh error
+ */
+function getBranchMergeSafety(branch, options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  const repo = JSON.parse(
+    executeGhSafe(withHost(['api', 'repos/{owner}/{repo}'], options.cwd), opts)
+  );
+  const branchInfo = JSON.parse(
+    executeGhSafe(
+      withHost(['api', `repos/{owner}/{repo}/branches/${encodeURIComponent(branch)}`], options.cwd),
+      opts
+    )
+  );
+  return {
+    deleteOnMerge: Boolean(repo.delete_branch_on_merge),
+    protectedBranch: Boolean(branchInfo.protected),
+    // Undefined when GitHub omits the setting (a token without contents:write):
+    // the caller must treat that as unknown, not as enabled.
+    allowMergeCommit: repo.allow_merge_commit,
+  };
+}
+
+/**
+ * Merge method a branch's merge queue applies, or an empty string without one.
+ * @param {string} branch
+ * @param {Object} options - Optional { cwd }
+ * @returns {string} 'MERGE', 'SQUASH', 'REBASE' or ''
+ * @throws {Error} With the gh error
+ */
+function getMergeQueueMethod(branch, options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  // Every page: many rulesets can apply to one branch.
+  const rules = parseJsonPages(
+    executeGhSafe(
+      withHost(
+        ['api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(branch)}`, '--paginate'],
+        options.cwd
+      ),
+      opts
+    ) || ''
+  ).flat();
+  const queue = rules.find((rule) => rule.type === 'merge_queue');
+  if (queue) {
+    return String((queue.parameters && queue.parameters.merge_method) || 'MERGE');
+  }
+  // Classic branch protection can carry its own merge queue settings.
+  try {
+    const protection = JSON.parse(
+      executeGhSafe(
+        withHost(
+          ['api', `repos/{owner}/{repo}/branches/${encodeURIComponent(branch)}/protection`],
+          options.cwd
+        ),
+        opts
+      )
+    );
+    const classic = protection.merge_queue || protection.required_merge_queue;
+    if (classic) {
+      return String(classic.merge_method || 'MERGE');
     }
+  } catch {
+    // An unprotected branch has no classic protection, hence no queue.
+  }
+  return '';
+}
+
+/**
+ * Git's subject (`%s`): the first paragraph, its lines joined by spaces.
+ * @param {string} message - Full commit message
+ * @returns {string}
+ */
+function commitSubject(message) {
+  const lines = [];
+  for (const line of String(message || '').split(/\r?\n/)) {
+    // Git's isspace() is space, tab, newline and carriage return: U+00A0 and
+    // vertical tab/form feed stay subject content.
+    if (/^[ \t\r]*$/.test(line)) {
+      if (lines.length) break;
+      continue;
+    }
+    // Git keeps each line's leading whitespace, strips its trailing whitespace
+    // and joins the lines with one space.
+    lines.push(line.replace(/[ \t\r]+$/, ''));
+  }
+  return lines.join(' ');
+}
+
+/**
+ * Every commit of a pull request, oldest first, from the paginated REST list.
+ * `gh pr view --json commits` stops at its first page (100), so it cannot
+ * prove a rebased range on a long PR. The REST list itself is capped at 250
+ * commits, so a result of 250 or more cannot prove a complete list either.
+ * @param {number|string} prNumber
+ * @param {Object} options - Optional { cwd }
+ * @returns {Array<{oid: string, messageHeadline: string, authors: Array<{email: string}>, authoredDate: string}>}
+ * @throws {Error} With the gh error
+ */
+function getPullRequestCommits(prNumber, options = {}) {
+  const output = executeGhSafe(
+    withHost(['api', `repos/{owner}/{repo}/pulls/${prNumber}/commits`, '--paginate'], options.cwd),
+    // A long PR's full commit messages exceed execFileSync's 1 MiB default.
+    { ...(options.cwd ? { cwd: options.cwd } : {}), maxBuffer: 64 * 1024 * 1024 }
+  );
+  return parseJsonPages(output)
+    .flat()
+    .map((entry) => ({
+      oid: entry.sha,
+      messageHeadline: commitSubject(entry.commit && entry.commit.message),
+      // Same shape as `gh pr view --json commits`, so callers see one form.
+      authors: entry.commit && entry.commit.author ? [{ email: entry.commit.author.email }] : [],
+      authoredDate: entry.commit && entry.commit.author ? entry.commit.author.date : '',
+    }));
+}
+
+/**
+ * Get a GitHub release by tag.
+ * @param {string} tag
+ * @param {Object} options - Optional { cwd }
+ * @returns {Object|null} { tagName, name, url, isDraft, isPrerelease } or null when absent
+ * @throws {Error} With the gh error when the query fails for another reason
+ */
+function getRelease(tag, options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  try {
+    const output = executeGhSafe(
+      ['release', 'view', String(tag), '--json', 'tagName,name,url,isDraft,isPrerelease'],
+      opts
+    );
+    return JSON.parse(output);
+  } catch (error) {
+    // The diagnostic alone is not proof: confirm against the full list below.
+    if (!/release not found/i.test(error.message)) throw error;
+  }
+  let listed;
+  try {
+    listed = JSON.parse(
+      executeGhSafe(
+        // gh release list has no url field.
+        ['release', 'list', '--json', 'tagName,name,isDraft,isPrerelease', '--limit', '100'],
+        opts
+      ) || '[]'
+    );
+  } catch (error) {
+    throw new Error(
+      `Could not confirm whether release ${tag} exists: the release view reported it missing, ` +
+        `but the release list failed (${error.message}).`,
+      { cause: error }
+    );
+  }
+  // Both requests agree it is absent only if the list does not contain it either.
+  const match = listed.find((release) => release.tagName === tag);
+  if (!match) {
+    return null;
+  }
+  // Build the URL the view would have returned, for the repository gh selects
+  // (`gh repo set-default` can differ from origin).
+  const tagPath = `releases/tag/${encodeURIComponent(match.tagName)}`;
+  if (process.env.GH_REPO) {
+    const slug = process.env.GH_REPO.split('/').slice(-2).join('/');
+    return { ...match, url: `${webBaseUrl('origin', options.cwd)}/${slug}/${tagPath}` };
+  }
+  try {
+    const selected = JSON.parse(executeGhSafe(['repo', 'view', '--json', 'url'], opts));
+    if (selected.url) {
+      return { ...match, url: `${String(selected.url).replace(/\/+$/, '')}/${tagPath}` };
+    }
+  } catch {
+    // No selected repository: fall back to origin below.
+  }
+  const slug = originRepo(options.cwd);
+  return {
+    ...match,
+    url: slug ? `${webBaseUrl('origin', options.cwd)}/${slug}/${tagPath}` : '',
+  };
+}
+
+/**
+ * The repository's Latest published release, or null when there is none.
+ * An untagged `gh release view` selects the Latest release; `isLatest` is not
+ * a field it accepts.
+ * @param {Object} options - Optional { cwd }
+ * @returns {Object|null} gh JSON: tagName
+ * @throws {Error} With the gh error when the query fails for another reason
+ */
+function getLatestRelease(options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  try {
+    const output = executeGhSafe(['release', 'view', '--json', 'tagName'], opts);
+    return JSON.parse(output);
+  } catch (error) {
+    if (/release not found/i.test(error.message)) return null;
+    throw new Error(`Could not read the latest release: ${error.message}`, { cause: error });
+  }
+}
+
+/**
+ * Run fn with a temporary notes file holding body, removed afterwards.
+ * Cleanup failures are reported separately and never replace fn's result.
+ * @param {string} body - Release notes
+ * @param {Function} fn - Receives the notes file path
+ * @returns {*} fn's result
+ */
+function withNotesFile(body, fn) {
+  const notesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-notes-'));
+  const notesFile = path.join(notesDir, 'notes.md');
+  try {
+    fs.writeFileSync(notesFile, body, 'utf8');
+    return fn(notesFile);
+  } finally {
+    try {
+      fs.rmSync(notesDir, { recursive: true, force: true });
+    } catch (cleanupError) {
+      // Never let cleanup replace the release result or the original gh error.
+      console.warn(`Could not remove temporary release notes: ${cleanupError.message}`);
+    }
+  }
+}
+
+/**
+ * Create a GitHub release
+ * @param {Object} options - { tag, title, body, draft, prerelease, latest, verifyTag, target };
+ *   `latest: false` passes `--latest=false`, any other value keeps the default
+ * @param {Object} execOptions - Optional { cwd }
+ * @returns {Object} { id, url }
+ * @throws {Error} With the gh error, including GitHub's reason for a rejected body
+ */
+function createGitHubRelease(options = {}, execOptions = {}) {
+  try {
+    const {
+      tag = '',
+      title = '',
+      body = '',
+      draft = false,
+      prerelease = false,
+      latest,
+      verifyTag = false,
+      target = '',
+    } = options;
 
     // GitHub rejects a release body over 125,000 characters with HTTP 422.
     if (body.length > 125000) {
@@ -315,7 +794,37 @@ function createGitHubRelease(options = {}) {
       );
     }
 
-    const output = executeGhSafe(args);
+    const publish = (notesFile) => {
+      const args = ['release', 'create', tag];
+      if (title) {
+        args.push('--title', title);
+      }
+      if (notesFile) {
+        args.push('--notes-file', notesFile);
+      }
+      if (draft) {
+        args.push('--draft');
+      }
+      // Explicit in both directions, so a stable release clears a stale flag.
+      args.push(prerelease ? '--prerelease' : '--prerelease=false');
+      if (latest === false) {
+        // Keep a newer release as Latest when publishing an older stable one.
+        args.push('--latest=false');
+      }
+      if (verifyTag) {
+        // Fail instead of creating the tag when the caller already pushed it.
+        args.push('--verify-tag');
+      }
+      if (target) {
+        // If a tag is ever recreated, it points at the checked commit.
+        args.push('--target', target);
+      }
+      return executeGhSafe(args, execOptions.cwd ? { cwd: execOptions.cwd } : {});
+    };
+
+    // The notes go through a file: one huge argv element can exceed the OS
+    // limit (E2BIG) even when the body is under GitHub's character limit.
+    const output = body ? withNotesFile(body, publish) : publish('');
 
     // Parse release URL from output
     const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\/[^\s]+/);
@@ -326,6 +835,56 @@ function createGitHubRelease(options = {}) {
     };
   } catch (error) {
     throw new Error(`Failed to create the GitHub release: ${error.message}`, { cause: error });
+  }
+}
+
+/**
+ * Publish a draft release, replacing its notes with the compiled body.
+ * The edit and the follow-up read are reported separately: a failed or
+ * inconclusive read never turns a successful edit into a failure, and never
+ * confirms a publication it did not see.
+ * @param {string} tag
+ * @param {Object} options - Optional { body, prerelease, latest, target, cwd };
+ *   `latest: false` passes `--latest=false`, any other value keeps the default
+ * @returns {{edited: boolean, verified: boolean, release: Object|null, verificationError?: string}}
+ *   edited is true when `gh release edit` succeeded; verified is true only when
+ *   the follow-up read returned a published release with the requested
+ *   pre-release state
+ * @throws {Error} With the gh error when the edit itself fails
+ */
+function publishRelease(tag, options = {}) {
+  const { body = '', prerelease = false, latest, target = '', cwd } = options;
+  const execOptions = cwd ? { cwd } : {};
+  const publish = (notesFile) => {
+    const args = ['release', 'edit', String(tag), '--draft=false'];
+    if (notesFile) {
+      args.push('--notes-file', notesFile);
+    }
+    // Explicit in both directions, so a stable release clears a stale flag.
+    args.push(prerelease ? '--prerelease' : '--prerelease=false');
+    if (latest === false) {
+      // Keep a newer release as Latest when publishing an older one.
+      args.push('--latest=false');
+    }
+    if (target) {
+      // Constrain any recreated tag to the checked merge commit.
+      args.push('--target', target);
+    }
+    executeGhSafe(args, execOptions);
+  };
+  if (body) {
+    withNotesFile(body, publish);
+  } else {
+    publish('');
+  }
+  try {
+    const release = getRelease(tag, execOptions);
+    if (!release || release.isDraft || Boolean(release.isPrerelease) !== Boolean(prerelease)) {
+      return { edited: true, verified: false, release: release || null };
+    }
+    return { edited: true, verified: true, release };
+  } catch (error) {
+    return { edited: true, verified: false, release: null, verificationError: error.message };
   }
 }
 
@@ -444,13 +1003,27 @@ function isAuthenticated() {
 module.exports = {
   executeGhSafe,
   resolveBaseBranch,
+  originRepo,
+  remoteParts,
   createPullRequest,
   mergePullRequest,
+  getPullRequestState,
+  getPullRequestCommits,
+  findOpenPullRequest,
   createGitHubRelease,
+  getRelease,
+  getLatestRelease,
+  publishRelease,
   deleteGitHubRelease,
   getGitHubUser,
   listPullRequests,
   getPullRequest,
+  getCommitChecks,
+  getBranchMergeSafety,
+  getMergeQueueMethod,
+  findPullRequest,
+  remoteRepo,
+  webBaseUrl,
   addPRComment,
   isAuthenticated,
 };

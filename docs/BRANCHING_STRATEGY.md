@@ -50,11 +50,11 @@ Apply these GitHub protection rules to `main` (and `develop` if used):
 - Require conversation resolution before merging.
 - Require status checks to pass before merging (lint, tests, build).
 - Require branches to be up to date before merging.
-- Require linear history (squash-merge only).
+- Do not require linear history: the `develop` → `main` promotion and the `main` → `develop` sync use merge commits.
 - Do not allow bypassing (include administrators).
 - Optionally require signed commits.
 
-Enable squash merge only; disable merge commits and rebase merges.
+Enable squash **and** merge commits (the repository setting `allow_merge_commit` must be on): merge commits are required for the approved `develop` → `main` promotion and the `main` → `develop` sync. Squash stays the default for ordinary pull requests; rebase merges are optional.
 
 ---
 
@@ -807,6 +807,7 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 ## 7. Release & Hotfix Flow
 
 - **Release:** Open `release/vX.Y.Z`, bump versions and changelog, run full CI, QA on staging, merge to `main`, tag, deploy.
+- **Promotion exception:** the Phase 2 promotion PR (`develop` → `main`, opened by `releasePhase2()`) is an approved route to `main` even though its head has no `type/` prefix. It merges with a **merge commit** (the one exception to the squash default), never deletes `develop`, and the tag goes on that merge commit. The Main Branch Guard admits it by allowing `develop` as a head when the base is `main` (`isAllowedBranch`); it cannot tell the Phase 2 promotion from a manually opened develop-headed PR. The guard only runs for PRs targeting `main`, so it does not enforce this restriction on PRs targeting other bases (such as `master`).
 - **Hotfix:** Branch from `main` as `hotfix/<slug>`, minimal fix, PR to `main`, tag, cherry-pick/back-merge to `develop` (if used).
   **[NEW]**
 - Always update release notes and changelog for each release/hotfix, even when changes seem minor.

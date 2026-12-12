@@ -1,0 +1,1396 @@
+/**
+ * Tests for release note compilation and condensing (#4195).
+ * Author: LightSpeed Team
+ * Date: 2026-12-09
+ * Related: agents/release-agent/includes/releaseNotes.cjs
+ */
+const { describe, it } = require('node:test');
+const { strict: assert } = require('node:assert');
+
+const notes = require('../releaseNotes.cjs');
+
+const CHANGELOG = `# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Next thing.
+
+## [1.1.0] - 2026-12-04
+
+### Added
+
+- New widget.
+- New gadget
+  with a wrapped continuation line.
+
+### Fixed
+
+- A bug.
+
+## [1.0.0] - 2026-08-24
+
+### Added
+
+- First release.
+`;
+
+describe('extractChangelogSection', () => {
+  it('returns only the requested version section', () => {
+    const section = notes.extractChangelogSection(CHANGELOG, '1.1.0');
+    assert.match(section, /### Added/);
+    assert.match(section, /New widget/);
+    assert.match(section, /A bug/);
+    assert.doesNotMatch(section, /First release/);
+    assert.doesNotMatch(section, /Next thing/);
+  });
+
+  it('accepts a leading v and returns null when the version is absent', () => {
+    assert.match(notes.extractChangelogSection(CHANGELOG, 'v1.0.0'), /First release/);
+    assert.equal(notes.extractChangelogSection(CHANGELOG, '9.9.9'), null);
+    assert.equal(notes.extractChangelogSection('', '1.1.0'), null);
+  });
+
+  it('keeps headings after a fence whose info string has a comment marker', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '```html <!-- example',
+      'inside',
+      '```',
+      '- Visible entry.',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /inside/);
+    // Extraction continues past the closing fence.
+    assert.match(section, /Visible entry/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
+  it('does not turn the end of a comment into a heading', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '<!--',
+      '--> ## Contributors',
+      '- Fix login.',
+      '## [1.0.0] - 2026-08-24',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Fix login/);
+    assert.doesNotMatch(section, /Contributors/);
+  });
+
+  it('keeps a heading nested under a content-less list item', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      '-',
+      '  ## Not a release heading',
+      '- Real fix.',
+      '## [1.0.0] - 2026-08-24',
+    ].join('\n');
+    assert.match(notes.extractChangelogSection(changelog, '1.1.0'), /Real fix/);
+  });
+
+  it('replaces the whole duplicate definition, title included', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '[d]: https://example.com/global "Global"',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][d]).',
+      '',
+      '[d]: https://example.com/section "Local"',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.match(section, /\[d\]: https:\/\/example\.com\/global "Global"/);
+    // The local title must not survive beside the published destination.
+    assert.doesNotMatch(section, /Local/);
+  });
+
+  it('accepts an unindented wrapped destination from the full changelog', () => {
+    const text = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][g]).',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[g]:',
+      '/docs/GUIDE.md',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.match(section, /\[g\]:\s*\/docs\/GUIDE\.md/);
+  });
+
+  it('does not take a heading for a wrapped destination', () => {
+    const text = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][g]).',
+      '',
+      '[g]:',
+      '## Contributors',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.doesNotMatch(section, /\[g\]:\s*##/);
+  });
+
+  it('ends a list item comment with the item', () => {
+    // An unclosed comment inside a list item ends with that item, so the next
+    // release heading is not swallowed as comment text.
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Item.',
+      '    <!-- unclosed',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old.',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.0.0');
+    assert.match(section, /- Old\./);
+    // The comment belongs to the list item, so 1.1.0 keeps the item and not the comment.
+    const own = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(own, /- Item\./);
+    assert.doesNotMatch(own, /unclosed/);
+  });
+
+  it('does not treat comment markers in indented code as comments', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Item.',
+      '',
+      '      <!-- literal',
+      '',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /<!-- literal/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
+  it('does not open a comment from indented code after a comment block', () => {
+    // The comment block ends at -->; the indented marker below is code, not a
+    // new comment, so it must not swallow the list item after it.
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '<!-- metadata -->',
+      '    <!-- literal',
+      '- Important fix.',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.doesNotMatch(section, /metadata/);
+    assert.match(section, /<!-- literal/);
+    assert.match(section, /Important fix/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
+  it('ignores headings inside Markdown comment blocks', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Item.',
+      '<!--',
+      '## Contributors',
+      '-->',
+      '- Visible bullet.',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Item/);
+    assert.match(section, /Visible bullet/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
+  it('keeps comment markers inside fenced examples', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '```html',
+      '<!-- example -->',
+      '```',
+      '- After.',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /<!-- example -->/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
+  it('keeps comment markers inside inline code spans', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      'Use `<!-- marker -->` in templates.',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /`<!-- marker -->`/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
+  it('keeps reference definitions that sit below the next release heading', () => {
+    const changelog = [
+      '# Changelog',
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [upgrade guide][guide].',
+      '## [1.0.0] - 2026-08-24',
+      '- First.',
+      '',
+      '[guide]: https://example.com/upgrade',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /\[guide\]: https:\/\/example\.com\/upgrade/);
+    assert.doesNotMatch(section, /First/);
+  });
+
+  it('ignores a definition-shaped paragraph line', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '## [1.0.0] - 2026-08-24',
+      'Example:',
+      '[g]: docs/OLD.md',
+      '',
+      '[g]: docs/NEW.md',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The first [g] is prose under "Example:", so the real definition wins.
+    assert.match(section, /\[g\]: docs\/NEW\.md/);
+    assert.doesNotMatch(section, /OLD\.md/);
+  });
+
+  it('keeps definitions after a multiline title continuation', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[a]: docs/A.md',
+      '  "A title"',
+      '[g]: docs/GUIDE.md',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /\[g\]: docs\/GUIDE\.md/);
+  });
+
+  it('ignores reference definitions inside fenced examples', () => {
+    const changelog = [
+      '# Changelog',
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '## [1.0.0] - 2026-08-24',
+      '```md',
+      '[g]: https://example.com/fenced',
+      '```',
+      '[g]: https://example.com/real',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /\[g\]: https:\/\/example\.com\/real/);
+    assert.doesNotMatch(section, /example\.com\/fenced/);
+  });
+
+  it('keeps a shorter fence inside a longer one', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '````md',
+      '```',
+      '## Still content',
+      '```',
+      '````',
+      '## Contributors',
+      '- Boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Still content/);
+    assert.doesNotMatch(section, /Boundary/);
+  });
+
+  it('ignores level-2 headings inside fenced code blocks', () => {
+    const changelog = [
+      '# Changelog',
+      '## [1.1.0] - 2026-12-04',
+      '### Added',
+      '- Example:',
+      '```md',
+      '## Contributors',
+      '```',
+      '- After the fence.',
+      '## Contributors',
+      '- Real boundary.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /After the fence/);
+    assert.doesNotMatch(section, /Real boundary/);
+  });
+
+  it('keeps a heading nested in a list item from ending the section', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Migration steps',
+      '',
+      '  ## Example',
+      '  - Step one.',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '- First release.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /## Example/);
+    assert.match(section, /Step one/);
+    assert.doesNotMatch(section, /First release/);
+  });
+
+  it('treats a comment after a list-item fence as a real comment', () => {
+    const changelog = [
+      '## [Unreleased]',
+      '- Example:',
+      '  ~~~md',
+      '  code',
+      '<!--',
+      '## [1.1.0]',
+      'fake notes',
+      '-->',
+      '## [1.1.0] - 2026-12-04',
+      '- Real notes.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Real notes/);
+    assert.doesNotMatch(section, /fake notes/);
+  });
+
+  it('closes a final list-item fence at its content indentation', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '- Example:',
+      '  ~~~md',
+      '  code',
+      '## [1.0.0] - 2026-08-24',
+      '- First.',
+      '',
+      '[g]: https://example.com/upgrade',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The fence closes inside the item, before the appended definition.
+    assert.match(section, / {2}~~~\n\n\[g\]: https:\/\/example\.com\/upgrade/);
+    assert.doesNotMatch(section, /^~~~$/m);
+  });
+
+  it('uses raw URLs for shortcut image references', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.match(
+      notes.absolutiseLinks('![Diagram]\n\n[Diagram]: docs/diagram.png', linkOptions),
+      /\[Diagram\]: https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png/
+    );
+    // An ordinary link definition keeps the file view.
+    assert.match(
+      notes.absolutiseLinks('[guide][g]\n\n[g]: docs/GUIDE.md', linkOptions),
+      /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+    // Image-like text in a code span is not an image reference.
+    assert.match(
+      notes.absolutiseLinks(
+        '`![Guide]`\n\n[Read the guide][Guide]\n\n[Guide]: docs/GUIDE.md',
+        linkOptions
+      ),
+      /\[Guide\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
+  it('rewrites a linked image inside out', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(
+      notes.absolutiseLinks('[![Diagram](docs/diagram.png)](docs/GUIDE.md)', linkOptions),
+      '[![Diagram](https://github.com/o/r/raw/v1.2.3/docs/diagram.png)](https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md)'
+    );
+  });
+
+  it('keeps code spans literal in a nested label', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(
+      notes.absolutiseLinks('[`[manual](docs/guide.md)`](README.md)', linkOptions),
+      '[`[manual](docs/guide.md)`](https://github.com/o/r/blob/v1.2.3/README.md)'
+    );
+  });
+
+  it('rewrites a link whose label contains a code span', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(
+      notes.absolutiseLinks('[`guide`](docs/GUIDE.md)', linkOptions),
+      '[`guide`](https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md)'
+    );
+    // A standalone code span stays literal.
+    assert.equal(notes.absolutiseLinks('`[x](docs/X.md)`', linkOptions), '`[x](docs/X.md)`');
+  });
+
+  it('leaves links inside a fence opened on the list marker line', () => {
+    const markdown = '- ~~~md\n  [guide](docs/GUIDE.md)\n  ~~~';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(notes.absolutiseLinks(markdown, linkOptions), markdown);
+  });
+
+  it('leaves links in indented code literal', () => {
+    const markdown = '    [guide](docs/GUIDE.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(notes.absolutiseLinks(markdown, linkOptions), markdown);
+  });
+
+  it('leaves links in indented code inside a list item literal', () => {
+    const markdown = '- item\n\n        [guide](docs/GUIDE.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.equal(notes.absolutiseLinks(markdown, linkOptions), markdown);
+  });
+
+  it('rewrites links in a lazy paragraph continuation', () => {
+    const markdown = 'Some text\n    [guide](docs/GUIDE.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.match(
+      notes.absolutiseLinks(markdown, linkOptions),
+      /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
+  it('rewrites links in a paragraph indented under a list item', () => {
+    const markdown = '- item\n    [guide](docs/GUIDE.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    assert.match(
+      notes.absolutiseLinks(markdown, linkOptions),
+      /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
+  it('measures a tab-indented list-item fence in columns', () => {
+    const changelog = ['## [1.1.0] - 2026-12-04', '- Example:', '\t~~~md', '\tcode'].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The tab is 4 columns against a 2-column item: the fence opens and is
+    // closed at the item's content indentation.
+    assert.match(section, / {2}~~~$/);
+  });
+
+  it('ends the section at a level-two Setext heading', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      '',
+      'Contributors',
+      '---',
+      '- Not release content.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Notes/);
+    assert.doesNotMatch(section, /Not release content/);
+  });
+
+  it('accepts trailing whitespace after a Setext underline', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      '',
+      'Contributors',
+      '--- \t',
+      '- Not release content.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.doesNotMatch(section, /Not release content/);
+  });
+
+  it('does not treat a standalone thematic break as a Setext heading', () => {
+    const changelog = ['## [1.1.0] - 2026-12-04', '- Notes.', '', '---', '- More notes.'].join(
+      '\n'
+    );
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /More notes/);
+  });
+
+  it('does not end a section at a lazy continuation followed by a thematic break', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      'More detail',
+      '---',
+      '- Important fix.',
+      '## [1.0.0] - 2026-08-24',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Important fix/);
+  });
+
+  it('does not end at a multi-line lazy continuation followed by a break', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      'Lazy',
+      'Some more',
+      '---',
+      '- Important fix.',
+      '## [1.0.0] - 2026-08-24',
+    ].join('\n');
+    assert.match(notes.extractChangelogSection(changelog, '1.1.0'), /Important fix/);
+  });
+
+  it('still ends at a Setext heading after a blank line', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      '',
+      'More detail',
+      '---',
+      '- Not in this release.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.doesNotMatch(section, /Not in this release/);
+  });
+
+  it('finds a version heading written as a Setext heading', () => {
+    const changelog = ['[1.1.0] - 2026-12-04', '---', '- Notes.'].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Notes/);
+  });
+
+  it('does not open a fence from a fence-like line inside a comment', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Real notes.',
+      '<!--',
+      '```',
+      '-->',
+      '- After the comment.',
+      '## [1.0.0] - 2026-08-24',
+      '- Old notes.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Real notes/);
+    // The commented fence does not swallow what follows the comment.
+    assert.match(section, /After the comment/);
+    assert.doesNotMatch(section, /Old notes/);
+  });
+
+  it('keeps comment markers literal inside a fence', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '```md',
+      '<!-- example -->',
+      '```',
+      '## [1.0.0] - 2026-08-24',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /<!-- example -->/);
+  });
+
+  it('still ends the section at an indented top-level heading', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      'Some prose.',
+      '',
+      '  ## Contributors',
+      '- Not release content.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Some prose/);
+    assert.doesNotMatch(section, /Not release content/);
+  });
+
+  it('ends a list before an unindented fenced example', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Item.',
+      '```md',
+      'example',
+      '```',
+      '  ## Contributors',
+      '- Not release content.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /example/);
+    assert.doesNotMatch(section, /Not release content/);
+  });
+
+  it('does not treat a thematic break as a list item', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Item.',
+      '* * *',
+      '  ## Contributors',
+      '- Not release content.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Item\./);
+    assert.doesNotMatch(section, /Not release content/);
+  });
+});
+
+describe('extractChangelogSection block context', () => {
+  const cases = [
+    {
+      name: 'keeps a heading nested in a list item as content',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Migration steps',
+        '',
+        '  ## Example',
+        '  - Step one.',
+        '',
+        '## [1.0.0] - 2026-08-24',
+        '- First release.',
+      ],
+      includes: [/## Example/, /Step one/],
+      excludes: [/First release/],
+    },
+    {
+      name: 'ends the section at an indented top-level heading',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        'Some prose.',
+        '',
+        '  ## Contributors',
+        '- Not release content.',
+      ],
+      includes: [/Some prose/],
+      excludes: [/Not release content/],
+    },
+    {
+      name: 'does not select a release heading nested in a list item',
+      changelog: [
+        '## [Unreleased]',
+        '- Example:',
+        '  ## [1.1.0]',
+        '  - Not the release notes.',
+        '',
+        '## [1.1.0] - 2026-12-04',
+        '- The real notes.',
+      ],
+      includes: [/The real notes/],
+      excludes: [/Not the release notes/],
+    },
+    {
+      name: 'ends a list item fence when the item ends, even unclosed',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Example:',
+        '  ```md',
+        '  ## [1.0.0]',
+        '  code stays code',
+        '## [1.0.0] - 2026-08-24',
+        '- First release.',
+      ],
+      includes: [/code stays code/, /## \[1\.0\.0\]/],
+      // The fenced heading is code, so the real heading still ends the section.
+      excludes: [/First release/],
+    },
+    {
+      name: 'keeps a closed list item fence as code',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Example:',
+        '  ```md',
+        '  ## [1.0.0]',
+        '  ```',
+        '## [1.0.0] - 2026-08-24',
+        '- First release.',
+      ],
+      includes: [/## \[1\.0\.0\]/],
+      excludes: [/First release/],
+    },
+    {
+      name: 'does not treat a thematic break as a list item',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Item.',
+        '* * *',
+        '  ## Contributors',
+        '- Not release content.',
+      ],
+      includes: [/Item\./],
+      excludes: [/Not release content/],
+    },
+    {
+      name: 'ends the list before an unindented fence',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Item.',
+        '```md',
+        'example',
+        '```',
+        '  ## Contributors',
+        '- Not release content.',
+      ],
+      includes: [/example/],
+      excludes: [/Not release content/],
+    },
+    {
+      name: 'tracks nested list items',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Parent',
+        '  - Child',
+        '',
+        '    ## Example',
+        '    - Step.',
+        '',
+        '## [1.0.0] - 2026-08-24',
+        '- First release.',
+      ],
+      includes: [/## Example/, /Step\./],
+      excludes: [/First release/],
+    },
+    {
+      name: 'counts tab indentation inside a list fence',
+      changelog: [
+        '## [1.1.0] - 2026-12-04',
+        '- Example:',
+        '  ~~~md',
+        '\t[guide](docs/GUIDE.md)',
+        '  ~~~',
+        '- Fixed login',
+        '## [1.0.0] - 2026-08-24',
+        '- First release.',
+      ],
+      includes: [/\[guide\]\(docs\/GUIDE\.md\)/, /- Fixed login/],
+      excludes: [/First release/],
+    },
+  ];
+
+  for (const testCase of cases) {
+    it(testCase.name, () => {
+      const section = notes.extractChangelogSection(
+        testCase.changelog.join('\n'),
+        testCase.version || '1.1.0'
+      );
+      assert.ok(section, 'section found');
+      for (const pattern of testCase.includes || []) assert.match(section, pattern);
+      for (const pattern of testCase.excludes || []) assert.doesNotMatch(section, pattern);
+    });
+  }
+});
+
+describe('buildCompareLink', () => {
+  it('links the previous tag to the new tag', () => {
+    assert.equal(
+      notes.buildCompareLink({ repo: 'o/r', previousTag: 'v1.0.0', tag: 'v1.1.0' }),
+      'https://github.com/o/r/compare/v1.0.0...v1.1.0'
+    );
+  });
+
+  it('compares the tag with the default branch when there is no previous tag', () => {
+    assert.equal(
+      notes.buildCompareLink({ repo: 'o/r', tag: 'v1.1.0' }),
+      'https://github.com/o/r/compare/v1.1.0'
+    );
+  });
+
+  it('returns nothing without a repository', () => {
+    assert.equal(notes.buildCompareLink({ tag: 'v1.1.0' }), '');
+  });
+});
+
+describe('absolutiseLinks', () => {
+  const options = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+
+  it('rewrites relative file links and keeps anchors', () => {
+    assert.equal(
+      notes.absolutiseLinks('[guide](docs/UPGRADE.md#install)', options),
+      '[guide](https://github.com/o/r/blob/v1.2.3/docs/UPGRADE.md#install)'
+    );
+  });
+
+  it('resolves ./ and .. and root-relative paths from the repository', () => {
+    assert.match(
+      notes.absolutiseLinks('[a](./docs/A.md)', options),
+      /\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/A\.md\)/
+    );
+    assert.match(
+      notes.absolutiseLinks('[a](docs/../CONTRIBUTING.md)', options),
+      /\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/CONTRIBUTING\.md\)/
+    );
+    assert.match(
+      notes.absolutiseLinks('[a](/docs/A.md)', options),
+      /\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/A\.md\)/
+    );
+    // A path that escapes the repository cannot be pinned to the tag.
+    assert.equal(notes.absolutiseLinks('[a](../OTHER.md)', options), '[a](../OTHER.md)');
+  });
+
+  it('leaves anchors, absolute links and other schemes unchanged', () => {
+    for (const destination of [
+      '#top',
+      'https://example.com/x',
+      'http://example.com/x',
+      'mailto:team@example.com',
+    ]) {
+      assert.equal(notes.absolutiseLinks(`[x](${destination})`, options), `[x](${destination})`);
+    }
+  });
+
+  it('rewrites reference definitions and images', () => {
+    assert.match(
+      notes.absolutiseLinks('[g]: docs/GUIDE.md', options),
+      /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+    assert.match(
+      notes.absolutiseLinks('![d](docs/diagram.png)', options),
+      /!\[d\]\(https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png\)/
+    );
+  });
+
+  it('handles angle-delimited reference definitions', () => {
+    assert.match(
+      notes.absolutiseLinks('[g]: <docs/GUIDE.md>', options),
+      /\[g\]: <https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md>/
+    );
+    assert.equal(
+      notes.absolutiseLinks('[g]: <https://example.com/x>', options),
+      '[g]: <https://example.com/x>'
+    );
+    // CommonMark allows spaces inside angle-delimited destinations.
+    assert.match(
+      notes.absolutiseLinks('[g]: <docs/my guide.md>', options),
+      /\[g\]: <https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/my%20guide\.md>/
+    );
+  });
+
+  it('leaves fenced examples unchanged', () => {
+    const markdown = '```md\n[g](docs/GUIDE.md)\n```\n[g](docs/GUIDE.md)';
+    const out = notes.absolutiseLinks(markdown, options);
+    assert.match(out, /```md\n\[g\]\(docs\/GUIDE\.md\)\n```/);
+    assert.match(out, /\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)$/);
+  });
+
+  it('rewrites a link with a title and preserves the title', () => {
+    assert.equal(
+      notes.absolutiseLinks('[guide](docs/GUIDE.md "Upgrade guide")', options),
+      '[guide](https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md "Upgrade guide")'
+    );
+  });
+
+  it('leaves links inside inline code unchanged', () => {
+    assert.equal(
+      notes.absolutiseLinks('Use `[g](docs/GUIDE.md)` here and [g](docs/GUIDE.md).', options),
+      'Use `[g](docs/GUIDE.md)` here and [g](https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md).'
+    );
+  });
+
+  it('preserves existing percent-encoded path components', () => {
+    assert.match(
+      notes.absolutiseLinks('[g](docs/My%20Guide.md)', options),
+      /\/blob\/v1\.2\.3\/docs\/My%20Guide\.md/
+    );
+    assert.match(
+      notes.absolutiseLinks('[g](docs/MyGuide.md)', options),
+      /\/blob\/v1\.2\.3\/docs\/MyGuide\.md/
+    );
+  });
+
+  it('serves a definition used by an image as raw', () => {
+    assert.match(
+      notes.absolutiseLinks('![diagram][image]\n\n[image]: docs/diagram.png', options),
+      /\[image\]: https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png/
+    );
+    // A link-only definition keeps the file view.
+    assert.match(
+      notes.absolutiseLinks('[guide][g]\n\n[g]: docs/GUIDE.md', options),
+      /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
+  it('treats image text in indented code as literal', () => {
+    // Indented code is as literal as a fence: its image-like text is not a reference.
+    assert.match(
+      notes.absolutiseLinks('    ![diagram][image]\n\n[image]: docs/diagram.png', options),
+      /\[image\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/diagram\.png/
+    );
+  });
+
+  it('recognises a nested list item four spaces in', () => {
+    // After a blank line the code classification applies: columns past the item's
+    // content indent are still item content, not indented code.
+    assert.match(
+      notes.absolutiseLinks(
+        '- a\n    - b\n\n        ![diagram][image]\n\n[image]: docs/diagram.png',
+        options
+      ),
+      /\[image\]: https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png/
+    );
+  });
+
+  it('rewrites a definition whose destination wraps to the next line', () => {
+    assert.match(
+      notes.absolutiseLinks('[guide][g]\n\n[g]:\n  docs/GUIDE.md', options),
+      /\[g\]:\n {2}https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+  });
+
+  it('does not take a reference definition for a Setext title', () => {
+    const base = [
+      '# Changelog',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing.',
+      '',
+      '[g]: docs/GUIDE.md',
+      '---',
+      '',
+      '- After the break.',
+      '',
+    ].join('\n');
+    // A definition line followed by --- is not a heading: the section continues.
+    const section = notes.extractChangelogSection(base, '1.1.0');
+    assert.match(section, /After the break/);
+    // A real level-2 Setext heading still ends it.
+    const heading = base.replace('[g]: docs/GUIDE.md', 'Contributors');
+    assert.doesNotMatch(notes.extractChangelogSection(heading, '1.1.0'), /After the break/);
+  });
+
+  it('replaces a duplicate definition literally', () => {
+    // A colon inside the label and a $ in the destination are data, not patterns.
+    const text = [
+      '# Changelog',
+      '',
+      '[a:b]: https://example.com/global?price=$1',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][a:b]).',
+      '',
+      '[a:b]: https://example.com/section',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.match(section, /\[a:b\]:\s*https:\/\/example\.com\/global\?price=\$1/);
+    assert.doesNotMatch(section, /example\.com\/section/);
+  });
+
+  it('does not copy a definition the section already carries', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][d]).',
+      '',
+      '[d]: https://example.com/section',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[d]: https://example.com/global',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.equal(section.match(/\[d\]:/g).length, 1);
+    // The full changelog's FIRST definition is what Markdown resolves there, so a
+    // later duplicate in the section is replaced by it.
+    const reversed = [
+      '# Changelog',
+      '',
+      '[d]: https://example.com/global',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][d]).',
+      '',
+      '[d]: https://example.com/section',
+      '',
+    ].join('\n');
+    const second = notes.extractChangelogSection(reversed, '1.1.0');
+    assert.match(second, /\[d\]: https:\/\/example\.com\/global/);
+    assert.doesNotMatch(second, /example\.com\/section/);
+  });
+
+  it('recognises a list marker followed by a tab', () => {
+    // `-\t` starts a list item (content at column 4), so the fence opens inside
+    // it and its example is literal.
+    const markdown = `-\t~~~md\n    [guide](docs/GUIDE.md)\n    ~~~`;
+    assert.equal(notes.absolutiseLinks(markdown, options), markdown);
+  });
+
+  it('decodes Markdown escapes in a destination before encoding', () => {
+    assert.equal(
+      notes.absolutiseLinks('[Guide](docs/Guide\\(v2\\).md)', options),
+      '[Guide](https://github.com/o/r/blob/v1.2.3/docs/Guide%28v2%29.md)'
+    );
+    // An existing percent escape is unchanged.
+    assert.equal(
+      notes.absolutiseLinks('[a](docs/a%20b.md)', options),
+      '[a](https://github.com/o/r/blob/v1.2.3/docs/a%20b.md)'
+    );
+    // Balanced parentheses are part of the destination.
+    assert.equal(
+      notes.absolutiseLinks('[Guide](docs/Guide(v2).md)', options),
+      '[Guide](https://github.com/o/r/blob/v1.2.3/docs/Guide%28v2%29.md)'
+    );
+    // An escaped opening bracket is literal text, not a link.
+    assert.equal(
+      notes.absolutiseLinks('\\[guide](docs/GUIDE.md)', options),
+      '\\[guide](docs/GUIDE.md)'
+    );
+  });
+
+  it('keeps angle-delimited absolute links and pins relative ones', () => {
+    assert.equal(
+      notes.absolutiseLinks('[guide](<https://example.com/guide>)', options),
+      '[guide](<https://example.com/guide>)'
+    );
+    assert.equal(
+      notes.absolutiseLinks('[guide](<docs/GUIDE.md>)', options),
+      '[guide](<https://github.com/o/r/blob/v1.2.3/docs/GUIDE.md>)'
+    );
+    // A space inside the angle delimiters is part of the destination.
+    assert.equal(
+      notes.absolutiseLinks('[guide](<docs/my guide.md>)', options),
+      '[guide](<https://github.com/o/r/blob/v1.2.3/docs/my%20guide.md>)'
+    );
+    assert.equal(
+      notes.absolutiseLinks('[guide](<https://example.com/my guide>)', options),
+      '[guide](<https://example.com/my guide>)'
+    );
+  });
+
+  it('does nothing without a repository or ref', () => {
+    assert.equal(notes.absolutiseLinks('[a](docs/A.md)', { repo: '' }), '[a](docs/A.md)');
+    assert.equal(notes.absolutiseLinks('[a](docs/A.md)', { repo: 'o/r' }), '[a](docs/A.md)');
+  });
+});
+
+describe('compileReleaseNotes', () => {
+  it('includes the changelog section and the compare link', () => {
+    const out = notes.compileReleaseNotes({
+      changelog: CHANGELOG,
+      version: '1.1.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, false);
+    assert.equal(out.sectionFound, true);
+    assert.match(out.body, /^## v1\.1\.0/);
+    assert.match(out.body, /New widget/);
+    assert.match(
+      out.body,
+      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/v1\.0\.0\.\.\.v1\.1\.0/
+    );
+  });
+
+  it('says when no changelog section exists instead of failing', () => {
+    const out = notes.compileReleaseNotes({
+      changelog: CHANGELOG,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.1.0',
+    });
+    assert.equal(out.sectionFound, false);
+    assert.match(out.body, /No changelog section found for 2\.0\.0/);
+  });
+
+  it('pins relative links to the release tag in full and condensed notes', () => {
+    const small = '## [2.0.0]\n\n- Follow the [guide](docs/GUIDE.md#setup).\n';
+    const full = notes.compileReleaseNotes({ changelog: small, version: '2.0.0', repo: 'o/r' });
+    assert.equal(full.condensed, false);
+    assert.match(
+      full.body,
+      /\(https:\/\/github\.com\/o\/r\/blob\/v2\.0\.0\/docs\/GUIDE\.md#setup\)/
+    );
+
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge =
+      '## [2.0.0]\n\n### Added\n\n- Follow the [guide](docs/GUIDE.md#setup).\n' +
+      `${items.join('\n')}\n`;
+    const condensed = notes.compileReleaseNotes({ changelog: huge, version: '2.0.0', repo: 'o/r' });
+    assert.equal(condensed.condensed, true);
+    assert.match(
+      condensed.body,
+      /\(https:\/\/github\.com\/o\/r\/blob\/v2\.0\.0\/docs\/GUIDE\.md#setup\)/
+    );
+  });
+
+  it('keeps nested headings out of the top level when condensing', () => {
+    const items = Array.from({ length: 900 }, (_, i) => `- Item ${i}\n  ${'detail '.repeat(20)}`);
+    const body =
+      `## [2.0.0]\n\n### Added\n\n- Migration\n  ### Optional steps\n  ${'detail '.repeat(40)}\n` +
+      items.join('\n');
+    const out = notes.condenseReleaseNotes(body, { maxLength: 2000 });
+    // The nested heading is the item's detail, not a new top-level section.
+    assert.doesNotMatch(out, /### Optional steps/);
+    assert.match(out, /- Migration/);
+    assert.match(out, /### Added/);
+  });
+
+  it('condenses oversized notes to headings, item titles and a full changelog link', () => {
+    // Each entry has a wrapped continuation line, so condensing keeps every
+    // heading and item title well under the limit.
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge = `## [2.0.0]\n\n### Added\n\n${items.join('\n')}\n\n### Fixed\n\n- One fix.\n`;
+    const out = notes.compileReleaseNotes({
+      changelog: huge,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+
+    assert.equal(out.condensed, true);
+    assert.ok(out.length <= notes.GITHUB_RELEASE_BODY_LIMIT, `${out.length} <= limit`);
+    assert.match(out.body, /^## v2\.0\.0/);
+    assert.match(out.body, /### Added/);
+    assert.match(out.body, /### Fixed/);
+    assert.match(out.body, /- Item 0$/m);
+    assert.match(out.body, /- One fix\./);
+    assert.match(
+      out.body,
+      /Full changelog: https:\/\/github\.com\/o\/r\/blob\/v2\.0\.0\/CHANGELOG\.md/
+    );
+    assert.doesNotMatch(out.body, /detail detail detail detail detail detail/);
+  });
+
+  it('keeps a definition title with its destination when condensing', () => {
+    const body = '- Fixed a thing ([docs][d]).\n\n[d]: https://example.com/x\n  "Docs title"';
+    const out = notes.condenseReleaseNotes(body, { maxLength: 100000 });
+    assert.match(out, /\[d\]: https:\/\/example\.com\/x "Docs title"/);
+  });
+
+  it('drops headings and items inside fenced blocks when condensing', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge =
+      `## [2.0.0]\n\n### Added\n\n` +
+      '```md\n## Fenced heading\n- Fenced item\n```\n' +
+      `${items.join('\n')}\n`;
+    const out = notes.compileReleaseNotes({
+      changelog: huge,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, true);
+    assert.doesNotMatch(out.body, /Fenced heading/);
+    assert.doesNotMatch(out.body, /Fenced item/);
+    assert.match(out.body, /- Item 0$/m);
+  });
+
+  it('does not append a closing fence after a list item fence ended', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Example:',
+      '  ~~~md',
+      '  code',
+      '- Fixed login',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '- First release.',
+    ].join('\n');
+    const out = notes.compileReleaseNotes({ changelog, version: '1.1.0', repo: 'o/r' });
+    assert.match(out.body, /- Fixed login/);
+    // No bare closing fence was appended before the compare link.
+    assert.doesNotMatch(out.body, /^~~~$/m);
+  });
+
+  it('keeps list items after a list-item fence when condensing', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const body = ['## v2.0.0', '- Example:', '  ~~~md', '  code', '- Fixed login', ...items].join(
+      '\n'
+    );
+    const out = notes.condenseReleaseNotes(body, { maxLength: 100000 });
+    assert.match(out, /- Fixed login/);
+    assert.match(out, /- Item 0/);
+  });
+
+  it('keeps nested list items but not indented code when condensing', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge =
+      `## [2.0.0]\n\n### Added\n\n` +
+      `    ## Indented heading\n    - Indented code item\n\n` +
+      `- Parent\n  - Nested item\n\n` +
+      `${items.join('\n')}\n`;
+    const out = notes.compileReleaseNotes({
+      changelog: huge,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, true);
+    assert.match(out.body, /^ {2}- Nested item$/m);
+    assert.doesNotMatch(out.body, /Indented heading/);
+    assert.doesNotMatch(out.body, /Indented code item/);
+  });
+
+  it('keeps ordered list items when condensing', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge =
+      `## [2.0.0]\n\n### Added\n\n` +
+      `1. Enable the setting\n   ${'wrapped detail '.repeat(30)}\n\n` +
+      `+ Plus marker item\n\n` +
+      `${items.join('\n')}\n`;
+    const out = notes.compileReleaseNotes({
+      changelog: huge,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, true);
+    assert.match(out.body, /^1\. Enable the setting$/m);
+    assert.match(out.body, /^\+ Plus marker item$/m);
+  });
+
+  it('does not split a surrogate pair when shortening', () => {
+    const item = `- ${'a'.repeat(156)}😀${'x'.repeat(10)}`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 100000,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    // The emoji sits on the cut boundary and is removed whole.
+    assert.equal(out.includes('😀'), false);
+    assert.doesNotMatch(out, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it('keeps a complete link when shortening a condensed entry', () => {
+    // The link crosses the 160-character preferred cut but fits the body budget.
+    const item = `- ${'a'.repeat(150)} [guide](https://example.com/guide) ${'b'.repeat(50)}`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 100000,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.match(out, /\[guide\]\(https:\/\/example\.com\/guide\)/);
+  });
+
+  it('keeps the readable label when a link cannot fit the remaining budget', () => {
+    const longLink = `[Upgrade guide](https://example.com/${'x'.repeat(80)})`;
+    const item = `- ${'a'.repeat(140)} ${longLink} trailing`;
+    // A tight body budget: the whole link cannot fit, so only its label stays.
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, { maxLength: 200 });
+    assert.match(out, /Upgrade guide…/);
+    assert.doesNotMatch(out, /https:\/\/example\.com\/x/);
+    assert.ok(out.length <= 200, `${out.length} <= 200`);
+  });
+
+  it('keeps a linked image whole when it fits the body budget', () => {
+    const image = '[![Diagram](https://example.com/diagram.png)](https://example.com/guide)';
+    const item = `- ${'a'.repeat(150)} ${image} trailing`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 100000,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    // The 160-character cut falls inside the image: both destinations survive.
+    assert.ok(out.includes(image), out);
+  });
+
+  it('reads a linked image as its alt text when it cannot fit', () => {
+    const image = `[![Diagram](https://example.com/${'i'.repeat(200)})](https://example.com/${'g'.repeat(200)})`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n- ${image} trailing`, {
+      maxLength: 400,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.match(out, /Diagram…/);
+    assert.doesNotMatch(out, /example\.com/);
+    assert.ok(out.length <= 400, `${out.length} <= 400`);
+  });
+
+  it('keeps a parenthesised image destination out of the shortened label', () => {
+    const image = `[![alt](https://example.com/img(1).png)](https://example.com/${'g'.repeat(400)})`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n- ${image} trailing`, {
+      maxLength: 400,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.match(out, /alt…/);
+    assert.doesNotMatch(out, /\.png|example\.com/);
+  });
+
+  it('keeps every link whole when the body budget forces a cut', () => {
+    const items = Array.from(
+      { length: 40 },
+      (_, index) =>
+        `- Item ${index} [guide ${index}](https://example.com/a/very/long/path/${index})`
+    );
+    const out = notes.condenseReleaseNotes(items.join('\n'), { maxLength: 900 });
+    assert.ok(out.length <= 900, `${out.length} <= 900`);
+    assert.match(out, /Notes truncated/);
+    // A cut never lands inside a link: every opener has its closing parenthesis.
+    for (const line of out.split('\n')) {
+      const open = line.indexOf('](');
+      if (open !== -1) {
+        assert.ok(line.indexOf(')', open) > open, line);
+      }
+    }
+  });
+
+  it('keeps definitions used by condensed entries', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const changelog =
+      `## [2.0.0]\n\n### Added\n\n- Follow the [guide][g].\n` +
+      `${items.join('\n')}\n\n[g]: https://example.com/guide\n`;
+    const out = notes.compileReleaseNotes({
+      changelog,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, true);
+    assert.match(out.body, /- Follow the \[guide\]\[g\]\./);
+    assert.match(out.body, /\[g\]: https:\/\/example\.com\/guide/);
+  });
+
+  it('keeps bullets that reference the compare URL when condensing', () => {
+    const items = Array.from(
+      { length: 900 },
+      (_, index) => `- Item ${index}\n  ${'detail '.repeat(20)}`
+    );
+    const huge =
+      `## [2.0.0]\n\n### Added\n\n` +
+      `- See https://github.com/o/r/compare/v1.0.0...v2.0.0 for context\n` +
+      `${items.join('\n')}\n`;
+    const out = notes.compileReleaseNotes({
+      changelog: huge,
+      version: '2.0.0',
+      repo: 'o/r',
+      previousTag: 'v1.0.0',
+    });
+    assert.equal(out.condensed, true);
+    assert.match(
+      out.body,
+      /- See https:\/\/github\.com\/o\/r\/compare\/v1\.0\.0\.\.\.v2\.0\.0 for context/
+    );
+  });
+
+  it('never returns more than the limit when even the condensed notes overflow', () => {
+    const items = Array.from({ length: 2000 }, (_, index) => `- ${index} ${'y'.repeat(200)}`);
+    const huge = `## [3.0.0]\n\n### Added\n\n${items.join('\n')}\n`;
+    const out = notes.compileReleaseNotes({ changelog: huge, version: '3.0.0', repo: 'o/r' });
+    assert.equal(out.condensed, true);
+    assert.ok(out.length <= notes.GITHUB_RELEASE_BODY_LIMIT);
+    assert.match(out.body, /Notes truncated/);
+  });
+});
