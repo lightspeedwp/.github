@@ -791,7 +791,7 @@ describe('absolutiseLinks', () => {
   it('rewrites a definition whose destination wraps to the next line', () => {
     assert.match(
       notes.absolutiseLinks('[guide][g]\n\n[g]:\n  docs/GUIDE.md', options),
-      /\[g\]:\n  https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+      /\[g\]:\n {2}https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
     );
   });
 
