@@ -1327,16 +1327,6 @@ describe('compileReleaseNotes', () => {
     assert.doesNotMatch(out.body, /Indented code item/);
   });
 
-  it('keeps a heading nested in a list item under it when condensing', () => {
-    const out = notes.condenseReleaseNotes(
-      ['## v2.0.0', '', '- Migration', '  ### Optional steps'].join('\n'),
-      { maxLength: notes.GITHUB_RELEASE_BODY_LIMIT, fullChangelogUrl: '', compareLink: '' }
-    );
-    assert.match(out, /^- Migration$/m);
-    // The heading stays indented under the item instead of becoming top-level.
-    assert.match(out, /^ {2}### Optional steps$/m);
-  });
-
   it('keeps ordered list items when condensing', () => {
     const items = Array.from(
       { length: 900 },

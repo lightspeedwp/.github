@@ -402,6 +402,11 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
 }
 ```
 
+Set `requiredChecks` to the repository's lint and test check names. Without it
+the gate still requires that every check reported on the integration head passes
+and that at least one reports, but it cannot know which checks your repository
+treats as mandatory.
+
 **Returns:**
 
 ```javascript

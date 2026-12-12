@@ -532,7 +532,11 @@ function remoteIdentity(remote = 'origin', cwd) {
   const repo = remoteRepo(remote, cwd);
   if (!repo) return null;
   const parts = remoteParts(remote, cwd);
-  return parts ? `${canonicalHost(parts.host)}/${repo}` : repo;
+  if (!parts) return repo;
+  // An SSH alias is the same host under another name: resolve it like
+  // githubHost() does before comparing identities.
+  const host = parts.ssh ? resolveApiHost(parts.host) : parts.host;
+  return `${canonicalHost(host)}/${repo}`;
 }
 
 /**
@@ -795,11 +799,21 @@ function getRelease(tag, options = {}) {
   }
   let listed;
   try {
-    // Every page of the REST list: `gh release list` is capped at one page and
-    // could report an old draft as absent, which callers read as "no release".
+    // Every page of the REST list, projected to the lookup fields: full release
+    // bodies would overflow the subprocess buffer. `gh release list` is capped
+    // at one page and could report an old draft as absent.
     listed = parseJsonPages(
       executeGhSafe(
-        withHost(['api', 'repos/{owner}/{repo}/releases', '--paginate'], options.cwd),
+        withHost(
+          [
+            'api',
+            'repos/{owner}/{repo}/releases',
+            '--paginate',
+            '--jq',
+            '[.[] | {tag_name, name, draft, prerelease, html_url}]',
+          ],
+          options.cwd
+        ),
         opts
       ) || ''
     )

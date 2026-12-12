@@ -79,7 +79,9 @@ describe('remoteParts', () => {
 
   it('refuses one repository name on two push hosts', () => {
     // remoteRepo keeps the host for its duplicate check: the same owner/repo on
-    // another host would receive the tag too.
+    // another host would receive the tag too. An unparseable fetch URL leaves
+    // the push destinations as the only identities to compare.
+    execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', dir], { env: process.env });
     execFileSync(
       'git',
       ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'https://github.com/acme/tools.git'],
@@ -102,6 +104,13 @@ describe('remoteParts', () => {
     try {
       assert.throws(() => gh.remoteRepo('origin', dir), /multiple push destinations/);
     } finally {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        {
+          env: process.env,
+        }
+      );
       execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
         env: process.env,
       });

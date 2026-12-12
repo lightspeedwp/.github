@@ -57,6 +57,7 @@ const STUB_ENV = [
   'BARE',
   'WORK',
   'GH_PRODUCTION',
+  'GH_PRODUCTION_MERGE',
   'GH_PRODUCTION_PR_STATE',
   'GH_PRODUCTION_PR_DRAFT',
   'GH_INTEGRATION',
@@ -100,7 +101,7 @@ before(() => {
     path.join(tmp, 'bin', 'gh'),
     `#!/bin/sh
 log() { echo "$*" >> "$GH_LOG"; }
-merge_sha() { git --git-dir="$BARE" rev-parse "$GH_PRODUCTION" 2>/dev/null || echo abc; }
+merge_sha() { if [ -n "$GH_PRODUCTION_MERGE" ]; then echo "$GH_PRODUCTION_MERGE"; else git --git-dir="$BARE" rev-parse "$GH_PRODUCTION" 2>/dev/null || echo abc; fi; }
 case "$1 $2" in
   "pr view")
     log "$*"
@@ -936,7 +937,17 @@ describe('releasePhase2', () => {
     const { bare } = makeReleaseRepo('no-tags-source');
     const clone = path.join(tmp, 'no-tags-clone');
     // A real clone with --no-tags: no tag objects exist locally (deleting refs is not enough).
-    cp.execFileSync('git', ['clone', '-q', '--no-tags', '--branch', 'develop', bare, clone]);
+    // --no-local forces the Git transport, so objects are not hardlinked from the source.
+    cp.execFileSync('git', [
+      'clone',
+      '-q',
+      '--no-local',
+      '--no-tags',
+      '--branch',
+      'develop',
+      bare,
+      clone,
+    ]);
     git(['config', 'user.email', 't@example.com'], clone);
     git(['config', 'user.name', 'T'], clone);
     git(['config', 'commit.gpgsign', 'false'], clone);
@@ -1083,6 +1094,37 @@ describe('releasePhase2', () => {
       assert.equal(result.status, 'failed');
       // The recorded parent's red CI is caught by the readiness gate.
       assert.match(result.message, /CI is red/);
+      assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+    });
+  });
+
+  it('refuses to recover a promotion after production advanced', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('recovered-advanced');
+    // The promotion merge lands on production...
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    const promotion = git(['rev-parse', 'HEAD'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    // ...then a hotfix lands after it, and is synced back into integration,
+    // so the drift check alone would see nothing.
+    fs.appendFileSync(path.join(root, 'HOTFIX.md'), 'hotfix\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'fix: production hotfix'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main', '-m', 'Sync main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+
+    await withEnv({ GH_PRODUCTION_MERGE: promotion }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /reconcile the existing tag with the production drift manually/);
       assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
     });
   });
@@ -1310,6 +1352,28 @@ describe('releasePhase2', () => {
         /^https:\/\/ghes\.example\.com\/o\/r\/compare\//
       );
     });
+  });
+
+  it('refuses a release remote on another host than the GitHub CLI', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('host-mismatch');
+    const githubOps = require('../githubOps.cjs');
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        remoteRepo: () => 'o/r',
+        remoteIdentity: (name) => (name === 'origin' ? 'github.com/o/r' : 'ghes.example.com/o/r'),
+      },
+    };
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      remote: 'release',
+      deps,
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /same repository host/);
   });
 
   it('marks a SemVer pre-release as a GitHub pre-release', async () => {

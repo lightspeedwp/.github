@@ -1098,6 +1098,23 @@ async function releasePhase2(options = {}) {
         );
       }
     }
+    // With GH_REPO unset the CLI resolves origin, and the gh helpers bind their
+    // API calls to origin's host: a release remote on another host would push
+    // the tag to one repository while gh reads another.
+    if (gitRepo && !process.env.GH_REPO && typeof gh.remoteIdentity === 'function') {
+      const identityParts = (identity) => (identity ? identity.split('/') : []);
+      const gitIdentity = gh.remoteIdentity(remote, repoRoot);
+      const originIdentity = gh.remoteIdentity('origin', repoRoot);
+      const gitHost = identityParts(gitIdentity).length === 3 ? identityParts(gitIdentity)[0] : '';
+      const originHost =
+        identityParts(originIdentity).length === 3 ? identityParts(originIdentity)[0] : '';
+      if (gitHost && originHost && gitHost.toLowerCase() !== originHost.toLowerCase()) {
+        throw new Error(
+          `The '${remote}' remote is ${gitIdentity} but the GitHub CLI resolves ` +
+            `${originIdentity}; use the same repository host for git and gh.`
+        );
+      }
+    }
 
     // Only PRs whose head is the configured integration repository are used.
     // When the remote identity is unknown (e.g. a local path remote), the
@@ -1440,12 +1457,20 @@ async function releasePhase2(options = {}) {
         recoveredCiGreen &&
         (!phase1Merge || isAncestor(git, phase1Merge, parents[1], repoRoot));
       if (valid) {
-        promotionRecovered = true;
-        promotionRevision = parents[1];
-        promotionBase = parents[0];
-        // Only this exact head explains production drift.
         if (candidate === productionHead) {
+          promotionRecovered = true;
+          promotionRevision = parents[1];
+          promotionBase = parents[0];
+          // Only this exact head explains production drift.
           promotionHead = candidate;
+        } else {
+          // A production commit landed after this promotion (for example a
+          // hotfix synced back into integration): the existing tag must be
+          // reconciled manually rather than published for an older merge.
+          promotionInvalid =
+            `The production PR #${productionPr.number} merged as ${candidate}, but ` +
+            `${productionBranch} has advanced to ${productionHead}; reconcile the existing ` +
+            'tag with the production drift manually.';
         }
       } else {
         promotionInvalid =
