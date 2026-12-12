@@ -795,6 +795,47 @@ describe('absolutiseLinks', () => {
     );
   });
 
+  it('does not take a reference definition for a Setext title', () => {
+    const base = [
+      '# Changelog',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing.',
+      '',
+      '[g]: docs/GUIDE.md',
+      '---',
+      '',
+      '- After the break.',
+      '',
+    ].join('\n');
+    // A definition line followed by --- is not a heading: the section continues.
+    const section = notes.extractChangelogSection(base, '1.1.0');
+    assert.match(section, /After the break/);
+    // A real level-2 Setext heading still ends it.
+    const heading = base.replace('[g]: docs/GUIDE.md', 'Contributors');
+    assert.doesNotMatch(notes.extractChangelogSection(heading, '1.1.0'), /After the break/);
+  });
+
+  it('replaces a duplicate definition literally', () => {
+    // A colon inside the label and a $ in the destination are data, not patterns.
+    const text = [
+      '# Changelog',
+      '',
+      '[a:b]: https://example.com/global?price=$1',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][a:b]).',
+      '',
+      '[a:b]: https://example.com/section',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.match(section, /\[a:b\]:\s*https:\/\/example\.com\/global\?price=\$1/);
+    assert.doesNotMatch(section, /example\.com\/section/);
+  });
+
   it('does not copy a definition the section already carries', () => {
     const text = [
       '# Changelog',
@@ -811,6 +852,23 @@ describe('absolutiseLinks', () => {
     ].join('\n');
     const section = notes.extractChangelogSection(text, '1.1.0');
     assert.equal(section.match(/\[d\]:/g).length, 1);
+    // The full changelog's FIRST definition is what Markdown resolves there, so a
+    // later duplicate in the section is replaced by it.
+    const reversed = [
+      '# Changelog',
+      '',
+      '[d]: https://example.com/global',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Thing ([docs][d]).',
+      '',
+      '[d]: https://example.com/section',
+      '',
+    ].join('\n');
+    const second = notes.extractChangelogSection(reversed, '1.1.0');
+    assert.match(second, /\[d\]: https:\/\/example\.com\/global/);
+    assert.doesNotMatch(second, /example\.com\/section/);
   });
 
   it('keeps angle-delimited absolute links and pins relative ones', () => {

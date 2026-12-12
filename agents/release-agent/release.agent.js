@@ -487,6 +487,18 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
         entry.at === expected[index].at
     );
   if (!replayed) return null;
+  // Every commit must be readable before the patch comparison means anything: a
+  // missing object is unavailable evidence, not a mismatch.
+  const available = (oids) => oids.every((oid) => hasCommit(git, oid, repoRoot));
+  if (
+    !available(chain.map((entry) => entry.oid)) ||
+    !available(expected.map((commit) => commit.oid))
+  ) {
+    throw new Error(
+      'Cannot verify whether the PR was rebase-merged: its original commits could not be ' +
+        'read locally (fetch the PR head and retry).'
+    );
+  }
   // Metadata alone can be imitated by an edited squash message, so compare the
   // replayed patches with the PR's own too. A rebase changes the parent, the blob
   // hashes and the hunk line numbers; the patch text itself is what survives.
@@ -638,8 +650,9 @@ function readPhase1Commits(gh, pr, prNumber, repoRoot) {
   try {
     if (typeof gh.getPullRequestCommits === 'function') {
       const commits = gh.getPullRequestCommits(prNumber, { cwd: repoRoot });
-      // The REST list caps at 250 commits: a full list may be truncated.
-      return Array.isArray(commits) && commits.length < 250 ? commits : null;
+      // The REST list caps at 250 commits: a full list may be truncated, and an
+      // empty one is not evidence of a commit-less PR - it is no evidence at all.
+      return Array.isArray(commits) && commits.length > 0 && commits.length < 250 ? commits : null;
     }
   } catch (error) {
     throw new Error(`Could not read the commits of Phase 1 PR #${prNumber}: ${error.message}`, {
@@ -1534,8 +1547,7 @@ async function releasePhase2(options = {}) {
     if (!dryRun && preflightRelease && preflightRelease.isDraft && !publishDraft) {
       throw new Error(
         `Release ${result.tag} exists as a draft, not a published release; ` +
-          `publish it with 'gh release edit ${result.tag} --draft=false' or pass ` +
-          'publishDraft: true.'
+          're-run Phase 2 with publishDraft: true to publish it.'
       );
     }
 
@@ -1720,7 +1732,22 @@ async function releasePhase2(options = {}) {
     // The tag targets the confirmed PR merge commit, not a later production head.
     git.fetchBranch(productionBranch, remote, repoRoot);
     const productionSha = git.revParse(`refs/remotes/${remote}/${productionBranch}`, repoRoot);
-    if (!mergedThisRun && productionHead && productionSha !== productionHead) {
+    const productionPrMerged =
+      productionPr &&
+      (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
+        Boolean(productionPr.mergedAt));
+    const confirmedMerge =
+      productionPrMerged && productionPr.mergeCommit && productionPr.mergeCommit.oid
+        ? productionPr.mergeCommit.oid
+        : null;
+    // A merge during this run is expected to move production exactly to the
+    // confirmed merge commit. Drift beyond it must still be detected rather
+    // than exempted by mergedThisRun.
+    if (
+      productionHead &&
+      productionSha !== productionHead &&
+      !(mergedThisRun && confirmedMerge && productionSha === confirmedMerge)
+    ) {
       // Unrelated production commits landed after the drift exemption.
       throw new Error(
         `${productionBranch} moved from ${productionHead} to ${productionSha} after validation; ` +
@@ -1729,16 +1756,7 @@ async function releasePhase2(options = {}) {
     }
     // In a dry run the future merge commit does not exist yet.
     const promotionPending = dryRun && !productionMerged && commitsToPromote > 0;
-    const productionPrMerged =
-      productionPr &&
-      (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
-        Boolean(productionPr.mergedAt));
-    const mergeSha =
-      productionPrMerged && productionPr.mergeCommit && productionPr.mergeCommit.oid
-        ? productionPr.mergeCommit.oid
-        : productionPr || promotionPending
-          ? null
-          : productionSha;
+    const mergeSha = confirmedMerge || (productionPr || promotionPending ? null : productionSha);
     if (!mergeSha && !dryRun) {
       throw new Error(
         `Production PR #${productionPr && productionPr.number} has no merge commit; refusing to tag ${productionBranch}'s tip.`
@@ -2023,8 +2041,8 @@ async function releasePhase2(options = {}) {
           'pending',
           publishDraft
             ? `Would publish draft release ${result.tag.name}`
-            : `Draft release ${result.tag.name} exists; publication requires publishDraft: true ` +
-                `or 'gh release edit ${result.tag.name} --draft=false'`
+            : `Draft release ${result.tag.name} exists; re-run Phase 2 with publishDraft: true ` +
+                'to publish it'
         );
       } else if (publishDraft) {
         // The tag step ran first, but never un-draft a release onto an
@@ -2088,8 +2106,7 @@ async function releasePhase2(options = {}) {
       } else {
         throw new Error(
           `Release ${result.tag.name} exists as a draft, not a published release; ` +
-            `publish it with 'gh release edit ${result.tag.name} --draft=false' or pass ` +
-            'publishDraft: true.'
+            're-run Phase 2 with publishDraft: true to publish it.'
         );
       }
     } else if (noPromotionPath) {

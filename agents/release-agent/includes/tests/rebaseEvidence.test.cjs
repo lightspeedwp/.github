@@ -3,7 +3,7 @@
  * because the property under test is exactly how git rewrites commits.
  * Related: agents/release-agent/release.agent.js
  */
-const { describe, it } = require('node:test');
+const { describe, it, beforeEach, afterEach } = require('node:test');
 const { strict: assert } = require('node:assert');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -13,14 +13,43 @@ const path = require('node:path');
 const gitOps = require('../gitOps.cjs');
 const release = require('../../release.agent.js');
 
+// Command-scope overrides (GIT_CONFIG_COUNT/KEY_*/VALUE_*, GIT_CONFIG_PARAMETERS) apply to
+// every git call, including the verifier's, which inherits process.env: clear them for the
+// whole test and put the environment back afterwards (afterEach, so a failing fixture setup
+// cannot leak it). Global and system config stay isolated.
+function isolateGitConfig() {
+  const saved = {};
+  for (const key of Object.keys(process.env)) {
+    if (
+      key === 'GIT_CONFIG' ||
+      key === 'GIT_CONFIG_GLOBAL' ||
+      key === 'GIT_CONFIG_SYSTEM' ||
+      key === 'GIT_CONFIG_NOSYSTEM' ||
+      key === 'GIT_CONFIG_PARAMETERS' ||
+      key === 'GIT_CONFIG_COUNT' ||
+      key.startsWith('GIT_CONFIG_KEY_') ||
+      key.startsWith('GIT_CONFIG_VALUE_')
+    ) {
+      saved[key] = process.env[key];
+      delete process.env[key];
+    }
+  }
+  process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+  process.env.GIT_CONFIG_SYSTEM = '/dev/null';
+  return () => {
+    delete process.env.GIT_CONFIG_GLOBAL;
+    delete process.env.GIT_CONFIG_SYSTEM;
+    Object.assign(process.env, saved);
+  };
+}
+
 function makeRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rebase-evidence-'));
-  const env = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
   const git = (args, extra = {}) =>
     execFileSync('git', args, {
       cwd: dir,
       encoding: 'utf8',
-      env: { ...process.env, ...env, ...extra },
+      env: { ...process.env, ...extra },
     }).trim();
   git(['init', '-q', '-b', 'main']);
   git(['config', 'user.email', 'pr@example.com']);
@@ -80,6 +109,12 @@ function makeRepo() {
 }
 
 describe('rebasedBaseRevision', () => {
+  let restoreEnv;
+  beforeEach(() => {
+    restoreEnv = isolateGitConfig();
+  });
+  afterEach(() => restoreEnv());
+
   it('finds the base through a rebase whose context lines moved', () => {
     const { dir, commits, movedBase, tip } = makeRepo();
     try {

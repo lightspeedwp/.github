@@ -399,6 +399,8 @@ function extractChangelogSection(changelog, version) {
       Boolean(line.trim()) &&
       indentOf(line) < 4 &&
       !/^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s)/.test(line) &&
+      // A reference definition is not a paragraph title (`[g]: docs/GUIDE.md` + `---`).
+      !/^ {0,3}\[[^\]]+\]:/.test(line) &&
       // A thematic break is not a paragraph, so it cannot be a Setext title.
       !/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) &&
       next &&
@@ -439,18 +441,46 @@ function withReferenceDefinitions(section, changelog) {
   const definitions = referenceDefinitions(changelog);
   if (!definitions.size) return section;
   const used = referenceLabels(section);
-  // A label the section already defines needs no copy: appending one would
-  // duplicate the definition (and the first one wins in Markdown anyway). A
-  // definition with no destination (`[d]:` or `[d]: <>`) does not count.
-  const own = new Set(
-    [...referenceDefinitions(section)]
-      .filter(([, entry]) => !/^\[[^\]]+\]:\s*(<>)?\s*$/.test(entry))
-      .map(([label]) => label)
-  );
-  const needed = [...used]
-    .filter((label) => definitions.has(label) && !own.has(label))
-    .map((label) => definitions.get(label));
-  return needed.length ? `${section}\n\n${needed.join('\n')}` : section;
+  // A label the section already defines is handled below: it is either the first
+  // definition (leave it) or a later duplicate (publish the first one instead).
+  const own = referenceDefinitions(section);
+  const usable = ([, entry]) => !/^\[[^\]]+\]:\s*$/.test(entry);
+  const ownLabels = new Set([...own].filter(usable).map(([label]) => label));
+  const needed = [];
+  let body = section;
+  for (const label of used) {
+    const first = definitions.get(label);
+    if (!first) continue;
+    if (!ownLabels.has(label)) {
+      needed.push(first);
+      continue;
+    }
+    const mine = own.get(label);
+    if (mine === first) continue; // the section's own definition is the first one: leave it
+    // The section repeats a label the full changelog already defined earlier with
+    // another destination. Markdown resolves to the first, so publish that one.
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Find the first non-fenced, non-code definition line for the label.
+    const localLine = scanBlocks(body).lines.find(
+      ({ line: l, fenced, code }) =>
+        !fenced && !code && new RegExp(`^ {0,3}\\[${escaped}\\]:`, 'i').test(l)
+    );
+    if (!localLine) {
+      needed.push(first);
+      continue;
+    }
+    // Literal-safe: the destination is data, never a replacement pattern.
+    const dest = first.replace(/^\[[^\]]*\]:\s*/, '');
+    const line = new RegExp(`^${localLine.line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm');
+    const replaced = body.replace(line, (match) => {
+      const head = match.slice(0, match.indexOf(']') + 2); // "[label]:"
+      const rest = match.slice(head.length).replace(/^([ \t]*)\S+/, (whole, space) => space + dest);
+      return head + rest;
+    });
+    if (replaced === body) needed.push(first);
+    else body = replaced;
+  }
+  return needed.length ? `${body}\n\n${needed.join('\n')}` : body;
 }
 
 /**
@@ -867,7 +897,10 @@ function shorten(line, max, hardMax = max) {
   const limit = Math.min(max, hardMax);
   if (limit <= 0) return '';
   if (line.length <= limit) return line;
-  return `${cutMarkdown(line, limit - 1, hardMax).trimEnd()}…`;
+  const cut = cutMarkdown(line, limit - 1, hardMax).trimEnd();
+  // A preserved complete link can use the whole hard budget: an ellipsis then
+  // would exceed it. Keep it only when there is room.
+  return cut.length + 1 > hardMax ? cut : `${cut}…`;
 }
 
 /**

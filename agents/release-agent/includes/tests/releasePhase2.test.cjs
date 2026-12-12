@@ -448,10 +448,32 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'develop'], root);
     const inherited = git(['rev-parse', 'develop'], root);
 
-    await withEnv({ GH_PHASE1_MERGE: inherited }, async () => {
+    await withEnv(
+      {
+        GH_PHASE1_MERGE: inherited,
+        GH_PR_COMMITS_JSON: JSON.stringify([{ oid: 'ccc', messageHeadline: 'docs: later' }]),
+      },
+      async () => {
+        const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+        assert.equal(result.status, 'failed');
+        assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
+      }
+    );
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('treats an empty REST commit list as unavailable evidence', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('empty-commit-list');
+    fs.appendFileSync(path.join(root, 'README.md'), 'later\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: later'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const inherited = git(['rev-parse', 'develop'], root);
+    await withEnv({ GH_PHASE1_MERGE: inherited, GH_PR_COMMITS_JSON: '[]' }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'failed');
-      assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
+      assert.match(result.message, /complete commit list is unavailable/);
     });
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
@@ -584,11 +606,17 @@ describe('releasePhase2', () => {
       mergeCommit: { oid: merged },
       commits: [{ oid: 'ccc', messageHeadline: 'docs: fix a typo' }],
     });
-    await withEnv({ GH_PR_10_JSON: pr }, async () => {
-      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
-      assert.equal(result.status, 'failed');
-      assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
-    });
+    await withEnv(
+      {
+        GH_PR_10_JSON: pr,
+        GH_PR_COMMITS_JSON: JSON.stringify([{ oid: 'ccc', messageHeadline: 'docs: fix a typo' }]),
+      },
+      async () => {
+        const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+        assert.equal(result.status, 'failed');
+        assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
+      }
+    );
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
@@ -1552,7 +1580,7 @@ describe('releasePhase2', () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'failed');
       assert.match(result.message, /exists as a draft/);
-      assert.match(result.message, /--draft=false/);
+      assert.match(result.message, /publishDraft: true/);
     });
   });
 
