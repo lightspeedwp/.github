@@ -242,6 +242,36 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /Boundary/);
   });
 
+  it('does not keep a definition only a code span mentions', () => {
+    const body = [
+      '## v2.0.0',
+      '',
+      '- Use `[guide]` literally.',
+      '',
+      '[guide]: https://example.com/guide',
+    ].join('\n');
+    const out = notes.condenseReleaseNotes(body, {
+      maxLength: notes.GITHUB_RELEASE_BODY_LIMIT,
+    });
+    // The code span is not a reference, so the definition is not needed.
+    assert.doesNotMatch(out, /\[guide\]:/);
+  });
+
+  it('matches reference labels with collapsed whitespace', () => {
+    const changelog = [
+      '# Changelog',
+      '',
+      '[Upgrade Guide]: docs/UPGRADE.md',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Read [it][Upgrade  Guide].',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // CommonMark matches the use with the definition despite the double space.
+    assert.match(section, /\[Upgrade Guide\]: docs\/UPGRADE\.md/);
+  });
+
   it('keeps reference definitions that sit below the next release heading', () => {
     const changelog = [
       '# Changelog',
@@ -496,6 +526,17 @@ describe('extractChangelogSection', () => {
     const out = notes.absolutiseLinks(markdown, linkOptions);
     // The marker's tab puts the item content at column 4: the fence covers the
     // example, and the link after it is still rewritten.
+    assert.match(out, /\[guide\]\(docs\/GUIDE\.md\)/);
+    assert.match(out, /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/AFTER\.md/);
+  });
+
+  it('reads a fence after a tab-indented nested marker', () => {
+    const markdown =
+      '- Parent\n\t- ~~~md\n\t  [guide](docs/GUIDE.md)\n\t  ~~~\n\n[after](docs/AFTER.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    const out = notes.absolutiseLinks(markdown, linkOptions);
+    // The tab straddles the parent's content column: the marker's content is
+    // located by character index, so the fence opens and the example stays literal.
     assert.match(out, /\[guide\]\(docs\/GUIDE\.md\)/);
     assert.match(out, /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/AFTER\.md/);
   });

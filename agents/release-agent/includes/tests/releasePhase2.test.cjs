@@ -49,6 +49,7 @@ const STUB_ENV = [
   'GH_RELEASE_EXISTS',
   'GH_RELEASE_DRAFT',
   'GH_RELEASE_DRAFT_READS',
+  'GH_RELEASES_JSON',
   'GH_LATEST_RELEASE',
   'GH_CHECK_RUNS_JSON',
   'GH_STATUS_JSON',
@@ -204,6 +205,8 @@ case "$1 $2" in
       */protection) echo '{"allow_deletions":{"enabled":'"\${GH_PROTECTION_ALLOW_DELETIONS:-false}"'}}' ;;
       *) if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
     esac ;;
+  "api repos/x/y/releases" | "api repos/{owner}/{repo}/releases")
+    printf '%s\n' "\${GH_RELEASES_JSON:-[]}" ;;
   "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
     case "$*" in
       *check-runs*) if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;

@@ -203,6 +203,19 @@ function originParts(cwd) {
 }
 
 /**
+ * Canonical GitHub host: ssh.github.com is the SSH endpoint for github.com,
+ * and a port never changes the repository identity.
+ * @param {string} host
+ * @returns {string}
+ */
+function canonicalHost(host) {
+  const lower = String(host || '')
+    .toLowerCase()
+    .replace(/:\d+$/, '');
+  return lower === 'ssh.github.com' ? 'github.com' : lower;
+}
+
+/**
  * Parse a git remote URL into host, owner, repo and whether it is SSH.
  * One parser serves the remote identity, the PR head filter and the web host.
  * @param {string} url
@@ -457,7 +470,7 @@ function remoteRepo(remote = 'origin', cwd) {
       return parts
         ? {
             name: `${parts.owner}/${parts.repo}`,
-            identity: `${parts.host}/${parts.owner}/${parts.repo}`,
+            identity: `${canonicalHost(parts.host)}/${parts.owner}/${parts.repo}`,
           }
         : null;
     })
@@ -484,7 +497,8 @@ function remoteRepo(remote = 'origin', cwd) {
     // No fetch URL: keep the push-only behaviour.
   }
   const fetch = parseRemoteUrl(fetchUrl);
-  const identity = (parts) => `${parts.host}/${parts.owner}/${parts.repo}`.toLowerCase();
+  const identity = (parts) =>
+    `${canonicalHost(parts.host)}/${parts.owner}/${parts.repo}`.toLowerCase();
   if (
     fetch &&
     repos.length &&
@@ -518,7 +532,7 @@ function remoteIdentity(remote = 'origin', cwd) {
   const repo = remoteRepo(remote, cwd);
   if (!repo) return null;
   const parts = remoteParts(remote, cwd);
-  return parts ? `${parts.host}/${repo}` : repo;
+  return parts ? `${canonicalHost(parts.host)}/${repo}` : repo;
 }
 
 /**
@@ -642,12 +656,12 @@ function getBranchMergeSafety(branch, options = {}) {
       );
       allowsDeletion = Boolean(protection.allow_deletions && protection.allow_deletions.enabled);
     } catch (error) {
-      // An unprotected branch has no protection; anything else is unknown and
-      // must stop the merge rather than assume the branch is safe.
+      // A 404 only says classic protection is absent (or unreadable): it does
+      // not prove that a ruleset blocks deletion. Unknown fails closed below.
       if (!/not protected|not found|404/i.test(error.message)) {
         throw error;
       }
-      allowsDeletion = false;
+      allowsDeletion = null;
     }
   }
   return {
@@ -781,13 +795,22 @@ function getRelease(tag, options = {}) {
   }
   let listed;
   try {
-    listed = JSON.parse(
+    // Every page of the REST list: `gh release list` is capped at one page and
+    // could report an old draft as absent, which callers read as "no release".
+    listed = parseJsonPages(
       executeGhSafe(
-        // gh release list has no url field.
-        ['release', 'list', '--json', 'tagName,name,isDraft,isPrerelease', '--limit', '100'],
+        withHost(['api', 'repos/{owner}/{repo}/releases', '--paginate'], options.cwd),
         opts
-      ) || '[]'
-    );
+      ) || ''
+    )
+      .flat()
+      .map((release) => ({
+        tagName: release.tag_name,
+        name: release.name,
+        isDraft: release.draft,
+        isPrerelease: release.prerelease,
+        url: release.html_url,
+      }));
   } catch (error) {
     throw new Error(
       `Could not confirm whether release ${tag} exists: the release view reported it missing, ` +

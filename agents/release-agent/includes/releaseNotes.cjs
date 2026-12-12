@@ -604,7 +604,7 @@ function referenceDefinitions(text) {
       atBlockStart = /^ {0,3}#{1,6}(\s|$)/.test(line) || /^ {0,3}([-*_])( *\1){2,} *$/.test(line);
       continue;
     }
-    const label = match[1].toLowerCase();
+    const label = normaliseReferenceLabel(match[1]);
     let destination = match[2].trim();
     if (!destination) {
       // A wrapped definition puts the destination on the next line; it may even be
@@ -637,27 +637,44 @@ function referenceDefinitions(text) {
 }
 
 /**
- * Reference labels a Markdown text points at, scanned forward only.
+ * Normalise a Markdown reference label: case-folded with whitespace collapsed.
+ * CommonMark matches `[Read][Upgrade  Guide]` with `[Upgrade Guide]:`, while the
+ * emitted definition keeps its original spelling.
+ * @param {string} label
+ * @returns {string}
+ */
+function normaliseReferenceLabel(label) {
+  return String(label || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+/**
+ * Reference labels used by Markdown that renders as links or images.
+ * Literal text in code spans is not a reference.
  * @param {string} text
- * @returns {Set<string>} Lower-case labels
+ * @returns {Set<string>}
  */
 function referenceLabels(text) {
+  // Mask code spans first: `[guide]` inside one does not use a definition.
+  const { masked } = maskCodeSpans(text);
   const labels = new Set();
   let index = 0;
-  while ((index = text.indexOf('[', index)) !== -1) {
-    const close = text.indexOf(']', index + 1);
+  while ((index = masked.indexOf('[', index)) !== -1) {
+    const close = masked.indexOf(']', index + 1);
     if (close === -1) break;
-    const label = text.slice(index + 1, close);
+    const label = masked.slice(index + 1, close);
     let ref = label;
     let next = close + 1;
-    if (text[next] === '[') {
-      const refClose = text.indexOf(']', next + 1);
+    if (masked[next] === '[') {
+      const refClose = masked.indexOf(']', next + 1);
       if (refClose !== -1) {
-        ref = text.slice(next + 1, refClose) || label;
+        ref = masked.slice(next + 1, refClose) || label;
         next = refClose + 1;
       }
     }
-    labels.add(ref.toLowerCase());
+    labels.add(normaliseReferenceLabel(ref));
     index = next;
   }
   return labels;
@@ -798,7 +815,7 @@ function absolutiseLinks(markdown, options = {}) {
       // A shortcut image (![Diagram]) uses its own text as the label; an inline
       // image has a destination instead of a reference.
       if (match[2] === undefined && text[match.index + match[0].length] === '(') continue;
-      imageLabels.add((match[2] || match[1] || '').toLowerCase());
+      imageLabels.add(normaliseReferenceLabel(match[2] || match[1] || ''));
     }
   };
   for (const { line, fenced, code } of scanBlocks(String(markdown)).lines) {
@@ -827,7 +844,10 @@ function absolutiseLinks(markdown, options = {}) {
         // An angle-delimited destination keeps its delimiters, as inline links do.
         const angled = dest.startsWith('<') && dest.endsWith('>');
         const target = angled ? dest.slice(1, -1) : dest;
-        const url = rewrite(target, imageLabels.has(label.toLowerCase()) ? 'raw' : 'blob');
+        const url = rewrite(
+          target,
+          imageLabels.has(normaliseReferenceLabel(label)) ? 'raw' : 'blob'
+        );
         return `${prefix}${angled ? `<${url}>` : url}`;
       });
 
@@ -908,7 +928,7 @@ function absolutiseLinks(markdown, options = {}) {
     pending = null;
     const empty = line.match(/^( {0,3}\[([^\]]+)\]:[ \t]*)$/);
     if (empty) {
-      pending = empty[2].toLowerCase();
+      pending = normaliseReferenceLabel(empty[2]);
       out.push(line);
       continue;
     }
