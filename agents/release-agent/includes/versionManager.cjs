@@ -66,9 +66,10 @@ function readRawHeaderVersion(filePath, bytes) {
     const valueEnd = Buffer.byteLength(content.slice(0, end), 'utf8');
     const size = fs.statSync(filePath).size;
     let rest = buffer.subarray(valueEnd).toString('latin1');
-    // Trailing spaces can run past the scanned window: read on before deciding
+    // Trailing spaces can run past the scanned window, and so can a closing
+    // delimiter cut in half (`*` or `?` of `*/`/`?>`): read on before deciding
     // that the value is unterminated.
-    if (/^[ \t]*$/.test(rest) && valueEnd + rest.length < size) {
+    if (/^[ \t]*(?:[*?])?$/.test(rest) && valueEnd + rest.length < size) {
       rest = fs.readFileSync(filePath).subarray(valueEnd).toString('latin1');
     }
     const terminated = /^[ \t]*(?:[\r\n]|\*\/|\?>)/.test(rest);

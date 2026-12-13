@@ -381,7 +381,8 @@ function deleteRemoteTag(tagName, remote = 'origin', workDir = process.cwd()) {
  * @param {string} branch
  * @param {string} remote - Default: 'origin'
  * @param {string} workDir - Working directory for git operations
- * @returns {boolean}
+ * @returns {boolean} True when the push completed
+ * @throws {Error} When git refuses or fails the push (the git error is the message)
  */
 function push(branch, remote = 'origin', workDir = process.cwd()) {
   // Explicit source and destination, so a remote.push mapping cannot publish another

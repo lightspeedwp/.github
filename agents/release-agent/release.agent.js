@@ -452,6 +452,16 @@ function decidePhase2Readiness({
     if (head.missing.length) {
       errors.push(`Expected CI checks are missing on the ${label}: ${head.missing.join(', ')}.`);
     }
+    // Skipped and neutral checks count as passing, as they do for GitHub's own
+    // required checks - but a head where nothing actually ran is not green.
+    if (
+      source.length &&
+      !head.fail.length &&
+      !head.pending.length &&
+      !source.some(isSuccessfulCheck)
+    ) {
+      errors.push(`No CI check actually succeeded on the ${label}; cannot confirm it is green.`);
+    }
     // A name that only reported SKIPPED or NEUTRAL did not run: an explicitly
     // required check must succeed. Checks merely expected because the head
     // reported them keep the repository's own policy.
@@ -985,15 +995,15 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
   };
   const localTag = () => {
     try {
+      // The remote listing's SemVer order, not git's version sort: the latter
+      // can rank a prerelease above its stable release.
       return (
         git
-          .executeGit(
-            ['--no-replace-objects', 'tag', '--merged', ref, '--sort=-v:refname'],
-            repoRoot
-          )
+          .executeGit(['--no-replace-objects', 'tag', '--merged', ref], repoRoot)
           .split('\n')
           .map((tag) => tag.trim())
-          .find(versionLike) || ''
+          .filter(versionLike)
+          .sort((a, b) => compareSemVer(b, a))[0] || ''
       );
     } catch {
       return '';
@@ -1551,7 +1561,7 @@ async function releasePhase2(options = {}) {
         !recoveredChecks.fail.length &&
         !recoveredChecks.missing.length &&
         !recoveredNotSuccessful.length &&
-        recoveredChecks.pass.length > 0;
+        recoveredSource.some(isSuccessfulCheck);
       // A promotion merge adds nothing: the commit that would be tagged must carry
       // exactly the checked integration parent's tree. A conflict resolution or an
       // extra commit inside the merge changes it, and none of the checks above notice.
@@ -1912,8 +1922,12 @@ async function releasePhase2(options = {}) {
         const currentChecks = gh.getCommitChecks(integrationSha, { cwd: repoRoot });
         const currentSummary = summariseChecks(currentChecks, expectedChecks);
         const currentNotSuccessful = requiredChecksNotSuccessful(currentChecks, requiredChecks);
+        // Skipped and neutral checks count as passing, but a head where none
+        // actually succeeded is not green - the same rule as readiness.
+        const currentSucceeded = currentChecks.some(isSuccessfulCheck);
         if (
           !currentChecks.length ||
+          !currentSucceeded ||
           currentSummary.fail.length ||
           currentSummary.pending.length ||
           currentSummary.missing.length ||
@@ -1923,6 +1937,9 @@ async function releasePhase2(options = {}) {
             `CI on ${integrationBranch} (${integrationSha}) is no longer green: ` +
               `${
                 [
+                  ...(currentChecks.length && !currentSucceeded
+                    ? ['no check actually succeeded']
+                    : []),
                   ...currentSummary.missing.map((name) => `${name} (missing)`),
                   ...currentSummary.fail,
                   ...currentSummary.pending,
@@ -1998,7 +2015,8 @@ async function releasePhase2(options = {}) {
       );
     }
     // In a dry run the future merge commit does not exist yet.
-    const promotionPending = dryRun && !productionMerged && commitsToPromote > 0;
+    const promotionPending =
+      dryRun && !productionMerged && (commitsToPromote > 0 || willMergeProductionPr);
     const mergeSha = confirmedMerge || (productionPr || promotionPending ? null : productionSha);
     if (!mergeSha && !dryRun) {
       throw new Error(
@@ -2353,14 +2371,17 @@ async function releasePhase2(options = {}) {
         // The tag step ran first, but never un-draft a release onto an
         // unchecked target: the remote tag must be the commit this run
         // validated (mergeSha), not merely the tag's own recorded commit.
-        const verifiedTag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
-        if (!verifiedTag || !verifiedTag.annotated || verifiedTag.commit !== mergeSha) {
-          throw new Error(
-            `Release ${result.tag.name} is a draft but its remote tag is ` +
-              `${verifiedTag ? `${verifiedTag.annotated ? '' : 'lightweight at '}${verifiedTag.commit}` : 'missing'}, ` +
-              `not an annotated tag at ${mergeSha}; refusing to publish it.`
-          );
-        }
+        const assertPublishTag = () => {
+          const tag = git.remoteTagInfo(result.tag.name, remote, repoRoot);
+          if (!tag || !tag.annotated || tag.commit !== mergeSha) {
+            throw new Error(
+              `Release ${result.tag.name} is a draft but its remote tag is ` +
+                `${tag ? `${tag.annotated ? '' : 'lightweight at '}${tag.commit}` : 'missing'}, ` +
+                `not an annotated tag at ${mergeSha}; refusing to publish it.`
+            );
+          }
+        };
+        assertPublishTag();
         // Resolve Latest before the final draft read: that lookup is another
         // chance for the release to change.
         const latest = isOlderThanLatest() ? false : undefined;
@@ -2374,6 +2395,10 @@ async function releasePhase2(options = {}) {
               'published it); refusing to overwrite it.'
           );
         }
+        // The lookups above gave the tag another chance to move: repeat the
+        // check immediately before the irreversible publish. This narrows the
+        // window; it cannot close it (publish accepts no expected tag commit).
+        assertPublishTag();
         const published = gh.publishRelease(result.tag.name, {
           body: result.releaseNotes.body,
           prerelease,

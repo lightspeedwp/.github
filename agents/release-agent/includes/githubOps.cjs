@@ -123,7 +123,10 @@ function githubHost(cwd, remote = 'origin') {
  * @returns {string|null}
  */
 function apiHostname(cwd) {
-  return githubHost(cwd);
+  // With no host on the git remote the CLI still resolves a repository (its
+  // default, e.g. via `gh repo set-default`): follow the host it would use so
+  // REST calls, {owner}/{repo} placeholders and release links agree.
+  return githubHost(cwd) || ghDefaultHost(cwd);
 }
 
 /**
@@ -666,6 +669,22 @@ function remoteRepo(remote = 'origin', cwd) {
         'use one mirror for both so the release is validated where it is published.'
     );
   }
+  // Beside a local mirror, every other push destination must be an identified
+  // repository (the supported mirror flow): an unidentifiable one still
+  // receives the tag from git, unvalidated.
+  if (fetchLocal) {
+    const unverified = urls.filter(
+      (url, index) => pushLocal[index] !== fetchLocal && !parseRemoteUrl(url)
+    );
+    if (unverified.length) {
+      throw new Error(
+        `The '${remote}' remote fetches from the local mirror ${fetchLocal} but has ` +
+          `${unverified.length} push destination${unverified.length === 1 ? '' : 's'} that ` +
+          'cannot be identified; use one mirror or one GitHub repository so the release is ' +
+          'validated where it is published.'
+      );
+    }
+  }
   return repos[0] ? repos[0].name : null;
 }
 
@@ -835,7 +854,10 @@ function getBranchMergeSafety(branch, options = {}) {
   // Protection alone does not block deletion: it has its own allow_deletions
   // setting. Read it so the gate knows whether the branch can really survive.
   let allowsDeletion = null;
-  if (protectedBranch) {
+  // The caller only consults this when automatic deletion is enabled, so the
+  // admin-only protection read is skipped otherwise (a token without
+  // Administration: read must not fail a merge it cannot affect).
+  if (protectedBranch && repo.delete_branch_on_merge) {
     try {
       const protection = JSON.parse(
         executeGhSafe(

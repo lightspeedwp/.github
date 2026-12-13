@@ -294,6 +294,46 @@ describe('remoteParts', () => {
     }
   });
 
+  it('refuses an unidentifiable push destination beside a local mirror', () => {
+    const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-paths-'));
+    try {
+      const shared = path.join(mirrors, 'shared.git');
+      execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', shared], {
+        env: process.env,
+      });
+      execFileSync('git', ['-C', dir, 'remote', 'set-url', '--push', 'origin', shared], {
+        env: process.env,
+      });
+      execFileSync(
+        'git',
+        [
+          '-C',
+          dir,
+          'remote',
+          'set-url',
+          '--add',
+          '--push',
+          'origin',
+          'ssh://git@backup.example.com/srv/mirrors/release.git',
+        ],
+        { env: process.env }
+      );
+      // git pushes to every destination: the second one would get the tag
+      // without being validated, so it is refused.
+      assert.throws(() => gh.remoteRepo('origin', dir), /cannot be identified/);
+    } finally {
+      fs.rmSync(mirrors, { recursive: true, force: true });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
   it('accepts the same local mirror for fetch and push', () => {
     const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-paths-'));
     try {

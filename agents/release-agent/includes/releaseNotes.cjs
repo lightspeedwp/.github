@@ -165,10 +165,14 @@ function stripHtmlComments(text) {
   // The same block context as extraction: a list-item fence ends with its item.
   // The comment state comes from scanBlocks, so fence and comment state cannot
   // disagree.
+  // Whether the comment currently open was opened at a line start.
+  let openCommentIsBlock = false;
   for (const { line, fenced, code, comment, html } of scanBlocks(text).lines) {
     let inComment = comment;
-    // Whether this line starts inside a block comment opened on an earlier line.
-    const blockComment = inComment;
+    // Whether the open comment began as an HTML block (at a line start): only
+    // such a comment ends WITH its closing line (CommonMark). An inline comment
+    // leaves the rest of the closing line as Markdown.
+    let blockComment = inComment && openCommentIsBlock;
     // Indented code and fenced blocks are literal: a comment marker in them is
     // not a comment. The scanner already knows whether this line is code - use
     // its answer rather than a second, absolute-indentation heuristic. An open
@@ -189,6 +193,7 @@ function stripHtmlComments(text) {
           break;
         }
         inComment = false;
+        openCommentIsBlock = false;
         cursor = end + 3;
         // A block comment ends WITH the line carrying `-->`: that whole line is
         // part of the block (CommonMark), so its trailing text is not Markdown.
@@ -237,6 +242,9 @@ function stripHtmlComments(text) {
         } else {
           visible += line.slice(cursor, nextComment);
           inComment = true;
+          openCommentIsBlock = /^ {0,3}<!--/.test(line);
+          // The rest of this line belongs to the block even if it closes here.
+          blockComment = openCommentIsBlock;
           cursor = nextComment + 4;
           nextComment = line.indexOf('<!--', cursor);
           if (nextTick !== -1 && nextTick < cursor) {
@@ -407,8 +415,13 @@ function scanBlocks(text) {
       // can still belong to it.
       // Judge the line relative to the fence's own container, as the opener
       // did: a quoted fence in a list item closes only when the quote ends.
+      const quoteMarker = fence.quoted
+        ? dedentColumns(line, fence.container || 0).match(/^ {0,3}(?:>[ \t]?)+/)
+        : null;
       const quoteEnded =
-        fence.quoted && !blank && !/^ {0,3}>/.test(dedentColumns(line, fence.container || 0));
+        fence.quoted &&
+        !blank &&
+        (!quoteMarker || (quoteMarker[0].match(/>/g) || []).length < fence.quoteDepth);
       if (!blank && (leading < fence.container || quoteEnded)) {
         // The enclosing list item or block quote ended: so did its fence.
         fence = null;
@@ -493,6 +506,9 @@ function scanBlocks(text) {
         html: true,
       });
       htmlBlock = '';
+      // Its own container, like a type-1 block: a stale item indent from an
+      // earlier block must not end this one early.
+      htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
       continue;
     }
     let itemContentStart = null;
@@ -564,10 +580,12 @@ function scanBlocks(text) {
     const quotedFence = /^ {0,3}>/.test(fenceLine);
     // The actual quote prefix, so a fence two quotes deep closes inside both.
     const quotePrefix = quotedFence ? fenceLine.match(/^ {0,3}(?:>[ \t]?)+/)[0] : '';
+    // Its depth: a line quoted less deeply has left the fence's quote.
+    const quoteDepth = quotedFence ? (quotePrefix.match(/>/g) || []).length : 0;
     const opener =
       inComment || code ? null : nextFence(null, quotedFence ? unquote(fenceLine) : fenceLine);
     if (opener) {
-      fence = { ...opener, container, quoted: quotedFence, quotePrefix };
+      fence = { ...opener, container, quoted: quotedFence, quotePrefix, quoteDepth };
       paragraph = false;
       scanned.push({ line, fenced: true, nested: false, comment, lazy: false, item: false });
       continue;
@@ -1408,11 +1426,14 @@ function condenseReleaseNotes(body, options = {}) {
   // A real inline link with an unescaped label: `\[full](url)` renders as text,
   // and `![img](url)` is an image, not a link readers can follow.
   const linkPattern = new RegExp(
-    `(?<![\\\\!])\\[[^\\]]*\\]\\(\\s*${escapedUrl}(?:\\s+["'][^)]*)?\\)`
+    `(?<![\\\\!])\\[[^\\]]*\\]\\(\\s*(?:<${escapedUrl}>|${escapedUrl})(?:\\s+["'][^)]*)?\\)`
   );
+  // An autolink is a bare <url>: strip inline links and images first, so an
+  // angle-delimited destination (`[x](<url>)`, `![x]( <url>)`) is not one.
+  const withoutLinks = withoutCode.replace(/!?\[(?:[^[\]]|\[[^\]]*\])*\]\([^)]*\)/g, '');
   const linksChangelog =
     Boolean(fullChangelogUrl) &&
-    (linkPattern.test(withoutCode) || withoutCode.includes(`<${fullChangelogUrl}>`));
+    (linkPattern.test(withoutCode) || withoutLinks.includes(`<${fullChangelogUrl}>`));
   const footer = footerLine && !linksChangelog ? footerLine : '';
   const finalTail = [compareLine, footer, ...keptDefinitions].filter(Boolean).join('\n\n');
   const finalSeparator = finalTail ? '\n\n' : '';

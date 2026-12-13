@@ -52,6 +52,7 @@ const STUB_ENV = [
   'GH_RELEASE_DRAFT_READS',
   'GH_RELEASES_JSON',
   'GH_REPO_URL',
+  'GH_HOST',
   'GH_LATEST_RELEASE',
   'GH_CHECK_RUNS_JSON',
   'GH_STATUS_JSON',
@@ -363,7 +364,7 @@ describe('releasePhase2', () => {
     assert.match(log, new RegExp(`--match-head-commit ${expectedIntegration}`));
     assert.doesNotMatch(log, /--delete-branch/);
     assert.match(log, /release create v1\.1\.0 /);
-    assert.match(log, /--verify-tag/);
+    assert.match(log, /--verify-tag(?:\s|$)/);
     // A normal release is public and its URL reaches the result.
     assert.doesNotMatch(log, /--draft/);
     assert.equal(result.release.url, 'https://github.com/x/y/releases/tag/v1.1.0');
@@ -1483,6 +1484,17 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
+  it('uses the CLI default host for REST calls when the remote has none', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('cli-default-host');
+    // origin is a local path: the CLI resolves the repository and host itself.
+    await withEnv({ GH_REPO_URL: 'https://ghes.example.com/x/y' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.match(ghCalls(), /--hostname ghes\.example\.com/);
+    });
+  });
+
   it('reads the PR number from a GitHub Enterprise URL', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('ghes-pr-url');
@@ -2084,15 +2096,33 @@ describe('releasePhase2', () => {
     const githubOps = require('../githubOps.cjs');
     // The request path contains the branch name: maintenance/404 must not turn
     // an HTTP 403 into "unprotected".
-    await withEnv({ GH_PROTECTION_ERROR: '(HTTP 403)' }, async () => {
-      assert.throws(() => githubOps.getBranchMergeSafety('maintenance/404', { cwd: root }), /403/);
-      assert.throws(() => githubOps.getMergeQueueMethod('maintenance/404', { cwd: root }), /403/);
-    });
+    await withEnv(
+      { GH_PROTECTION_ERROR: '(HTTP 403)', GH_DELETE_BRANCH_ON_MERGE: '1' },
+      async () => {
+        assert.throws(
+          () => githubOps.getBranchMergeSafety('maintenance/404', { cwd: root }),
+          /403/
+        );
+        assert.throws(() => githubOps.getMergeQueueMethod('maintenance/404', { cwd: root }), /403/);
+      }
+    );
     // A real 404 still means no classic protection.
     await withEnv({ GH_PROTECTION_ERROR: '(HTTP 404)' }, async () => {
       const safety = githubOps.getBranchMergeSafety('maintenance/404', { cwd: root });
       assert.equal(safety.blocksDeletion, false);
       assert.equal(githubOps.getMergeQueueMethod('maintenance/404', { cwd: root }), '');
+    });
+  });
+
+  it('does not read deletion protection when automatic deletion is off', async () => {
+    const { root } = makeReleaseRepo('protection-skip');
+    const githubOps = require('../githubOps.cjs');
+    await withEnv({ GH_PROTECTION_ERROR: '(HTTP 403)' }, async () => {
+      // The caller does not use blocksDeletion when deletion is off, so the
+      // admin-only read is skipped and its error cannot fail the merge.
+      const safety = githubOps.getBranchMergeSafety('main', { cwd: root });
+      assert.equal(safety.deleteOnMerge, false);
+      assert.equal(safety.blocksDeletion, false);
     });
   });
 
@@ -2264,6 +2294,41 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
+  it('previews a no-op promotion PR instead of judging the tag against null', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('dry-noop-pr');
+    // Production already contains the integration, a PR is still open, and the
+    // release tag already exists on production: the preview must defer the tag
+    // decision to the merge, not refuse with "not at the release commit null".
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'release', 'main'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
+    const openPr = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'OPEN',
+        mergeCommit: null,
+        mergedAt: null,
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'x/y' },
+        headRepositoryOwner: { login: 'x' },
+      },
+    ]);
+    await withEnv({ GH_PULLS_OPEN: openPr }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        dryRun: true,
+      });
+      assert.equal(result.status, 'success', result.message);
+    });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
   it('refuses to report a draft release as published', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('draft-release');
@@ -2400,6 +2465,42 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(ghCalls(), /release edit/);
   });
 
+  it('refuses to publish a draft whose tag moved during the lookups', async () => {
+    resetGhLog();
+    const { root, bare } = makeReleaseRepo('draft-tag-moved');
+    const githubOps = require('../githubOps.cjs');
+    let reads = 0;
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        // The first tag check passes; while the draft is re-read the tag moves.
+        getRelease: (...args) => {
+          const release = githubOps.getRelease(...args);
+          if (++reads >= 3 && release) {
+            cp.execFileSync(
+              'git',
+              ['--git-dir', bare, 'tag', '-f', '-a', '-m', 'moved', 'v1.1.0', 'main^'],
+              { cwd: root }
+            );
+          }
+          return release;
+        },
+      },
+    };
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        publishDraft: true,
+        deps,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /refusing to publish it/);
+    });
+    assert.doesNotMatch(ghCalls(), /release edit/);
+  });
+
   it('publishes a draft release when asked', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('draft-publish');
@@ -2486,6 +2587,49 @@ describe('releasePhase2', () => {
     assert.equal(result.mergeCommit, null);
   });
 
+  it('refuses to merge when no check actually succeeded after readiness', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('premerge-skipped');
+    const githubOps = require('../githubOps.cjs');
+    let calls = 0;
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        // Readiness sees a success; every later read sees only a skipped check.
+        getCommitChecks: () =>
+          ++calls === 1
+            ? [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+            : [{ name: 'tests', status: 'COMPLETED', conclusion: 'SKIPPED' }],
+      },
+    };
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /no check actually succeeded/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('uses SemVer order for the local previous-tag fallback', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('local-tag-order');
+    // The fixture already tags v1.0.0 on production; git's version sort would
+    // rank this prerelease above it, but SemVer puts it below.
+    git(['tag', 'v1.0.0-rc.1', 'v1.0.0^{commit}'], root);
+    const gitOps = require('../gitOps.cjs');
+    const deps = {
+      gitOps: {
+        ...gitOps,
+        // The remote listing is unavailable: the local fallback decides.
+        executeGit: (args, ...rest) => {
+          if (args.includes('ls-remote')) throw new Error('offline');
+          return gitOps.executeGit(args, ...rest);
+        },
+      },
+    };
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.releaseNotes.body, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
+  });
+
   it('reports a real helper error in the workflow result', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('merge-fails');
@@ -2544,6 +2688,28 @@ describe('releasePhase2 decisions', () => {
       pendingHead.errors.join(' '),
       /CI is still running on the integration head: tests/
     );
+  });
+
+  it('refuses an integration head where no check actually succeeded', () => {
+    const skipped = agent.decidePhase2Readiness({
+      pr: MERGED_PR,
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      integrationChecks: [{ name: 'tests', status: 'COMPLETED', conclusion: 'SKIPPED' }],
+    });
+    assert.equal(skipped.ready, false);
+    assert.match(skipped.errors.join(' '), /No CI check actually succeeded/);
+    // One real success next to the skipped one is enough.
+    const mixed = agent.decidePhase2Readiness({
+      pr: MERGED_PR,
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      integrationChecks: [
+        { name: 'tests', status: 'COMPLETED', conclusion: 'SKIPPED' },
+        { name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' },
+      ],
+    });
+    assert.equal(mixed.ready, true, mixed.errors.join(' '));
   });
 
   it('requires configured checks but not pull-request-only ones', () => {

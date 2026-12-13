@@ -82,6 +82,22 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /Contributors/);
   });
 
+  it('keeps text after a multi-line inline comment', () => {
+    const changelog = ['## [1.0.0]', '', 'before <!-- hidden', 'hidden --> after'].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.0.0');
+    // The comment began mid-paragraph: its closing line is not an HTML block,
+    // so the trailing text is still Markdown.
+    assert.match(section, /after/);
+  });
+
+  it('drops text after a one-line block comment', () => {
+    const changelog = ['## [1.0.0]', '', '<!-- marker --> ## [0.9.0]', '', '- Old entry.'].join(
+      '\n'
+    );
+    // The whole line is an HTML block: the `##` after --> is not a heading.
+    assert.equal(notes.extractChangelogSection(changelog, '0.9.0'), null);
+  });
+
   it('does not read a top-level break after a blockquote as a Setext title', () => {
     const section = notes.extractChangelogSection(
       '## [1.0.0]\n\n> q\nlazy\n---\n\nafter\n',
@@ -143,6 +159,24 @@ describe('extractChangelogSection', () => {
     const section = notes.extractChangelogSection(changelog, '1.0.0');
     assert.ok(section);
     assert.match(section, /Old entry\./);
+  });
+
+  it('keeps a top-level blank-line HTML block open after a list item', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- item',
+      '  <pre>',
+      '  </pre>',
+      '',
+      '<div>',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    // The <div> is top-level: the example heading inside it is not a release
+    // heading, so no section is found for 1.0.0.
+    assert.equal(notes.extractChangelogSection(changelog, '1.0.0'), null);
   });
 
   it('keeps a heading nested under a content-less list item', () => {
@@ -684,6 +718,38 @@ describe('extractChangelogSection', () => {
     assert.match(out, new RegExp(`Full changelog: ${url}`));
   });
 
+  it('keeps the footer when the URL is an angle-delimited image destination', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- ![Diagram](<${url}>)`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    // The angle destination belongs to the image: it is not an autolink.
+    assert.match(out, new RegExp(`Full changelog: ${url}`));
+  });
+
+  it('omits the footer when an angle-delimited link points at the changelog', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- See [full](<${url}>).`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    assert.doesNotMatch(out, /Full changelog:/);
+  });
+
+  it('keeps the footer when the URL is a spaced angle image destination', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- ![Diagram]( <${url}>)`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    // Whitespace after `(` does not turn the image destination into an autolink.
+    assert.match(out, new RegExp(`Full changelog: ${url}`));
+  });
+
   it('omits the footer when a retained entry links the changelog', () => {
     const url = 'https://example.com/changelog';
     const out = notes.condenseReleaseNotes(`- See [full](${url}).`, {
@@ -692,6 +758,14 @@ describe('extractChangelogSection', () => {
       compareLink: '',
     });
     assert.doesNotMatch(out, /Full changelog:/);
+  });
+
+  it('ends a double-quoted fence when the quote becomes shallower', () => {
+    const markdown = '>> ~~~md\n>> sample\n> Read the [guide](docs/GUIDE.md)';
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    const out = notes.absolutiseLinks(markdown, linkOptions);
+    // The `>` line has left the inner quote, so it is prose, not fence content.
+    assert.match(out, /\[guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)/);
   });
 
   it('keeps links inside a quoted fence literal', () => {

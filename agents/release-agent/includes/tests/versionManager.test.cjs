@@ -147,6 +147,23 @@ describe('versionManager', () => {
       );
     });
 
+    it('reads back a version whose closing delimiter is cut by the header read', () => {
+      const dir = path.join(testDir, 'plugin-read-cut');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      const head = '<?php\n/*\n * Plugin Name: Cut\n * Description: ';
+      const tail = '\n * Version: 1.2.9';
+      const target = 8180;
+      const pad = 'x'.repeat(target - head.length - tail.length);
+      // 42 spaces put `*/` at 8222-8223, inside the 8224-byte read.
+      fs.writeFileSync(mainFile, head + pad + tail + ' '.repeat(42) + '*/');
+      // The bump makes the value one byte longer: the read then stops after `*`,
+      // and the reader must look ahead instead of reporting a missing version.
+      versionManager.writeVersionToPluginFile(mainFile, '1.2.10');
+      assert.equal(versionManager.readVersionFromPluginFile(mainFile), '1.2.10');
+    });
+
     it('accepts a closing delimiter wholly beyond the header window', () => {
       const dir = path.join(testDir, 'plugin-beyond');
       fs.rmSync(dir, { recursive: true, force: true });

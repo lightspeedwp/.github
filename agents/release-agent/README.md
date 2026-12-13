@@ -556,7 +556,7 @@ Git operations: branches, commits, tags, pushes.
 - `fetchBranch(branch, remote, workDir)` — Update the remote-tracking ref
 - `revParse(ref, workDir)` — Resolve a ref to a commit SHA
 - `remoteTagExists(tagName, remote, workDir)` — Check a tag on the remote
-- `push(branch, remote)` — Push to remote
+- `push(branch, remote)` — Push to remote; throws with the git error on failure
 - `getLatestTag()` — Get latest tag
 
 ### `githubOps.cjs`
