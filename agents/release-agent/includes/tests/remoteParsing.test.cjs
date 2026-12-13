@@ -247,6 +247,23 @@ describe('remoteParts', () => {
     }
   });
 
+  it('refuses a GitHub fetch with an unidentifiable push destination', () => {
+    try {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', '/tmp/local-only.git'],
+        { env: process.env }
+      );
+      // Merging production and pushing the tag to a local path while reading
+      // from GitHub would change one repository and validate another.
+      assert.throws(() => gh.remoteRepo('origin', dir), /no identifiable push destination/);
+    } finally {
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
   it('refuses an unidentifiable fetch URL when the push URL is known', () => {
     try {
       execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', '/tmp/local-only.git'], {

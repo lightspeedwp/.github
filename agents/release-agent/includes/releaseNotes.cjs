@@ -60,9 +60,11 @@ function closeOpenFence(text) {
   const { openFence } = scanBlocks(text);
   if (!openFence) return text;
   // Close at the fence's own container: a list-item fence closes inside the
-  // item instead of opening a new top-level fence. A top-level one stays bare.
+  // item instead of opening a new top-level fence. A quoted fence closes
+  // inside its quote, or the appended marker would open a new one.
   const indent = ' '.repeat(openFence.container || 0);
-  return `${text}\n${indent}${openFence.char.repeat(openFence.length)}`;
+  const quote = openFence.quoted ? '> ' : '';
+  return `${text}\n${indent}${quote}${openFence.char.repeat(openFence.length)}`;
 }
 
 /**
@@ -156,7 +158,7 @@ function stripHtmlComments(text) {
   // The same block context as extraction: a list-item fence ends with its item.
   // The comment state comes from scanBlocks, so fence and comment state cannot
   // disagree.
-  for (const { line, fenced, code, comment } of scanBlocks(text).lines) {
+  for (const { line, fenced, code, comment, html } of scanBlocks(text).lines) {
     let inComment = comment;
     // Whether this line starts inside a block comment opened on an earlier line.
     const blockComment = inComment;
@@ -164,7 +166,7 @@ function stripHtmlComments(text) {
     // not a comment. The scanner already knows whether this line is code - use
     // its answer rather than a second, absolute-indentation heuristic. An open
     // comment still wins over both.
-    if (!inComment && (fenced || code)) {
+    if (!inComment && (fenced || code || html)) {
       out.push(line);
       continue;
     }
@@ -355,12 +357,14 @@ function quoteStartsBlock(text) {
  * marker inside an HTML comment neither opens nor closes a fence. One state
  * serves extraction, repair, rewriting and condensation.
  * @param {string} text
- * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean, lazy: boolean, item: boolean}>, openFence: Object|null}}
+ * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean, lazy: boolean, item: boolean, html?: boolean}>, openFence: Object|null}}
  */
 function scanBlocks(text) {
   const scanned = [];
   const listIndents = [];
   let fence = null;
+  // The tag of an open raw HTML block (pre, script, style, textarea), or null.
+  let htmlBlock = null;
   let inComment = false;
   // The list-item container that opened the open comment, or null at top level.
   let commentContainer = null;
@@ -391,6 +395,42 @@ function scanBlocks(text) {
         });
         continue;
       }
+    }
+    // A raw HTML block (pre, script, style, textarea) is literal until its
+    // closing tag: a Markdown-looking line inside it is not a heading or a list.
+    if (htmlBlock) {
+      paragraph = false;
+      const closes = new RegExp(`</${htmlBlock}>`, 'i').test(line);
+      scanned.push({
+        line,
+        fenced: false,
+        nested: false,
+        comment: false,
+        code: false,
+        lazy: false,
+        item: false,
+        html: true,
+      });
+      if (closes) htmlBlock = null;
+      continue;
+    }
+    const htmlOpen = line.match(/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i);
+    if (htmlOpen) {
+      paragraph = false;
+      const tag = htmlOpen[1].toLowerCase();
+      const closes = new RegExp(`</${tag}>`, 'i').test(line);
+      scanned.push({
+        line,
+        fenced: false,
+        nested: false,
+        comment: false,
+        code: false,
+        lazy: false,
+        item: false,
+        html: true,
+      });
+      if (!closes) htmlBlock = tag;
+      continue;
     }
     let itemContentStart = null;
     let item = false;
@@ -522,16 +562,18 @@ function extractChangelogSection(changelog, version) {
 
   const lines = scanBlocks(sourceText).lines;
   for (let index = 0; index < lines.length; index++) {
-    const { line, fenced, nested, lazy } = lines[index];
+    const { line, fenced, nested, lazy, html } = lines[index];
     const next = lines[index + 1];
-    // Only a top-level heading is a boundary; a nested or fenced one is content.
-    const atx = !fenced && !nested && /^ {0,3}##(?:\s|$)/.test(line);
+    // Only a top-level heading is a boundary; a nested, fenced or raw-HTML one
+    // is content (a `## Example` inside <pre> is not a heading).
+    const atx = !fenced && !html && !nested && /^ {0,3}##(?:\s|$)/.test(line);
     // A level-two Setext title is a heading too. The title must be a plain
     // paragraph line, so a list item or a standalone thematic break is not one.
     // A lazy continuation of a list item's paragraph is not a Setext title
     // either: the underline after it is a thematic break.
     const setext =
       !fenced &&
+      !html &&
       !nested &&
       !lazy &&
       Boolean(line.trim()) &&
@@ -631,10 +673,19 @@ function parseDefinition(lines, index) {
   const match = entry.line.match(/^ {0,3}\[([^\]]+)\]:[ \t]*(.*)$/);
   if (!match) return null;
   const label = normaliseReferenceLabel(match[1]);
-  let destination = match[2].trim();
+  const rest = match[2].trim();
+  let destination = '';
   let title = '';
   let length = 1;
-  if (!destination) {
+  if (rest) {
+    // A destination is one token, or one angle-delimited run, optionally
+    // followed by a quoted title: `not a destination` is neither, and an
+    // invalid definition must not reserve its label.
+    const inline = rest.match(/^(<[^>]*>|\S+)(?:\s+("[^"]*"|'[^']*'|\([^()]*\)))?$/);
+    if (!inline) return null;
+    destination = inline[1];
+    title = inline[2] || '';
+  } else {
     // A wrapped definition puts the destination on the next line; it may even be
     // unindented (CommonMark), but a block start is never a destination. A title
     // may share that line: `docs/GUIDE.md "Upgrade guide"`.
@@ -657,7 +708,13 @@ function parseDefinition(lines, index) {
   }
   if (!title) {
     const titleLine = lines[index + length];
-    if (titleLine && !titleLine.fenced && !titleLine.code && /^\s+["'(]/.test(titleLine.line)) {
+    // A complete title only: prose that begins with a quote is not a title.
+    if (
+      titleLine &&
+      !titleLine.fenced &&
+      !titleLine.code &&
+      /^\s+("[^"]*"|'[^']*'|\([^()]*\))\s*$/.test(titleLine.line)
+    ) {
       title = titleLine.line.trim();
       length += 1;
     }
@@ -905,33 +962,36 @@ function absolutiseLinks(markdown, options = {}) {
     if (!fenced && !code) collectImageLabels(withoutCodeSpans(line));
   }
 
-  const rewriteText = (text) =>
-    text
-      .replace(
-        // A label may nest one bracket pair (a linked image); an
-        // angle-delimited destination may contain spaces, so it is tried first.
-        /(?<!\\)(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/g,
-        (whole, bang, label, dest, title) => {
-          // An angle-delimited destination keeps its delimiters.
-          const angled = dest.startsWith('<') && dest.endsWith('>');
-          const target = angled ? dest.slice(1, -1) : dest;
-          const url = rewrite(target, bang ? 'raw' : 'blob');
-          // Rewrite nested structure inside out: a linked image's own
-          // destination is resolved before the enclosing link's.
-          const inner = rewriteLabel(label);
-          return `${bang}[${inner}](${angled ? `<${url}>` : url}${title})`;
-        }
-      )
-      .replace(/^( {0,3}\[([^\]]+)\]:\s*)(<[^>]*>|\S+)/, (whole, prefix, label, dest) => {
-        // An angle-delimited destination keeps its delimiters, as inline links do.
+  // Only a definition accepted by the block-aware collector is rewritten as
+  // one: `Example:` followed by `[g]: docs/LITERAL.md` is prose, not a link.
+  let definitionLine = false;
+  const rewriteDefinition = (text) =>
+    text.replace(/^( {0,3}\[([^\]]+)\]:\s*)(<[^>]*>|\S+)/, (whole, prefix, label, dest) => {
+      // An angle-delimited destination keeps its delimiters, as inline links do.
+      const angled = dest.startsWith('<') && dest.endsWith('>');
+      const target = angled ? dest.slice(1, -1) : dest;
+      const url = rewrite(target, imageLabels.has(normaliseReferenceLabel(label)) ? 'raw' : 'blob');
+      return `${prefix}${angled ? `<${url}>` : url}`;
+    });
+
+  const rewriteText = (text) => {
+    const rewritten = text.replace(
+      // A label may nest one bracket pair (a linked image); an
+      // angle-delimited destination may contain spaces, so it is tried first.
+      /(?<!\\)(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/g,
+      (whole, bang, label, dest, title) => {
+        // An angle-delimited destination keeps its delimiters.
         const angled = dest.startsWith('<') && dest.endsWith('>');
         const target = angled ? dest.slice(1, -1) : dest;
-        const url = rewrite(
-          target,
-          imageLabels.has(normaliseReferenceLabel(label)) ? 'raw' : 'blob'
-        );
-        return `${prefix}${angled ? `<${url}>` : url}`;
-      });
+        const url = rewrite(target, bang ? 'raw' : 'blob');
+        // Rewrite nested structure inside out: a linked image's own
+        // destination is resolved before the enclosing link's.
+        const inner = rewriteLabel(label);
+        return `${bang}[${inner}](${angled ? `<${url}>` : url}${title})`;
+      }
+    );
+    return definitionLine ? rewriteDefinition(rewritten) : rewritten;
+  };
 
   // A nested label rewrites inside out, but its code spans stay literal.
   function rewriteLabel(label) {
@@ -998,11 +1058,13 @@ function absolutiseLinks(markdown, options = {}) {
   // indented or not): the label line is kept pending so the wrapped destination
   // is rewritten with its own label instead of staying relative.
   const scanned = scanBlocks(markdown).lines;
+  // The collector's accepted definitions, by line index in the same scan.
+  const definitionStarts = new Set(referenceDefinitionSpans(markdown).map((span) => span.index));
   const out = [];
   let pending = -1; // index of a definition line with no destination
   for (let index = 0; index < scanned.length; index++) {
-    const { line, fenced, code, comment } = scanned[index];
-    if (fenced || code || comment) {
+    const { line, fenced, code, comment, html } = scanned[index];
+    if (fenced || code || comment || html) {
       pending = -1;
       out.push(line);
       continue;
@@ -1026,11 +1088,12 @@ function absolutiseLinks(markdown, options = {}) {
     }
     pending = -1;
     const empty = line.match(/^( {0,3}\[([^\]]+)\]:[ \t]*)$/);
-    if (empty) {
+    if (empty && definitionStarts.has(index)) {
       pending = index;
       out.push(line);
       continue;
     }
+    definitionLine = definitionStarts.has(index);
     out.push(rewriteLine(line));
   }
   return out.join('\n');
@@ -1161,10 +1224,10 @@ function condenseReleaseNotes(body, options = {}) {
   };
   let listIndents = [];
 
-  for (const { line, fenced, code, nested, item: startsItem } of scanBlocks(body).lines) {
+  for (const { line, fenced, code, nested, item: startsItem, html } of scanBlocks(body).lines) {
     if (!line.trim()) continue;
-    // Fenced and indented code are examples, not headings or items.
-    if (fenced || code) continue;
+    // Fenced and indented code and raw HTML are examples, not headings or items.
+    if (fenced || code || html) continue;
     // Classify the original line, so indented code is not structure.
     // A heading nested under a list item is that item's detail: emitting it at
     // the top level would invent structure, so it is dropped like other detail.
@@ -1200,11 +1263,13 @@ function condenseReleaseNotes(body, options = {}) {
   // The compare link and the changelog footer are built here, outside the
   // truncatable content, so the published notes always keep them.
   const compareLine = compareLink ? `**Full Changelog**: ${compareLink}` : '';
-  const footer =
-    fullChangelogUrl && !kept.some((line) => line.includes(fullChangelogUrl))
-      ? `Full changelog: ${fullChangelogUrl}`
-      : '';
-  const items = kept.filter((line) => line !== compareLine && line !== footer);
+  const footerLine = fullChangelogUrl ? `Full changelog: ${fullChangelogUrl}` : '';
+  // The footer is budgeted even when a kept entry already links the changelog:
+  // the body-wide cut can remove that entry. It is dropped afterwards when the
+  // surviving text still has the link.
+  const reserved = [compareLine, footerLine].filter(Boolean).join('\n\n');
+  const reservedSeparator = reserved ? '\n\n' : '';
+  const items = kept.filter((line) => line !== compareLine && line !== footerLine);
   // Definitions used by retained entries stay with them (they are dropped above).
   const definitions = referenceDefinitions(body);
   const keptLabels = referenceLabels(items.join('\n'));
@@ -1212,8 +1277,6 @@ function condenseReleaseNotes(body, options = {}) {
     .filter((label) => definitions.has(label))
     .map((label) => ({ label, entry: definitions.get(label) }));
   let keptDefinitions = labelDefinitions.map((definition) => definition.entry);
-  const reserved = [compareLine, footer].filter(Boolean).join('\n\n');
-  const reservedSeparator = reserved ? '\n\n' : '';
   const definitionsCost = (entries) =>
     entries.reduce((total, entry) => total + entry.length + 2, 0);
 
@@ -1250,10 +1313,13 @@ function condenseReleaseNotes(body, options = {}) {
     keptDefinitions = keptDefinitions.filter((entry, index) =>
       surviving.has(labelDefinitions[index].label)
     );
-    tail = [reserved, ...keptDefinitions].filter(Boolean).join('\n\n');
-    separator = tail ? '\n\n' : '';
   }
-  return `${condensed}${separator}${tail}`;
+  // The footer is only added when the surviving text no longer links the
+  // changelog: the budget reserved it either way.
+  const footer = footerLine && !condensed.includes(fullChangelogUrl) ? footerLine : '';
+  const finalTail = [compareLine, footer, ...keptDefinitions].filter(Boolean).join('\n\n');
+  const finalSeparator = finalTail ? '\n\n' : '';
+  return `${condensed}${finalSeparator}${finalTail}`;
 }
 
 /**

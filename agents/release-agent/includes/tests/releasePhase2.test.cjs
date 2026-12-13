@@ -120,6 +120,11 @@ case "$1 $2" in
       if [ "$3" != "10" ] && [ -n "$GH_PRODUCTION_PR_DRAFT" ]; then
         json=$(printf '%s' "$json" | sed 's/"url":/"isDraft":true,"url":/')
       fi
+      if [ -n "$GH_REPO" ]; then
+        # The CLI resolves GH_REPO: the stub's PRs are in that repository.
+        slug=$(printf '%s' "$GH_REPO" | awk -F/ '{print (NF==3 ? $2"/"$3 : $1"/"$2)}')
+        json=$(printf '%s' "$json" | sed 's|"nameWithOwner":"x/y"|"nameWithOwner":"'"$slug"'"|')
+      fi
       if [ "$3" != "10" ] && [ -n "$3" ]; then
         json=$(printf '%s' "$json" | sed 's/"number":10/"number":'"$3"'/')
       fi
@@ -197,14 +202,14 @@ case "$1 $2" in
     if [ "$6" = "--notes-file" ]; then printf '%s' "$7" > "$GH_LOG.notespath"; cp "$7" "$GH_LOG.notes"; fi
     echo "https://github.com/x/y/releases/tag/$3" ;;
   "repo view")
-    case "$*" in *nameWithOwner*) echo "x/y" ;; *url*) echo "https://github.com/x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
+    case "$*" in *nameWithOwner*) if [ -n "$GH_REPO" ]; then printf '%s' "$GH_REPO" | awk -F/ '{print (NF==3 ? $2"/"$3 : $1"/"$2)}'; else echo "x/y"; fi ;; *url*) echo "https://github.com/x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
   "api repos/x/y" | "api repos/{owner}/{repo}")
     if [ "\${GH_ALLOW_MERGE_COMMIT:-true}" = omit ]; then
       echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"'}'
     else
       echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"',"allow_merge_commit":'"\${GH_ALLOW_MERGE_COMMIT:-true}"'}'
     fi ;;
-  "api repos/x/y/branches/"* | "api repos/{owner}/{repo}/branches/"*)
+  "api repos/"*"/branches/"*)
     case "$2" in
       */protection) if [ -n "$GH_PROTECTION_ERROR" ]; then echo "gh: $GH_PROTECTION_ERROR at $*" >&2; exit 1; elif [ -n "$GH_PROTECTION_OMIT_ALLOW_DELETIONS" ]; then echo '{}' ; else echo '{"allow_deletions":{"enabled":'"\${GH_PROTECTION_ALLOW_DELETIONS:-false}"'}}' ; fi ;;
       *) if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
@@ -941,10 +946,10 @@ describe('releasePhase2', () => {
     // An unrelated remote tag must not win over production's history.
     git(['checkout', '-q', '--orphan', 'other'], root);
     git(['commit', '-qm', 'unrelated'], root);
-    git(['tag', '-a', 'v9.0.0', '-m', 'unrelated'], root);
-    git(['push', '-q', 'origin', 'v9.0.0'], root);
+    git(['tag', '-a', 'v1.0.1', '-m', 'unrelated'], root);
+    git(['push', '-q', 'origin', 'v1.0.1'], root);
     git(['checkout', '-q', 'develop'], root);
-    git(['tag', '-d', 'v1.0.0', 'v9.0.0'], root);
+    git(['tag', '-d', 'v1.0.0', 'v1.0.1'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
     assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
@@ -1425,6 +1430,25 @@ describe('releasePhase2', () => {
     assert.match(result.message, /same repository host/);
   });
 
+  it('refuses a two-part GH_REPO that resolves on another host', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('gh-repo-two-part-host');
+    const githubOps = require('../githubOps.cjs');
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        remoteRepo: () => 'o/r',
+        remoteIdentity: () => 'github.com/o/r',
+      },
+    };
+    // A two-part override carries no host: the CLI resolves it on GH_HOST.
+    await withEnv({ GH_REPO: 'o/r', GH_HOST: 'ghes.example.com' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, deps });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /GH_REPO=o\/r resolves on ghes\.example\.com/);
+    });
+  });
+
   it('refuses when the gh default repository is on another host', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('gh-default-host');
@@ -1476,6 +1500,31 @@ describe('releasePhase2', () => {
         [22]
       );
     });
+  });
+
+  it('creates the pull request from the given head repository', async () => {
+    const { root } = makeReleaseRepo('create-head-repo');
+    const githubOps = require('../githubOps.cjs');
+    // The gh target (x/y) differs from the validated head: the REST path is
+    // used with that head owner/repository, and its answer is returned.
+    await withEnv(
+      {
+        GH_PULLS_MERGED: JSON.stringify({ number: 77, html_url: 'https://github.com/x/y/pull/77' }),
+      },
+      async () => {
+        const created = githubOps.createPullRequest(
+          {
+            title: 't',
+            body: 'b',
+            base: 'main',
+            head: 'develop',
+            headRepository: 'upstream/upstream-repo',
+          },
+          { cwd: root }
+        );
+        assert.equal(created.number, 77);
+      }
+    );
   });
 
   it('marks a SemVer pre-release as a GitHub pre-release', async () => {
@@ -1611,6 +1660,39 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('refuses the merge when a required check turns skipped after readiness', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('required-check-skipped');
+    const githubOps = require('../githubOps.cjs');
+    let reads = 0;
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        // Readiness sees a success; a later read (the final merge gate) does not.
+        getCommitChecks: () => {
+          reads += 1;
+          return [
+            {
+              name: 'tests',
+              status: 'COMPLETED',
+              conclusion: reads === 1 ? 'SUCCESS' : 'SKIPPED',
+            },
+          ];
+        },
+      },
+    };
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      requiredChecks: ['tests'],
+      deps,
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /tests \(not successful\)/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
   it('compares a maintenance release against the previous lower tag', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('maintenance-compare');
@@ -1720,7 +1802,7 @@ describe('releasePhase2', () => {
       async () => {
         const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
         // The fork's PR is not reused; a new production PR is created instead.
-        assert.ok(result.productionPr, 'a production PR is reported');
+        assert.ok(result.productionPr, `a production PR is reported: ${result.message}`);
         assert.equal(result.productionPr.number, 12);
         assert.match(ghCalls(), /pr create/);
       }

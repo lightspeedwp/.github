@@ -320,7 +320,7 @@ function ghDefaultHost(cwd) {
 
 /**
  * Create a pull request
- * @param {Object} options - { title, body, base, head, draft }
+ * @param {Object} options - { title, body, base, head, draft, headRepository }
  * @param {Object} execOptions - Optional { cwd }
  * @returns {Object} { number, url, id }
  * @throws {Error} With the underlying reason if the base cannot be resolved or `gh pr create` fails
@@ -333,8 +333,10 @@ function createPullRequest(options = {}, execOptions = {}) {
   // In a fork, gh resolves the head in the PR target (upstream), but the push went to
   // origin. The CLI rejects `--head` for organisation-owned forks, so a fork PR is
   // created through the REST API, which takes `owner:branch` for any owner.
-  const origin = originRepo(execOptions.cwd);
-  if (origin && !head.includes(':')) {
+  // The caller can name the head repository (Phase 2 releases from a selected
+  // remote, not necessarily origin); Phase 1 keeps the origin default.
+  const headRepo = options.headRepository || originRepo(execOptions.cwd);
+  if (headRepo && !head.includes(':')) {
     let target = null;
     try {
       target = executeGhSafe(
@@ -344,11 +346,11 @@ function createPullRequest(options = {}, execOptions = {}) {
     } catch {
       // Keep the CLI path when the target cannot be named.
     }
-    if (target && target.toLowerCase() !== origin.toLowerCase()) {
+    if (target && target.toLowerCase() !== headRepo.toLowerCase()) {
       const params = [
         `repos/${target}/pulls`,
         '-f',
-        `head=${origin.split('/')[0]}:${head}`,
+        `head=${headRepo.split('/')[0]}:${head}`,
         '-f',
         `base=${base}`,
         '-f',
@@ -357,7 +359,7 @@ function createPullRequest(options = {}, execOptions = {}) {
         `body=${body}`,
         // Required for cross-repository PRs when both repositories share an owner.
         '-f',
-        `head_repo=${origin.split('/')[1]}`,
+        `head_repo=${headRepo.split('/')[1]}`,
       ];
       if (draft) params.push('-F', 'draft=true');
       const host = apiHostname(execOptions.cwd);
@@ -568,6 +570,15 @@ function remoteRepo(remote = 'origin', cwd) {
     // No fetch URL: keep the push-only behaviour.
   }
   const fetch = parseRemoteUrl(fetchUrl);
+  // A GitHub fetch with no identifiable push destination would validate one
+  // repository and push the tag to another: refuse the mix. Both sides on the
+  // same local mirror (no fetch identity either) stay supported.
+  if (fetch && urls.length && !repos.length) {
+    throw new Error(
+      `The '${remote}' remote fetches from GitHub but has no identifiable push destination; ` +
+        'configure exactly one GitHub repository so the release tag cannot go to an unvalidated destination.'
+    );
+  }
   if (fetch && repos.length && !repos.every((parts) => parts.identity === identity(fetch))) {
     throw new Error(
       `The '${remote}' remote fetches from ${fetch.host}/${fetch.owner}/${fetch.repo} ` +
@@ -697,10 +708,19 @@ function getCommitChecks(sha, options = {}) {
   ).flat();
   const statuses = parseJsonPages(
     executeGhSafe(
-      withHost(['api', `repos/{owner}/{repo}/commits/${sha}/status`, '--paginate'], options.cwd),
+      withHost(
+        [
+          'api',
+          `repos/{owner}/{repo}/commits/${sha}/status`,
+          '--paginate',
+          '--jq',
+          '{statuses: [.statuses[] | {context, state}]}',
+        ],
+        options.cwd
+      ),
       opts
     ) || '',
-    (page) => (page.statuses || []).map(({ context, state }) => ({ context, state }))
+    (page) => page.statuses || []
   ).flat();
   return [...runs, ...statuses];
 }

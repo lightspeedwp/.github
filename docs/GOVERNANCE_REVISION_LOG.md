@@ -3,7 +3,7 @@ file_type: documentation
 title: Governance Revision Log
 description: Lightweight change-tracking log for governance and process documentation updates.
 version: '1.0'
-last_updated: '2026-11-24'
+last_updated: '2026-12-12'
 owners:
   - LightSpeed Team
 tags:
@@ -12,6 +12,16 @@ tags:
   - process
   - documentation
 ---
+
+## 12 December 2026 — release-agent Phase 2 promotion exception
+
+- Records the `develop` → `main` promotion exception documented in
+  [BRANCHING_STRATEGY.md](BRANCHING_STRATEGY.md): a release promotion merges with
+  a merge commit (never a squash) and keeps `develop`, and its PR head `develop`
+  is accepted without a `type/` branch prefix.
+- The exception applies only to the release agent's Phase 2 promotion; every
+  other pull request keeps the squash default and the branch naming rules.
+- Implemented in `agents/release-agent/` by PR #4299 (tracking issue #4195).
 
 ## 4 November 2026 — specification allocation lifecycle candidate
 
@@ -30,10 +40,9 @@ tags:
 - This entry does not record executed tests, workflow results, current-head approval,
   integration, publication, deployment or a merge decision.
 
-
 ---
 
-*Maintained by the 🤖 LightSpeedWP Automation Team*
+_Maintained by the 🤖 LightSpeedWP Automation Team_
 
 _Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_
 [Org Profile](https://github.com/lightspeedwp/.github/tree/main/profile)

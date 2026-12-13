@@ -420,6 +420,25 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /^~~~$/m);
   });
 
+  it('closes a final quoted fence inside its quote', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '',
+      '> ~~~md',
+      '> code',
+      '## [1.0.0] - 2026-08-24',
+      '- First.',
+      '',
+      '[g]: https://example.com/upgrade',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The fence closes inside the quote, before the appended definition: a
+    // bare marker would open a new top-level fence and swallow it.
+    assert.match(section, /\n> ~~~\n\n\[g\]: https:\/\/example\.com\/upgrade/);
+    assert.doesNotMatch(section, /^~~~/m);
+  });
+
   it('uses raw URLs for shortcut image references', () => {
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
     assert.match(
@@ -499,6 +518,16 @@ describe('extractChangelogSection', () => {
     const markdown = '- ~~~md\n  [guide](docs/GUIDE.md)\n  ~~~';
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
     assert.equal(notes.absolutiseLinks(markdown, linkOptions), markdown);
+  });
+
+  it('does not rewrite a prose line that looks like a definition', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    const markdown = ['Example:', '[g]: docs/LITERAL.md', '', '[g]: docs/REAL.md'].join('\n');
+    const out = notes.absolutiseLinks(markdown, linkOptions);
+    // The first line continues the paragraph: it is text, and the real
+    // definition is the one pinned to the release tag.
+    assert.match(out, /\[g\]: docs\/LITERAL\.md/);
+    assert.match(out, /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/REAL\.md/);
   });
 
   it('keeps links inside a quoted fence literal', () => {
@@ -1151,6 +1180,26 @@ describe('absolutiseLinks', () => {
     assert.doesNotMatch(section, /example\.com\/local/);
   });
 
+  it('does not treat prose starting with a quote as a definition title', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '[g]: https://example.com/global',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- See [g].',
+      '',
+      '[g]: https://example.com/local',
+      '  "Use the old path" only for v1.',
+      '',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    assert.match(section, /\[g\]: https:\/\/example\.com\/global/);
+    // The prose line is not a complete title: it survives the replacement.
+    assert.match(section, /only for v1\./);
+  });
+
   it('replaces a duplicate definition with a wrapped destination and title', () => {
     const text = [
       '# Changelog',
@@ -1392,6 +1441,66 @@ describe('compileReleaseNotes', () => {
     assert.match(out, /Notes truncated/);
   });
 
+  it('does not reserve a label for an invalid definition', () => {
+    const text = [
+      '# Changelog',
+      '',
+      '[g]: not a destination',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- See [guide][g].',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[g]: https://example.com/valid',
+    ].join('\n');
+    const section = notes.extractChangelogSection(text, '1.1.0');
+    // The first line is not a definition (a destination is one token), so the
+    // valid one is published and the reference renders as a link.
+    assert.match(section, /\[g\]: https:\/\/example\.com\/valid/);
+    assert.doesNotMatch(section, /not a destination/);
+  });
+
+  it('does not end the section at a heading inside a raw HTML block', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- First entry.',
+      '',
+      '<pre>',
+      '## Example',
+      '</pre>',
+      '',
+      '- After the example.',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The example's heading is literal HTML, not a section boundary.
+    assert.match(section, /First entry/);
+    assert.match(section, /After the example/);
+    // A real heading after the block still ends the section.
+    assert.doesNotMatch(section, /Old\./);
+  });
+
+  it('keeps the changelog footer when the cut removes the entry that linked it', () => {
+    const fullChangelogUrl = 'https://example.com/changelog';
+    const items = Array.from({ length: 8 }, (_, i) => `- Entry ${i} ${'x'.repeat(40)}`);
+    // The only entry linking the changelog is late enough to be cut.
+    items[6] = `- Late entry [full](${fullChangelogUrl}) ${'x'.repeat(40)}`;
+    const out = notes.condenseReleaseNotes(items.join('\n'), {
+      maxLength: 260,
+      fullChangelogUrl,
+      compareLink: '',
+    });
+    assert.doesNotMatch(out, /Late entry/);
+    // The footer was deduplicated against text that did not survive.
+    assert.match(out, new RegExp(`Full changelog: ${fullChangelogUrl}`));
+  });
+
   it('condenses oversized notes to headings, item titles and a full changelog link', () => {
     // Each entry has a wrapped continuation line, so condensing keeps every
     // heading and item title well under the limit.
@@ -1626,6 +1735,21 @@ describe('compileReleaseNotes', () => {
     assert.match(out, /Upgrade guide…/);
     assert.doesNotMatch(out, /https:\/\/example\.com\/x/);
     assert.ok(out.length <= 200, `${out.length} <= 200`);
+  });
+
+  it('keeps the readable label when the body-wide cut falls inside a link', () => {
+    const marker = '\n\n[Notes truncated: see the full changelog for every entry.]';
+    const item = `- ${'a'.repeat(60)} [guide](https://example.com/guide)`;
+    const maxLength = 240;
+    const out = notes.condenseReleaseNotes(['## v2.0.0', '', item, item, item, item].join('\n'), {
+      maxLength,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.ok(out.length <= maxLength, `${out.length} <= ${maxLength}`);
+    // The cut lands inside the second link: the label survives as text, never
+    // a partial destination and never an empty `]()`.
+    assert.equal(out, `## v2.0.0\n${item}\n- ${'a'.repeat(60)} guide${marker}`);
   });
 
   it('keeps a linked image whole when it fits the body budget', () => {

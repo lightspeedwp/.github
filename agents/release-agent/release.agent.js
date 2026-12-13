@@ -348,6 +348,21 @@ function isSuccessfulCheck(check = {}) {
 }
 
 /**
+ * Required check names that reported a non-success conclusion: a skipped or
+ * neutral check did not run. Missing and pending names are reported separately.
+ * @param {Array} checks
+ * @param {string[]} requiredChecks
+ * @returns {string[]}
+ */
+function requiredChecksNotSuccessful(checks = [], requiredChecks = []) {
+  const required = new Set(requiredChecks);
+  return checks
+    .filter((check) => required.has(check.name || check.context))
+    .filter((check) => classifyCheck(check) === 'pass' && !isSuccessfulCheck(check))
+    .map((check) => check.name || check.context);
+}
+
+/**
  * Checks every release must report as completed and successful on the
  * integration head, in addition to the ones it already reports there.
  * Maintainers set these for their repository; empty means none extra.
@@ -440,11 +455,7 @@ function decidePhase2Readiness({
     // A name that only reported SKIPPED or NEUTRAL did not run: an explicitly
     // required check must succeed. Checks merely expected because the head
     // reported them keep the repository's own policy.
-    const requiredSeen = new Set(requiredChecks);
-    const notSuccessful = source
-      .filter((check) => requiredSeen.has(check.name || check.context))
-      .filter((check) => classifyCheck(check) === 'pass' && !isSuccessfulCheck(check))
-      .map((check) => check.name || check.context);
+    const notSuccessful = requiredChecksNotSuccessful(source, requiredChecks);
     if (notSuccessful.length) {
       errors.push(
         `Required CI checks did not succeed on the ${label}: ${notSuccessful.join(', ')}.`
@@ -1169,6 +1180,19 @@ async function releasePhase2(options = {}) {
         );
       }
     }
+    // A two-part GH_REPO carries no host: the CLI resolves it on its default
+    // host (GH_HOST, else github.com), while the REST helpers use the remote's.
+    if (gitRepo && cliHostParts.length === 2 && typeof gh.remoteIdentity === 'function') {
+      const gitIdentity = gh.remoteIdentity(remote, repoRoot);
+      const gitHost = gitIdentity ? gitIdentity.split('/')[0] : '';
+      const cliHost = String(process.env.GH_HOST || 'github.com').toLowerCase();
+      if (gitHost && gitHost.toLowerCase() !== cliHost) {
+        throw new Error(
+          `The '${remote}' remote is ${gitIdentity} but GH_REPO=${process.env.GH_REPO} ` +
+            `resolves on ${cliHost}; add the host to GH_REPO or use the same host for git and gh.`
+        );
+      }
+    }
     // gh fills {owner}/{repo} from its selected repository: if that repository
     // is the same owner/name on another host, the preflight reads would check a
     // different repository than the one released. Refuse unless the hosts agree.
@@ -1506,11 +1530,13 @@ async function releasePhase2(options = {}) {
           ? expectedChecks
           : expectedReleaseChecks(requiredChecks, recoveredSource);
       const recoveredChecks = summariseChecks(recoveredSource, recoveredExpected);
+      const recoveredNotSuccessful = requiredChecksNotSuccessful(recoveredSource, requiredChecks);
       const recoveredCiGreen =
         Boolean(parents[1]) &&
         !recoveredChecks.pending.length &&
         !recoveredChecks.fail.length &&
         !recoveredChecks.missing.length &&
+        !recoveredNotSuccessful.length &&
         recoveredChecks.pass.length > 0;
       // A promotion merge adds nothing: the commit that would be tagged must carry
       // exactly the checked integration parent's tree. A conflict resolution or an
@@ -1780,6 +1806,8 @@ async function releasePhase2(options = {}) {
           ].join('\n'),
           base: productionBranch,
           head: integrationBranch,
+          // The head is the repository this release validated, not origin.
+          headRepository: expectedHeadRepo || '',
         },
         { cwd: repoRoot }
       );
@@ -1830,6 +1858,20 @@ async function releasePhase2(options = {}) {
               `not ${integrationBranch} → ${productionBranch}; refusing to merge it.`
           );
         }
+        // A same-named branch in another repository is not this promotion: the
+        // created PR must come from the validated integration repository.
+        if (expectedHeadRepo) {
+          const refreshedHead =
+            refreshedPr.headRepository && refreshedPr.headRepository.nameWithOwner
+              ? String(refreshedPr.headRepository.nameWithOwner).toLowerCase()
+              : '';
+          if (refreshedHead !== expectedHeadRepo) {
+            throw new Error(
+              `PR #${productionPr.number} head repository is ` +
+                `${refreshedHead || 'unknown'}, not ${expectedHeadRepo}; refusing to merge it.`
+            );
+          }
+        }
         if (refreshedPr.draft) {
           throw new Error(
             `PR #${productionPr.number} is a draft; mark it ready for review and re-run Phase 2.`
@@ -1851,11 +1893,13 @@ async function releasePhase2(options = {}) {
           );
         const currentChecks = gh.getCommitChecks(integrationSha, { cwd: repoRoot });
         const currentSummary = summariseChecks(currentChecks, expectedChecks);
+        const currentNotSuccessful = requiredChecksNotSuccessful(currentChecks, requiredChecks);
         if (
           !currentChecks.length ||
           currentSummary.fail.length ||
           currentSummary.pending.length ||
-          currentSummary.missing.length
+          currentSummary.missing.length ||
+          currentNotSuccessful.length
         ) {
           throw new Error(
             `CI on ${integrationBranch} (${integrationSha}) is no longer green: ` +
@@ -1864,6 +1908,7 @@ async function releasePhase2(options = {}) {
                   ...currentSummary.missing.map((name) => `${name} (missing)`),
                   ...currentSummary.fail,
                   ...currentSummary.pending,
+                  ...currentNotSuccessful.map((name) => `${name} (not successful)`),
                 ].join(', ') || 'no results'
               }; refusing to merge production.`
           );
