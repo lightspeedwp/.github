@@ -124,8 +124,9 @@ function githubHost(cwd, remote = 'origin') {
     const parts = envRepo.split('/');
     if (parts.length === 3) host = parts[0];
     // A two-part GH_REPO carries no host: the CLI resolves it on GH_HOST,
-    // else github.com - never on the git remote's host.
-    else host = process.env.GH_HOST || 'github.com';
+    // else its configured default host, else github.com - never on the git
+    // remote's host. Ask the CLI for that host so both agree.
+    else host = process.env.GH_HOST || ghDefaultHost(cwd) || 'github.com';
   }
   if (!host) {
     const parts = remoteParts(remote, cwd);
@@ -958,16 +959,21 @@ function getBranchMergeSafety(branch, options = {}) {
       }
       allowsDeletion = null;
       try {
-        const rules = JSON.parse(
+        // Every page: many rulesets can apply to one branch.
+        const rules = parseJsonPages(
           executeGhSafe(
             withHost(
-              ['api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(branch)}`],
+              [
+                'api',
+                `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(branch)}`,
+                '--paginate',
+              ],
               options.cwd
             ),
             opts
-          )
-        );
-        if (Array.isArray(rules) && rules.some((rule) => rule.type === 'deletion')) {
+          ) || ''
+        ).flat();
+        if (rules.some((rule) => rule.type === 'deletion')) {
           allowsDeletion = false;
         }
       } catch {

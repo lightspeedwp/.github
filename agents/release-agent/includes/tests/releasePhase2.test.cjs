@@ -40,6 +40,7 @@ let savedXdg;
 const originalGitConfig = {
   global: process.env.GIT_CONFIG_GLOBAL,
   nosystem: process.env.GIT_CONFIG_NOSYSTEM,
+  attrs: process.env.GIT_ATTR_NOSYSTEM,
 };
 const savedCommandConfig = {};
 const STUB_ENV = [
@@ -100,6 +101,9 @@ before(() => {
   }
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
+  // System attributes are not Git config: a build machine could force an
+  // encoding on VERSION and make `git add` fail before Phase 2 runs.
+  process.env.GIT_ATTR_NOSYSTEM = '1';
   // A relative TMPDIR would make every fixture path relative to the test
   // process, not to the git children that run in the fixture.
   tmp = fs.mkdtempSync(path.join(path.resolve(os.tmpdir()), 'release-phase2-'));
@@ -284,6 +288,8 @@ after(() => {
   else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
   if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
   else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
+  if (originalGitConfig.attrs === undefined) delete process.env.GIT_ATTR_NOSYSTEM;
+  else process.env.GIT_ATTR_NOSYSTEM = originalGitConfig.attrs;
   if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
   else process.env.XDG_CONFIG_HOME = savedXdg;
   for (const [key, value] of Object.entries(savedCommandConfig)) {
@@ -1179,6 +1185,7 @@ describe('releasePhase2', () => {
       '-q',
       '--no-local',
       '--no-tags',
+      '--template=',
       '--branch',
       'develop',
       bare,
@@ -1697,6 +1704,25 @@ describe('releasePhase2', () => {
     };
     // A two-part override carries no host: the CLI resolves it on GH_HOST.
     await withEnv({ GH_REPO: 'o/r', GH_HOST: 'ghes.example.com' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, deps });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /GH_REPO=o\/r resolves on ghes\.example\.com/);
+    });
+  });
+
+  it('refuses a two-part GH_REPO that the CLI resolves off github.com', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('gh-repo-two-part-cli-host');
+    const githubOps = require('../githubOps.cjs');
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        remoteRepo: () => 'o/r',
+        remoteIdentity: () => 'github.com/o/r',
+      },
+    };
+    // No GH_HOST: the CLI's configured default host decides, not github.com.
+    await withEnv({ GH_REPO: 'o/r', GH_REPO_URL: 'https://ghes.example.com/o/r' }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, deps });
       assert.equal(result.status, 'failed');
       assert.match(result.message, /GH_REPO=o\/r resolves on ghes\.example\.com/);
@@ -2294,7 +2320,9 @@ describe('releasePhase2', () => {
       {
         GH_PROTECTION_ERROR: '(HTTP 404)',
         GH_DELETE_BRANCH_ON_MERGE: '1',
-        GH_MERGE_QUEUE_RULES: JSON.stringify([{ type: 'deletion' }]),
+        // --paginate concatenates one JSON array per page: the deletion rule
+        // is on the second page.
+        GH_MERGE_QUEUE_RULES: '[{"type":"required_reviews"}][{"type":"deletion"}]',
       },
       async () => {
         const safety = githubOps.getBranchMergeSafety('maintenance/404', { cwd: root });

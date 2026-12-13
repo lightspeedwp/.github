@@ -637,6 +637,8 @@ describe('remoteParts', () => {
   it('uses the CLI host for a two-part GH_REPO, not origin', () => {
     const savedRepo = process.env.GH_REPO;
     const savedHost = process.env.GH_HOST;
+    const savedPath = process.env.PATH;
+    const bin = fs.mkdtempSync(path.join(tmpRoot, 'gh-bin-'));
     try {
       // origin is GHES: a two-part GH_REPO still resolves on the CLI's host.
       execFileSync(
@@ -646,9 +648,19 @@ describe('remoteParts', () => {
           env: process.env,
         }
       );
+      // A fixture-owned CLI reports a known host, so the assertion pins that the
+      // CLI was consulted - not merely that origin's host was skipped.
+      fs.writeFileSync(
+        path.join(bin, 'gh'),
+        '#!/bin/sh\nprintf "https://cli.example.com/o/r\\n"\n',
+        {
+          mode: 0o755,
+        }
+      );
+      process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
       process.env.GH_REPO = 'o/r';
       delete process.env.GH_HOST;
-      assert.equal(gh.webBaseUrl('origin', dir), 'https://github.com');
+      assert.equal(gh.webBaseUrl('origin', dir), 'https://cli.example.com');
       process.env.GH_HOST = 'ghes.example.com';
       assert.equal(gh.webBaseUrl('origin', dir), 'https://ghes.example.com');
     } finally {
@@ -659,6 +671,8 @@ describe('remoteParts', () => {
           env: process.env,
         }
       );
+      process.env.PATH = savedPath;
+      fs.rmSync(bin, { recursive: true, force: true });
       if (savedRepo === undefined) delete process.env.GH_REPO;
       else process.env.GH_REPO = savedRepo;
       if (savedHost === undefined) delete process.env.GH_HOST;

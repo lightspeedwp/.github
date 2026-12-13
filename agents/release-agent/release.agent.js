@@ -1268,11 +1268,16 @@ async function releasePhase2(options = {}) {
       }
     }
     // A two-part GH_REPO carries no host: the CLI resolves it on its default
-    // host (GH_HOST, else github.com), while the REST helpers use the remote's.
+    // host (GH_HOST, else its configured default, else github.com), while the
+    // REST helpers use the remote's.
     if (gitRepo && cliHostParts.length === 2 && typeof gh.remoteIdentity === 'function') {
       const gitIdentity = gh.remoteIdentity(remote, repoRoot);
       const gitHost = gitIdentity ? gitIdentity.split('/')[0] : '';
-      const cliHost = String(process.env.GH_HOST || 'github.com').toLowerCase();
+      const cliHost = String(
+        process.env.GH_HOST ||
+          (typeof gh.ghDefaultHost === 'function' && gh.ghDefaultHost(repoRoot)) ||
+          'github.com'
+      ).toLowerCase();
       if (gitHost && gitHost.toLowerCase() !== cliHost) {
         throw new Error(
           `The '${remote}' remote is ${gitIdentity} but GH_REPO=${process.env.GH_REPO} ` +

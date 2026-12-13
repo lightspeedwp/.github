@@ -34,6 +34,10 @@ function isolateGitConfig() {
   }
   process.env.GIT_CONFIG_GLOBAL = '/dev/null';
   process.env.GIT_CONFIG_SYSTEM = '/dev/null';
+  // System attributes are not Git config: a forced encoding on fixture files
+  // would make `git add` fail before the rebase assertions run.
+  const hadAttrs = 'GIT_ATTR_NOSYSTEM' in saved;
+  process.env.GIT_ATTR_NOSYSTEM = '1';
   // The default ignore file lives under XDG_CONFIG_HOME/git/ignore: an empty
   // directory keeps a user's patterns from hiding fixture files.
   const savedXdg = process.env.XDG_CONFIG_HOME;
@@ -41,6 +45,8 @@ function isolateGitConfig() {
   return () => {
     delete process.env.GIT_CONFIG_GLOBAL;
     delete process.env.GIT_CONFIG_SYSTEM;
+    // The saved snapshot does not restore keys that were unset before.
+    if (!hadAttrs) delete process.env.GIT_ATTR_NOSYSTEM;
     if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = savedXdg;
     Object.assign(process.env, saved);

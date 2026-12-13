@@ -69,7 +69,9 @@ function closeOpenFence(text) {
         ? `${closed}\n`
         : openHtmlBlock === 'CDATA'
           ? `${closed}\n]]>`
-          : `${closed}\n</${openHtmlBlock}>`;
+          : openHtmlBlock === '?'
+            ? `${closed}\n?>`
+            : `${closed}\n</${openHtmlBlock}>`;
   }
   if (!openFence) return closed;
   // Close at the fence's own container: a list-item fence closes inside the
@@ -502,7 +504,9 @@ function scanBlocks(text) {
             ? !line.trim()
             : htmlBlock === 'CDATA'
               ? line.includes(']]>')
-              : new RegExp(`</${htmlBlock}>`, 'i').test(line);
+              : htmlBlock === '?'
+                ? line.includes('?>')
+                : new RegExp(`</${htmlBlock}>`, 'i').test(line);
         scanned.push({
           line,
           fenced: false,
@@ -589,6 +593,30 @@ function scanBlocks(text) {
       });
       if (!line.includes(']]>')) {
         htmlBlock = 'CDATA';
+        htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
+      }
+      continue;
+    }
+    // A processing instruction (`<?...?>`) is a raw HTML block too (CommonMark
+    // type 3): a heading-looking line inside it is content.
+    const piOpen = !inComment && line.match(/^ {0,3}<\?/);
+    if (piOpen) {
+      paragraph = false;
+      while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
+        listIndents.pop();
+      }
+      scanned.push({
+        line,
+        fenced: false,
+        nested: false,
+        comment: false,
+        code: false,
+        lazy: false,
+        item: false,
+        html: true,
+      });
+      if (!line.includes('?>')) {
+        htmlBlock = '?';
         htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
       }
       continue;
@@ -1621,8 +1649,22 @@ function condenseReleaseNotes(body, options = {}) {
     const autolink = `<${fullChangelogUrl}>`;
     return text.replace(/<[^>]*>/g, (tag) => (tag === autolink ? tag : '')).includes(autolink);
   };
+  // A match inside an HTML tag is attribute text, not a link: the nearest
+  // unmatched `<` before it proves the position is inside the tag.
+  const inHtmlTag = (text, index) => {
+    const open = text.lastIndexOf('<', index);
+    return open !== -1 && text.lastIndexOf('>', index) < open;
+  };
+  const hasMarkdownLink = (text) => {
+    const pattern = new RegExp(linkPattern.source, 'g');
+    let match;
+    while ((match = pattern.exec(text))) {
+      if (!inHtmlTag(text, match.index)) return true;
+    }
+    return false;
+  };
   const linksChangelog =
-    Boolean(fullChangelogUrl) && (linkPattern.test(withoutCode) || hasAutolink(withoutLinks));
+    Boolean(fullChangelogUrl) && (hasMarkdownLink(withoutCode) || hasAutolink(withoutLinks));
   const footer = footerLine && !linksChangelog ? footerLine : '';
   const finalTail = [compareLine, footer, ...keptDefinitions].filter(Boolean).join('\n\n');
   const finalSeparator = finalTail ? '\n\n' : '';

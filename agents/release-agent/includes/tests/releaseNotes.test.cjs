@@ -1005,6 +1005,17 @@ describe('extractChangelogSection', () => {
     assert.match(out, new RegExp(`Full changelog: ${url}`));
   });
 
+  it('keeps the footer when the changelog URL is only an attribute of a link', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- See <span title="[full](${url})">details</span>.`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    // Link-shaped attribute text is not a link readers can follow.
+    assert.match(out, new RegExp(`Full changelog: ${url}`));
+  });
+
   it('keeps the footer when a retained link is escaped', () => {
     const url = 'https://example.com/changelog';
     const out = notes.condenseReleaseNotes(`- Literal \\[full](${url}) example.`, {
@@ -2042,6 +2053,24 @@ describe('compileReleaseNotes', () => {
     // example instead of being rewritten.
     assert.match(out, /\[Guide\]\(docs\/GUIDE\.md\)/);
     assert.doesNotMatch(out, /blob\/v1\.1\.0/);
+  });
+
+  it('keeps a heading inside a processing instruction as content', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '<?example',
+      '## Example',
+      '?>',
+      '- Entry after.',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The instruction ends at `?>`, so the heading-looking line is content.
+    assert.match(section, /## Example/);
+    assert.match(section, /Entry after/);
+    assert.doesNotMatch(section, /Old entry/);
   });
 
   it('closes an unclosed CDATA section before the compare link', () => {

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test includes/tests/*.test.cjs",
-    "test:unit": "node --test includes/tests/*.test.cjs",
+    "test:unit": "node --test $(find includes/tests -name '*.test.cjs' ! -name 'releasePhase2.test.cjs')",
     "test:integration": "node --test includes/tests/releasePhase2.test.cjs",
     "lint": "eslint ."
   },

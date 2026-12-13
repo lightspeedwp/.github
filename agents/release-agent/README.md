@@ -623,6 +623,7 @@ node --test includes/tests/releasePhase2.test.cjs
 - Node.js 18.8+ (the test suite uses `before` from `node:test`)
 - Git 2.30+
 - GitHub CLI (`gh`) for GitHub operations
+- A POSIX shell for the integration tests (they run a `#!/bin/sh` stub; on Windows use WSL)
 
 ### Authentication
 
