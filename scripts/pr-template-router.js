@@ -20,10 +20,12 @@ function loadConfig(filePath) {
   }
 }
 
-// Integration branches have no `{type}/` prefix: the release agent's
-// develop -> main promotion (and the main -> develop sync) are release
-// maintenance, so they route like `release/`.
-const INTEGRATION_BRANCHES = new Set(['develop', 'main']);
+// The integration branch has no `{type}/` prefix: the release agent's
+// develop -> main promotion is release maintenance, so it routes like
+// `release/`. The main -> develop sync is not included: the changelog gate
+// rejects `meta:no-changelog` on a `type:release` PR, and that label is the
+// documented recovery for an empty sync PR.
+const INTEGRATION_BRANCHES = new Set(['develop']);
 
 /**
  * Extract branch type from branch name

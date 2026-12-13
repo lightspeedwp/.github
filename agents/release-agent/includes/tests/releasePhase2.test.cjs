@@ -1007,6 +1007,30 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('fails when the tag changes after the release is created', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-moved-after-create');
+    const gitOps = require('../gitOps.cjs');
+    const deps = {
+      gitOps: {
+        ...gitOps,
+        remoteTagInfo: (...args) => {
+          const info = gitOps.remoteTagInfo(...args);
+          // Once gh has created the release, the tag stops being the verified
+          // annotated one: the post-create read must refuse to report success.
+          const created =
+            fs.existsSync(ghLog) && fs.readFileSync(ghLog, 'utf8').includes('release create');
+          return created && info ? { ...info, annotated: false } : info;
+        },
+      },
+    };
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /was created but its remote tag/);
+    // The created release stays visible in the result.
+    assert.equal(result.release.id, 'v1.1.0');
+  });
+
   it('rechecks the remote tag before creating the release', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('tag-moved-before-create');
@@ -1498,6 +1522,23 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
+  it('refuses when origin is on another host than the CLI default', async () => {
+    resetGhLog();
+    const { root, bare } = makeReleaseRepo('cli-host-origin');
+    // The release remote is a local mirror (no identity): origin alone decides
+    // the REST host, and it disagrees with the repository the CLI selects.
+    git(['remote', 'add', 'mirror', bare], root);
+    git(['remote', 'set-url', 'origin', 'https://github.com/x/y.git'], root);
+    await withEnv({ GH_REPO_URL: 'https://ghes.example.com/x/y' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, remote: 'mirror' });
+      assert.equal(result.status, 'failed');
+      assert.match(
+        result.message,
+        /'origin' remote is .* but the GitHub CLI's default repository is on ghes/
+      );
+    });
+  });
+
   it('uses the CLI default host for REST calls when the remote has none', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('cli-default-host');
@@ -1739,7 +1780,7 @@ describe('releasePhase2', () => {
         number: 11,
         url: 'https://github.com/x/y/pull/11',
         title: 'Release',
-        state: 'OPEN',
+        state: 'open',
         mergeCommit: null,
         mergedAt: null,
         baseRefName: 'main',
@@ -1964,7 +2005,7 @@ describe('releasePhase2', () => {
         number: 11,
         url: 'https://github.com/x/y/pull/11',
         title: 'Release',
-        state: 'OPEN',
+        state: 'open',
         mergeCommit: null,
         mergedAt: null,
         baseRefName: 'main',
@@ -1991,7 +2032,7 @@ describe('releasePhase2', () => {
         number: 11,
         url: 'https://github.com/x/y/pull/11',
         title: 'Release',
-        state: 'OPEN',
+        state: 'open',
         mergeCommit: null,
         mergedAt: null,
         baseRefName: 'main',
@@ -2263,7 +2304,8 @@ describe('releasePhase2', () => {
         publishRelease: () => ({
           edited: true,
           verified: false,
-          release: { tagName: 'v1.1.0', url: 'https://github.com/x/y/releases/tag/v1.1.0' },
+          // What the real helper returns when the follow-up read throws.
+          release: null,
           verificationError: 'gh read failed',
         }),
       },
@@ -2280,7 +2322,7 @@ describe('releasePhase2', () => {
       assert.equal(result.release.published, true);
       assert.equal(result.release.verified, false);
       assert.equal(result.release.verificationError, 'gh read failed');
-      assert.equal(result.release.url, 'https://github.com/x/y/releases/tag/v1.1.0');
+      assert.equal(result.release.url, '');
       assert.match(result.message, /could not be verified/);
     });
   });
@@ -2328,7 +2370,7 @@ describe('releasePhase2', () => {
         number: 11,
         url: 'https://github.com/x/y/pull/11',
         title: 'Release',
-        state: 'OPEN',
+        state: 'open',
         mergeCommit: null,
         mergedAt: null,
         baseRefName: 'main',
@@ -2672,6 +2714,16 @@ describe('releasePhase2', () => {
     resetGhLog();
     const { root } = makeReleaseRepo('published-no-tag');
     await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
+      // The preview reports the same blocked promotion as the live run.
+      const preview = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        dryRun: true,
+      });
+      assert.equal(preview.status, 'failed');
+      assert.match(preview.message, /tag is missing/);
+
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'failed');
       assert.match(result.message, /tag is missing/);

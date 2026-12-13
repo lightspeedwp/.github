@@ -1241,6 +1241,21 @@ async function releasePhase2(options = {}) {
         );
       }
     }
+    // The REST helpers bind to origin when GH_REPO is unset, whatever the
+    // release remote is: origin must agree with the repository the CLI selects,
+    // or reads go to another host. (The release remote may be a local mirror.)
+    if (!process.env.GH_REPO && typeof gh.ghDefaultHost === 'function') {
+      const originIdentity =
+        typeof gh.remoteIdentity === 'function' ? gh.remoteIdentity('origin', repoRoot) : null;
+      const originHost = originIdentity ? originIdentity.split('/')[0] : '';
+      const ghHost = gh.ghDefaultHost(repoRoot);
+      if (originHost && ghHost && originHost.toLowerCase() !== ghHost.toLowerCase()) {
+        throw new Error(
+          `The 'origin' remote is ${originIdentity} but the GitHub CLI's default repository is ` +
+            `on ${ghHost}; use the same repository host for git and gh.`
+        );
+      }
+    }
     // With GH_REPO unset the CLI resolves origin, and the gh helpers bind their
     // API calls to origin's host: a release remote on another host would push
     // the tag to one repository while gh reads another.
@@ -1779,7 +1794,6 @@ async function releasePhase2(options = {}) {
     // commit and still reported as the existing release: consumers of the
     // version name would silently get different content.
     if (
-      !dryRun &&
       preflightRelease &&
       !preflightRelease.isDraft &&
       !preMergeLocalTag &&

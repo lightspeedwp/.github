@@ -4,6 +4,27 @@
  */
 
 const { execFileSync } = require('child_process');
+
+/**
+ * Environment for git lookups: as gitOps.gitEnv(), so the preflight inspects
+ * the checkout the write commands use, not one an inherited GIT_DIR names.
+ * @returns {Object}
+ */
+function gitEnv() {
+  const env = { ...process.env };
+  for (const key of [
+    'GIT_DIR',
+    'GIT_WORK_TREE',
+    'GIT_COMMON_DIR',
+    'GIT_INDEX_FILE',
+    'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+    'GIT_NAMESPACE',
+  ]) {
+    delete env[key];
+  }
+  return env;
+}
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -19,7 +40,9 @@ const path = require('path');
 function executeGhSafe(args, options = {}) {
   try {
     // Machine-readable reads: no terminal colours or forced TTY formatting.
-    const env = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', CLICOLOR: '0' };
+    // gh runs git itself: an inherited GIT_DIR would point it at another
+    // checkout, as it would the lookups below.
+    const env = { ...gitEnv(), NO_COLOR: '1', FORCE_COLOR: '0', CLICOLOR: '0' };
     delete env.GH_FORCE_TTY;
     const execOpts = { encoding: 'utf8', env };
     if (options.cwd) execOpts.cwd = options.cwd;
@@ -276,6 +299,7 @@ function parseRemoteUrl(url) {
 function remoteParts(remote, cwd) {
   try {
     const url = execFileSync('git', ['remote', 'get-url', '--push', remote], {
+      env: gitEnv(),
       cwd,
       encoding: 'utf8',
     }).trim();
@@ -550,6 +574,7 @@ function remoteRepo(remote = 'origin', cwd) {
   try {
     // Git's boolean type: `yes`, `1` and `on` mean the same as `true`.
     mirror = execFileSync('git', ['config', '--type=bool', '--get', `remote.${remote}.mirror`], {
+      env: gitEnv(),
       cwd,
       encoding: 'utf8',
     }).trim();
@@ -566,6 +591,7 @@ function remoteRepo(remote = 'origin', cwd) {
   let urls;
   try {
     urls = execFileSync('git', ['remote', 'get-url', '--push', '--all', remote], {
+      env: gitEnv(),
       cwd,
       encoding: 'utf8',
     })
@@ -606,6 +632,7 @@ function remoteRepo(remote = 'origin', cwd) {
   let fetchUrl = '';
   try {
     fetchUrl = execFileSync('git', ['remote', 'get-url', remote], {
+      env: gitEnv(),
       cwd,
       encoding: 'utf8',
     }).trim();

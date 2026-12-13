@@ -27,6 +27,29 @@ function validateDirectory(directory) {
 }
 
 /**
+ * Environment for git commands: inherited settings (credentials, config
+ * locations) stay, but the variables that redirect git to another repository
+ * or worktree are removed - a hook or wrapper can set them while the caller
+ * names an explicit workDir.
+ * @returns {Object}
+ */
+function gitEnv() {
+  const env = { ...process.env };
+  for (const key of [
+    'GIT_DIR',
+    'GIT_WORK_TREE',
+    'GIT_COMMON_DIR',
+    'GIT_INDEX_FILE',
+    'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+    'GIT_NAMESPACE',
+  ]) {
+    delete env[key];
+  }
+  return env;
+}
+
+/**
  * Execute git command and return output
  * @param {string[]} args - Git arguments array (e.g., ["branch", "main"])
  * @param {string} workDir - Working directory for git operations
@@ -44,6 +67,7 @@ function executeGit(args, workDir = process.cwd(), options = {}) {
     const output = execFileSync('git', args, {
       encoding: 'utf8',
       ...execOptions,
+      env: gitEnv(),
       cwd: workDir,
     });
     // A caller-supplied option (encoding, stdio) can make the output a Buffer or null.
@@ -476,6 +500,7 @@ function tagExists(tagName, workDir = process.cwd()) {
 
 module.exports = {
   executeGit,
+  gitEnv,
   createBranch,
   checkoutBranch,
   getCurrentBranch,

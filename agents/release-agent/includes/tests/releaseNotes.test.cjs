@@ -183,6 +183,44 @@ describe('extractChangelogSection', () => {
     assert.match(section, /Old entry\./);
   });
 
+  it('ends a list before a top-level HTML block', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- Fix login',
+      '',
+      '<pre>',
+      'example',
+      '</pre>',
+      '  ## Contributors',
+      '',
+      '- Thanks.',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // Two spaces may still be top-level: the heading after the example ends the
+    // section instead of being read as a child of the ended list item.
+    assert.match(section || '', /Fix login/);
+    assert.doesNotMatch(section || '', /Thanks/);
+  });
+
+  it('ends a quoted comment when its quote ends', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '> <!-- example',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    // The heading after the quote is not inside the quoted comment: 1.0.0
+    // still extracts instead of being stripped as commented.
+    assert.match(notes.extractChangelogSection(changelog, '1.0.0') || '', /Old entry/);
+  });
+
   it('reads a lone closing tag as an HTML block, not as text', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -424,6 +462,30 @@ describe('extractChangelogSection', () => {
     const section = notes.extractChangelogSection(changelog, '1.1.0');
     assert.match(section, /\[guide\]: https:\/\/example\.com\/upgrade/);
     assert.doesNotMatch(section, /First/);
+  });
+
+  it('keeps a reference after an even backslash run', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- A literal backslash before the reference: \\\\[guide].',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[guide]: docs/GUIDE.md',
+    ].join('\n');
+    // Two backslashes render one literal backslash: the reference is live.
+    assert.match(notes.extractChangelogSection(changelog, '1.1.0'), /\[guide\]: docs\/GUIDE\.md/);
+    // One backslash escapes the bracket: the reference is literal text.
+    const escaped = notes.extractChangelogSection(
+      [
+        '## [1.1.0] - 2026-12-04',
+        '- A literal bracket: \\[guide].',
+        '## [1.0.0] - 2026-08-24',
+        '',
+        '[guide]: docs/GUIDE.md',
+      ].join('\n'),
+      '1.1.0'
+    );
+    assert.doesNotMatch(escaped || '', /\[guide\]:/);
   });
 
   it('ignores a definition-shaped paragraph line', () => {
@@ -1277,6 +1339,19 @@ describe('absolutiseLinks', () => {
     assert.match(
       notes.absolutiseLinks('![d](docs/diagram.png)', options),
       /!\[d\]\(https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png\)/
+    );
+  });
+
+  it('treats an escaped image marker as an ordinary link', () => {
+    // `\!` is a literal `!`: the bracket after it is a plain link.
+    assert.match(
+      notes.absolutiseLinks('\\![d](docs/diagram.png)', options),
+      /\\!\[d\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/diagram\.png\)/
+    );
+    // Two backslashes are one literal backslash: the image stays an image.
+    assert.match(
+      notes.absolutiseLinks('\\\\![d](docs/diagram.png)', options),
+      /\\\\!\[d\]\(https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png\)/
     );
   });
 

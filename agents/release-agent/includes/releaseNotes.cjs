@@ -473,6 +473,10 @@ function scanBlocks(text) {
       !inComment && line.match(/^ {0,3}<\/(pre|script|style|textarea)(?=\s|>|$)/i);
     if (closingTypeOne) {
       paragraph = false;
+      while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
+        listIndents.pop();
+      }
+
       scanned.push({
         line,
         fenced: false,
@@ -490,6 +494,10 @@ function scanBlocks(text) {
     const htmlOpen = !inComment && line.match(/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i);
     if (htmlOpen) {
       paragraph = false;
+      while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
+        listIndents.pop();
+      }
+
       const tag = htmlOpen[1].toLowerCase();
       const closes = new RegExp(`</${tag}>`, 'i').test(line);
       scanned.push({
@@ -516,6 +524,10 @@ function scanBlocks(text) {
     const blockTag = !inComment && line.match(/^ {0,3}<\/?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s>]|$)/);
     if (blockTag && HTML_BLOCK_TAGS.has(blockTag[1].toLowerCase())) {
       paragraph = false;
+      while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
+        listIndents.pop();
+      }
+
       scanned.push({
         line,
         fenced: false,
@@ -573,6 +585,14 @@ function scanBlocks(text) {
       inComment = false;
       commentContainer = null;
     }
+    // An HTML block has no lazy continuation: a blank or unquoted line ends the
+    // block quote, and the comment opened inside it ends too. Reset before the
+    // state is captured, or the line that ends the quote is marked commented.
+    if (inComment && commentQuoted && (!line.trim() || !/^ {0,3}>/.test(line))) {
+      inComment = false;
+      commentContainer = null;
+      commentQuoted = false;
+    }
     const comment = inComment;
     // An indented line is code only four columns past its container, and
     // CommonMark code cannot interrupt a paragraph: a lazy continuation stays
@@ -618,13 +638,6 @@ function scanBlocks(text) {
     // Indented code is literal, as in stripHtmlComments(): it cannot open a
     // comment, but an open comment still closes through it.
     if (inComment || !code) {
-      // An HTML block has no lazy continuation: a blank or unquoted line ends
-      // the block quote, and the comment opened inside it ends too.
-      if (inComment && commentQuoted && (!line.trim() || !/^ {0,3}>/.test(line))) {
-        inComment = false;
-        commentContainer = null;
-        commentQuoted = false;
-      }
       const wasOpen = inComment;
       inComment = nextCommentState(line, inComment);
       if (!wasOpen && inComment) {
@@ -932,7 +945,7 @@ function referenceLabels(text) {
     const label = masked.slice(index + 1, close);
     // An escaped bracket or an inline link (`[label](url)`) does not resolve
     // through a definition.
-    if ((index > 0 && masked[index - 1] === '\\') || masked[close + 1] === '(') {
+    if (isEscaped(masked, index) || masked[close + 1] === '(') {
       index = close + 1;
       continue;
     }
@@ -1113,12 +1126,14 @@ function absolutiseLinks(markdown, options = {}) {
       /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/g,
       (whole, bang, label, dest, title, offset) => {
         // An opener escaped by an odd backslash run is literal text: the parity
-        // makes `\\[` a backslash and a live link, `\[` a literal bracket.
-        if (isEscaped(text, offset)) return whole;
+        // makes `\\[` a backslash and a live link, `\[` a literal bracket. The
+        // bracket decides: `\![x](y)` is a literal `!` and an ordinary link.
+        const escapedBang = Boolean(bang) && isEscaped(text, offset);
+        if (isEscaped(text, offset + (bang ? 1 : 0))) return whole;
         // An angle-delimited destination keeps its delimiters.
         const angled = dest.startsWith('<') && dest.endsWith('>');
         const target = angled ? dest.slice(1, -1) : dest;
-        const url = rewrite(target, bang ? 'raw' : 'blob');
+        const url = rewrite(target, bang && !escapedBang ? 'raw' : 'blob');
         // Rewrite nested structure inside out: a linked image's own
         // destination is resolved before the enclosing link's.
         const inner = rewriteLabel(label);
@@ -1153,8 +1168,10 @@ function absolutiseLinks(markdown, options = {}) {
           cursor = open + 1;
           continue;
         }
-        // Include a preceding '!' so an image is matched as one link.
-        const start = open > cursor && line[open - 1] === '!' ? open - 1 : open;
+        // Include a preceding '!' so an image is matched as one link - unless
+        // the marker is escaped: `\!` is literal and the bracket is a link.
+        const start =
+          open > cursor && line[open - 1] === '!' && !isEscaped(line, open - 1) ? open - 1 : open;
         linkPattern.lastIndex = start;
         const link = linkPattern.exec(line);
         if (link) {
@@ -1167,8 +1184,11 @@ function absolutiseLinks(markdown, options = {}) {
         const nextOpen = line.indexOf('[', open + 1);
         if (nextOpen !== -1 && (tick === -1 || nextOpen < tick)) {
           // An image marker belongs to its bracket: resume at `!` so the next
-          // match still knows to emit a raw URL.
-          const resume = nextOpen > cursor && line[nextOpen - 1] === '!' ? nextOpen - 1 : nextOpen;
+          // match still knows to emit a raw URL (an escaped marker does not).
+          const resume =
+            nextOpen > cursor && line[nextOpen - 1] === '!' && !isEscaped(line, nextOpen - 1)
+              ? nextOpen - 1
+              : nextOpen;
           out += rewriteText(line.slice(cursor, resume));
           cursor = resume;
           continue;

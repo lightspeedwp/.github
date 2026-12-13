@@ -42,6 +42,55 @@ describe('remoteParts', () => {
     return gh.remoteParts('origin', dir);
   };
 
+  it('hides GIT_DIR from gh, as from git lookups', () => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-bin-'));
+    const savedPath = process.env.PATH;
+    const savedGitDir = process.env.GIT_DIR;
+    try {
+      fs.writeFileSync(
+        path.join(bin, 'gh'),
+        '#!/bin/sh\nprintf "https://%sgithub.com/x/y\\n" "${GIT_DIR:+leak.}"\n',
+        {
+          mode: 0o755,
+        }
+      );
+      process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
+      process.env.GIT_DIR = path.join(bin, 'elsewhere');
+      // The stub folds GIT_DIR into the hostname: a leaked variable would show.
+      assert.equal(gh.ghDefaultHost(dir), 'github.com');
+    } finally {
+      process.env.PATH = savedPath;
+      if (savedGitDir === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = savedGitDir;
+      fs.rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the named checkout when GIT_DIR points elsewhere', () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'git-dir-other-'));
+    const savedGitDir = process.env.GIT_DIR;
+    try {
+      execFileSync('git', ['init', '-q', other], { env: process.env });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      process.env.GIT_DIR = path.join(other, '.git');
+      // The lookup must inspect dir, not the repository GIT_DIR names.
+      assert.deepEqual(gh.remoteParts('origin', dir), {
+        host: 'github.com',
+        owner: 'o',
+        repo: 'r',
+        ssh: false,
+      });
+    } finally {
+      if (savedGitDir === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = savedGitDir;
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   it('parses git+ssh remotes as ssh', () => {
     const parts = parse('git+ssh://git@github.com/o/r.git');
     assert.equal(parts.host, 'github.com');
