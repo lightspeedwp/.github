@@ -34,7 +34,7 @@ Keep `main` always deployable, reduce merge risk, and make PR automation predict
 - `main` is production-ready at all times.
 - Optional `develop` branch for integration workflows.
 - Short-lived branches; open PRs early and keep changes small.
-- Squash merge ordinary pull requests to preserve linear history; the `develop` → `main` promotion and the `main` → `develop` sync use merge commits (see section 2); delete branches post-merge.
+- Squash merge ordinary pull requests to preserve linear history; the `develop` → `main` promotion and the `main` → `develop` sync use merge commits (see section 2); delete short-lived branches post-merge, and retain `main` and `develop` after promotions and syncs.
 - Use branch prefixes that map cleanly to Issue Types and Project fields.
 
 ---
@@ -820,7 +820,7 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 - Adopt branch naming discipline; enforce via CI workflow.
 - Keep `.github/labeler.yml` branch-priority/file rules aligned with the chosen prefixes; PR types remain router-owned.
 - Keep exactly one canonical `type:*` label; use native Issue Types and Project fields for semantic metadata.
-- Squash merge only; delete branches post-merge.
+- Squash merge ordinary pull requests (promotions and syncs use merge commits); delete short-lived branches post-merge, retaining `main` and `develop`.
 - Share this strategy in repo READMEs and onboarding docs.
   **[NEW]**
 - Document exceptions (e.g., legacy branches, vendor integrations) in `CONTRIBUTING.md`.

@@ -1242,11 +1242,17 @@ async function releasePhase2(options = {}) {
     };
     // Links belong to the repository that receives the release (the selected
     // remote), not to origin, which may be a fork. An explicit repo wins, then
-    // the remote, then origin, then the CLI's GH_REPO slug. Both the preflight
+    // the remote, then the CLI's resolved identity (the same one used to
+    // verify the PRs), then its GH_REPO slug, then origin. Both the preflight
     // compile and the final one use the same slug.
     const cliSlug = process.env.GH_REPO ? process.env.GH_REPO.split('/').slice(-2).join('/') : '';
     const repoSlug =
-      repo || gitRepo || (gh.originRepo ? gh.originRepo(repoRoot) : '') || cliSlug || '';
+      repo ||
+      gitRepo ||
+      (gh.ghDefaultRepo ? gh.ghDefaultRepo(repoRoot) : '') ||
+      cliSlug ||
+      (gh.originRepo ? gh.originRepo(repoRoot) : '') ||
+      '';
     const webBaseUrl =
       typeof gh.webBaseUrl === 'function' ? gh.webBaseUrl(remote, repoRoot) : undefined;
 
@@ -2274,6 +2280,24 @@ async function releasePhase2(options = {}) {
                 `${currentCommit}; refusing to report a stale commit.`
             : `Remote tag ${result.tag.name} disappeared after being observed at ` +
                 `${observedTagCommit}; refusing to report it.`
+        );
+      }
+      // A completed promotion's tag must stay an annotated tag on the merge
+      // commit: a lightweight replacement at the same commit is not the
+      // verified tag. A report-only run without promotion evidence is left
+      // read-only (its null commit is reported, never invented).
+      if (
+        mergeSha &&
+        !noPromotionPath &&
+        (!currentTag || !currentTag.annotated || currentCommit !== mergeSha)
+      ) {
+        throw new Error(
+          `Release ${result.tag.name} exists but its remote tag is ` +
+            `${
+              currentTag
+                ? `${currentTag.annotated ? '' : 'lightweight '}at ${currentCommit}`
+                : 'missing'
+            }, not an annotated tag at ${mergeSha}; refusing to report it as verified.`
         );
       }
       result.tag.commit = currentCommit;

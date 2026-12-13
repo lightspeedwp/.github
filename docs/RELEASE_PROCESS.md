@@ -5,7 +5,7 @@ last_updated: '2026-12-10'
 author: 'LightSpeed Team'
 maintainer: 'LightSpeed Team'
 owners: ['lightspeedwp']
-file_type: 'process-guide'
+file_type: 'documentation'
 category: 'release-management'
 description: 'Develop-to-main release process: gating, changelog validation, release PRs, tags and GitHub Releases.'
 tags: ['release', 'process', 'changelog', 'github-releases', 'documentation']

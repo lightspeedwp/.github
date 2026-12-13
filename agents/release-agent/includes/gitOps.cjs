@@ -384,8 +384,13 @@ function deleteRemoteTag(tagName, remote = 'origin', workDir = process.cwd()) {
  * @returns {boolean}
  */
 function push(branch, remote = 'origin', workDir = process.cwd()) {
-  // Explicit source and destination, so a remote.push mapping cannot publish another branch.
-  executeGit(['push', '-u', remote, `refs/heads/${branch}:refs/heads/${branch}`], workDir);
+  // Explicit source and destination, so a remote.push mapping cannot publish another
+  // branch, and no-follow-tags, so a tag left by a failed Phase 2 is not published
+  // with the branch (Phase 2 pushes its tag explicitly).
+  executeGit(
+    ['push', '--no-follow-tags', '-u', remote, `refs/heads/${branch}:refs/heads/${branch}`],
+    workDir
+  );
   return true;
 }
 

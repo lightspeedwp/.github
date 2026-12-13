@@ -516,14 +516,25 @@ function assertHeaderFits(content, filePath) {
   const match = content.match(HEADER_VERSION_RE);
   if (!match) return;
   const end = Buffer.byteLength(content.slice(0, match.index + match[0].length), 'utf8');
+  // The value itself must be inside the window WordPress reads.
+  if (end > HEADER_SCAN_BYTES) {
+    throw new Error(
+      `${path.basename(filePath)}: the Version header value ends at byte ${end}, beyond the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
+    );
+  }
   const terminator = content
     .slice(match.index + match[0].length)
     .match(/^[ \t]*(?:[\r\n]|\*\/|\?>)/);
-  // The whole terminator must fit: a split `*/` or `?>` would otherwise be read as part of the value.
-  const terminatorEnd = terminator ? end + terminator[0].length : end;
-  if (terminatorEnd > HEADER_SCAN_BYTES) {
+  // A split `*/` or `?>` would be read as part of the value. A newline beyond
+  // the window is harmless: WordPress captures the line and trims it, and the
+  // reader accepts the same header.
+  const splitTerminator =
+    terminator &&
+    !/^[ \t]*\r?\n$/.test(terminator[0]) &&
+    end + terminator[0].length > HEADER_SCAN_BYTES;
+  if (splitTerminator) {
     throw new Error(
-      `${path.basename(filePath)}: the Version header would end at byte ${terminatorEnd}, beyond the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
+      `${path.basename(filePath)}: the Version header's closing '${terminator[0].trim()}' would be split by the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
     );
   }
 }

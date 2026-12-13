@@ -125,6 +125,9 @@ describe('versionManager', () => {
       fs.writeFileSync(mainFile, head + pad + tail + ' '.repeat(100) + '\n');
 
       assert.strictEqual(versionManager.readVersionFromPluginFile(mainFile), version);
+      // The bump must accept the same header the reader accepted.
+      assert.doesNotThrow(() => versionManager.writeVersionToPluginFile(mainFile, '1.2.4'));
+      assert.match(fs.readFileSync(mainFile, 'utf8'), /Version: 1\.2\.4/);
     });
 
     it('recognises the global define imported without an alias', () => {

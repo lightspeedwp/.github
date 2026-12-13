@@ -110,15 +110,24 @@ agents/release-agent/
 └── includes/
     ├── repoDetector.cjs      # Repo type detection
     ├── versionManager.cjs    # Version file handling
+    ├── headerPatterns.cjs    # Shared WordPress header matching
     ├── gitOps.cjs            # Git operations
     ├── githubOps.cjs         # GitHub API
     ├── releaseNotes.cjs      # Release notes compilation and condensing
     └── tests/
-        ├── repoDetector.test.cjs
-        ├── versionManager.test.cjs
+        ├── constantCorpus.test.cjs
+        ├── git3060Reproduction.test.cjs
+        ├── githubOpsNoLegacy.test.cjs
+        ├── headerHandling.test.cjs
+        ├── helpersSafety.test.cjs
+        ├── rebaseEvidence.test.cjs
         ├── releaseNotes.test.cjs
         ├── releasePhase2.test.cjs
-        └── releaseWorkflow.regression.test.cjs
+        ├── releaseWorkflow.regression.test.cjs
+        ├── remoteParsing.test.cjs
+        ├── repoDetector.test.cjs
+        ├── versionManager.test.cjs
+        └── versionProperties.test.cjs
 ```
 
 ## Usage

@@ -264,6 +264,61 @@ describe('remoteParts', () => {
     }
   });
 
+  it('refuses different local fetch and push destinations', () => {
+    // Fixture-owned paths: /tmp entries could already be the same directory.
+    const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-paths-'));
+    try {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', path.join(mirrors, 'fetch.git')],
+        { env: process.env }
+      );
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', path.join(mirrors, 'push.git')],
+        { env: process.env }
+      );
+      // Refs are read from the fetch URL while the tag is pushed to the other:
+      // the release would be validated in one mirror and published to another.
+      assert.throws(() => gh.remoteRepo('origin', dir), /different local destinations/);
+    } finally {
+      fs.rmSync(mirrors, { recursive: true, force: true });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
+  it('accepts the same local mirror for fetch and push', () => {
+    const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-paths-'));
+    try {
+      const shared = path.join(mirrors, 'shared.git');
+      execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', shared], {
+        env: process.env,
+      });
+      execFileSync('git', ['-C', dir, 'remote', 'set-url', '--push', 'origin', shared], {
+        env: process.env,
+      });
+      // No GitHub identity, but one destination: the supported mirror case.
+      assert.equal(gh.remoteRepo('origin', dir), null);
+    } finally {
+      fs.rmSync(mirrors, { recursive: true, force: true });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
   it('refuses an unidentifiable fetch URL when the push URL is known', () => {
     try {
       execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', '/tmp/local-only.git'], {

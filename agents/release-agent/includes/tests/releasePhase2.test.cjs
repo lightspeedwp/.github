@@ -382,7 +382,7 @@ describe('releasePhase2', () => {
     // Release notes come from the changelog section plus a compare link.
     assert.match(result.releaseNotes.body, /^- Item 0/m);
     assert.match(result.releaseNotes.body, /One fix\./);
-    assert.match(result.releaseNotes.body, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+    assert.match(result.releaseNotes.body, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
     assert.equal(result.releaseNotes.condensed, false);
   });
 
@@ -427,6 +427,30 @@ describe('releasePhase2', () => {
     await withEnv({ GH_CHECK_RUNS_JSON: runs }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
       assert.equal(result.status, 'success', result.message);
+    });
+  });
+
+  it('keeps a failing run from another app under a shared check name', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('shared-check-name');
+    // Two apps publish "tests": the newer success must not hide the other
+    // app's failure.
+    const runs = JSON.stringify({
+      check_runs: [
+        {
+          id: 2,
+          name: 'tests',
+          status: 'COMPLETED',
+          conclusion: 'SUCCESS',
+          app: { slug: 'other' },
+        },
+        { id: 1, name: 'tests', status: 'COMPLETED', conclusion: 'FAILURE', app: 'ci' },
+      ],
+    });
+    await withEnv({ GH_CHECK_RUNS_JSON: runs }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /CI is red on the integration head: tests/);
     });
   });
 
@@ -914,6 +938,47 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('refuses to report an existing release whose tag lost its annotation', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('tag-lightweight-report');
+    // A completed earlier release: main merged develop, develop synced back, tag on the merge.
+    git(['fetch', '-q', 'origin'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'pre-existing'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
+
+    const gitOps = require('../gitOps.cjs');
+    let reads = 0;
+    const deps = {
+      gitOps: {
+        ...gitOps,
+        // The annotated tag is replaced by a lightweight one at the same commit
+        // after the tag step: the report must not call that verified.
+        remoteTagInfo: (...args) => {
+          reads += 1;
+          const info = gitOps.remoteTagInfo(...args);
+          return reads <= 2 || !info ? info : { ...info, annotated: false };
+        },
+      },
+    };
+    await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+        deps,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /not an annotated tag at/);
+    });
+  });
+
   it('rechecks the remote tag before creating the release', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('tag-moved-before-create');
@@ -970,7 +1035,7 @@ describe('releasePhase2', () => {
     git(['tag', '-d', 'v1.0.0', 'v1.0.1'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+    assert.match(result.releaseNotes.compareLink, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
   });
 
   it('orders pre-release tags by full SemVer for the compare base', async () => {
@@ -982,7 +1047,10 @@ describe('releasePhase2', () => {
     git(['tag', '-d', 'v1.0.0', 'v1.1.0-rc.1', 'v1.1.0-rc.2'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.match(result.releaseNotes.compareLink, /compare\/v1\.1\.0-rc\.2\.\.\.v1\.1\.0/);
+    assert.match(
+      result.releaseNotes.compareLink,
+      /compare\/tags\/v1\.1\.0-rc\.2\.\.\.tags\/v1\.1\.0/
+    );
   });
 
   it('compares large pre-release identifiers exactly', async () => {
@@ -999,7 +1067,7 @@ describe('releasePhase2', () => {
     assert.equal(result.status, 'success', result.message);
     assert.match(
       result.releaseNotes.compareLink,
-      /compare\/v1\.1\.0-rc\.18446744073709551617\.\.\.v1\.1\.0/
+      /compare\/tags\/v1\.1\.0-rc\.18446744073709551617\.\.\.tags\/v1\.1\.0/
     );
   });
 
@@ -1032,7 +1100,7 @@ describe('releasePhase2', () => {
 
     const result = await agent.releasePhase2({ repoRoot: clone, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+    assert.match(result.releaseNotes.compareLink, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
   });
 
   it('excludes suffix-marked tags from the compare base', async () => {
@@ -1043,7 +1111,7 @@ describe('releasePhase2', () => {
     git(['tag', '-d', 'v1.0.0', 'v1.1.0.bak'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0/);
+    assert.match(result.releaseNotes.compareLink, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
   });
 
   it('ignores a local-only tag when choosing the compare base', async () => {
@@ -1053,7 +1121,7 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', ':refs/tags/v1.0.0'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.equal(result.releaseNotes.compareLink, 'https://github.com/o/r/compare/v1.1.0');
+    assert.equal(result.releaseNotes.compareLink, 'https://github.com/o/r/compare/tags/v1.1.0');
   });
 
   it('does not report a reused local tag as created', async () => {
@@ -1569,6 +1637,16 @@ describe('releasePhase2', () => {
     );
   });
 
+  it('uses the gh repository for links when the remote has no slug', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('links-gh-identity');
+    // The bare remote is a local path: no slug comes from git, so the CLI's
+    // resolved identity (x/y in the stub) must supply the compare link.
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(result.releaseNotes.compareLink, /github\.com\/x\/y\/compare\//);
+  });
+
   it('marks a SemVer pre-release as a GitHub pre-release', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('prerelease', { version: '1.1.0-rc.1' });
@@ -1746,7 +1824,7 @@ describe('releasePhase2', () => {
     git(['checkout', '-q', 'develop'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.match(result.releaseNotes.compareLink, /compare\/v1\.0\.0\.\.\.v1\.1\.0$/);
+    assert.match(result.releaseNotes.compareLink, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0$/);
   });
 
   it('refuses a local tag that does not point at a commit', async () => {

@@ -375,9 +375,13 @@ function createPullRequest(options = {}, execOptions = {}) {
       try {
         json = JSON.parse(output);
       } catch {
-        // Fall through with the raw output.
+        // Rejected below: a PR was created, so its number must be read.
       }
-      return { number: json.number ?? null, url: json.html_url ?? output, id: json.number ?? null };
+      const created = json.number ?? null;
+      if (created === null) {
+        throw new Error(`Could not read the pull request number from gh output: ${output}`);
+      }
+      return { number: created, url: json.html_url ?? output, id: created };
     }
   }
 
@@ -609,6 +613,33 @@ function remoteRepo(remote = 'origin', cwd) {
         'configure exactly one GitHub repository so the release is validated where it is published.'
     );
   }
+  // A local fetch and push destination must be the same mirror: git reads refs
+  // from one URL while the tag is pushed to the other, so a release could be
+  // validated in one mirror and published to another.
+  const localDestination = (url) => {
+    if (!url) return null;
+    const text = url.startsWith('file://') ? url.slice('file://'.length) : url;
+    // Another scheme, or an scp-like remote, is not a local path.
+    if (text.includes('://') || /^[^/]+@[^/]+:/.test(text)) return null;
+    const resolved = path.resolve(cwd || process.cwd(), text);
+    try {
+      return fs.realpathSync(resolved);
+    } catch {
+      return resolved;
+    }
+  };
+  const fetchLocal = localDestination(fetchUrl);
+  const pushLocal = urls.map(localDestination);
+  if (
+    fetchLocal &&
+    pushLocal.every(Boolean) &&
+    !pushLocal.every((destination) => destination === fetchLocal)
+  ) {
+    throw new Error(
+      `The '${remote}' remote fetches from and pushes to different local destinations; ` +
+        'use one mirror for both so the release is validated where it is published.'
+    );
+  }
   return repos[0] ? repos[0].name : null;
 }
 
@@ -703,7 +734,7 @@ function getCommitChecks(sha, options = {}) {
           `repos/{owner}/{repo}/commits/${sha}/check-runs`,
           '--paginate',
           '--jq',
-          '{check_runs: [.check_runs[] | {name, status, conclusion, id}]}',
+          '{check_runs: [.check_runs[] | {name, status, conclusion, id, app: .app.slug}]}',
         ],
         options.cwd
       ),
@@ -729,8 +760,10 @@ function getCommitChecks(sha, options = {}) {
   ).flat();
   // The endpoint returns every historical run for the commit, and a superseded
   // run keeps its old conclusion: one stale failure would mark a check red
-  // forever. Keep the newest entry per name, as a statusCheckRollup does
-  // (check runs by id, legacy statuses by creation time).
+  // forever. Keep the newest entry per source and name, as a statusCheckRollup
+  // does (check runs by id, legacy statuses by creation time). The app is part
+  // of the key: two apps can publish the same check name, and a passing run
+  // must not hide another app's failure.
   const latest = (entries, keyOf, rankOf) => {
     const byKey = new Map();
     for (const entry of entries) {
@@ -742,7 +775,7 @@ function getCommitChecks(sha, options = {}) {
   };
   const latestRuns = latest(
     runs,
-    (run) => run.name || 'unnamed check',
+    (run) => `${run.app || ''}\u0000${run.name || 'unnamed check'}`,
     (run) => Number(run.id) || 0
   ).map(({ name, status, conclusion }) => ({ name, status, conclusion }));
   const latestStatuses = latest(
@@ -1101,7 +1134,8 @@ function createGitHubRelease(options = {}, execOptions = {}) {
     const output = body ? withNotesFile(body, publish) : publish('');
 
     // Parse release URL from output
-    const urlMatch = output.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\/[^\s]+/);
+    // Any host: GitHub.com or GitHub Enterprise Server.
+    const urlMatch = output.match(/https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/releases\/tag\/[^\s]+/);
 
     return {
       id: tag,

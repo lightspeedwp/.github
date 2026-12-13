@@ -359,11 +359,25 @@ function quoteStartsBlock(text) {
  * @param {string} text
  * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean, lazy: boolean, item: boolean, html?: boolean}>, openFence: Object|null}}
  */
+// Block-level HTML tags that start a raw HTML block ending at a blank line
+// (CommonMark type 6). pre, script, style and textarea are type 1 and are
+// tracked separately until their closing tag.
+const HTML_BLOCK_TAGS = new Set(
+  (
+    'address article aside base basefont blockquote body caption center col colgroup dd ' +
+    'details dialog dir div dl dt fieldset figcaption figure footer form frame frameset ' +
+    'h1 h2 h3 h4 h5 h6 head header hr html iframe legend li link main menu menuitem nav ' +
+    'noframes ol optgroup option p param search section summary table tbody td tfoot th ' +
+    'thead title tr track ul'
+  ).split(' ')
+);
+
 function scanBlocks(text) {
   const scanned = [];
   const listIndents = [];
   let fence = null;
-  // The tag of an open raw HTML block (pre, script, style, textarea), or null.
+  // The tag of an open raw HTML block (pre, script, style, textarea), an empty
+  // string for a block that ends at a blank line, or null.
   let htmlBlock = null;
   let inComment = false;
   // The list-item container that opened the open comment, or null at top level.
@@ -396,11 +410,12 @@ function scanBlocks(text) {
         continue;
       }
     }
-    // A raw HTML block (pre, script, style, textarea) is literal until its
-    // closing tag: a Markdown-looking line inside it is not a heading or a list.
-    if (htmlBlock) {
+    // A raw HTML block is literal: type 1 tags (pre, script, style, textarea)
+    // until their closing tag, other block tags until a blank line (CommonMark).
+    if (htmlBlock !== null) {
       paragraph = false;
-      const closes = new RegExp(`</${htmlBlock}>`, 'i').test(line);
+      const closes =
+        htmlBlock === '' ? !line.trim() : new RegExp(`</${htmlBlock}>`, 'i').test(line);
       scanned.push({
         line,
         fenced: false,
@@ -414,7 +429,7 @@ function scanBlocks(text) {
       if (closes) htmlBlock = null;
       continue;
     }
-    const htmlOpen = line.match(/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i);
+    const htmlOpen = !inComment && line.match(/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i);
     if (htmlOpen) {
       paragraph = false;
       const tag = htmlOpen[1].toLowerCase();
@@ -430,6 +445,25 @@ function scanBlocks(text) {
         html: true,
       });
       if (!closes) htmlBlock = tag;
+      continue;
+    }
+    // Other block-level tags (details, div, table, ...) start a raw HTML block
+    // that ends at a blank line: a Markdown-looking line inside them is
+    // content, not a heading or a list.
+    const blockTag = !inComment && line.match(/^ {0,3}<\/?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s>]|$)/);
+    if (blockTag && HTML_BLOCK_TAGS.has(blockTag[1].toLowerCase())) {
+      paragraph = false;
+      scanned.push({
+        line,
+        fenced: false,
+        nested: false,
+        comment: false,
+        code: false,
+        lazy: false,
+        item: false,
+        html: true,
+      });
+      htmlBlock = '';
       continue;
     }
     let itemContentStart = null;
@@ -671,7 +705,8 @@ function withReferenceDefinitions(section, changelog) {
  */
 function parseDefinition(lines, index) {
   const entry = lines[index];
-  if (!entry || entry.fenced) return null;
+  // Fenced code and raw HTML blocks are literal content, never definitions.
+  if (!entry || entry.fenced || entry.html) return null;
   const match = entry.line.match(/^ {0,3}\[([^\]]+)\]:[ \t]*(.*)$/);
   if (!match) return null;
   const label = normaliseReferenceLabel(match[1]);
@@ -692,7 +727,7 @@ function parseDefinition(lines, index) {
     // unindented (CommonMark), but a block start is never a destination. A title
     // may share that line: `docs/GUIDE.md "Upgrade guide"`.
     const next = lines[index + 1];
-    if (next && !next.fenced && !next.code) {
+    if (next && !next.fenced && !next.code && !next.html) {
       const text = next.line;
       // A thematic break or Setext underline, an HTML block, or any other block
       // start ends the paragraph rather than continuing it as a destination.
@@ -715,6 +750,7 @@ function parseDefinition(lines, index) {
       titleLine &&
       !titleLine.fenced &&
       !titleLine.code &&
+      !titleLine.html &&
       /^\s+("[^"]*"|'[^']*'|\([^()]*\))\s*$/.test(titleLine.line)
     ) {
       title = titleLine.line.trim();
@@ -1115,10 +1151,12 @@ function buildCompareLink({
 } = {}) {
   if (!repo || !tag) return '';
   const base = `${String(webBaseUrl).replace(/\/+$/, '')}/${repo}`;
+  // Qualify both refs as tags: an unqualified name resolves to a branch when
+  // one shares the tag's name. The prefix stays outside encodeURIComponent.
   const to = encodeURIComponent(tag);
   return previousTag
-    ? `${base}/compare/${encodeURIComponent(previousTag)}...${to}`
-    : `${base}/compare/${to}`;
+    ? `${base}/compare/tags/${encodeURIComponent(previousTag)}...tags/${to}`
+    : `${base}/compare/tags/${to}`;
 }
 
 /**
@@ -1239,13 +1277,8 @@ function condenseReleaseNotes(body, options = {}) {
     const item = startsItem ? line.match(/^( *)(?:[-*+]|\d+[.)])\s+/) : null;
     const trimmed = line.trim();
     if (heading) {
-      if (nested) {
-        // A heading nested in a list item stays under it, indented.
-        keep(line.trimEnd());
-      } else {
-        keep(trimmed);
-        listIndents = [];
-      }
+      keep(trimmed);
+      listIndents = [];
     } else if (item) {
       const indent = item[1].length;
       // A deeply indented item is nested only under a shallower one.
@@ -1317,8 +1350,15 @@ function condenseReleaseNotes(body, options = {}) {
     );
   }
   // The footer is only added when the surviving text no longer links the
-  // changelog: the budget reserved it either way.
-  const footer = footerLine && !condensed.includes(fullChangelogUrl) ? footerLine : '';
+  // changelog: the budget reserved it either way. A URL inside a code span
+  // renders as text, not a link, so code spans are ignored when deciding.
+  const withoutCode = condensed.replace(/`[^`]*`/g, '');
+  const escapedUrl = fullChangelogUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const linksChangelog =
+    Boolean(fullChangelogUrl) &&
+    (new RegExp(`\\]\\(\\s*${escapedUrl}(?:\\s+["'][^)]*)?\\)`).test(withoutCode) ||
+      withoutCode.includes(`<${fullChangelogUrl}>`));
+  const footer = footerLine && !linksChangelog ? footerLine : '';
   const finalTail = [compareLine, footer, ...keptDefinitions].filter(Boolean).join('\n\n');
   const finalSeparator = finalTail ? '\n\n' : '';
   return `${condensed}${finalSeparator}${finalTail}`;

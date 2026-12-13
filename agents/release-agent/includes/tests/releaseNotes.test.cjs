@@ -86,6 +86,7 @@ describe('extractChangelogSection', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
       '- Notes.',
+      '',
       '-',
       '  ## Not a release heading',
       '- Real fix.',
@@ -549,6 +550,64 @@ describe('extractChangelogSection', () => {
     assert.match(out, /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/REAL\.md/);
   });
 
+  it('finds a section after a comment containing a raw HTML example', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- New.',
+      '',
+      '<!-- example:',
+      '<pre>',
+      '-->',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    // <pre> inside a comment is comment text: the comment still ends at -->,
+    // and the next heading is a real section boundary.
+    const section = notes.extractChangelogSection(changelog, '1.0.0');
+    assert.ok(section);
+    assert.match(section, /Old entry\./);
+  });
+
+  it('does not rewrite a definition inside a raw HTML example', () => {
+    const markdown = ['<pre>', '[g]: docs/EXAMPLE.md', '</pre>', '', '[g]: docs/GUIDE.md'].join(
+      '\n'
+    );
+    const out = notes.absolutiseLinks(markdown, {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    // The example is literal HTML, not a definition: only the real one is
+    // pinned to the release tag.
+    assert.match(out, /<pre>\n\[g\]: docs\/EXAMPLE\.md\n<\/pre>/);
+    assert.match(out, /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/);
+  });
+
+  it('keeps the footer when the changelog URL only appears as code', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- See \`${url}\` for the rest.`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    // A code span renders as text, not a link: the footer is still the only
+    // clickable path to the changelog.
+    assert.match(out, new RegExp(`Full changelog: ${url}`));
+  });
+
+  it('omits the footer when a retained entry links the changelog', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- See [full](${url}).`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    assert.doesNotMatch(out, /Full changelog:/);
+  });
+
   it('keeps links inside a quoted fence literal', () => {
     const markdown = '> ~~~md\n> [guide](docs/GUIDE.md)\n> ~~~\n\n[after](docs/AFTER.md)';
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
@@ -924,14 +983,14 @@ describe('buildCompareLink', () => {
   it('links the previous tag to the new tag', () => {
     assert.equal(
       notes.buildCompareLink({ repo: 'o/r', previousTag: 'v1.0.0', tag: 'v1.1.0' }),
-      'https://github.com/o/r/compare/v1.0.0...v1.1.0'
+      'https://github.com/o/r/compare/tags/v1.0.0...tags/v1.1.0'
     );
   });
 
   it('compares the tag with the default branch when there is no previous tag', () => {
     assert.equal(
       notes.buildCompareLink({ repo: 'o/r', tag: 'v1.1.0' }),
-      'https://github.com/o/r/compare/v1.1.0'
+      'https://github.com/o/r/compare/tags/v1.1.0'
     );
   });
 
@@ -1392,7 +1451,7 @@ describe('compileReleaseNotes', () => {
     assert.match(out.body, /New widget/);
     assert.match(
       out.body,
-      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/v1\.0\.0\.\.\.v1\.1\.0/
+      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/
     );
   });
 
@@ -1458,6 +1517,29 @@ describe('compileReleaseNotes', () => {
     });
     assert.ok(out.length <= 300, `length ${out.length}`);
     assert.match(out, /Notes truncated/);
+  });
+
+  it('does not end the section at a heading inside a blank-line HTML block', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- First entry.',
+      '',
+      '<details>',
+      '## Example',
+      '</details>',
+      '',
+      '- After the example.',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The <details> block ends at the blank line: its heading is literal.
+    assert.match(section, /First entry/);
+    assert.match(section, /After the example/);
+    assert.doesNotMatch(section, /Old\./);
   });
 
   it('does not reserve a label for an invalid definition', () => {
@@ -1545,7 +1627,7 @@ describe('compileReleaseNotes', () => {
     // The compare line survives condensation even when the footer is appended.
     assert.match(
       out.body,
-      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/v1\.0\.0\.\.\.v2\.0\.0/
+      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/tags\/v1\.0\.0\.\.\.tags\/v2\.0\.0/
     );
     assert.match(
       out.body,
@@ -1850,7 +1932,7 @@ describe('compileReleaseNotes', () => {
     );
     const huge =
       `## [2.0.0]\n\n### Added\n\n` +
-      `- See https://github.com/o/r/compare/v1.0.0...v2.0.0 for context\n` +
+      `- See https://github.com/o/r/compare/tags/v1.0.0...tags/v2.0.0 for context\n` +
       `${items.join('\n')}\n`;
     const out = notes.compileReleaseNotes({
       changelog: huge,
@@ -1861,7 +1943,7 @@ describe('compileReleaseNotes', () => {
     assert.equal(out.condensed, true);
     assert.match(
       out.body,
-      /- See https:\/\/github\.com\/o\/r\/compare\/v1\.0\.0\.\.\.v2\.0\.0 for context/
+      /- See https:\/\/github\.com\/o\/r\/compare\/tags\/v1\.0\.0\.\.\.tags\/v2\.0\.0 for context/
     );
   });
 

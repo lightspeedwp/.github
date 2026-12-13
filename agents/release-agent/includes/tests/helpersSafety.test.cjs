@@ -128,6 +128,41 @@ describe('createGitHubRelease', () => {
   });
 });
 
+describe('push', () => {
+  it('pushes the branch without following tags', () => {
+    const dir = fs.mkdtempSync(path.join(tmp, 'push-'));
+    const remote = path.join(dir, 'remote.git');
+    const work = path.join(dir, 'work');
+    try {
+      cp.execFileSync('git', ['init', '-q', '--bare', remote]);
+      cp.execFileSync('git', ['init', '-q', '-b', 'main', work]);
+      cp.execFileSync('git', ['config', 'user.email', 'a@b'], { cwd: work });
+      cp.execFileSync('git', ['config', 'user.name', 'a'], { cwd: work });
+      fs.writeFileSync(path.join(work, 'f'), 'x');
+      cp.execFileSync('git', ['add', '-A'], { cwd: work });
+      cp.execFileSync('git', ['commit', '-qm', 'x'], { cwd: work });
+      cp.execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: work });
+      // A tag left in the checkout by a failed Phase 2 must not travel with
+      // the branch when the operator's git follows tags.
+      cp.execFileSync('git', ['tag', '-a', 'v9.9.9', '-m', 'left'], { cwd: work });
+      cp.execFileSync('git', ['config', 'push.followTags', 'true'], { cwd: work });
+
+      gitOps.push('main', 'origin', work);
+
+      const tags = cp
+        .execFileSync('git', ['ls-remote', '--tags', remote], { encoding: 'utf8' })
+        .trim();
+      assert.equal(tags, '');
+      const branch = cp.execFileSync('git', ['ls-remote', remote, 'refs/heads/main'], {
+        encoding: 'utf8',
+      });
+      assert.match(branch, /refs\/heads\/main/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('createTag', () => {
   it('creates an annotated tag and reports a duplicate', () => {
     const dir = fs.mkdtempSync(path.join(tmp, 'tag-'));
