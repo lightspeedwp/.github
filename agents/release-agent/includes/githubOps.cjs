@@ -380,7 +380,14 @@ function createPullRequest(options = {}, execOptions = {}) {
         opts
       );
     } catch {
-      // Keep the CLI path when the target cannot be named.
+      // Keep the CLI path when the target cannot be named - unless the caller
+      // named the head repository: the CLI would resolve the head itself.
+      if (options.headRepository) {
+        throw new Error(
+          `Cannot resolve the target repository for the pull request; the head repository ` +
+            `(${headRepo}) was specified, so it must not be resolved by the CLI.`
+        );
+      }
     }
     if (target && target.toLowerCase() !== headRepo.toLowerCase()) {
       const params = [
@@ -689,15 +696,18 @@ function remoteRepo(remote = 'origin', cwd) {
         // Malformed escapes: keep the path as written.
       }
     }
-    // Another scheme, or an scp-like remote, is not a local path.
-    if (text.includes('://') || /^[^/]+@[^/]+:/.test(text)) return null;
+    // Another scheme, or an scp-like remote (with or without a user), is not
+    // a local path: the parser's own transport classification decides.
+    if (text.includes('://') || parseRemoteUrl(text)) return null;
     // Resolve through the filesystem before any `..` is collapsed: git follows
     // a symlink first, so `link/../x` is not the lexical `x` when link points
     // elsewhere. A destination that cannot be resolved is no evidence that the
     // fetch and push mirrors are the same: refuse rather than compare lexically.
     const absolute = path.isAbsolute(text) ? text : `${cwd || process.cwd()}${path.sep}${text}`;
     try {
-      return fs.realpathSync(absolute);
+      // native: the OS call, which visits each component (a symlink before ..);
+      // the JS fallback normalises first.
+      return fs.realpathSync.native(absolute);
     } catch {
       throw new Error(
         `The '${remote}' remote has a local destination that cannot be resolved: ${text}`

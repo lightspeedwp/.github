@@ -704,13 +704,14 @@ function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommi
     // single-commit merge. A multi-commit rebase replays the PR commits, so the
     // parent can be one of them: a version change on it is not evidence that
     // the PR introduced the version. Establish the replayed base first.
-    let commits = null;
-    try {
-      commits = readCommits();
-    } catch {
-      // No commit list: no evidence of a replay, so the shortcut stands.
+    const commits = readCommits();
+    if (!commits) {
+      throw new Error(
+        `Cannot verify whether PR #${pr.number} introduced ${mergedVersion}: its complete ` +
+          'commit list is unavailable. Fetch it and retry.'
+      );
     }
-    if (!commits || commits.length <= 1) {
+    if (commits.length <= 1) {
       return true;
     }
     ensureCommitsFetched(commits);
@@ -1087,6 +1088,12 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
       try {
         git.executeGit(['--no-replace-objects', 'merge-base', '--is-ancestor', sha, ref], repoRoot);
       } catch {
+        // A shallow clone cannot prove non-ancestry: the tag commit may lie
+        // beyond the boundary. Keep it as unverified instead of going lower.
+        if (isShallow()) {
+          unverified = unverified || tag;
+          continue;
+        }
         // Not reachable from production: not a previous release; try the next.
         continue;
       }

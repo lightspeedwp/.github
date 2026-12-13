@@ -802,6 +802,25 @@ function withReferenceDefinitions(section, changelog) {
  * @returns {{label: string, destination: string, title: string, length: number}|null}
  *   Parsed definition and how many lines it spans, or null when the line is not one
  */
+// A bare destination must have balanced unescaped parentheses: `docs/a(.md`
+// is prose, not a definition, and must not reserve its label.
+function validDestination(destination) {
+  if (destination.startsWith('<') && destination.endsWith('>')) return true;
+  let depth = 0;
+  for (let i = 0; i < destination.length; i++) {
+    const ch = destination[i];
+    if (ch === '\\') {
+      i += 1;
+    } else if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')') {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
 function parseDefinition(lines, index) {
   const entry = lines[index];
   // Fenced code and raw HTML blocks are literal content, never definitions.
@@ -818,7 +837,7 @@ function parseDefinition(lines, index) {
     // followed by a quoted title: `not a destination` is neither, and an
     // invalid definition must not reserve its label.
     const inline = rest.match(/^(<[^>]*>|\S+)(?:\s+("[^"]*"|'[^']*'|\([^()]*\)))?$/);
-    if (!inline) return null;
+    if (!inline || !validDestination(inline[1])) return null;
     destination = inline[1];
     title = inline[2] || '';
   } else {
@@ -835,7 +854,7 @@ function parseDefinition(lines, index) {
         /^ {0,3}(?:<!--|<\?|<![A-Z]|<!\[CDATA\[|<\/)/.test(text) ||
         /^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s|\[[^\]]+\]:|`{3,}|~{3,})/.test(text);
       const wrapped = text.match(/^\s*(<[^>]*>|\S+)(?:\s+("[^"]*"|'[^']*'|\([^()]*\)))?\s*$/);
-      if (wrapped && !notDestination) {
+      if (wrapped && !notDestination && validDestination(wrapped[1])) {
         destination = wrapped[1];
         if (wrapped[2]) title = wrapped[2];
         length += 1;

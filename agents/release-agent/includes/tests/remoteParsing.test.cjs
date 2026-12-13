@@ -394,6 +394,33 @@ describe('remoteParts', () => {
     }
   });
 
+  it('treats an scp-style destination without a user as a remote', () => {
+    try {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'github.com:o/r.git'],
+        { env: process.env }
+      );
+      // `host:path` is scp-style: the same repository, not a local directory.
+      assert.equal(gh.remoteRepo('origin', dir), 'o/r');
+      assert.equal(gh.remoteIdentity('origin', dir), 'github.com/o/r');
+    } finally {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
   it('resolves symlinks before collapsing .. in mirror paths', () => {
     const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror links-'));
     try {

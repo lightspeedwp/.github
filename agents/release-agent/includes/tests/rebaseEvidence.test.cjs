@@ -32,9 +32,17 @@ function isolateGitConfig() {
   }
   process.env.GIT_CONFIG_GLOBAL = '/dev/null';
   process.env.GIT_CONFIG_SYSTEM = '/dev/null';
+  // The default ignore file lives under XDG_CONFIG_HOME/git/ignore: an empty
+  // directory keeps a user's patterns from hiding fixture files.
+  const savedXdg = process.env.XDG_CONFIG_HOME;
+  const emptyXdg = fs.mkdtempSync(path.join(os.tmpdir(), 'xdg-empty-'));
+  process.env.XDG_CONFIG_HOME = emptyXdg;
   return () => {
     delete process.env.GIT_CONFIG_GLOBAL;
     delete process.env.GIT_CONFIG_SYSTEM;
+    if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = savedXdg;
+    fs.rmSync(emptyXdg, { recursive: true, force: true });
     Object.assign(process.env, saved);
   };
 }
@@ -195,12 +203,14 @@ describe('introducedVersion', () => {
     }
   });
 
-  it('keeps the shortcut when the commit list is unavailable', () => {
+  it('refuses when the commit list is unavailable and the parent lacks the version', () => {
     const { dir, tip } = makeVersionRepo();
     try {
-      assert.equal(
-        release.introducedVersion(gitOps, { number: 3 }, tip, '1.1.0', dir, () => null),
-        true
+      // Same history as above, but the list cannot be read: inconclusive, not
+      // "introduced" - the answer must not depend on the API read.
+      assert.throws(
+        () => release.introducedVersion(gitOps, { number: 3 }, tip, '1.1.0', dir, () => null),
+        /commit list is unavailable/
       );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

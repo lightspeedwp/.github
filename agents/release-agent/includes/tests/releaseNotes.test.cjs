@@ -516,6 +516,22 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /TURKISH/);
   });
 
+  it('does not let an invalid destination reserve a label', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[g]: docs/OLD(.md',
+      '',
+      '[g]: docs/NEW.md',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The first line is prose (an unmatched parenthesis), not a definition.
+    assert.match(section, /\[g\]: docs\/NEW\.md/);
+    assert.doesNotMatch(section, /OLD/);
+  });
+
   it('ignores a definition-shaped paragraph line', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',

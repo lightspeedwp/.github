@@ -157,7 +157,9 @@ case "$1 $2" in
   "pr list")
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
   "api repos/x/y/pulls/"*"/commits"* | "api repos/{owner}/{repo}/pulls/"*"/commits"*)
-    printf '%s\n' "\${GH_PR_COMMITS_JSON:-[]}" ;;
+    if [ -n "$GH_PR_COMMITS_JSON" ]; then printf '%s\n' "$GH_PR_COMMITS_JSON"; else
+      printf '[{"oid":"%s","messageHeadline":"release","authors":[{"email":"r@example.com"}],"authoredDate":"2026-01-01T00:00:00Z"}]\n' "$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")"
+    fi ;;
   "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
     log "$*"
     case "$*" in
@@ -308,6 +310,7 @@ const resetGhLog = () => {
   fs.rmSync(`${ghLog}.notespath`, { force: true });
   fs.rmSync(`${ghLog}.published`, { force: true });
   fs.rmSync(`${ghLog}.merged`, { force: true });
+  fs.rmSync(`${ghLog}.merge-sha`, { force: true });
   fs.rmSync(`${ghLog}.release-reads`, { force: true });
 };
 
