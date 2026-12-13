@@ -809,16 +809,21 @@ function readVersionAt(git, sha, repoRoot) {
   let entry;
   try {
     // A tree lookup decides presence; Git's diagnostic text does not.
-    entry = git.executeGit(
-      ['--no-replace-objects', 'ls-tree', '--name-only', commit, '--', 'VERSION'],
-      repoRoot
-    );
+    entry = git.executeGit(['--no-replace-objects', 'ls-tree', commit, '--', 'VERSION'], repoRoot);
   } catch (error) {
     throw new Error(`Could not check VERSION at ${sha}: ${error.message}`, { cause: error });
   }
   if (!entry) {
     // The path is absent from this commit: confirmed absence.
     return null;
+  }
+  // A tree entry is `<mode> <type> <object>\t<path>`: a symlink or submodule is
+  // not a readable VERSION file, even when its stored target looks like one.
+  const [mode, type] = entry.split('\t')[0].split(' ');
+  if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) {
+    throw new Error(
+      `VERSION at ${sha} is a ${type} with mode ${mode}, not a regular file; refusing to read it.`
+    );
   }
   try {
     return (
@@ -1035,8 +1040,9 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
   const releaseVersion = /^v?\d+\.\d+\.\d+/.test(excludeTag || '') ? excludeTag : '';
   const versionLike = (tag) => {
     if (!tag || tag === excludeTag) return false;
-    // The whole tag must be SemVer: a suffix marker is not a release tag.
-    if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(tag.replace(/^v/i, ''))) {
+    // The whole tag must be valid SemVer (no leading zeros, no empty
+    // identifiers): a malformed tag must not become the compare base.
+    if (!versionManager.isValidSemVer(tag.replace(/^v/i, ''))) {
       return false;
     }
     return !releaseVersion || compareSemVer(tag, releaseVersion) < 0;

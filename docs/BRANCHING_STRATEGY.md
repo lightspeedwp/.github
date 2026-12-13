@@ -826,6 +826,13 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
   `main` (`isAllowedBranch`); it cannot tell the Phase 2 promotion from a manually opened
   develop-headed PR. The guard only runs for PRs targeting `main`, so it does not enforce
   this restriction on PRs targeting other bases (such as `master`).
+- **Post-release sync under up-to-date protection:** when `develop` requires its head to be up
+  to date, a sync PR headed by `main` is out of date whenever `develop` has commits `main`
+  lacks. Open the sync from a short-lived branch that starts at `main` and merges the
+  `develop` tip into it (never merge `develop` into `main` itself, which would promote
+  unreleased commits), or use an approved protection exception for the sync. The sync must
+  not promote unreleased `develop` commits; if a hotfix lands meanwhile, rebuild the sync
+  branch from the new `main` instead of force-pushing it.
 - **Hotfix:** Branch from `main` as `hotfix/<slug>`, minimal fix, PR to `main`, tag, cherry-pick/back-merge to `develop` (if used).
 - **Fork heads:** the Main Branch Guard requires the head branch to live in the same
   repository as `main` for every PR targeting it, so a fork's `release/*` or

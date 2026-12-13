@@ -805,7 +805,7 @@ function extractChangelogSection(changelog, version) {
     const next = lines[index + 1];
     // Only a top-level heading is a boundary; a nested, fenced or raw-HTML one
     // is content (a `## Example` inside <pre> is not a heading).
-    const atx = !fenced && !html && !nested && /^ {0,3}##(?:\s|$)/.test(line);
+    const atx = !fenced && !html && !nested && /^ {0,3}##(?:[ \t]|$)/.test(line);
     // A level-two Setext title is a heading too. The title must be a plain
     // paragraph line, so a list item or a standalone thematic break is not one.
     // A lazy continuation of a list item's paragraph is not a Setext title
@@ -838,7 +838,7 @@ function extractChangelogSection(changelog, version) {
     // The underline belongs to the heading, not to the section.
     if (setext) index += 1;
     if (found) break;
-    const headingText = atx ? line.replace(/^ {0,3}##\s*/, '') : line.trim();
+    const headingText = atx ? line.replace(/^ {0,3}##[ \t]*/, '') : line.trim();
     const bracketed = headingText.match(/^\[([^\]]+)\]/);
     const bare = bracketed ? null : headingText.match(/^(v?\d[^\s]*)/);
     if (bracketed || bare) {
@@ -1543,7 +1543,7 @@ function condenseReleaseNotes(body, options = {}) {
     // Classify the original line, so indented code is not structure.
     // A heading nested under a list item is that item's detail: emitting it at
     // the top level would invent structure, so it is dropped like other detail.
-    const heading = !nested && line.match(/^ {0,3}#{2,4}\s/);
+    const heading = !nested && line.match(/^ {0,3}#{2,4}[ \t]/);
     // Ordered items (1. Enable the setting) are list items too, but only where
     // the block scan says one starts: `2.` after a paragraph is its continuation.
     const item = startsItem ? line.match(/^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+/) : null;

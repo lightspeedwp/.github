@@ -547,16 +547,17 @@ function findPullRequest(options = {}) {
   const list = parseJsonPages(output).flat();
   // The server-side owner filter stays; the branch and the full head
   // repository are matched exactly here (two forks can share an owner).
-  return head
-    ? list.filter(
+  const byBranch = head ? list.filter((pull) => pull.headRefName === head) : list;
+  // The repository filter is independent: a fork's PR must not be returned
+  // just because no head branch narrowed the list.
+  return headRepository
+    ? byBranch.filter(
         (pull) =>
-          pull.headRefName === head &&
-          (!headRepository ||
-            (pull.headRepository &&
-              String(pull.headRepository.nameWithOwner).toLowerCase() ===
-                String(headRepository).toLowerCase()))
+          pull.headRepository &&
+          String(pull.headRepository.nameWithOwner).toLowerCase() ===
+            String(headRepository).toLowerCase()
       )
-    : list;
+    : byBranch;
 }
 
 /**

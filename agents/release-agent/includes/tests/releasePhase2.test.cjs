@@ -2497,6 +2497,45 @@ describe('releasePhase2', () => {
     assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
   });
 
+  it('filters by head repository even without a head branch', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('find-pr-head-repo');
+    const githubOps = require('../githubOps.cjs');
+    // The stub ignores --jq: entries are already in the projected shape.
+    const forkPr = {
+      number: 1,
+      headRefName: 'main',
+      headRepository: { nameWithOwner: 'fork/project' },
+    };
+    const ownPr = { number: 2, headRefName: 'main', headRepository: { nameWithOwner: 'o/r' } };
+    await withEnv({ GH_PULLS_OPEN: JSON.stringify([forkPr, ownPr]) }, async () => {
+      const found = githubOps.findPullRequest({ base: 'main', headRepository: 'o/r', cwd: root });
+      // A fork's PR must not be returned just because no head branch was given.
+      assert.deepEqual(
+        found.map((pull) => pull.number),
+        [2]
+      );
+    });
+  });
+
+  it('refuses a VERSION that is not a regular file', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('version-symlink');
+    git(['checkout', '-q', 'develop'], root);
+    fs.rmSync(path.join(root, 'VERSION'));
+    // A symlink whose stored target looks like a version is not a VERSION file.
+    fs.symlinkSync('1.1.0', path.join(root, 'VERSION'));
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'chore: symlink VERSION'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const mergeSha = git(['rev-parse', 'develop'], root);
+    await withEnv({ GH_PHASE1_MERGE: mergeSha }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, dryRun: true });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /not a regular file/);
+    });
+  });
+
   it('keeps local-only tags when fetching branches', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('fetch-prune-tags');
@@ -2916,6 +2955,30 @@ describe('releasePhase2', () => {
     // The fixture already tags v1.0.0 on production; git's version sort would
     // rank this prerelease above it, but SemVer puts it below.
     git(['tag', 'v1.0.0-rc.1', 'v1.0.0^{commit}'], root);
+    const gitOps = require('../gitOps.cjs');
+    const deps = {
+      gitOps: {
+        ...gitOps,
+        // The remote listing is unavailable: the local fallback decides.
+        executeGit: (args, ...rest) => {
+          if (args.includes('ls-remote')) throw new Error('offline');
+          return gitOps.executeGit(args, ...rest);
+        },
+      },
+    };
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+    assert.equal(result.status, 'success', result.message);
+    assert.match(
+      result.releaseNotes.body,
+      /compare\/refs\/tags\/v1\.0\.0\.\.\.refs\/tags\/v1\.1\.0/
+    );
+  });
+
+  it('ignores an invalid SemVer tag as the compare base', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('invalid-semver-tag');
+    // A leading zero is not valid SemVer: the tag must not become the base.
+    git(['tag', 'v1.1.0-rc.01', 'v1.0.0^{commit}'], root);
     const gitOps = require('../gitOps.cjs');
     const deps = {
       gitOps: {

@@ -325,6 +325,8 @@ describe('extractChangelogSection', () => {
     // `</pre>` opens a type-7 block: the `<pre>` on the next line is its
     // content, so it cannot open a type-1 block that swallows 1.0.0.
     assert.doesNotMatch(section, /Old entry/);
+    // And the older heading is still a heading: it must not be swallowed.
+    assert.match(notes.extractChangelogSection(changelog, '1.0.0'), /Old entry/);
   });
 
   it('keeps a top-level blank-line HTML block open after a list item', () => {
@@ -2053,6 +2055,22 @@ describe('compileReleaseNotes', () => {
     // example instead of being rewritten.
     assert.match(out, /\[Guide\]\(docs\/GUIDE\.md\)/);
     assert.doesNotMatch(out, /blob\/v1\.1\.0/);
+  });
+
+  it('does not take a non-breaking space after ## for a heading', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '##\u00a0Example',
+      '- Entry after.',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // CommonMark needs a space or tab after the ATX marker: NBSP is content.
+    assert.match(section, /##\u00a0Example/);
+    assert.match(section, /Entry after/);
+    assert.doesNotMatch(section, /Old entry/);
   });
 
   it('keeps a heading inside a processing instruction as content', () => {
