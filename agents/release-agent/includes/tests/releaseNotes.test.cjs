@@ -52,6 +52,22 @@ describe('extractChangelogSection', () => {
     assert.equal(notes.extractChangelogSection('', '1.1.0'), null);
   });
 
+  it('accepts an uppercase V in a bare version heading', () => {
+    const changelog = [
+      '## V1.2.3',
+      '',
+      '- Entry.',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.2.3');
+    // plainVersion accepts either case, so the heading match must too.
+    assert.match(section, /Entry/);
+    assert.doesNotMatch(section, /Old/);
+  });
+
   it('keeps headings after a fence whose info string has a comment marker', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',

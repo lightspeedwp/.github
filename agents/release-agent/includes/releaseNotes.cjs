@@ -141,6 +141,9 @@ function nextCommentState(line, state = { open: false, block: false }) {
     block = false;
     cursor = end + 3;
   }
+  // Cache the next opener; only re-search once the cursor passes it, or a line
+  // with many code spans would rescan the suffix for each one.
+  let nextComment = line.indexOf('<!--', cursor);
   while (cursor < line.length) {
     if (open) {
       const end = line.indexOf('-->', cursor);
@@ -148,9 +151,11 @@ function nextCommentState(line, state = { open: false, block: false }) {
       open = false;
       block = false;
       cursor = end + 3;
+      if (nextComment !== -1 && nextComment < cursor) {
+        nextComment = line.indexOf('<!--', cursor);
+      }
       continue;
     }
-    const nextComment = line.indexOf('<!--', cursor);
     if (nextComment === -1) return { open: false, block: false };
     const tick = line.indexOf('`', cursor);
     if (tick !== -1 && tick < nextComment) {
@@ -158,18 +163,21 @@ function nextCommentState(line, state = { open: false, block: false }) {
       while (line[tick + runLength] === '`') runLength++;
       const close = findClosingRun(line, tick + runLength, runLength);
       // An unmatched run is literal text: scanning continues after it, or a
-      // later valid span containing the opener would be missed.
+      // later valid span containing the opener would be missed. The run ends
+      // at or before the opener, so the cached position stays valid.
       cursor = close !== -1 ? close + runLength : tick + runLength;
       continue;
     }
     if (isEscaped(line, nextComment)) {
       cursor = nextComment + 4;
+      nextComment = line.indexOf('<!--', cursor);
       continue;
     }
     open = true;
     // Only an opener at the line start (up to three spaces) is a block.
     block = /^ {0,3}$/.test(line.slice(0, nextComment));
     cursor = nextComment + 4;
+    nextComment = line.indexOf('<!--', cursor);
   }
   return { open, block };
 }
@@ -840,7 +848,8 @@ function extractChangelogSection(changelog, version) {
     if (found) break;
     const headingText = atx ? line.replace(/^ {0,3}##[ \t]*/, '') : line.trim();
     const bracketed = headingText.match(/^\[([^\]]+)\]/);
-    const bare = bracketed ? null : headingText.match(/^(v?\d[^\s]*)/);
+    // plainVersion accepts either case, so the heading must too.
+    const bare = bracketed ? null : headingText.match(/^([vV]?\d[^\s]*)/);
     if (bracketed || bare) {
       const label = plainVersion(bracketed ? bracketed[1] : bare[1]);
       if (label === wanted) {

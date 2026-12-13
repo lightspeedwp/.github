@@ -35,6 +35,9 @@ before(() => {
   }
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
+  // System attributes are not Git config: a forced encoding would make the
+  // fixture's `git add` fail before the helper under test runs.
+  process.env.GIT_ATTR_NOSYSTEM = '1';
   tmp = fs.mkdtempSync(path.join(tmpRoot, 'helpers-'));
   // The global excludes file is $XDG_CONFIG_HOME/git/ignore (not the Git
   // config): point it into the fixture so a user's ignore patterns cannot
@@ -65,6 +68,7 @@ after(() => {
   delete process.env.GH_LOG;
   delete process.env.GIT_CONFIG_GLOBAL;
   delete process.env.GIT_CONFIG_NOSYSTEM;
+  delete process.env.GIT_ATTR_NOSYSTEM;
   if (originalXdgConfigHome === undefined) delete process.env.XDG_CONFIG_HOME;
   else process.env.XDG_CONFIG_HOME = originalXdgConfigHome;
   Object.assign(process.env, originalGitEnv);

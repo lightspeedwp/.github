@@ -50,6 +50,7 @@ const STUB_ENV = [
   'GH_MERGE_FAIL',
   'GH_MERGE_UNMERGED',
   'GH_RELEASE_EXISTS',
+  'GH_RELEASE_PRERELEASE',
   'GH_RELEASE_DRAFT',
   'GH_RELEASE_DRAFT_READS',
   'GH_RELEASES_JSON',
@@ -164,7 +165,8 @@ case "$1 $2" in
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
   "api repos/x/y/pulls/"*"/commits"* | "api repos/{owner}/{repo}/pulls/"*"/commits"*)
     if [ -n "$GH_PR_COMMITS_JSON" ]; then printf '%s\n' "$GH_PR_COMMITS_JSON"; else
-      printf '[{"sha":"%s","commit":{"message":"release","author":{"email":"r@example.com","date":"2026-01-01T00:00:00Z"}}}]\n' "$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")"
+      # The PR's own commit record, not the live tip: develop may have advanced.
+      printf '[{"sha":"%s","commit":{"message":"release","author":{"email":"r@example.com","date":"2026-01-01T00:00:00Z"}}}]\n' "$(git --git-dir="$BARE" rev-parse "\${GH_PHASE1_MERGE:-$GH_INTEGRATION}")"
     fi ;;
   "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
     log "$*"
@@ -223,15 +225,22 @@ case "$1 $2" in
           reads=$(cat "$GH_LOG.release-reads" 2>/dev/null || echo 0)
           reads=$((reads + 1))
           echo "$reads" > "$GH_LOG.release-reads"
+          # The flag is seeded and only changed by an edit that names it, so a
+          # verification read can tell the correct edit from a missing flag.
+          pre=$(cat "$GH_LOG.prerelease" 2>/dev/null || echo "\${GH_RELEASE_PRERELEASE:-false}")
           if [ -n "$GH_RELEASE_DRAFT" ] && [ ! -f "$GH_LOG.published" ] && { [ -z "$GH_RELEASE_DRAFT_READS" ] || [ "$reads" -le "$GH_RELEASE_DRAFT_READS" ]; }; then
-            echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true,"isPrerelease":false}'
+            echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true,"isPrerelease":'"$pre"'}'
           else
-            echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":false,"isPrerelease":false}'
+            echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":false,"isPrerelease":'"$pre"'}'
           fi
         else echo "release not found" >&2; exit 1; fi ;;
     esac ;;
   "release edit")
     log "$*"
+    case "$*" in
+      *--prerelease=false*) echo false > "$GH_LOG.prerelease" ;;
+      *--prerelease*) echo true > "$GH_LOG.prerelease" ;;
+    esac
     if [ "$5" = "--notes-file" ]; then cp "$6" "$GH_LOG.notes"; fi
     touch "$GH_LOG.published"; echo "https://github.com/x/y/releases/tag/v1.1.0" ;;
   "release create")
@@ -325,6 +334,7 @@ const resetGhLog = () => {
   fs.rmSync(`${ghLog}.merged`, { force: true });
   fs.rmSync(`${ghLog}.merge-sha`, { force: true });
   fs.rmSync(`${ghLog}.release-reads`, { force: true });
+  fs.rmSync(`${ghLog}.prerelease`, { force: true });
 };
 
 /**
@@ -2798,19 +2808,26 @@ describe('releasePhase2', () => {
   it('publishes a draft release when asked', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('draft-publish');
-    await withEnv({ GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1' }, async () => {
-      const result = await agent.releasePhase2({
-        repoRoot: root,
-        prNumber: 10,
-        repo: 'o/r',
-        publishDraft: true,
-      });
-      assert.equal(result.status, 'success', result.message);
-      assert.match(ghCalls(), /release edit v1\.1\.0 --draft=false/);
-      assert.equal(result.release.published, true);
-      assert.equal(result.release.verified, true);
-      assert.equal(fs.readFileSync(`${ghLog}.notes`, 'utf8'), result.releaseNotes.body);
-    });
+    // The draft is flagged pre-release: only an edit that sends
+    // --prerelease=false can make the verification read agree.
+    await withEnv(
+      { GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1', GH_RELEASE_PRERELEASE: 'true' },
+      async () => {
+        const result = await agent.releasePhase2({
+          repoRoot: root,
+          prNumber: 10,
+          repo: 'o/r',
+          publishDraft: true,
+        });
+        assert.equal(result.status, 'success', result.message);
+        assert.match(ghCalls(), /release edit v1\.1\.0 --draft=false/);
+        // Explicit in the edit: the draft was seeded as a pre-release.
+        assert.match(ghCalls(), /--prerelease=false/);
+        assert.equal(result.release.published, true);
+        assert.equal(result.release.verified, true);
+        assert.equal(fs.readFileSync(`${ghLog}.notes`, 'utf8'), result.releaseNotes.body);
+      }
+    );
   });
 
   it('previews a draft publication without editing it', async () => {

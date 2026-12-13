@@ -1205,7 +1205,9 @@ function getLatestRelease(options = {}) {
  * @returns {*} fn's result
  */
 function withNotesFile(body, fn) {
-  const notesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-notes-'));
+  // A relative TMPDIR would put the file where the gh child (running in cwd)
+  // cannot read it: resolve the root once.
+  const notesDir = fs.mkdtempSync(path.join(path.resolve(os.tmpdir()), 'release-notes-'));
   const notesFile = path.join(notesDir, 'notes.md');
   try {
     fs.writeFileSync(notesFile, body, 'utf8');
