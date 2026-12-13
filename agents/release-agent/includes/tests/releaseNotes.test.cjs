@@ -598,6 +598,17 @@ describe('extractChangelogSection', () => {
     assert.match(out, new RegExp(`Full changelog: ${url}`));
   });
 
+  it('keeps the footer when a retained link is escaped', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- Literal \\[full](${url}) example.`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    // The escaped bracket renders as text: the footer is the only real link.
+    assert.match(out, new RegExp(`Full changelog: ${url}`));
+  });
+
   it('omits the footer when a retained entry links the changelog', () => {
     const url = 'https://example.com/changelog';
     const out = notes.condenseReleaseNotes(`- See [full](${url}).`, {
@@ -612,6 +623,27 @@ describe('extractChangelogSection', () => {
     const markdown = '> ~~~md\n> [guide](docs/GUIDE.md)\n> ~~~\n\n[after](docs/AFTER.md)';
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
     const out = notes.absolutiseLinks(markdown, linkOptions);
+    assert.match(out, /\[guide\]\(docs\/GUIDE\.md\)/);
+    assert.match(out, /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/AFTER\.md/);
+  });
+
+  it('keeps a quoted fence in a list item open across its quote lines', () => {
+    const markdown = [
+      '- outer',
+      '  - inner',
+      '    > ~~~md',
+      '    > [guide](docs/GUIDE.md)',
+      '    > ~~~',
+      '',
+      '[after](docs/AFTER.md)',
+    ].join('\n');
+    const out = notes.absolutiseLinks(markdown, {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    // The quote boundary is judged relative to the item's indent: the example
+    // link inside the quoted fence stays literal.
     assert.match(out, /\[guide\]\(docs\/GUIDE\.md\)/);
     assert.match(out, /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/AFTER\.md/);
   });
@@ -1487,6 +1519,37 @@ describe('compileReleaseNotes', () => {
     assert.match(
       condensed.body,
       /\(https:\/\/github\.com\/o\/r\/blob\/v2\.0\.0\/docs\/GUIDE\.md#setup\)/
+    );
+  });
+
+  it('does not append a definition used only by an inline link', () => {
+    const changelog = [
+      '[guide]: https://example.com/elsewhere',
+      '',
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- See [guide](docs/GUIDE.md).',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old.',
+    ].join('\n');
+    const out = notes.compileReleaseNotes({ changelog, version: '1.1.0', repo: 'o/r' });
+    // The inline link does not resolve through the definition: it is not appended.
+    assert.doesNotMatch(out.body, /\[guide\]:/);
+  });
+
+  it('closes an unclosed raw HTML block before the compare link', () => {
+    const out = notes.compileReleaseNotes({
+      changelog: '## [1.1.0] - 2026-12-04\n\n- Entry.\n\n<pre>\nliteral',
+      version: '1.1.0',
+      repo: 'o/r',
+    });
+    // A <pre> block runs past blank lines: it must be closed or the compare
+    // line is rendered as its literal content.
+    assert.match(
+      out.body,
+      /<\/pre>\n\n\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/tags\/v1\.1\.0/
     );
   });
 

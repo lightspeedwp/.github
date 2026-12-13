@@ -992,6 +992,8 @@ describe('label governance contracts (#3545)', () => {
       });
       expect(agentFirst.state.labels.filter((l) => l.startsWith('type:'))).toEqual([]);
       expect(routeBranch('docs/spec-x')).toContain('type:docs');
+      // The release agent's develop -> main promotion has no `type/` prefix.
+      expect(routeBranch('develop')).toContain('type:release');
     });
 
     test('routing workflow applies type labels only, not scope areas', () => {

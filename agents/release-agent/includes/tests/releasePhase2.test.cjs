@@ -203,7 +203,7 @@ case "$1 $2" in
     if [ "$6" = "--notes-file" ]; then printf '%s' "$7" > "$GH_LOG.notespath"; cp "$7" "$GH_LOG.notes"; fi
     echo "https://github.com/x/y/releases/tag/$3" ;;
   "repo view")
-    case "$*" in *nameWithOwner*) if [ -n "$GH_REPO" ]; then printf '%s' "$GH_REPO" | awk -F/ '{print (NF==3 ? $2"/"$3 : $1"/"$2)}'; else echo "x/y"; fi ;; *url*) echo "https://github.com/x/y" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
+    case "$*" in *nameWithOwner*) if [ -n "$GH_REPO" ]; then printf '%s' "$GH_REPO" | awk -F/ '{print (NF==3 ? $2"/"$3 : $1"/"$2)}'; else echo "x/y"; fi ;; *url*) echo "\${GH_REPO_URL:-https://github.com/x/y}" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
   "api repos/x/y" | "api repos/{owner}/{repo}")
     if [ "\${GH_ALLOW_MERGE_COMMIT:-true}" = omit ]; then
       echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"'}'
@@ -442,7 +442,7 @@ describe('releasePhase2', () => {
           name: 'tests',
           status: 'COMPLETED',
           conclusion: 'SUCCESS',
-          app: { slug: 'other' },
+          app: 'other',
         },
         { id: 1, name: 'tests', status: 'COMPLETED', conclusion: 'FAILURE', app: 'ci' },
       ],
@@ -1647,6 +1647,17 @@ describe('releasePhase2', () => {
     assert.match(result.releaseNotes.compareLink, /github\.com\/x\/y\/compare\//);
   });
 
+  it('uses the CLI host for links when the remote has no host', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('links-gh-host');
+    // The bare remote is a local path: the CLI's host supplies the web base.
+    await withEnv({ GH_REPO_URL: 'https://ghe.example.com/x/y' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'success', result.message);
+      assert.match(result.releaseNotes.compareLink, /ghe\.example\.com\/x\/y\/compare\//);
+    });
+  });
+
   it('marks a SemVer pre-release as a GitHub pre-release', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('prerelease', { version: '1.1.0-rc.1' });
@@ -1673,6 +1684,36 @@ describe('releasePhase2', () => {
       assert.equal(result.status, 'failed');
       assert.match(result.message, /could be deleted/);
     });
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses to merge an open production PR when the branch could be deleted', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('open-pr-deletion');
+    // Production already contains the integration, but a PR is still open.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    const openPr = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'OPEN',
+        mergeCommit: null,
+        mergedAt: null,
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'x/y' },
+        headRepositoryOwner: { login: 'x' },
+      },
+    ]);
+    await withEnv(
+      { GH_PULLS_OPEN: openPr, GH_DELETE_BRANCH_ON_MERGE: '1', GH_BRANCH_PROTECTED: 'false' },
+      async () => {
+        const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+        assert.equal(result.status, 'failed');
+        assert.match(result.message, /could be deleted/);
+      }
+    );
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 

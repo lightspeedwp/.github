@@ -319,6 +319,20 @@ describe('remoteParts', () => {
     }
   });
 
+  it('refuses a mirror remote', () => {
+    try {
+      execFileSync('git', ['-C', dir, 'config', 'remote.origin.mirror', 'true'], {
+        env: process.env,
+      });
+      // A mirror rejects explicit refspecs, so the release tag could never be pushed.
+      assert.throws(() => gh.remoteRepo('origin', dir), /is a mirror/);
+    } finally {
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.mirror'], {
+        env: process.env,
+      });
+    }
+  });
+
   it('refuses an unidentifiable fetch URL when the push URL is known', () => {
     try {
       execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', '/tmp/local-only.git'], {

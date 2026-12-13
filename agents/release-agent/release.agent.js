@@ -1706,9 +1706,39 @@ async function releasePhase2(options = {}) {
           'until the tag is removed or moved.'
       );
     }
+    // A draft release would only block publication after production changed:
+    // refuse it before the merge. The release step keeps its own draft check.
+    // A dry run merges nothing, so it reports a draft later instead of refusing.
+    const preflightRelease = gh.getRelease(result.tag, { cwd: repoRoot });
+    if (!dryRun && preflightRelease && preflightRelease.isDraft && !publishDraft) {
+      throw new Error(
+        `Release ${result.tag} exists as a draft, not a published release; ` +
+          're-run Phase 2 with publishDraft: true to publish it.'
+      );
+    }
+
+    // 4. Merge integration into production: merge commit, keep the branch
+    step(`Merge ${integrationBranch} into ${productionBranch} with a merge commit`);
+
+    let productionMerged =
+      productionPr &&
+      (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
+        Boolean(productionPr.mergedAt));
+    if (productionMerged && commitsToPromote > 0 && !promotionRecovered) {
+      throw new Error(
+        `PR #${productionPr.number} is already merged but ${integrationBranch} has ` +
+          `${commitsToPromote} commit(s) ${productionBranch} does not; it is not this release's ` +
+          `production PR. Pass the right PR or sync ${productionBranch} back into ${integrationBranch}.`
+      );
+    }
+
     // The repository setting can delete the head branch even without --delete-branch.
+    // These guards protect the merge itself, so they also apply when an open
+    // production PR will be merged while production already contains the
+    // integration (zero commits to promote).
+    const willMergeProductionPr = Boolean(productionPr && !productionMerged);
     if (
-      commitsToPromote > 0 &&
+      (commitsToPromote > 0 || willMergeProductionPr) &&
       !promotionRecovered &&
       typeof gh.getBranchMergeSafety === 'function'
     ) {
@@ -1749,32 +1779,6 @@ async function releasePhase2(options = {}) {
                 'commit or use an approved merge-commit path, then re-run Phase 2.')
         );
       }
-    }
-
-    // A draft release would only block publication after production changed:
-    // refuse it before the merge. The release step keeps its own draft check.
-    // A dry run merges nothing, so it reports a draft later instead of refusing.
-    const preflightRelease = gh.getRelease(result.tag, { cwd: repoRoot });
-    if (!dryRun && preflightRelease && preflightRelease.isDraft && !publishDraft) {
-      throw new Error(
-        `Release ${result.tag} exists as a draft, not a published release; ` +
-          're-run Phase 2 with publishDraft: true to publish it.'
-      );
-    }
-
-    // 4. Merge integration into production: merge commit, keep the branch
-    step(`Merge ${integrationBranch} into ${productionBranch} with a merge commit`);
-
-    let productionMerged =
-      productionPr &&
-      (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
-        Boolean(productionPr.mergedAt));
-    if (productionMerged && commitsToPromote > 0 && !promotionRecovered) {
-      throw new Error(
-        `PR #${productionPr.number} is already merged but ${integrationBranch} has ` +
-          `${commitsToPromote} commit(s) ${productionBranch} does not; it is not this release's ` +
-          `production PR. Pass the right PR or sync ${productionBranch} back into ${integrationBranch}.`
-      );
     }
 
     if (productionPr) {
@@ -1941,7 +1945,8 @@ async function releasePhase2(options = {}) {
           // Never fall back to the production tip: it may include unrelated commits.
           throw new Error(
             `PR #${productionPr && productionPr.number} is not merged yet; refusing to tag ` +
-              `${productionBranch}'s tip. Re-run Phase 2 once the merge completes.`
+              `${productionBranch}'s tip. Re-run Phase 2 once the merge completes, or pass ` +
+              'productionPrNumber to resume the recorded promotion.'
           );
         }
         completeLastStep(result.steps);

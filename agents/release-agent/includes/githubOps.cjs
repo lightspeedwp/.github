@@ -529,6 +529,24 @@ function findOpenPullRequest(options = {}) {
  *   or fetches from a different repository than it pushes to
  */
 function remoteRepo(remote = 'origin', cwd) {
+  // A mirror remote rejects explicit refspecs, so the release tag could never
+  // be pushed to it: refuse before production changes rather than after.
+  let mirror = '';
+  try {
+    mirror = execFileSync('git', ['config', '--get', `remote.${remote}.mirror`], {
+      cwd,
+      encoding: 'utf8',
+    }).trim();
+  } catch {
+    // Not configured: an ordinary remote.
+  }
+  if (mirror === 'true') {
+    throw new Error(
+      `The '${remote}' remote is a mirror (remote.${remote}.mirror=true): ` +
+        'git refuses explicit refspecs on a mirror, so the release tag cannot be pushed; ' +
+        'use a non-mirror remote.'
+    );
+  }
   let urls;
   try {
     urls = execFileSync('git', ['remote', 'get-url', '--push', '--all', remote], {
@@ -668,8 +686,9 @@ function remoteIdentity(remote = 'origin', cwd) {
  * @returns {string}
  */
 function webBaseUrl(remote = 'origin', cwd) {
-  // Same host decision as the API calls, so links and requests agree.
-  return `https://${githubHost(cwd, remote) || 'github.com'}`;
+  // Same host decision as the API calls, so links and requests agree. A
+  // mirror-backed checkout has no host in its remote: use the CLI's.
+  return `https://${githubHost(cwd, remote) || ghDefaultHost(cwd) || 'github.com'}`;
 }
 
 /**

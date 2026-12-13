@@ -57,14 +57,21 @@ function closeOpenFence(text) {
   if (!text) return text;
   // Block context decides whether a fence is really still open at the end:
   // one opened in a list item ends with that item.
-  const { openFence } = scanBlocks(text);
-  if (!openFence) return text;
+  const { openFence, openHtmlBlock } = scanBlocks(text);
+  // An unclosed raw HTML block would swallow the compare line and definitions
+  // appended after it: close it too. A blank-line block ends at the blank line
+  // the append adds.
+  let closed = text;
+  if (openHtmlBlock) {
+    closed = openHtmlBlock === '' ? `${closed}\n` : `${closed}\n</${openHtmlBlock}>`;
+  }
+  if (!openFence) return closed;
   // Close at the fence's own container: a list-item fence closes inside the
   // item instead of opening a new top-level fence. A quoted fence closes
   // inside its quote, or the appended marker would open a new one.
   const indent = ' '.repeat(openFence.container || 0);
   const quote = openFence.quotePrefix || (openFence.quoted ? '> ' : '');
-  return `${text}\n${indent}${quote}${openFence.char.repeat(openFence.length)}`;
+  return `${closed}\n${indent}${quote}${openFence.char.repeat(openFence.length)}`;
 }
 
 /**
@@ -357,7 +364,7 @@ function quoteStartsBlock(text) {
  * marker inside an HTML comment neither opens nor closes a fence. One state
  * serves extraction, repair, rewriting and condensation.
  * @param {string} text
- * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean, lazy: boolean, item: boolean, html?: boolean}>, openFence: Object|null}}
+ * @returns {{lines: Array<{line: string, fenced: boolean, nested: boolean, comment: boolean, code: boolean, lazy: boolean, item: boolean, html?: boolean}>, openFence: Object|null, openHtmlBlock: string|null}}
  */
 // Block-level HTML tags that start a raw HTML block ending at a blank line
 // (CommonMark type 6). pre, script, style and textarea are type 1 and are
@@ -390,7 +397,10 @@ function scanBlocks(text) {
       paragraph = false;
       // A fence opened inside a block quote ends with the quote; a blank line
       // can still belong to it.
-      const quoteEnded = fence.quoted && !blank && !/^ {0,3}>/.test(line);
+      // Judge the line relative to the fence's own container, as the opener
+      // did: a quoted fence in a list item closes only when the quote ends.
+      const quoteEnded =
+        fence.quoted && !blank && !/^ {0,3}>/.test(dedentColumns(line, fence.container || 0));
       if (!blank && (leading < fence.container || quoteEnded)) {
         // The enclosing list item or block quote ended: so did its fence.
         fence = null;
@@ -572,7 +582,7 @@ function scanBlocks(text) {
       /^ {0,3}<!--/.test(line);
     paragraph = !blank && !code && !blockStart;
   }
-  return { lines: scanned, openFence: fence };
+  return { lines: scanned, openFence: fence, openHtmlBlock: htmlBlock };
 }
 
 /**
@@ -842,6 +852,12 @@ function referenceLabels(text) {
     const close = masked.indexOf(']', index + 1);
     if (close === -1) break;
     const label = masked.slice(index + 1, close);
+    // An escaped bracket or an inline link (`[label](url)`) does not resolve
+    // through a definition.
+    if ((index > 0 && masked[index - 1] === '\\') || masked[close + 1] === '(') {
+      index = close + 1;
+      continue;
+    }
     let ref = label;
     let next = close + 1;
     if (masked[next] === '[') {
@@ -1354,10 +1370,11 @@ function condenseReleaseNotes(body, options = {}) {
   // renders as text, not a link, so code spans are ignored when deciding.
   const withoutCode = condensed.replace(/`[^`]*`/g, '');
   const escapedUrl = fullChangelogUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // A real inline link with an unescaped label: `\[full](url)` renders as text.
+  const linkPattern = new RegExp(`(?<!\\\\)\\[[^\\]]*\\]\\(\\s*${escapedUrl}(?:\\s+["'][^)]*)?\\)`);
   const linksChangelog =
     Boolean(fullChangelogUrl) &&
-    (new RegExp(`\\]\\(\\s*${escapedUrl}(?:\\s+["'][^)]*)?\\)`).test(withoutCode) ||
-      withoutCode.includes(`<${fullChangelogUrl}>`));
+    (linkPattern.test(withoutCode) || withoutCode.includes(`<${fullChangelogUrl}>`));
   const footer = footerLine && !linksChangelog ? footerLine : '';
   const finalTail = [compareLine, footer, ...keptDefinitions].filter(Boolean).join('\n\n');
   const finalSeparator = finalTail ? '\n\n' : '';
