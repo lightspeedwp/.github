@@ -325,6 +325,8 @@ describe('remoteParts', () => {
     // Fixture-owned paths: /tmp entries could already be the same directory.
     const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-paths-'));
     try {
+      fs.mkdirSync(path.join(mirrors, 'fetch.git'));
+      fs.mkdirSync(path.join(mirrors, 'push.git'));
       execFileSync(
         'git',
         ['-C', dir, 'remote', 'set-url', 'origin', path.join(mirrors, 'fetch.git')],
@@ -355,6 +357,7 @@ describe('remoteParts', () => {
     const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-paths-'));
     try {
       const shared = path.join(mirrors, 'shared.git');
+      fs.mkdirSync(shared);
       execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', shared], {
         env: process.env,
       });
@@ -378,6 +381,55 @@ describe('remoteParts', () => {
       // git pushes to every destination: the second one would get the tag
       // without being validated, so it is refused.
       assert.throws(() => gh.remoteRepo('origin', dir), /cannot be identified/);
+    } finally {
+      fs.rmSync(mirrors, { recursive: true, force: true });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
+  it('resolves symlinks before collapsing .. in mirror paths', () => {
+    const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror links-'));
+    try {
+      fs.mkdirSync(path.join(mirrors, 'a'));
+      fs.mkdirSync(path.join(mirrors, 'b', 'child'), { recursive: true });
+      fs.symlinkSync(path.join('..', 'b', 'child'), path.join(mirrors, 'a', 'link'));
+      execFileSync('git', ['init', '-q', '--bare', path.join(mirrors, 'a', 'release.git')]);
+      execFileSync('git', ['init', '-q', '--bare', path.join(mirrors, 'b', 'release.git')]);
+      // Lexically both are a/release.git; the filesystem says a/link/.. is b.
+      execFileSync(
+        'git',
+        // Concatenated, not path.join: the `..` must reach git uncollapsed.
+        [
+          '-C',
+          dir,
+          'remote',
+          'set-url',
+          'origin',
+          `${path.join(mirrors, 'a', 'link')}/../release.git`,
+        ],
+        { env: process.env }
+      );
+      execFileSync(
+        'git',
+        [
+          '-C',
+          dir,
+          'remote',
+          'set-url',
+          '--push',
+          'origin',
+          path.join(mirrors, 'a', 'release.git'),
+        ],
+        { env: process.env }
+      );
+      assert.throws(() => gh.remoteRepo('origin', dir), /different local destinations/);
     } finally {
       fs.rmSync(mirrors, { recursive: true, force: true });
       execFileSync(
@@ -431,6 +483,7 @@ describe('remoteParts', () => {
     const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-paths-'));
     try {
       const shared = path.join(mirrors, 'shared.git');
+      fs.mkdirSync(shared);
       execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', shared], {
         env: process.env,
       });

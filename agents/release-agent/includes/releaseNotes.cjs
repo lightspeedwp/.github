@@ -923,14 +923,14 @@ function referenceDefinitions(text) {
  */
 function normaliseReferenceLabel(label) {
   // CommonMark matches labels with Unicode case folding, not lowercasing: `ẞ`,
-  // `ß` and `SS` are one label. The lower-upper-lower round trip approximates
-  // the fold (JS has none built in) while ASCII and whitespace stay as they are.
+  // `ß` and `SS` are one label. JS has no fold, so lowercase and map the sharp
+  // s, its common divergence. A round trip through uppercase would also merge
+  // dotless `ı` into `i`, which CommonMark keeps distinct.
   return String(label || '')
     .trim()
     .replace(/\s+/g, ' ')
     .toLowerCase()
-    .toUpperCase()
-    .toLowerCase();
+    .replace(/ß/g, 'ss');
 }
 
 /**
@@ -1107,9 +1107,10 @@ function absolutiseLinks(markdown, options = {}) {
       imageLabels.add(normaliseReferenceLabel(match[2] || match[1] || ''));
     }
   };
-  for (const { line, fenced, code } of scanBlocks(String(markdown)).lines) {
-    // Indented code is as literal as a fenced block: its image-like text is not a reference.
-    if (!fenced && !code) collectImageLabels(withoutCodeSpans(line));
+  for (const { line, fenced, code, html } of scanBlocks(String(markdown)).lines) {
+    // Indented code is as literal as a fenced block, and raw HTML is literal
+    // too: their image-like text is not a reference.
+    if (!fenced && !code && !html) collectImageLabels(withoutCodeSpans(line));
   }
 
   // Only a definition accepted by the block-aware collector is rewritten as

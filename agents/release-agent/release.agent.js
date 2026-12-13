@@ -674,8 +674,49 @@ function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommi
     // A merge commit: the first parent is the integration tip at merge time.
     return baseVersion(parents[0]) !== mergedVersion;
   }
+  // A rebase rewrites the PR commits, so they may be absent from the fetched
+  // branches: fetch the PR head when an object is missing, before the patch
+  // evidence is read (it is reported if that still leaves them unavailable).
+  const ensureCommitsFetched = (commits) => {
+    if (remote && commits.some((commit) => !hasCommit(git, commit.oid, repoRoot))) {
+      try {
+        // --refmap= and --no-write-fetch-head: write no branch and no FETCH_HEAD, like
+        // fetchBranch; no submodule recursion.
+        git.executeGit(
+          [
+            'fetch',
+            '--no-tags',
+            '--refmap=',
+            '--recurse-submodules=no',
+            '--no-write-fetch-head',
+            remote,
+            `pull/${pr.number}/head`,
+          ],
+          repoRoot
+        );
+      } catch {
+        // The verification below reports the missing evidence.
+      }
+    }
+  };
   if (baseVersion(parents[0]) !== mergedVersion) {
-    return true;
+    // The immediate parent is the pre-PR base only for a squash or a
+    // single-commit merge. A multi-commit rebase replays the PR commits, so the
+    // parent can be one of them: a version change on it is not evidence that
+    // the PR introduced the version. Establish the replayed base first.
+    let commits = null;
+    try {
+      commits = readCommits();
+    } catch {
+      // No commit list: no evidence of a replay, so the shortcut stands.
+    }
+    if (!commits || commits.length <= 1) {
+      return true;
+    }
+    ensureCommitsFetched(commits);
+    const rebasedBase = rebasedBaseRevision(git, commits, mergeOid, repoRoot);
+    // An unprovable rebase: keep the shortcut, as the parent suggests.
+    return !rebasedBase || baseVersion(rebasedBase) !== mergedVersion;
   }
   // The first parent already carries it: a rebase may still have introduced it.
   const commits = readCommits();
@@ -685,29 +726,7 @@ function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommi
         'is unavailable. Fetch it and retry.'
     );
   }
-  // A rebase rewrites the PR commits, so they may be absent from the fetched
-  // branches: fetch the PR head when an object is missing, before the patch
-  // evidence is read (it is reported if that still leaves them unavailable).
-  if (remote && commits.some((commit) => !hasCommit(git, commit.oid, repoRoot))) {
-    try {
-      // --refmap= and --no-write-fetch-head: write no branch and no FETCH_HEAD, like
-      // fetchBranch; no submodule recursion.
-      git.executeGit(
-        [
-          'fetch',
-          '--no-tags',
-          '--refmap=',
-          '--recurse-submodules=no',
-          '--no-write-fetch-head',
-          remote,
-          `pull/${pr.number}/head`,
-        ],
-        repoRoot
-      );
-    } catch {
-      // The verification below reports the missing evidence.
-    }
-  }
+  ensureCommitsFetched(commits);
   const rebasedBase = rebasedBaseRevision(git, commits, mergeOid, repoRoot);
   if (!rebasedBase) {
     // A squash (or an unprovable rebase): the merge itself did not introduce it.
@@ -2587,7 +2606,7 @@ async function releasePhase2(options = {}) {
         : unverifiedPublication
           ? `Un-drafted ${result.tag.name}, but its publication could not be verified.`
           : unchangedRelease
-            ? `Verified ${result.tag.name}: its release already existed and was left unchanged.`
+            ? `${result.tag.commit ? 'Verified' : 'Found'} ${result.tag.name}: its release already existed and was left unchanged.`
             : `Released ${result.tag.name}.`
     );
     if (result.releaseNotes.condensed) {
@@ -2627,6 +2646,7 @@ module.exports = {
   summariseChecks,
   expectedReleaseChecks,
   REQUIRED_RELEASE_CHECKS,
-  // Exposed for the rebase-evidence test with a real repository.
+  // Exposed for the rebase-evidence tests with a real repository.
   rebasedBaseRevision,
+  introducedVersion,
 };

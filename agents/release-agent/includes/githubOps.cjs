@@ -691,11 +691,17 @@ function remoteRepo(remote = 'origin', cwd) {
     }
     // Another scheme, or an scp-like remote, is not a local path.
     if (text.includes('://') || /^[^/]+@[^/]+:/.test(text)) return null;
-    const resolved = path.resolve(cwd || process.cwd(), text);
+    // Resolve through the filesystem before any `..` is collapsed: git follows
+    // a symlink first, so `link/../x` is not the lexical `x` when link points
+    // elsewhere. A destination that cannot be resolved is no evidence that the
+    // fetch and push mirrors are the same: refuse rather than compare lexically.
+    const absolute = path.isAbsolute(text) ? text : `${cwd || process.cwd()}${path.sep}${text}`;
     try {
-      return fs.realpathSync(resolved);
+      return fs.realpathSync(absolute);
     } catch {
-      return resolved;
+      throw new Error(
+        `The '${remote}' remote has a local destination that cannot be resolved: ${text}`
+      );
     }
   };
   const fetchLocal = localDestination(fetchUrl);

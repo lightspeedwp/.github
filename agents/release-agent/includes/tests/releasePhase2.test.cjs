@@ -36,6 +36,7 @@ const MERGED_PR = {
 let tmp;
 let ghLog;
 const originalPath = process.env.PATH;
+let savedXdg;
 const originalGitConfig = {
   global: process.env.GIT_CONFIG_GLOBAL,
   nosystem: process.env.GIT_CONFIG_NOSYSTEM,
@@ -100,6 +101,11 @@ before(() => {
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-phase2-'));
+  // The default ignore file lives under XDG_CONFIG_HOME/git/ignore: point it
+  // at an empty directory so a user's ignore patterns cannot hide VERSION.
+  savedXdg = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = path.join(tmp, 'xdg-empty');
+  fs.mkdirSync(process.env.XDG_CONFIG_HOME);
   fs.mkdirSync(path.join(tmp, 'bin'));
   ghLog = path.join(tmp, 'gh.log');
   process.env.GH_LOG = ghLog;
@@ -117,8 +123,20 @@ case "$1 $2" in
       if [ "$3" != "10" ]; then
         json=$(printf '%s' "$json" | sed 's/"baseRefName":"develop"/"baseRefName":"'"$GH_PRODUCTION"'"/; s|"headRefName":"release/1.1.0"|"headRefName":"develop"|')
       fi
-      if [ "$3" != "10" ] && [ -n "$GH_PRODUCTION_PR_STATE" ]; then
-        json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"'"$GH_PRODUCTION_PR_STATE"'"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+      if [ "$3" != "10" ]; then
+        if [ -n "$GH_PRODUCTION_PR_STATE" ]; then
+          # An explicit fixture state; MERGED keeps the seeded merge commit.
+          if [ "$GH_PRODUCTION_PR_STATE" != "MERGED" ]; then
+            json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"'"$GH_PRODUCTION_PR_STATE"'"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+          fi
+        elif [ -f "$GH_LOG.merge-sha" ]; then
+          # Only a landed merge reports MERGED, at the commit it created.
+          sha=$(cat "$GH_LOG.merge-sha")
+          json=$(printf '%s' "$json" | sed 's/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":{"oid":"'"$sha"'"}/')
+        else
+          # Not merged yet: an OPEN PR the agent may merge.
+          json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+        fi
       fi
       if [ "$3" != "10" ] && [ -n "$GH_PRODUCTION_PR_DRAFT" ]; then
         json=$(printf '%s' "$json" | sed 's/"url":/"isDraft":true,"url":/')
@@ -173,6 +191,7 @@ case "$1 $2" in
     tree=$(git --git-dir="$BARE" rev-parse "$head^{tree}")
     sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11") || exit 1
     git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha" || exit 1
+    echo "$sha" > "$GH_LOG.merge-sha"
     case "$*" in *--delete-branch*) git --git-dir="$BARE" update-ref -d "refs/heads/$GH_INTEGRATION" ;; esac
     echo merged ;;
   "release view")
@@ -256,6 +275,8 @@ after(() => {
   else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
   if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
   else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
+  if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+  else process.env.XDG_CONFIG_HOME = savedXdg;
   for (const [key, value] of Object.entries(savedCommandConfig)) {
     process.env[key] = value;
   }
@@ -874,12 +895,14 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'v1.1.0'], root);
     const before = git(['rev-parse', 'v1.1.0^{commit}'], root);
 
-    const result = await agent.releasePhase2({
-      repoRoot: root,
-      prNumber: 10,
-      repo: 'o/r',
-      productionPrNumber: 11,
-    });
+    const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+      agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      })
+    );
     assert.equal(result.status, 'success', result.message);
     assert.equal(result.tag.existing, true);
     assert.equal(result.tag.created, false);
@@ -954,13 +977,15 @@ describe('releasePhase2', () => {
       },
     };
     await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
-      const result = await agent.releasePhase2({
-        repoRoot: root,
-        prNumber: 10,
-        repo: 'o/r',
-        productionPrNumber: 11,
-        deps,
-      });
+      const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+        agent.releasePhase2({
+          repoRoot: root,
+          prNumber: 10,
+          repo: 'o/r',
+          productionPrNumber: 11,
+          deps,
+        })
+      );
       assert.equal(result.status, 'failed');
       assert.match(result.message, /refusing to report a stale commit/);
     });
@@ -995,13 +1020,15 @@ describe('releasePhase2', () => {
       },
     };
     await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
-      const result = await agent.releasePhase2({
-        repoRoot: root,
-        prNumber: 10,
-        repo: 'o/r',
-        productionPrNumber: 11,
-        deps,
-      });
+      const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+        agent.releasePhase2({
+          repoRoot: root,
+          prNumber: 10,
+          repo: 'o/r',
+          productionPrNumber: 11,
+          deps,
+        })
+      );
       assert.equal(result.status, 'failed');
       assert.match(result.message, /not an annotated tag at/);
     });
@@ -1188,12 +1215,14 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'develop'], root);
     git(['tag', '-a', 'v1.1.0', '-m', 'local only'], root);
 
-    const result = await agent.releasePhase2({
-      repoRoot: root,
-      prNumber: 10,
-      repo: 'o/r',
-      productionPrNumber: 11,
-    });
+    const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+      agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      })
+    );
     assert.equal(result.status, 'success', result.message);
     assert.equal(result.tag.existing, true);
     assert.equal(result.tag.created, false);
@@ -1213,22 +1242,26 @@ describe('releasePhase2', () => {
     git(['tag', 'v1.1.0'], root);
 
     // A preview reports the same refusal without pushing anything.
-    const preview = await agent.releasePhase2({
-      repoRoot: root,
-      prNumber: 10,
-      repo: 'o/r',
-      productionPrNumber: 11,
-      dryRun: true,
-    });
+    const preview = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+      agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+        dryRun: true,
+      })
+    );
     assert.equal(preview.status, 'failed');
     assert.match(preview.message, /lightweight commit/);
 
-    const result = await agent.releasePhase2({
-      repoRoot: root,
-      prNumber: 10,
-      repo: 'o/r',
-      productionPrNumber: 11,
-    });
+    const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+      agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      })
+    );
     assert.equal(result.status, 'failed');
     assert.match(result.message, /lightweight commit/);
     assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
@@ -1248,12 +1281,14 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'v1.1.0'], root);
     git(['tag', '-d', 'v1.1.0'], root);
 
-    const result = await agent.releasePhase2({
-      repoRoot: root,
-      prNumber: 10,
-      repo: 'o/r',
-      productionPrNumber: 11,
-    });
+    const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+      agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      })
+    );
     assert.equal(result.status, 'failed');
     assert.match(result.message, /lightweight tag/);
   });
@@ -1276,12 +1311,14 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'develop'], root);
 
     await withEnv({ GH_RED_CI_SHA: redSha }, async () => {
-      const result = await agent.releasePhase2({
-        repoRoot: root,
-        prNumber: 10,
-        repo: 'o/r',
-        productionPrNumber: 11,
-      });
+      const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+        agent.releasePhase2({
+          repoRoot: root,
+          prNumber: 10,
+          repo: 'o/r',
+          productionPrNumber: 11,
+        })
+      );
       assert.equal(result.status, 'failed');
       // The recorded parent's red CI is caught by the readiness gate.
       assert.match(result.message, /CI is red/);
@@ -1308,12 +1345,14 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'develop'], root);
 
     await withEnv({ GH_PRODUCTION_MERGE: promotion }, async () => {
-      const result = await agent.releasePhase2({
-        repoRoot: root,
-        prNumber: 10,
-        repo: 'o/r',
-        productionPrNumber: 11,
-      });
+      const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+        agent.releasePhase2({
+          repoRoot: root,
+          prNumber: 10,
+          repo: 'o/r',
+          productionPrNumber: 11,
+        })
+      );
       assert.equal(result.status, 'failed');
       assert.match(result.message, /reconcile the existing tag with the production drift manually/);
       assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
@@ -1335,12 +1374,14 @@ describe('releasePhase2', () => {
     git(['merge', '-q', 'origin/main'], root);
     git(['push', '-q', 'origin', 'develop'], root);
 
-    const result = await agent.releasePhase2({
-      repoRoot: root,
-      prNumber: 10,
-      repo: 'o/r',
-      productionPrNumber: 11,
-    });
+    const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+      agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      })
+    );
     assert.equal(result.status, 'failed');
     assert.match(result.message, /failed validation \(parents, VERSION, CI or Phase 1 ancestry\)/);
     assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
@@ -1511,12 +1552,14 @@ describe('releasePhase2', () => {
   it('does not exempt a production PR whose head is not this promotion', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('fake-promotion', { drift: true });
-    const result = await agent.releasePhase2({
-      repoRoot: root,
-      prNumber: 10,
-      repo: 'o/r',
-      productionPrNumber: 11,
-    });
+    const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+      agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      })
+    );
     assert.equal(result.status, 'failed');
     assert.match(result.message, /has 1 commit\(s\) that develop does not/);
     assert.doesNotMatch(ghCalls(), /pr merge/);
@@ -1899,7 +1942,7 @@ describe('releasePhase2', () => {
       // Nothing was released by this run: automation reads the first line.
       assert.match(
         result.message,
-        /^Verified v1\.1\.0: its release already existed and was left unchanged\./
+        /^Found v1\.1\.0: its release already existed and was left unchanged\./
       );
     });
   });

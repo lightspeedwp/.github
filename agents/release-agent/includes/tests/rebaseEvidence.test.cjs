@@ -51,7 +51,8 @@ function makeRepo() {
       encoding: 'utf8',
       env: { ...process.env, ...extra },
     }).trim();
-  git(['init', '-q', '-b', 'main']);
+  // --template=: the installation's hooks must not run in the fixture.
+  git(['init', '-q', '-b', 'main', '--template=']);
   git(['config', 'user.email', 'pr@example.com']);
   git(['config', 'user.name', 'PR']);
   // Ten numbered lines, so a change near the top and one near the bottom share a hunk context.
@@ -109,6 +110,103 @@ function makeRepo() {
   const tip = git(['rev-parse', 'pr']);
   return { dir, git, commits, movedBase, tip };
 }
+
+// A PR that lowers VERSION and restores it: its final replayed commit carries a
+// version the pre-PR base already had.
+function makeVersionRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'introduced-version-'));
+  checkouts.push(dir);
+  const git = (args, extra = {}) =>
+    execFileSync('git', args, {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, ...extra },
+    }).trim();
+  const commit = (message, version) => {
+    fs.writeFileSync(path.join(dir, 'VERSION'), version);
+    git(['add', '-A']);
+    git(['commit', '-qm', message, '--date', '2026-01-01T00:00:00Z'], {
+      GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+      GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
+    });
+  };
+  git(['init', '-q', '-b', 'main', '--template=']);
+  git(['config', 'user.email', 'pr@example.com']);
+  git(['config', 'user.name', 'PR']);
+  commit('base', '1.1.0\n');
+  git(['checkout', '-qb', 'pr']);
+  commit('one', '1.0.0\n');
+  commit('two', '1.1.0\n');
+  const commits = git(['log', '--reverse', '--format=%H%x00%s%x00%ae%x00%at', '-2', 'pr'])
+    .split('\n')
+    .map((line) => {
+      const [oid, subject, email, at] = line.split('\u0000');
+      return {
+        oid,
+        messageHeadline: subject,
+        authors: [{ email }],
+        authoredDate: new Date(Number(at) * 1000).toISOString(),
+      };
+    });
+  git(['checkout', '-q', 'pr']);
+  git(['rebase', '-q', 'main']);
+  return { dir, git, commits, tip: git(['rev-parse', 'pr']) };
+}
+
+describe('introducedVersion', () => {
+  let restoreEnv;
+  afterEach(() => {
+    for (const dir of checkouts.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  });
+  beforeEach(() => {
+    restoreEnv = isolateGitConfig();
+  });
+  afterEach(() => restoreEnv());
+
+  it('does not credit a rebase whose replayed base already carries the version', () => {
+    const { dir, commits, tip } = makeVersionRepo();
+    try {
+      // The immediate parent is the replayed `one` commit (1.0.0); the pre-PR
+      // base already had 1.1.0, so the PR introduced nothing.
+      assert.equal(
+        release.introducedVersion(gitOps, { number: 1 }, tip, '1.1.0', dir, () => commits),
+        false
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the immediate-parent shortcut for a single-commit merge', () => {
+    const { dir, git } = makeVersionRepo();
+    try {
+      git(['checkout', '-q', 'main']);
+      fs.writeFileSync(path.join(dir, 'VERSION'), '1.2.0\n');
+      git(['add', '-A']);
+      git(['commit', '-qm', 'squashed release']);
+      const tip = git(['rev-parse', 'main']);
+      // One commit: the parent is the pre-PR base, so its version is decisive.
+      assert.equal(
+        release.introducedVersion(gitOps, { number: 2 }, tip, '1.2.0', dir, () => [{ oid: tip }]),
+        true
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the shortcut when the commit list is unavailable', () => {
+    const { dir, tip } = makeVersionRepo();
+    try {
+      assert.equal(
+        release.introducedVersion(gitOps, { number: 3 }, tip, '1.1.0', dir, () => null),
+        true
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('rebasedBaseRevision', () => {
   let restoreEnv;

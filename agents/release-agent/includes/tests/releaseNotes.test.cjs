@@ -501,6 +501,21 @@ describe('extractChangelogSection', () => {
     assert.match(section, /\[SS\]: docs\/UPGRADE\.md/);
   });
 
+  it('keeps dotless i distinct from i in reference labels', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- [Install][i]',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[i]: docs/INSTALL.md',
+      '[ı]: docs/TURKISH.md',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // Case folding does not merge ı into i: the valid definition is kept.
+    assert.match(section, /\[i\]: docs\/INSTALL\.md/);
+    assert.doesNotMatch(section, /TURKISH/);
+  });
+
   it('ignores a definition-shaped paragraph line', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -670,6 +685,24 @@ describe('extractChangelogSection', () => {
     // an empty code block inside the outer quote and swallow the definition.
     assert.match(section, /\n>> ~~~\n\n\[g\]: https:\/\/example\.com\/upgrade/);
     assert.doesNotMatch(section, /^> ~~~/m);
+  });
+
+  it('ignores image references inside raw HTML', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    const notesText = [
+      '<pre>',
+      '![Guide]',
+      '</pre>',
+      '',
+      'Read the [guide][Guide].',
+      '',
+      '[Guide]: docs/GUIDE.md',
+    ].join('\n');
+    // The <pre> example is not a live image: the real link keeps the file view.
+    assert.match(
+      notes.absolutiseLinks(notesText, linkOptions),
+      /\[Guide\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
   });
 
   it('uses raw URLs for shortcut image references', () => {

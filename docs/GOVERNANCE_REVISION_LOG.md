@@ -19,8 +19,9 @@ tags:
   [BRANCHING_STRATEGY.md](BRANCHING_STRATEGY.md): a release promotion merges with
   a merge commit (never a squash) and keeps `develop`, and its PR head `develop`
   is accepted without a `type/` branch prefix.
-- The exception applies only to the release agent's Phase 2 promotion; every
-  other pull request keeps the squash default and the branch naming rules.
+- Merge commits are also required for the `main` → `develop` sync PR (the other
+  documented exception); every other pull request keeps the squash default and
+  the branch naming rules.
 - Implemented in `agents/release-agent/` by PR #4299 (tracking issue #4195).
 
 ## 4 November 2026 — specification allocation lifecycle candidate
