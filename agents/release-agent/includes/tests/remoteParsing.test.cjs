@@ -319,9 +319,42 @@ describe('remoteParts', () => {
     }
   });
 
+  it('uses the CLI host for a two-part GH_REPO, not origin', () => {
+    const savedRepo = process.env.GH_REPO;
+    const savedHost = process.env.GH_HOST;
+    try {
+      // origin is GHES: a two-part GH_REPO still resolves on the CLI's host.
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://ghes.example.com/o/r.git'],
+        {
+          env: process.env,
+        }
+      );
+      process.env.GH_REPO = 'o/r';
+      delete process.env.GH_HOST;
+      assert.equal(gh.webBaseUrl('origin', dir), 'https://github.com');
+      process.env.GH_HOST = 'ghes.example.com';
+      assert.equal(gh.webBaseUrl('origin', dir), 'https://ghes.example.com');
+    } finally {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        {
+          env: process.env,
+        }
+      );
+      if (savedRepo === undefined) delete process.env.GH_REPO;
+      else process.env.GH_REPO = savedRepo;
+      if (savedHost === undefined) delete process.env.GH_HOST;
+      else process.env.GH_HOST = savedHost;
+    }
+  });
+
   it('refuses a mirror remote', () => {
     try {
-      execFileSync('git', ['-C', dir, 'config', 'remote.origin.mirror', 'true'], {
+      // Git's boolean forms are all the same setting.
+      execFileSync('git', ['-C', dir, 'config', 'remote.origin.mirror', 'yes'], {
         env: process.env,
       });
       // A mirror rejects explicit refspecs, so the release tag could never be pushed.

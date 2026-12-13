@@ -100,6 +100,9 @@ function githubHost(cwd, remote = 'origin') {
   if (envRepo) {
     const parts = envRepo.split('/');
     if (parts.length === 3) host = parts[0];
+    // A two-part GH_REPO carries no host: the CLI resolves it on GH_HOST,
+    // else github.com - never on the git remote's host.
+    else host = process.env.GH_HOST || 'github.com';
   }
   if (!host) {
     const parts = remoteParts(remote, cwd);
@@ -379,7 +382,11 @@ function createPullRequest(options = {}, execOptions = {}) {
       }
       const created = json.number ?? null;
       if (created === null) {
-        throw new Error(`Could not read the pull request number from gh output: ${output}`);
+        throw new Error(
+          `Could not read the pull request number from gh output: ${output}\n` +
+            'The pull request may already exist: check the branch on GitHub before retrying ' +
+            '(a re-run bumps the version again).'
+        );
       }
       return { number: created, url: json.html_url ?? output, id: created };
     }
@@ -533,7 +540,8 @@ function remoteRepo(remote = 'origin', cwd) {
   // be pushed to it: refuse before production changes rather than after.
   let mirror = '';
   try {
-    mirror = execFileSync('git', ['config', '--get', `remote.${remote}.mirror`], {
+    // Git's boolean type: `yes`, `1` and `on` mean the same as `true`.
+    mirror = execFileSync('git', ['config', '--type=bool', '--get', `remote.${remote}.mirror`], {
       cwd,
       encoding: 'utf8',
     }).trim();
@@ -1169,7 +1177,9 @@ function createGitHubRelease(options = {}, execOptions = {}) {
  * Publish a draft release, replacing its notes with the compiled body.
  * The edit and the follow-up read are reported separately: a failed or
  * inconclusive read never turns a successful edit into a failure, and never
- * confirms a publication it did not see.
+ * confirms a publication it did not see. The read and the edit are not
+ * atomic: another publisher can change the release between them, and the
+ * edit patches it by id without asserting that it is still a draft.
  * @param {string} tag
  * @param {Object} options - Optional { body, prerelease, latest, target, cwd };
  *   `latest: false` passes `--latest=false`, any other value keeps the default

@@ -31,11 +31,11 @@ Related files:
 ## Branch flow
 
 1. Work on `develop`.
-2. Operator creates and checks out `release/vX.Y.Z` from `develop`.
-3. Run the release agent (default scope `patch`); it bumps `VERSION`, pushes the branch and opens a PR to the repository's default branch unless `baseBranch` is passed. For the integration flow pass `baseBranch: 'develop'` so the PR targets the integration branch.
-4. The release manager moves `[Unreleased]` into the versioned `CHANGELOG.md` section (`## [X.Y.Z] - YYYY-MM-DD`) and recreates an empty `[Unreleased]` section in the same change, in that PR or a follow-up on `develop`; the versioned section must exist on `develop` before Phase 2 runs. Update the link definitions too: `[Unreleased]` now compares the new version to `HEAD`, and the new `[X.Y.Z]` entry compares from the preceding tag (for example `[0.7.0]`).
-5. Merge the PR to `develop` after gates are green (Phase 1).
-6. Phase 2 merges `develop` → `main` with a merge commit, tags that production merge commit `vX.Y.Z`, and publishes the GitHub Release with the version's changelog section and a compare link.
+1. Operator creates and checks out `release/vX.Y.Z` from `develop`.
+1. Run the release agent (default scope `patch`); it bumps `VERSION`, pushes the branch and opens a PR to the repository's default branch unless `baseBranch` is passed. For the integration flow pass `baseBranch: 'develop'` so the PR targets the integration branch.
+1. The release manager moves `[Unreleased]` into the versioned `CHANGELOG.md` section (`## [X.Y.Z] - YYYY-MM-DD`) and recreates an empty `[Unreleased]` section in the same change, in that PR or a follow-up on `develop`; the versioned section must exist on `develop` before Phase 2 runs. Update the link definitions too: `[Unreleased]` now compares the new version to `HEAD`, and the new `[X.Y.Z]` entry compares from the preceding tag (for example `[0.7.0]`).
+1. Merge the PR to `develop` after gates are green (Phase 1).
+1. Phase 2 merges `develop` → `main` with a merge commit, tags that production merge commit `vX.Y.Z`, and publishes the GitHub Release with the version's changelog section and a compare link.
 
 ## Promotion flow
 
@@ -126,13 +126,13 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 ## Release execution (agent-driven)
 
 1. **Validate readiness**: VERSION + changelog schema + unreleased content; warn if dirty working tree.
-2. **Create branch**: operator creates and checks out `release/vX.Y.Z` from `develop`.
-3. **Bump & document**: the agent updates `VERSION`; the release manager moves `CHANGELOG.md` `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`, recreates an empty `[Unreleased]` section and updates the link definitions (`[Unreleased]` from the new version to `HEAD`, and `[X.Y.Z]` against the preceding tag) in the same change (in the release PR or a follow-up on `develop`) before Phase 2.
-4. **Commit & push**: `releaseWorkflow()` already committed and pushed the `VERSION` bump; the release manager separately stages, commits and pushes the `CHANGELOG.md` change (to the release PR or its follow-up) before Phase 2.
-5. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
-6. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`). If the tracked `main` ruleset requires approval, approve the open PR and rerun Phase 2 when the immediate merge attempt fails; Phase 2 reuses the existing PR.
-7. **Tag & release**: annotated tag `vX.Y.Z` on the production merge commit; GitHub Release with notes from the version's changelog section plus a compare link (condensed to fit GitHub's 125,000-character limit).
-8. **Post-merge**: validate the changelog at the verified production merge commit (the `vX.Y.Z` release tag), not at a `main` that may have advanced since: `git fetch origin --tags && git checkout vX.Y.Z`. Then run `node scripts/validation/validate-changelog.cjs CHANGELOG.md`, `node scripts/agents/includes/changelogUtils.cjs --validate` and `node scripts/agents/includes/changelogUtils.cjs --unreleased` (right after a release there is nothing unreleased: the last command must print `No unreleased changes` and exit 1, and any other exit 1 is a failure, not an empty result). Then refresh `main` (`git checkout main && git pull --ff-only`) and sync it back into `develop` with a **merge commit** (never squash), so the production merge commit stays in `develop`'s ancestry; this sync is the explicit exception to the squash-only policy. A sync PR may have no changed files and be rejected by the changelog gate: add the eligible `meta:no-changelog` label (and remove `meta:needs-changelog`, as `changelog-unified.yml` refuses both). Then prep the next cycle if needed.
+1. **Create branch**: operator creates and checks out `release/vX.Y.Z` from `develop`.
+1. **Bump & document**: the agent updates `VERSION`; the release manager moves `CHANGELOG.md` `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`, recreates an empty `[Unreleased]` section and updates the link definitions (`[Unreleased]` from the new version to `HEAD`, and `[X.Y.Z]` against the preceding tag) in the same change (in the release PR or a follow-up on `develop`) before Phase 2.
+1. **Commit & push**: `releaseWorkflow()` already committed and pushed the `VERSION` bump; the release manager separately stages, commits and pushes the `CHANGELOG.md` change (to the release PR or its follow-up) before Phase 2.
+1. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
+1. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`). If the tracked `main` ruleset requires approval, approve the open PR and rerun Phase 2 when the immediate merge attempt fails; Phase 2 reuses the existing PR.
+1. **Tag & release**: annotated tag `vX.Y.Z` on the production merge commit; GitHub Release with notes from the version's changelog section plus a compare link (condensed to fit GitHub's 125,000-character limit).
+1. **Post-merge**: validate the changelog at the verified production merge commit (the `vX.Y.Z` release tag), not at a `main` that may have advanced since: `git fetch origin --tags && git checkout vX.Y.Z`. Then run `node scripts/validation/validate-changelog.cjs CHANGELOG.md`, `node scripts/agents/includes/changelogUtils.cjs --validate` and `node scripts/agents/includes/changelogUtils.cjs --unreleased` (right after a release there is nothing unreleased: the last command must print `No unreleased changes` and exit 1, and any other exit 1 is a failure, not an empty result). Then refresh `main` (`git checkout main && git pull --ff-only`) and sync it back into `develop` with a **merge commit** (never squash), so the production merge commit stays in `develop`'s ancestry; this sync is the explicit exception to the squash-only policy. A sync PR may have no changed files and be rejected by the changelog gate: add the eligible `meta:no-changelog` label (and remove `meta:needs-changelog`, as `changelog-unified.yml` refuses both). Then prep the next cycle if needed.
 
 ## Changelog governance
 

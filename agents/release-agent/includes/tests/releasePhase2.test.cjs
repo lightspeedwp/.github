@@ -51,6 +51,7 @@ const STUB_ENV = [
   'GH_RELEASE_DRAFT',
   'GH_RELEASE_DRAFT_READS',
   'GH_RELEASES_JSON',
+  'GH_REPO_URL',
   'GH_LATEST_RELEASE',
   'GH_CHECK_RUNS_JSON',
   'GH_STATUS_JSON',
@@ -384,6 +385,18 @@ describe('releasePhase2', () => {
     assert.match(result.releaseNotes.body, /One fix\./);
     assert.match(result.releaseNotes.body, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
     assert.equal(result.releaseNotes.condensed, false);
+  });
+
+  it('refuses a remote name that git could read as an option', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('remote-option');
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      remote: '--upload-pack=/tmp/fake.sh',
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /Invalid remote name/);
   });
 
   it('refuses when the Phase 1 PR is not merged', async () => {

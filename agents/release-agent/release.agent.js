@@ -1143,6 +1143,14 @@ async function releasePhase2(options = {}) {
   const step = (text, status = 'in-progress') => result.steps.push({ step: text, status });
 
   try {
+    // A remote name reaches git as a positional argument: refuse one that
+    // could be read as an option (git allows remotes named `-x`).
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(String(remote))) {
+      throw new Error(
+        `Invalid remote name '${remote}': use a plain git remote name ` +
+          '(letters, digits, dot, underscore or hyphen, not starting with a dash).'
+      );
+    }
     if (!prNumber) {
       throw new Error('prNumber is required: pass the merged Phase 1 release PR number.');
     }

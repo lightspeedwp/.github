@@ -82,6 +82,69 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /Contributors/);
   });
 
+  it('does not read a top-level break after a blockquote as a Setext title', () => {
+    const section = notes.extractChangelogSection(
+      '## [1.0.0]\n\n> q\nlazy\n---\n\nafter\n',
+      '1.0.0'
+    );
+    // The `---` is a thematic break at the top level, not an underline for the
+    // paragraph that lives inside the quote.
+    assert.match(section, /after/);
+  });
+
+  it('keeps a tab-indented list item when condensing', () => {
+    const out = notes.condenseReleaseNotes('- Parent\n\t- Child', { maxLength: 1000 });
+    // The scanner sees the child item; the condenser must not drop it for its tab.
+    assert.match(out, /Child/);
+  });
+
+  it('ends a quoted HTML comment when its quote ends', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '> <!-- example',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    // The blank line ends the quote, and the comment inside it ends with it.
+    const section = notes.extractChangelogSection(changelog, '1.0.0');
+    assert.ok(section);
+    assert.match(section, /Old entry\./);
+  });
+
+  it('collects a definition directly after a raw HTML block', () => {
+    const markdown = ['<pre>', 'example', '</pre>', '[g]: docs/GUIDE.md', '', '[Guide][g]'].join(
+      '\n'
+    );
+    const out = notes.absolutiseLinks(markdown, {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    // </pre> ends the block: the definition starts a new one without a blank line.
+    assert.match(out, /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/);
+  });
+
+  it('ends a raw HTML block with its list item', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- item',
+      '  <pre>',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    // The unclosed <pre> is a leaf of the item: the next top-level heading is
+    // visible, so the older section can still be extracted.
+    const section = notes.extractChangelogSection(changelog, '1.0.0');
+    assert.ok(section);
+    assert.match(section, /Old entry\./);
+  });
+
   it('keeps a heading nested under a content-less list item', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -606,6 +669,18 @@ describe('extractChangelogSection', () => {
       compareLink: '',
     });
     // The escaped bracket renders as text: the footer is the only real link.
+    assert.match(out, new RegExp(`Full changelog: ${url}`));
+  });
+
+  it('keeps the footer when the changelog URL only appears in an image', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- ![full](${url})`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    // An image is not a navigable link: the footer stays the only way to reach
+    // the changelog.
     assert.match(out, new RegExp(`Full changelog: ${url}`));
   });
 

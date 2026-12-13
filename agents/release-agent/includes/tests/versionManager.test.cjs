@@ -130,6 +130,37 @@ describe('versionManager', () => {
       assert.match(fs.readFileSync(mainFile, 'utf8'), /Version: 1\.2\.4/);
     });
 
+    it('rejects a closing delimiter split by the header window', () => {
+      const dir = path.join(testDir, 'plugin-split');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      const head = '<?php\n/*\n * Plugin Name: Split\n * Description: ';
+      const tail = '\n * Version: 1.2.3';
+      // The value ends at 8180; `*/` starts at 8191: one byte is visible, one is not.
+      const target = 8180;
+      const pad = 'x'.repeat(target - head.length - tail.length);
+      fs.writeFileSync(mainFile, head + pad + tail + ' '.repeat(11) + '*/');
+      assert.throws(
+        () => versionManager.writeVersionToPluginFile(mainFile, '1.2.4'),
+        /would be split/
+      );
+    });
+
+    it('accepts a closing delimiter wholly beyond the header window', () => {
+      const dir = path.join(testDir, 'plugin-beyond');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      const head = '<?php\n/*\n * Plugin Name: Beyond\n * Description: ';
+      const tail = '\n * Version: 1.2.3';
+      // `*/` starts at 8200: WordPress never sees any of it.
+      const target = 8180;
+      const pad = 'x'.repeat(target - head.length - tail.length);
+      fs.writeFileSync(mainFile, head + pad + tail + ' '.repeat(20) + '*/');
+      assert.doesNotThrow(() => versionManager.writeVersionToPluginFile(mainFile, '1.2.4'));
+    });
+
     it('recognises the global define imported without an alias', () => {
       const dir = path.join(testDir, 'plugin-imported-define');
       fs.rmSync(dir, { recursive: true, force: true });

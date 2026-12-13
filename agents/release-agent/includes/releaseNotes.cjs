@@ -386,10 +386,18 @@ function scanBlocks(text) {
   // The tag of an open raw HTML block (pre, script, style, textarea), an empty
   // string for a block that ends at a blank line, or null.
   let htmlBlock = null;
+  // The list-item container that holds the open HTML block: a block is a leaf
+  // of its item, so it ends when the item does (a top-level block does not).
+  let htmlContainer = 0;
   let inComment = false;
   // The list-item container that opened the open comment, or null at top level.
   let commentContainer = null;
+  // Whether the open comment sits inside a block quote.
+  let commentQuoted = false;
   let paragraph = false;
+  // The quote depth of the open paragraph: a lazy continuation inherits it,
+  // so a top-level `---` after `> q` is a thematic break, not an underline.
+  let paragraphQuote = 0;
   for (const line of String(text).split(/\r?\n/)) {
     const blank = !line.trim();
     const leading = indentOf(line);
@@ -424,20 +432,26 @@ function scanBlocks(text) {
     // until their closing tag, other block tags until a blank line (CommonMark).
     if (htmlBlock !== null) {
       paragraph = false;
-      const closes =
-        htmlBlock === '' ? !line.trim() : new RegExp(`</${htmlBlock}>`, 'i').test(line);
-      scanned.push({
-        line,
-        fenced: false,
-        nested: false,
-        comment: false,
-        code: false,
-        lazy: false,
-        item: false,
-        html: true,
-      });
-      if (closes) htmlBlock = null;
-      continue;
+      // The item that held the block ended: so did the block. The line then
+      // starts a new block, exactly as after a fence.
+      if (!blank && leading < htmlContainer) {
+        htmlBlock = null;
+      } else {
+        const closes =
+          htmlBlock === '' ? !line.trim() : new RegExp(`</${htmlBlock}>`, 'i').test(line);
+        scanned.push({
+          line,
+          fenced: false,
+          nested: false,
+          comment: false,
+          code: false,
+          lazy: false,
+          item: false,
+          html: true,
+        });
+        if (closes) htmlBlock = null;
+        continue;
+      }
     }
     const htmlOpen = !inComment && line.match(/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i);
     if (htmlOpen) {
@@ -454,7 +468,12 @@ function scanBlocks(text) {
         item: false,
         html: true,
       });
-      if (!closes) htmlBlock = tag;
+      if (!closes) {
+        htmlBlock = tag;
+        // The deepest open item this line belongs to (its own marker, if any,
+        // is not pushed yet, so this is the enclosing one).
+        htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
+      }
       continue;
     }
     // Other block-level tags (details, div, table, ...) start a raw HTML block
@@ -556,22 +575,25 @@ function scanBlocks(text) {
     // Indented code is literal, as in stripHtmlComments(): it cannot open a
     // comment, but an open comment still closes through it.
     if (inComment || !code) {
+      // An HTML block has no lazy continuation: a blank or unquoted line ends
+      // the block quote, and the comment opened inside it ends too.
+      if (inComment && commentQuoted && (!line.trim() || !/^ {0,3}>/.test(line))) {
+        inComment = false;
+        commentContainer = null;
+        commentQuoted = false;
+      }
       const wasOpen = inComment;
       inComment = nextCommentState(line, inComment);
       if (!wasOpen && inComment) {
         // The innermost open item owns it (the current line's marker is already pushed);
         // null = top level.
         commentContainer = listIndents.length ? listIndents[listIndents.length - 1] : null;
+        commentQuoted = /^ {0,3}>/.test(line);
       } else if (!inComment) {
         commentContainer = null;
+        commentQuoted = false;
       }
     }
-    scanned.push({ line, fenced: false, nested, comment, code, lazy, item });
-    // Track whether a paragraph is open: code and block starts close it, a
-    // list marker or any other text opens (or continues) one. An HTML comment
-    // is a block of its own, so indented code may follow its end directly.
-    // A block quote line is judged by its content: `> text` keeps a paragraph
-    // open (lazy continuation), `>` or `> # heading` does not.
     const quoted = line.match(/^ {0,3}(?:>[ \t]?)+/);
     const quoteText = quoted ? line.slice(quoted[0].length) : null;
     const blockStart =
@@ -580,7 +602,15 @@ function scanBlocks(text) {
       (quoteText !== null && quoteStartsBlock(quoteText)) ||
       comment ||
       /^ {0,3}<!--/.test(line);
+    const explicitQuote = quoted ? (quoted[0].match(/>/g) || []).length : 0;
+    // A markerless line inside an open paragraph continues its quote (lazy),
+    // unless it starts a block: a top-level `---` is a break, not a continuation.
+    const effectiveQuote = quoted ? explicitQuote : paragraph && !blockStart ? paragraphQuote : 0;
+    scanned.push({ line, fenced: false, nested, comment, code, lazy, item, quote: effectiveQuote });
     paragraph = !blank && !code && !blockStart;
+    // The open paragraph's quote container: an explicit marker sets it, a
+    // lazy continuation inherits it, and a closed paragraph clears it.
+    paragraphQuote = paragraph ? (quoted ? explicitQuote : paragraphQuote) : 0;
   }
   return { lines: scanned, openFence: fence, openHtmlBlock: htmlBlock };
 }
@@ -608,7 +638,7 @@ function extractChangelogSection(changelog, version) {
 
   const lines = scanBlocks(sourceText).lines;
   for (let index = 0; index < lines.length; index++) {
-    const { line, fenced, nested, lazy, html } = lines[index];
+    const { line, fenced, nested, lazy, html, quote } = lines[index];
     const next = lines[index + 1];
     // Only a top-level heading is a boundary; a nested, fenced or raw-HTML one
     // is content (a `## Example` inside <pre> is not a heading).
@@ -634,6 +664,9 @@ function extractChangelogSection(changelog, version) {
       next &&
       !next.fenced &&
       !next.nested &&
+      // The underline must sit in the same container as its title: a
+      // top-level break does not underline a blockquote paragraph.
+      (next.quote || 0) === (quote || 0) &&
       /^ {0,3}-+[ \t]*$/.test(next.line);
     if (!atx && !setext) {
       if (found) section.push(line);
@@ -783,8 +816,10 @@ function referenceDefinitionSpans(text) {
   // Headings and thematic breaks are boundaries; prose is not.
   let atBlockStart = true;
   for (let index = 0; index < lines.length; index++) {
-    const { line, fenced } = lines[index];
-    if (fenced || !line.trim()) {
+    const { line, fenced, html } = lines[index];
+    if (fenced || html || !line.trim()) {
+      // Raw HTML is not a definition, and its last line ends the block: the
+      // next line starts a new block even without a blank line.
       atBlockStart = true;
       continue;
     }
@@ -1290,13 +1325,13 @@ function condenseReleaseNotes(body, options = {}) {
     const heading = !nested && line.match(/^ {0,3}#{2,4}\s/);
     // Ordered items (1. Enable the setting) are list items too, but only where
     // the block scan says one starts: `2.` after a paragraph is its continuation.
-    const item = startsItem ? line.match(/^( *)(?:[-*+]|\d+[.)])\s+/) : null;
+    const item = startsItem ? line.match(/^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+/) : null;
     const trimmed = line.trim();
     if (heading) {
       keep(trimmed);
       listIndents = [];
     } else if (item) {
-      const indent = item[1].length;
+      const indent = indentOf(item[1]);
       // A deeply indented item is nested only under a shallower one.
       if (indent < 4 || listIndents.some((seen) => seen < indent)) {
         // The item limit is the preferred cut; the body budget lets a complete
@@ -1370,8 +1405,11 @@ function condenseReleaseNotes(body, options = {}) {
   // renders as text, not a link, so code spans are ignored when deciding.
   const withoutCode = condensed.replace(/`[^`]*`/g, '');
   const escapedUrl = fullChangelogUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // A real inline link with an unescaped label: `\[full](url)` renders as text.
-  const linkPattern = new RegExp(`(?<!\\\\)\\[[^\\]]*\\]\\(\\s*${escapedUrl}(?:\\s+["'][^)]*)?\\)`);
+  // A real inline link with an unescaped label: `\[full](url)` renders as text,
+  // and `![img](url)` is an image, not a link readers can follow.
+  const linkPattern = new RegExp(
+    `(?<![\\\\!])\\[[^\\]]*\\]\\(\\s*${escapedUrl}(?:\\s+["'][^)]*)?\\)`
+  );
   const linksChangelog =
     Boolean(fullChangelogUrl) &&
     (linkPattern.test(withoutCode) || withoutCode.includes(`<${fullChangelogUrl}>`));

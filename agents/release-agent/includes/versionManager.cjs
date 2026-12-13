@@ -524,14 +524,18 @@ function assertHeaderFits(content, filePath) {
   }
   const terminator = content
     .slice(match.index + match[0].length)
-    .match(/^[ \t]*(?:[\r\n]|\*\/|\?>)/);
-  // A split `*/` or `?>` would be read as part of the value. A newline beyond
-  // the window is harmless: WordPress captures the line and trims it, and the
-  // reader accepts the same header.
+    .match(/^[ \t]*(?:\r\n|\n|\r|\*\/|\?>)/);
+  // A line ending beyond the window is harmless: WordPress captures the line
+  // and trims it, and the reader accepts the same header.
+  const lineEnding = terminator && /^[ \t]*(?:\r\n|\n|\r)$/.test(terminator[0]);
+  // Only a two-byte delimiter split by the window is dangerous: if its first
+  // byte is beyond the window, WordPress never sees any of it.
+  const delimiterStart = terminator ? end + terminator[0].indexOf(terminator[0].trim()) : end;
   const splitTerminator =
     terminator &&
-    !/^[ \t]*\r?\n$/.test(terminator[0]) &&
-    end + terminator[0].length > HEADER_SCAN_BYTES;
+    !lineEnding &&
+    delimiterStart < HEADER_SCAN_BYTES &&
+    delimiterStart + 2 > HEADER_SCAN_BYTES;
   if (splitTerminator) {
     throw new Error(
       `${path.basename(filePath)}: the Version header's closing '${terminator[0].trim()}' would be split by the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
