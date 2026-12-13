@@ -423,7 +423,9 @@ function decidePhase2Readiness({
   requiredChecks = REQUIRED_RELEASE_CHECKS,
 } = {}) {
   const errors = [];
-  const checks = summariseChecks((pr && pr.statusCheckRollup) || []);
+  // The summary reported is the one the gate evaluated (integration head when
+  // it is given), never another source's.
+  let checks = summariseChecks((pr && pr.statusCheckRollup) || []);
 
   if (!pr) {
     errors.push('The Phase 1 release PR could not be read.');
@@ -440,6 +442,7 @@ function decidePhase2Readiness({
     const source = integrationChecks !== undefined ? integrationChecks : pr.statusCheckRollup || [];
     const label = integrationChecks !== undefined ? 'integration head' : 'release head';
     const head = summariseChecks(source, expectedReleaseChecks(requiredChecks, source));
+    checks = head;
     if (!source.length) {
       errors.push(`No CI results were found for the ${label}; cannot confirm it is green.`);
     }

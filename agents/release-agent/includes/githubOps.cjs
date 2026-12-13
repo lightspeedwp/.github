@@ -495,10 +495,11 @@ function mergePullRequest(prNumber, options = {}) {
 function getPullRequestState(prNumber, options = {}) {
   const fields =
     'number,title,state,mergedAt,mergeCommit,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,isDraft,url,statusCheckRollup';
-  const output = executeGhSafe(
-    ['pr', 'view', String(prNumber), '--json', fields],
-    options.cwd ? { cwd: options.cwd } : {}
-  );
+  const output = executeGhSafe(['pr', 'view', String(prNumber), '--json', fields], {
+    ...(options.cwd ? { cwd: options.cwd } : {}),
+    // A large statusCheckRollup exceeds execFileSync's 1 MiB default.
+    maxBuffer: 64 * 1024 * 1024,
+  });
   const state = JSON.parse(output);
   // `draft` is the field the release flow reads; isDraft is gh's own name.
   return { ...state, draft: Boolean(state.isDraft) };

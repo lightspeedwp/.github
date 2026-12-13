@@ -304,9 +304,10 @@ function remoteTagExists(tagName, remote = 'origin', workDir = process.cwd()) {
  * @param {string} remote - Default: 'origin'
  * @param {string} workDir - Working directory for git operations
  * @returns {{object: string, commit: string|null, target: 'commit'|'non-commit'|'unavailable', annotated: boolean}|null}
- *   The remote object ID, the commit it resolves to locally (null when it is not
- *   one), what the object is known to be, and whether the remote tag is
- *   annotated; null when the remote has no such tag
+ *   The remote object ID (for an annotated tag, the peeled object it points
+ *   at), the commit it resolves to locally (null when it is not one), what the
+ *   object is known to be, and whether the remote tag is annotated; null when
+ *   the remote has no such tag
  * @throws {Error} On authentication or transport failures (only an absent ref is null)
  */
 function remoteTagInfo(tagName, remote = 'origin', workDir = process.cwd()) {

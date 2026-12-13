@@ -3061,6 +3061,22 @@ describe('releasePhase2 decisions', () => {
     );
   });
 
+  it('returns the summary of the head it gated', () => {
+    const readiness = agent.decidePhase2Readiness({
+      pr: {
+        ...MERGED_PR,
+        statusCheckRollup: [{ name: 'release-only', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+      },
+      version: '1.1.0',
+      repoVersion: '1.1.0',
+      integrationChecks: [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+      requiredChecks: ['tests'],
+    });
+    assert.equal(readiness.ready, true, readiness.errors.join(' '));
+    // The summary describes the integration head, not the release PR rollup.
+    assert.deepEqual(readiness.checks.pass, ['tests']);
+  });
+
   it('checks required names against the selected CI source', () => {
     const pr = {
       ...MERGED_PR,
