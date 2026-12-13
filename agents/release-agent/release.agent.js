@@ -1743,15 +1743,28 @@ async function releasePhase2(options = {}) {
       }
     }
 
+    let productionMerged =
+      productionPr &&
+      (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
+        Boolean(productionPr.mergedAt));
+    // An open production PR is merged even with nothing to promote: the merge
+    // still creates a commit on production. The later guards must know.
+    const willMergeProductionPr = Boolean(productionPr && !productionMerged);
+
     // A tag that already exists cannot point at the merge commit this run will
-    // create: refuse before the production PR is planned or opened, in preview
-    // and live runs alike. The final tag decision handles recovered merges.
+    // create: refuse before the production PR is planned, opened or merged, in
+    // preview and live runs alike. The final tag decision handles recovered
+    // merges.
     const preMergeLocalTag = readLocalTagCommit(git, result.tag, repoRoot);
     const preMergeRemote = git.remoteTagInfo(result.tag, remote, repoRoot);
     const preMergeRemoteTag = preMergeRemote
       ? preMergeRemote.commit || preMergeRemote.object
       : null;
-    if (commitsToPromote > 0 && !promotionRecovered && (preMergeLocalTag || preMergeRemoteTag)) {
+    if (
+      (commitsToPromote > 0 || willMergeProductionPr) &&
+      !promotionRecovered &&
+      (preMergeLocalTag || preMergeRemoteTag)
+    ) {
       throw new Error(
         `Tag ${result.tag} already exists at ${preMergeLocalTag || preMergeRemoteTag} but this ` +
           'run would create a new production merge commit; refusing to merge production ' +
@@ -1772,10 +1785,6 @@ async function releasePhase2(options = {}) {
     // 4. Merge integration into production: merge commit, keep the branch
     step(`Merge ${integrationBranch} into ${productionBranch} with a merge commit`);
 
-    let productionMerged =
-      productionPr &&
-      (String(productionPr.state || '').toUpperCase() === 'MERGED' ||
-        Boolean(productionPr.mergedAt));
     if (productionMerged && commitsToPromote > 0 && !promotionRecovered) {
       throw new Error(
         `PR #${productionPr.number} is already merged but ${integrationBranch} has ` +
@@ -1788,7 +1797,6 @@ async function releasePhase2(options = {}) {
     // These guards protect the merge itself, so they also apply when an open
     // production PR will be merged while production already contains the
     // integration (zero commits to promote).
-    const willMergeProductionPr = Boolean(productionPr && !productionMerged);
 
     // A published release whose tag is gone would be re-tagged at a new merge
     // commit and still reported as the existing release: consumers of the

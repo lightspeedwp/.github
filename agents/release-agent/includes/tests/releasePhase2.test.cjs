@@ -2380,13 +2380,19 @@ describe('releasePhase2', () => {
       },
     ]);
     await withEnv({ GH_PULLS_OPEN: openPr }, async () => {
-      const result = await agent.releasePhase2({
-        repoRoot: root,
-        prNumber: 10,
-        repo: 'o/r',
-        dryRun: true,
-      });
-      assert.equal(result.status, 'success', result.message);
+      // Merging the open PR would create a commit the existing tag cannot
+      // point at: both modes refuse before the merge, not with a null tag.
+      for (const dryRun of [true, false]) {
+        const result = await agent.releasePhase2({
+          repoRoot: root,
+          prNumber: 10,
+          repo: 'o/r',
+          dryRun,
+        });
+        assert.equal(result.status, 'failed', result.message);
+        assert.match(result.message, /refusing to merge production/);
+        assert.doesNotMatch(result.message, /release commit null/);
+      }
     });
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
