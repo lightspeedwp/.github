@@ -100,7 +100,9 @@ before(() => {
   }
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-phase2-'));
+  // A relative TMPDIR would make every fixture path relative to the test
+  // process, not to the git children that run in the fixture.
+  tmp = fs.mkdtempSync(path.join(path.resolve(os.tmpdir()), 'release-phase2-'));
   // The default ignore file lives under XDG_CONFIG_HOME/git/ignore: point it
   // at an empty directory so a user's ignore patterns cannot hide VERSION.
   savedXdg = process.env.XDG_CONFIG_HOME;

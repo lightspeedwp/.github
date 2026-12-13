@@ -90,6 +90,39 @@ describe('extractChangelogSection', () => {
     assert.match(section, /after/);
   });
 
+  it('keeps scanning after an unmatched backtick run before a comment', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- A literal ` then ``<!--`` end',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    // The double-backtick span makes `<!--` literal: the next release heading
+    // is not swallowed as comment text, so 1.0.0 still extracts.
+    assert.match(notes.extractChangelogSection(changelog, '1.1.0'), /``<!--`` end/);
+    assert.match(notes.extractChangelogSection(changelog, '1.0.0'), /Old entry/);
+  });
+
+  it('keeps a comment open across the closing line of an inline one', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      'text <!-- first',
+      'end --> keep <!-- second',
+      'leaked -->',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The first comment was inline, so its closing line is still Markdown: the
+    // second comment opened there stays open, and its text is not leaked.
+    assert.match(section, /keep/);
+    assert.doesNotMatch(section, /leaked/);
+  });
+
   it('drops text after a one-line block comment', () => {
     const changelog = ['## [1.0.0]', '', '<!-- marker --> ## [0.9.0]', '', '- Old entry.'].join(
       '\n'
@@ -561,8 +594,8 @@ describe('extractChangelogSection', () => {
       '- [Install][i]',
       '## [1.0.0] - 2026-08-24',
       '',
-      '[i]: docs/INSTALL.md',
       '[ı]: docs/TURKISH.md',
+      '[i]: docs/INSTALL.md',
     ].join('\n');
     const section = notes.extractChangelogSection(changelog, '1.1.0');
     // Case folding does not merge ı into i: the valid definition is kept.
@@ -1999,6 +2032,29 @@ describe('compileReleaseNotes', () => {
     assert.match(
       out.body,
       /<\/pre>\n\n\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/refs\/tags\/v1\.1\.0/
+    );
+  });
+
+  it('does not close a quoted fence at a deeper quote marker', () => {
+    const text = ['> ~~~markdown', '> > ~~~', '> > [Guide](docs/GUIDE.md)', '> ~~~'].join('\n');
+    const out = notes.absolutiseLinks(text, { repo: 'o/r', ref: 'v1.1.0' });
+    // The inner `> ~~~` is literal text inside the fence: the link stays an
+    // example instead of being rewritten.
+    assert.match(out, /\[Guide\]\(docs\/GUIDE\.md\)/);
+    assert.doesNotMatch(out, /blob\/v1\.1\.0/);
+  });
+
+  it('closes an unclosed CDATA section before the compare link', () => {
+    const out = notes.compileReleaseNotes({
+      changelog: '## [1.1.0] - 2026-12-04\n\n- Entry.\n\n<![CDATA[\nliteral',
+      version: '1.1.0',
+      repo: 'o/r',
+    });
+    // CDATA ends at `]]>`, not at a closing tag: the compare line must not
+    // stay inside the block.
+    assert.match(
+      out.body,
+      /\]\]>\n\n\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/refs\/tags\/v1\.1\.0/
     );
   });
 

@@ -8,6 +8,9 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+// Resolve once: a relative TMPDIR would make every fixture path relative to
+// the test process, not to the git children that run in the fixtures.
+const tmpRoot = path.resolve(os.tmpdir());
 
 const gh = require('../githubOps.cjs');
 
@@ -25,8 +28,8 @@ describe('remoteParts', () => {
     }
     process.env.GIT_CONFIG_GLOBAL = '/dev/null';
     process.env.GIT_CONFIG_NOSYSTEM = '1';
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-parts-'));
-    execFileSync('git', ['init', '-q', dir], { env: process.env });
+    dir = fs.mkdtempSync(path.join(tmpRoot, 'remote-parts-'));
+    execFileSync('git', ['init', '-q', '--template=', dir], { env: process.env });
     execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://github.com/o/r.git'], {
       env: process.env,
     });
@@ -43,7 +46,7 @@ describe('remoteParts', () => {
   };
 
   it('hides GIT_DIR from gh, as from git lookups', () => {
-    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-bin-'));
+    const bin = fs.mkdtempSync(path.join(tmpRoot, 'gh-bin-'));
     const savedPath = process.env.PATH;
     const savedGitDir = process.env.GIT_DIR;
     try {
@@ -67,10 +70,10 @@ describe('remoteParts', () => {
   });
 
   it('reads the named checkout when GIT_DIR points elsewhere', () => {
-    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'git-dir-other-'));
+    const other = fs.mkdtempSync(path.join(tmpRoot, 'git-dir-other-'));
     const savedGitDir = process.env.GIT_DIR;
     try {
-      execFileSync('git', ['init', '-q', other], { env: process.env });
+      execFileSync('git', ['init', '-q', '--template=', other], { env: process.env });
       execFileSync(
         'git',
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
@@ -177,7 +180,7 @@ describe('remoteParts', () => {
   it('treats ssh.github.com as github.com when comparing fetch and push', () => {
     // A stub `ssh -G` keeps the test independent of the developer's ssh config,
     // which could rewrite ssh.github.com.
-    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ssh-bin-'));
+    const bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
     fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname $2"\n');
     fs.chmodSync(path.join(bin, 'ssh'), 0o755);
     const originalPath = process.env.PATH;
@@ -207,7 +210,7 @@ describe('remoteParts', () => {
 
   it('resolves an SSH alias before comparing fetch and push', () => {
     // A stub `ssh -G` resolves the alias: the real one would need ~/.ssh/config.
-    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ssh-bin-'));
+    const bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
     fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname github.com"\n');
     fs.chmodSync(path.join(bin, 'ssh'), 0o755);
     const originalPath = process.env.PATH;
@@ -323,7 +326,7 @@ describe('remoteParts', () => {
 
   it('refuses different local fetch and push destinations', () => {
     // Fixture-owned paths: /tmp entries could already be the same directory.
-    const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-paths-'));
+    const mirrors = fs.mkdtempSync(path.join(tmpRoot, 'mirror-paths-'));
     try {
       fs.mkdirSync(path.join(mirrors, 'fetch.git'));
       fs.mkdirSync(path.join(mirrors, 'push.git'));
@@ -353,8 +356,46 @@ describe('remoteParts', () => {
     }
   });
 
+  it('does not trim a configured local destination', () => {
+    const mirrors = fs.mkdtempSync(path.join(tmpRoot, 'mirror-paths-'));
+    try {
+      fs.mkdirSync(path.join(mirrors, 'shared.git'));
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', path.join(mirrors, 'shared.git')],
+        { env: process.env }
+      );
+      // A quoted URL keeps its trailing space: git pushes to that exact path,
+      // so trimming it to the fetch mirror would validate the wrong one.
+      execFileSync(
+        'git',
+        [
+          '-C',
+          dir,
+          'remote',
+          'set-url',
+          '--push',
+          'origin',
+          `${path.join(mirrors, 'shared.git')} `,
+        ],
+        { env: process.env }
+      );
+      assert.throws(() => gh.remoteRepo('origin', dir), /cannot be resolved/);
+    } finally {
+      fs.rmSync(mirrors, { recursive: true, force: true });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
   it('refuses an unidentifiable push destination beside a local mirror', () => {
-    const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-paths-'));
+    const mirrors = fs.mkdtempSync(path.join(tmpRoot, 'mirror-paths-'));
     try {
       const shared = path.join(mirrors, 'shared.git');
       fs.mkdirSync(shared);
@@ -396,7 +437,7 @@ describe('remoteParts', () => {
 
   it('treats an scp-style destination without a user as a remote', () => {
     // A stub `ssh -G` keeps the test independent of the developer's ssh config.
-    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ssh-bin-'));
+    const bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
     fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname $2"\n');
     fs.chmodSync(path.join(bin, 'ssh'), 0o755);
     const originalPath = process.env.PATH;
@@ -430,7 +471,7 @@ describe('remoteParts', () => {
   });
 
   it('reads mirror mode from the config git push reads', () => {
-    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'git-config-'));
+    const scratch = fs.mkdtempSync(path.join(tmpRoot, 'git-config-'));
     const redirect = path.join(scratch, 'config');
     fs.writeFileSync(redirect, '');
     const saved = process.env.GIT_CONFIG;
@@ -471,13 +512,25 @@ describe('remoteParts', () => {
   });
 
   it('resolves symlinks before collapsing .. in mirror paths', () => {
-    const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror links-'));
+    const mirrors = fs.mkdtempSync(path.join(tmpRoot, 'mirror links-'));
     try {
       fs.mkdirSync(path.join(mirrors, 'a'));
       fs.mkdirSync(path.join(mirrors, 'b', 'child'), { recursive: true });
       fs.symlinkSync(path.join('..', 'b', 'child'), path.join(mirrors, 'a', 'link'));
-      execFileSync('git', ['init', '-q', '--bare', path.join(mirrors, 'a', 'release.git')]);
-      execFileSync('git', ['init', '-q', '--bare', path.join(mirrors, 'b', 'release.git')]);
+      execFileSync('git', [
+        'init',
+        '-q',
+        '--bare',
+        '--template=',
+        path.join(mirrors, 'a', 'release.git'),
+      ]);
+      execFileSync('git', [
+        'init',
+        '-q',
+        '--bare',
+        '--template=',
+        path.join(mirrors, 'b', 'release.git'),
+      ]);
       // Lexically both are a/release.git; the filesystem says a/link/.. is b.
       execFileSync(
         'git',
@@ -520,7 +573,7 @@ describe('remoteParts', () => {
   });
 
   it('compares a file URL with its plain-path spelling', () => {
-    const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror paths-'));
+    const mirrors = fs.mkdtempSync(path.join(tmpRoot, 'mirror paths-'));
     try {
       const shared = path.join(mirrors, 'shared.git');
       fs.mkdirSync(shared);
@@ -556,7 +609,7 @@ describe('remoteParts', () => {
   });
 
   it('accepts the same local mirror for fetch and push', () => {
-    const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-paths-'));
+    const mirrors = fs.mkdtempSync(path.join(tmpRoot, 'mirror-paths-'));
     try {
       const shared = path.join(mirrors, 'shared.git');
       fs.mkdirSync(shared);

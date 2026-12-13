@@ -609,7 +609,9 @@ function remoteRepo(remote = 'origin', cwd) {
       encoding: 'utf8',
     })
       .split('\n')
-      .map((url) => url.trim())
+      // Only the line separator is stripped: a quoted URL keeps leading or
+      // trailing spaces, and a trimmed path could match a different mirror.
+      .map((url) => url.replace(/\r$/, ''))
       .filter(Boolean);
   } catch {
     return null;
@@ -648,7 +650,9 @@ function remoteRepo(remote = 'origin', cwd) {
       env: gitEnv(),
       cwd,
       encoding: 'utf8',
-    }).trim();
+      // The command ends its output with a newline; the URL itself is kept
+      // exactly as configured (a quoted URL may end in a space).
+    }).replace(/\r?\n$/, '');
   } catch {
     // No fetch URL: keep the push-only behaviour.
   }

@@ -805,7 +805,7 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 - Squash merge by default; PR title becomes the squash commit. The exceptions are
   the `develop` → `main` promotion and the `main` → `develop` sync, which use merge
   commits (section 7).
-- Delete the branch after merge.
+- Delete short-lived branches after merge; retain `main` and `develop`.
   **[NEW]**
 - Never force push to shared branches (`main`, `develop`); use protected branch settings.
 - For remote teams, always communicate in PR comments and reference related issues for traceability.

@@ -63,7 +63,13 @@ function closeOpenFence(text) {
   // the append adds.
   let closed = text;
   if (openHtmlBlock) {
-    closed = openHtmlBlock === '' ? `${closed}\n` : `${closed}\n</${openHtmlBlock}>`;
+    // A CDATA section ends at `]]>`, not at a closing tag.
+    closed =
+      openHtmlBlock === ''
+        ? `${closed}\n`
+        : openHtmlBlock === 'CDATA'
+          ? `${closed}\n]]>`
+          : `${closed}\n</${openHtmlBlock}>`;
   }
   if (!openFence) return closed;
   // Close at the fence's own container: a list-item fence closes inside the
@@ -113,54 +119,57 @@ function findClosingRun(text, from, length) {
 /**
  * Advance HTML-comment state across one line. Inline code spans are literal,
  * and an escaped opener is prose.
+ * The state carries whether the open comment began as an HTML block (at a line
+ * start): only such a comment ends WITH its closing line (CommonMark), so the
+ * two passes that use this cannot disagree about the rest of that line.
  * @param {string} line
- * @param {boolean} inComment - Whether a comment was open before this line
- * @returns {boolean} Whether a comment is still open after it
+ * @param {{open: boolean, block: boolean}} [state] - Comment state before this line
+ * @returns {{open: boolean, block: boolean}} The comment state after it
  */
-function nextCommentState(line, inComment) {
-  // A comment carried in from a previous line is a block comment: its closing
-  // line is discarded after the first delimiter (as stripHtmlComments does), so
-  // an opener later on that line does not start a new comment.
-  if (inComment) {
-    const end = line.indexOf('-->');
-    if (end === -1) return true;
-    line = line.slice(0, end + 3);
-    inComment = false;
-  }
+function nextCommentState(line, state = { open: false, block: false }) {
+  let { open, block } = state;
   let cursor = 0;
-  // Cache the next opener; only re-search once the cursor passes it.
-  let open = line.indexOf('<!--');
+  // A comment carried in from a previous line closes at the first delimiter.
+  if (open) {
+    const end = line.indexOf('-->');
+    if (end === -1) return { open: true, block };
+    open = false;
+    // A block comment ends with its closing line: the rest is not Markdown.
+    if (block) return { open: false, block: false };
+    block = false;
+    cursor = end + 3;
+  }
   while (cursor < line.length) {
-    if (inComment) {
+    if (open) {
       const end = line.indexOf('-->', cursor);
-      if (end === -1) return true;
-      inComment = false;
+      if (end === -1) return { open: true, block };
+      open = false;
+      block = false;
       cursor = end + 3;
-      if (open !== -1 && open < cursor) open = line.indexOf('<!--', cursor);
       continue;
     }
-    if (open === -1) return false;
+    const nextComment = line.indexOf('<!--', cursor);
+    if (nextComment === -1) return { open: false, block: false };
     const tick = line.indexOf('`', cursor);
-    if (tick !== -1 && tick < open) {
+    if (tick !== -1 && tick < nextComment) {
       let runLength = 0;
       while (line[tick + runLength] === '`') runLength++;
       const close = findClosingRun(line, tick + runLength, runLength);
-      if (close !== -1) {
-        cursor = close + runLength;
-        if (open < cursor) open = line.indexOf('<!--', cursor);
-        continue;
-      }
-    }
-    if (isEscaped(line, open)) {
-      cursor = open + 4;
-      open = line.indexOf('<!--', cursor);
+      // An unmatched run is literal text: scanning continues after it, or a
+      // later valid span containing the opener would be missed.
+      cursor = close !== -1 ? close + runLength : tick + runLength;
       continue;
     }
-    inComment = true;
-    cursor = open + 4;
-    open = line.indexOf('<!--', cursor);
+    if (isEscaped(line, nextComment)) {
+      cursor = nextComment + 4;
+      continue;
+    }
+    open = true;
+    // Only an opener at the line start (up to three spaces) is a block.
+    block = /^ {0,3}$/.test(line.slice(0, nextComment));
+    cursor = nextComment + 4;
   }
-  return inComment;
+  return { open, block };
 }
 
 /**
@@ -236,6 +245,13 @@ function stripHtmlComments(text) {
             nextTick = line.indexOf('`', cursor);
             continue;
           }
+          // An unmatched run is literal text: keep it, then keep scanning so
+          // a later valid span containing the opener is still recognised.
+          const end = nextTick + runLength;
+          visible += line.slice(cursor, end);
+          cursor = end;
+          nextTick = line.indexOf('`', cursor);
+          continue;
         }
         if (nextComment === -1) {
           visible += line.slice(cursor);
@@ -251,7 +267,9 @@ function stripHtmlComments(text) {
         } else {
           visible += line.slice(cursor, nextComment);
           inComment = true;
-          openCommentIsBlock = /^ {0,3}<!--/.test(line);
+          // Only an opener at the line start (up to three spaces) is a block:
+          // text before it makes the comment inline, whichever opener it is.
+          openCommentIsBlock = /^ {0,3}$/.test(line.slice(0, nextComment));
           // The rest of this line belongs to the block even if it closes here.
           blockComment = openCommentIsBlock;
           cursor = nextComment + 4;
@@ -319,6 +337,24 @@ function dedentColumns(line, columns) {
  */
 function unquote(line) {
   return line.replace(/^(?: {0,3}>[ \t]?)+/, '');
+}
+
+/**
+ * Remove exactly `depth` leading block quote markers from a line.
+ * A line quoted more deeply than the fence is literal content inside it, so
+ * stripping every marker would close the fence early.
+ * @param {string} line
+ * @param {number} depth
+ * @returns {string}
+ */
+function unquoteDepth(line, depth) {
+  let rest = line;
+  for (let i = 0; i < depth; i++) {
+    const match = rest.match(/^ {0,3}>[ \t]?/);
+    if (!match) break;
+    rest = rest.slice(match[0].length);
+  }
+  return rest;
 }
 
 /**
@@ -407,6 +443,8 @@ function scanBlocks(text) {
   // of its item, so it ends when the item does (a top-level block does not).
   let htmlContainer = 0;
   let inComment = false;
+  // Whether the open comment began as an HTML block (at a line start).
+  let commentBlock = false;
   // The list-item container that opened the open comment, or null at top level.
   let commentContainer = null;
   // Whether the open comment sits inside a block quote.
@@ -437,7 +475,7 @@ function scanBlocks(text) {
       } else {
         // Inside a fence everything is literal, comment markers included.
         const content = dedentColumns(line, fence.container);
-        fence = nextFence(fence, fence.quoted ? unquote(content) : content);
+        fence = nextFence(fence, fence.quoted ? unquoteDepth(content, fence.quoteDepth) : content);
         scanned.push({
           line,
           fenced: true,
@@ -678,7 +716,9 @@ function scanBlocks(text) {
     // comment, but an open comment still closes through it.
     if (inComment || !code) {
       const wasOpen = inComment;
-      inComment = nextCommentState(line, inComment);
+      const nextComment = nextCommentState(line, { open: inComment, block: commentBlock });
+      inComment = nextComment.open;
+      commentBlock = nextComment.block;
       if (!wasOpen && inComment) {
         // The innermost open item owns it (the current line's marker is already pushed);
         // null = top level.

@@ -10,6 +10,9 @@ const { strict: assert } = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+// Resolve once: a relative TMPDIR would make every fixture path relative to
+// the test process, not to the git children that run in the fixtures.
+const tmpRoot = path.resolve(os.tmpdir());
 const cp = require('node:child_process');
 
 const githubOps = require('../githubOps.cjs');
@@ -19,6 +22,7 @@ let tmp;
 let ghLog;
 const originalPath = process.env.PATH;
 const originalGitEnv = {};
+const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
 
 before(() => {
   // Clear the whole GIT_* namespace: an inherited GIT_DIR or GIT_WORK_TREE
@@ -31,7 +35,12 @@ before(() => {
   }
   process.env.GIT_CONFIG_GLOBAL = os.devNull;
   process.env.GIT_CONFIG_NOSYSTEM = '1';
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'helpers-'));
+  tmp = fs.mkdtempSync(path.join(tmpRoot, 'helpers-'));
+  // The global excludes file is $XDG_CONFIG_HOME/git/ignore (not the Git
+  // config): point it into the fixture so a user's ignore patterns cannot
+  // hide a staged file.
+  process.env.XDG_CONFIG_HOME = path.join(tmp, 'xdg');
+  fs.mkdirSync(process.env.XDG_CONFIG_HOME);
   fs.mkdirSync(path.join(tmp, 'bin'));
   ghLog = path.join(tmp, 'gh.log');
   fs.writeFileSync(
@@ -56,6 +65,8 @@ after(() => {
   delete process.env.GH_LOG;
   delete process.env.GIT_CONFIG_GLOBAL;
   delete process.env.GIT_CONFIG_NOSYSTEM;
+  if (originalXdgConfigHome === undefined) delete process.env.XDG_CONFIG_HOME;
+  else process.env.XDG_CONFIG_HOME = originalXdgConfigHome;
   Object.assign(process.env, originalGitEnv);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
