@@ -257,11 +257,12 @@ function parseRemoteUrl(url) {
   // segments it has, so it is never given a made-up host.
   const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
   // scp-style needs no user name (host:path); a URL scheme is not scp-style.
-  const ssh = /^(ssh:\/\/|(?:[^@/]+@)?[^:/]+:(?!\/\/))/i.test(value);
+  // git+ssh and ssh+git are the same SSH transport as ssh://.
+  const ssh = /^(ssh:\/\/|git\+ssh:\/\/|ssh\+git:\/\/|(?:[^@/]+@)?[^:/]+:(?!\/\/))/i.test(value);
   if (!value || (!scheme && !ssh)) return null;
   // Covers https, git@host:owner/repo, ssh://host:port/owner/repo and GHES hosts.
   const match = value.match(
-    /^(?:[a-z]+:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
+    /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@/]+@)?([^:/]+)(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?$/i
   );
   return match ? { host: match[1], owner: match[2], repo: match[3], ssh } : null;
 }
@@ -404,7 +405,11 @@ function createPullRequest(options = {}, execOptions = {}) {
   const urlMatch = output.match(/https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/(\d+)/);
   const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
   if (number === null) {
-    throw new Error(`Could not read the pull request number from gh output: ${output}`);
+    throw new Error(
+      `Could not read the pull request number from gh output: ${output}\n` +
+        'The pull request may already exist: check the branch on GitHub before retrying ' +
+        '(a re-run bumps the version again).'
+    );
   }
   return { number, url: output, id: number };
 }
@@ -647,7 +652,16 @@ function remoteRepo(remote = 'origin', cwd) {
   // validated in one mirror and published to another.
   const localDestination = (url) => {
     if (!url) return null;
-    const text = url.startsWith('file://') ? url.slice('file://'.length) : url;
+    let text = url.startsWith('file://') ? url.slice('file://'.length) : url;
+    // A file URL may be percent-encoded: the same mirror can be spelled both
+    // ways. A plain path is taken as written.
+    if (url.startsWith('file://')) {
+      try {
+        text = decodeURIComponent(text);
+      } catch {
+        // Malformed escapes: keep the path as written.
+      }
+    }
     // Another scheme, or an scp-like remote, is not a local path.
     if (text.includes('://') || /^[^/]+@[^/]+:/.test(text)) return null;
     const resolved = path.resolve(cwd || process.cwd(), text);

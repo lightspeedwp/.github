@@ -466,6 +466,27 @@ function scanBlocks(text) {
         continue;
       }
     }
+    // A lone closing tag is a type-7 HTML block that ends at a blank line: it
+    // must not let a following opener start a type-1 block that swallows the
+    // next version heading (HTML examples in a changelog).
+    const closingTypeOne =
+      !inComment && line.match(/^ {0,3}<\/(pre|script|style|textarea)(?=\s|>|$)/i);
+    if (closingTypeOne) {
+      paragraph = false;
+      scanned.push({
+        line,
+        fenced: false,
+        nested: false,
+        comment: false,
+        code: false,
+        lazy: false,
+        item: false,
+        html: true,
+      });
+      htmlBlock = '';
+      htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
+      continue;
+    }
     const htmlOpen = !inComment && line.match(/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i);
     if (htmlOpen) {
       paragraph = false;
@@ -526,8 +547,12 @@ function scanBlocks(text) {
       !/^ {0,3}(?:`{3,}|~{3,})/.test(line) &&
       !/^ {0,3}<!--/.test(line) &&
       !/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line) &&
-      // A marker WITH content starts a block; a bare marker cannot interrupt a paragraph.
-      !/^ {0,3}(?:[-*+]|\d+[.)])[ \t]+\S/.test(line);
+      // A marker WITH content starts a block; a bare marker cannot interrupt a
+      // paragraph. Judge it inside the enclosing item, not at absolute indent:
+      // `    2.` under a two-space item is a sibling, not lazy text.
+      !/^ {0,3}(?:[-*+]|\d+[.)])[ \t]+\S/.test(
+        dedentColumns(line, listIndents[listIndents.length - 1])
+      );
     if (!blank && !lazy) {
       // Track open list items; a less-indented line ends the deeper ones. A lazy
       // continuation does not end the item (CommonMark), so it must not empty the
@@ -1085,8 +1110,11 @@ function absolutiseLinks(markdown, options = {}) {
     const rewritten = text.replace(
       // A label may nest one bracket pair (a linked image); an
       // angle-delimited destination may contain spaces, so it is tried first.
-      /(?<!\\)(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/g,
-      (whole, bang, label, dest, title) => {
+      /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/g,
+      (whole, bang, label, dest, title, offset) => {
+        // An opener escaped by an odd backslash run is literal text: the parity
+        // makes `\\[` a backslash and a live link, `\[` a literal bracket.
+        if (isEscaped(text, offset)) return whole;
         // An angle-delimited destination keeps its delimiters.
         const angled = dest.startsWith('<') && dest.endsWith('>');
         const target = angled ? dest.slice(1, -1) : dest;
@@ -1111,7 +1139,7 @@ function absolutiseLinks(markdown, options = {}) {
   // link label may contain one. A complete link is therefore rewritten whole
   // before the scan splits at its code span.
   const linkPattern =
-    /(?<!\\)(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/y;
+    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/y;
   const rewriteLine = (line) => {
     let out = '';
     let cursor = 0;
@@ -1119,6 +1147,12 @@ function absolutiseLinks(markdown, options = {}) {
       const tick = line.indexOf('`', cursor);
       const open = line.indexOf('[', cursor);
       if (open !== -1 && (tick === -1 || open < tick)) {
+        if (isEscaped(line, open)) {
+          // The opener is literal text (parity, as in rewriteText).
+          out += rewriteText(line.slice(cursor, open + 1));
+          cursor = open + 1;
+          continue;
+        }
         // Include a preceding '!' so an image is matched as one link.
         const start = open > cursor && line[open - 1] === '!' ? open - 1 : open;
         linkPattern.lastIndex = start;
@@ -1332,9 +1366,16 @@ function condenseReleaseNotes(body, options = {}) {
     keptLength += text.length + 1;
   };
   let listIndents = [];
+  // A blank line between items was dropped: keep it when the next item starts
+  // a different list, or `2.` would continue the preceding bullet's text.
+  let pendingBlank = false;
+  let lastItemFamily = '';
 
   for (const { line, fenced, code, nested, item: startsItem, html } of scanBlocks(body).lines) {
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      pendingBlank = true;
+      continue;
+    }
     // Fenced and indented code and raw HTML are examples, not headings or items.
     if (fenced || code || html) continue;
     // Classify the original line, so indented code is not structure.
@@ -1347,8 +1388,14 @@ function condenseReleaseNotes(body, options = {}) {
     const trimmed = line.trim();
     if (heading) {
       keep(trimmed);
+      pendingBlank = false;
+      lastItemFamily = '';
       listIndents = [];
     } else if (item) {
+      const family = /^[ \t]*\d/.test(line) ? 'ordered' : 'bullet';
+      if (pendingBlank && lastItemFamily && family !== lastItemFamily) keep('');
+      pendingBlank = false;
+      lastItemFamily = family;
       const indent = indentOf(item[1]);
       // A deeply indented item is nested only under a shallower one.
       if (indent < 4 || listIndents.some((seen) => seen < indent)) {
@@ -1360,6 +1407,8 @@ function condenseReleaseNotes(body, options = {}) {
       }
     } else if (trimmed.startsWith('**Full Changelog**') || /^https?:\/\//.test(trimmed)) {
       keep(trimmed);
+      pendingBlank = false;
+      lastItemFamily = '';
     }
     // Anything else is continuation text or prose: dropped.
   }
@@ -1373,7 +1422,8 @@ function condenseReleaseNotes(body, options = {}) {
   // surviving text still has the link.
   const reserved = [compareLine, footerLine].filter(Boolean).join('\n\n');
   const reservedSeparator = reserved ? '\n\n' : '';
-  const items = kept.filter((line) => line !== compareLine && line !== footerLine);
+  // A deliberate blank separator is not an absent compare/footer line.
+  const items = kept.filter((line) => !line || (line !== compareLine && line !== footerLine));
   // Definitions used by retained entries stay with them (they are dropped above).
   const definitions = referenceDefinitions(body);
   const keptLabels = referenceLabels(items.join('\n'));

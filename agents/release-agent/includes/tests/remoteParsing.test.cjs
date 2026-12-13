@@ -42,6 +42,14 @@ describe('remoteParts', () => {
     return gh.remoteParts('origin', dir);
   };
 
+  it('parses git+ssh remotes as ssh', () => {
+    const parts = parse('git+ssh://git@github.com/o/r.git');
+    assert.equal(parts.host, 'github.com');
+    assert.equal(parts.owner, 'o');
+    assert.equal(parts.repo, 'r');
+    assert.equal(parts.ssh, true);
+  });
+
   it('marks scp-style remotes as ssh with or without a user name', () => {
     for (const url of [
       'git@github.com:o/r.git',
@@ -321,6 +329,42 @@ describe('remoteParts', () => {
       // git pushes to every destination: the second one would get the tag
       // without being validated, so it is refused.
       assert.throws(() => gh.remoteRepo('origin', dir), /cannot be identified/);
+    } finally {
+      fs.rmSync(mirrors, { recursive: true, force: true });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
+  it('compares a file URL with its plain-path spelling', () => {
+    const mirrors = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror paths-'));
+    try {
+      const shared = path.join(mirrors, 'shared.git');
+      fs.mkdirSync(shared);
+      execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', shared], {
+        env: process.env,
+      });
+      // The same directory, once as a path and once as a percent-encoded URL.
+      execFileSync(
+        'git',
+        [
+          '-C',
+          dir,
+          'remote',
+          'set-url',
+          '--push',
+          'origin',
+          `file://${shared.replace(/ /g, '%20')}`,
+        ],
+        { env: process.env }
+      );
+      assert.equal(gh.remoteRepo('origin', dir), null);
     } finally {
       fs.rmSync(mirrors, { recursive: true, force: true });
       execFileSync(

@@ -108,6 +108,28 @@ describe('extractChangelogSection', () => {
     assert.match(section, /after/);
   });
 
+  it('keeps a blank line between a bullet list and a following ordered list', () => {
+    const out = notes.condenseReleaseNotes('- First step\n\n2. Restart the service', {
+      maxLength: 1000,
+    });
+    // Without the separator `2.` continues the bullet item's text.
+    assert.match(out, /- First step\n\n2\. Restart the service/);
+  });
+
+  it('keeps ordered siblings nested four spaces deep', () => {
+    const out = notes.condenseReleaseNotes('- Parent\n    1. First\n    2. Second', {
+      maxLength: 1000,
+    });
+    // `2.` is a sibling of `1.` in the nested list, not lazy paragraph text.
+    assert.match(out, /Second/);
+  });
+
+  it('keeps adjacent siblings of one list together', () => {
+    const out = notes.condenseReleaseNotes('- One\n- Two', { maxLength: 1000 });
+    assert.match(out, /- One\n- Two/);
+    assert.doesNotMatch(out, /- One\n\n- Two/);
+  });
+
   it('keeps a tab-indented list item when condensing', () => {
     const out = notes.condenseReleaseNotes('- Parent\n\t- Child', { maxLength: 1000 });
     // The scanner sees the child item; the condenser must not drop it for its tab.
@@ -159,6 +181,25 @@ describe('extractChangelogSection', () => {
     const section = notes.extractChangelogSection(changelog, '1.0.0');
     assert.ok(section);
     assert.match(section, /Old entry\./);
+  });
+
+  it('reads a lone closing tag as an HTML block, not as text', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '- First entry.',
+      '',
+      '</pre>',
+      '<pre>',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // `</pre>` opens a type-7 block: the `<pre>` on the next line is its
+    // content, so it cannot open a type-1 block that swallows 1.0.0.
+    assert.doesNotMatch(section, /Old entry/);
   });
 
   it('keeps a top-level blank-line HTML block open after a list item', () => {
@@ -766,6 +807,16 @@ describe('extractChangelogSection', () => {
     const out = notes.absolutiseLinks(markdown, linkOptions);
     // The `>` line has left the inner quote, so it is prose, not fence content.
     assert.match(out, /\[guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)/);
+  });
+
+  it('treats an opener after an even backslash run as a link', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    // Two backslashes are one literal backslash: the link is live.
+    const live = notes.absolutiseLinks('- See \\\\[guide](docs/GUIDE.md).', linkOptions);
+    assert.match(live, /blob\/v1\.2\.3\/docs\/GUIDE\.md/);
+    // One backslash escapes the bracket: the link is literal text.
+    const literal = notes.absolutiseLinks('- See \\[guide](docs/GUIDE.md).', linkOptions);
+    assert.doesNotMatch(literal, /blob\/v1\.2\.3/);
   });
 
   it('keeps links inside a quoted fence literal', () => {

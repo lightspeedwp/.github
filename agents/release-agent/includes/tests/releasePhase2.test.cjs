@@ -76,6 +76,7 @@ const STUB_ENV = [
   'GH_ALLOW_MERGE_COMMIT',
   'GH_PULLS_OPEN',
   'GH_PULLS_MERGED',
+  'GH_PULLS_CREATED',
   'GH_MERGE_QUEUE_RULES',
   'GH_PR_COMMITS_JSON',
 ];
@@ -143,7 +144,8 @@ case "$1 $2" in
     log "$*"
     case "$*" in
       *state=open*) printf '%s\n' "\${GH_PULLS_OPEN:-[]}" ;;
-      *) printf '%s\n' "\${GH_PULLS_MERGED:-[]}" ;;
+      *state=closed*) printf '%s\n' "\${GH_PULLS_MERGED:-[]}" ;;
+      *) printf '%s\n' "\${GH_PULLS_CREATED:-[]}" ;;
     esac ;;
   "api repos/x/y/rules/branches/"* | "api repos/{owner}/{repo}/rules/branches/"*)
     printf '%s\n' "\${GH_MERGE_QUEUE_RULES:-[]}" ;;
@@ -386,6 +388,18 @@ describe('releasePhase2', () => {
     assert.match(result.releaseNotes.body, /One fix\./);
     assert.match(result.releaseNotes.body, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
     assert.equal(result.releaseNotes.condensed, false);
+  });
+
+  it('refuses a pull request number that gh could read as an option', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('pr-number-option');
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: '--repo=other/repo',
+    });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /prNumber must be a positive pull request number/);
+    assert.equal(ghCalls(), '');
   });
 
   it('refuses a remote name that git could read as an option', async () => {
@@ -1405,7 +1419,7 @@ describe('releasePhase2', () => {
         number: 11,
         url: 'https://github.com/x/y/pull/11',
         title: 'Release',
-        state: 'MERGED',
+        state: 'closed',
         mergeCommit: { oid: productionHead },
         mergedAt: '2026-12-10T00:00:00Z',
         baseRefName: 'main',
@@ -1442,7 +1456,7 @@ describe('releasePhase2', () => {
         number: 11,
         url: 'https://github.com/x/y/pull/11',
         title: 'Release',
-        state: 'MERGED',
+        state: 'closed',
         mergeCommit: { oid: productionHead },
         mergedAt: '2026-12-10T00:00:00Z',
         baseRefName: 'main',
@@ -1639,7 +1653,10 @@ describe('releasePhase2', () => {
     // used with that head owner/repository, and its answer is returned.
     await withEnv(
       {
-        GH_PULLS_MERGED: JSON.stringify({ number: 77, html_url: 'https://github.com/x/y/pull/77' }),
+        GH_PULLS_CREATED: JSON.stringify({
+          number: 77,
+          html_url: 'https://github.com/x/y/pull/77',
+        }),
       },
       async () => {
         const created = githubOps.createPullRequest(
@@ -2107,11 +2124,14 @@ describe('releasePhase2', () => {
       }
     );
     // A real 404 still means no classic protection.
-    await withEnv({ GH_PROTECTION_ERROR: '(HTTP 404)' }, async () => {
-      const safety = githubOps.getBranchMergeSafety('maintenance/404', { cwd: root });
-      assert.equal(safety.blocksDeletion, false);
-      assert.equal(githubOps.getMergeQueueMethod('maintenance/404', { cwd: root }), '');
-    });
+    await withEnv(
+      { GH_PROTECTION_ERROR: '(HTTP 404)', GH_DELETE_BRANCH_ON_MERGE: '1' },
+      async () => {
+        const safety = githubOps.getBranchMergeSafety('maintenance/404', { cwd: root });
+        assert.equal(safety.blocksDeletion, false);
+        assert.equal(githubOps.getMergeQueueMethod('maintenance/404', { cwd: root }), '');
+      }
+    );
   });
 
   it('does not read deletion protection when automatic deletion is off', async () => {
@@ -2619,6 +2639,43 @@ describe('releasePhase2', () => {
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
     assert.equal(result.status, 'failed');
     assert.match(result.message, /no check actually succeeded/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('reports a changelog read failure instead of a missing section', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('changelog-read-error');
+    const gitOps = require('../gitOps.cjs');
+    const deps = {
+      gitOps: {
+        ...gitOps,
+        executeGit: (args, ...rest) => {
+          // The object cannot be read, though the tree still names it.
+          if (
+            (args.includes('cat-file') || args.includes('show')) &&
+            String(args[args.length - 1]).endsWith(':CHANGELOG.md')
+          ) {
+            throw new Error('object is corrupt');
+          }
+          return gitOps.executeGit(args, ...rest);
+        },
+      },
+    };
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+    assert.equal(result.status, 'failed');
+    // The Git error reaches the operator; it is not reported as a missing section.
+    assert.match(result.message, /object is corrupt/);
+    assert.doesNotMatch(result.message, /No changelog section/);
+  });
+
+  it('refuses to re-tag a published release whose tag is missing', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('published-no-tag');
+    await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /tag is missing/);
+    });
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 

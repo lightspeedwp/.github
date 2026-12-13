@@ -619,7 +619,7 @@ node --test includes/tests/releasePhase2.test.cjs
 
 ### System
 
-- Node.js 18+
+- Node.js 18.8+ (the test suite uses `before` from `node:test`)
 - Git 2.30+
 - GitHub CLI (`gh`) for GitHub operations
 

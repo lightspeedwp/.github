@@ -34,7 +34,10 @@ Keep `main` always deployable, reduce merge risk, and make PR automation predict
 - `main` is production-ready at all times.
 - Optional `develop` branch for integration workflows.
 - Short-lived branches; open PRs early and keep changes small.
-- Squash merge ordinary pull requests to preserve linear history; the `develop` → `main` promotion and the `main` → `develop` sync use merge commits (see section 2); delete short-lived branches post-merge, and retain `main` and `develop` after promotions and syncs.
+- Squash merge ordinary pull requests to preserve linear history; the `develop` → `main`
+  promotion and the `main` → `develop` sync use merge commits (see section 2); delete
+  short-lived branches post-merge, and retain `main` and `develop` after promotions and
+  syncs.
 - Use branch prefixes that map cleanly to Issue Types and Project fields.
 
 ---
@@ -54,7 +57,10 @@ Apply these GitHub protection rules to `main` (and `develop` if used):
 - Do not allow bypassing (include administrators).
 - Optionally require signed commits.
 
-Enable squash **and** merge commits (the repository setting `allow_merge_commit` must be on): merge commits are required for the approved `develop` → `main` promotion and the `main` → `develop` sync. Squash stays the default for ordinary pull requests; rebase merges are optional.
+Enable squash **and** merge commits (the repository setting `allow_merge_commit` must be
+on): merge commits are required for the approved `develop` → `main` promotion and the
+`main` → `develop` sync. Squash stays the default for ordinary pull requests; rebase
+merges are optional.
 
 ---
 
@@ -807,7 +813,17 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 ## 7. Release & Hotfix Flow
 
 - **Release:** Open `release/vX.Y.Z`, bump versions and changelog, run full CI, QA on staging, merge to `main`, tag, deploy.
-- **Promotion exception:** the Phase 2 promotion PR (`develop` → `main`, opened by `releasePhase2()`) is an approved route to `main` even though its head has no `type/` prefix. It merges with a **merge commit** (the one exception to the squash default), never deletes `develop`, and the tag goes on that merge commit. Where the Main Branch Guard is enabled, it admits this route by allowing `develop` as a head when the base is `main` (`isAllowedBranch`); it cannot tell the Phase 2 promotion from a manually opened develop-headed PR. The guard only runs for PRs targeting `main`, so it does not enforce this restriction on PRs targeting other bases (such as `master`).
+- **Promotion exception:** the Phase 2 promotion PR (`develop` → `main`, opened by
+  `releasePhase2()`) is an approved route to `main` even though its head has no `type/`
+  prefix. The head must be `develop` in the same repository as the base. It merges with a
+  **merge commit**, as does the `main` → `develop` sync (see section 2), never deletes
+  `develop`, and the tag goes on that merge commit. The agent refuses the promotion when
+  the merge could delete `develop` (automatic head-branch deletion without protection),
+  so disable that setting or protect `develop` from deletion first. Where the Main Branch
+  Guard is enabled, it admits this route by allowing `develop` as a head when the base is
+  `main` (`isAllowedBranch`); it cannot tell the Phase 2 promotion from a manually opened
+  develop-headed PR. The guard only runs for PRs targeting `main`, so it does not enforce
+  this restriction on PRs targeting other bases (such as `master`).
 - **Hotfix:** Branch from `main` as `hotfix/<slug>`, minimal fix, PR to `main`, tag, cherry-pick/back-merge to `develop` (if used).
   **[NEW]**
 - Always update release notes and changelog for each release/hotfix, even when changes seem minor.
@@ -820,7 +836,11 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 - Adopt branch naming discipline; enforce via CI workflow.
 - Keep `.github/labeler.yml` branch-priority/file rules aligned with the chosen prefixes; PR types remain router-owned.
 - Keep exactly one canonical `type:*` label; use native Issue Types and Project fields for semantic metadata.
-- Squash merge ordinary pull requests (promotions and syncs use merge commits); delete short-lived branches post-merge, retaining `main` and `develop`.
+- Squash merge ordinary pull requests (promotions and syncs use merge commits); delete
+  short-lived branches post-merge, retaining `main` and `develop`.
+- Before Phase 2 runs, disable automatic deletion of head branches or protect `develop`
+  with a rule that disallows deletions: the agent refuses to promote when the merge could
+  delete `develop`.
 - Share this strategy in repo READMEs and onboarding docs.
   **[NEW]**
 - Document exceptions (e.g., legacy branches, vendor integrations) in `CONTRIBUTING.md`.

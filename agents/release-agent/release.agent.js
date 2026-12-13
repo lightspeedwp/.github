@@ -1164,6 +1164,21 @@ async function releasePhase2(options = {}) {
     if (!prNumber) {
       throw new Error('prNumber is required: pass the merged Phase 1 release PR number.');
     }
+    // A PR number reaches gh as a positional argument: refuse one that could
+    // be read as an option (`--repo=...`, `--web`).
+    if (!/^[1-9]\d*$/.test(String(prNumber))) {
+      throw new Error(`prNumber must be a positive pull request number, not '${prNumber}'.`);
+    }
+    if (
+      productionPrNumber !== undefined &&
+      productionPrNumber !== null &&
+      productionPrNumber !== '' &&
+      !/^[1-9]\d*$/.test(String(productionPrNumber))
+    ) {
+      throw new Error(
+        `productionPrNumber must be a positive pull request number, not '${productionPrNumber}'.`
+      );
+    }
 
     // One repository identity for git and the GitHub CLI. gh follows
     // `gh repo set-default`, which can differ from origin, so its own resolution
@@ -1650,15 +1665,19 @@ async function releasePhase2(options = {}) {
     let integrationChangelog = '';
     if (!promotionRecovered) {
       let hasIntegrationChangelog = false;
+      let integrationChangelogEntry;
       try {
-        git.executeGit(
-          ['--no-replace-objects', 'cat-file', '-e', `${integrationSha}:CHANGELOG.md`],
+        // A tree lookup decides presence; Git's diagnostic text does not. A
+        // failed lookup keeps its error instead of reading as an absent file.
+        integrationChangelogEntry = git.executeGit(
+          ['--no-replace-objects', 'ls-tree', '--name-only', integrationSha, '--', 'CHANGELOG.md'],
           repoRoot
         );
-        hasIntegrationChangelog = true;
-      } catch {
-        // Only cat-file confirms absence; a failed read below still throws.
-        hasIntegrationChangelog = false;
+        hasIntegrationChangelog = Boolean(integrationChangelogEntry);
+      } catch (error) {
+        throw new Error(`Could not check CHANGELOG.md at ${integrationSha}: ${error.message}`, {
+          cause: error,
+        });
       }
       if (hasIntegrationChangelog) {
         integrationChangelog = git.executeGit(
@@ -1755,6 +1774,25 @@ async function releasePhase2(options = {}) {
     // production PR will be merged while production already contains the
     // integration (zero commits to promote).
     const willMergeProductionPr = Boolean(productionPr && !productionMerged);
+
+    // A published release whose tag is gone would be re-tagged at a new merge
+    // commit and still reported as the existing release: consumers of the
+    // version name would silently get different content.
+    if (
+      !dryRun &&
+      preflightRelease &&
+      !preflightRelease.isDraft &&
+      !preMergeLocalTag &&
+      !preMergeRemoteTag &&
+      !promotionRecovered &&
+      (commitsToPromote > 0 || willMergeProductionPr)
+    ) {
+      throw new Error(
+        `Release ${result.tag} is published but its tag is missing locally and on ` +
+          `${remote}; a new tag would point the existing release at different content. ` +
+          'Restore the tag or delete the release before promoting.'
+      );
+    }
     if (
       (commitsToPromote > 0 || willMergeProductionPr) &&
       !promotionRecovered &&
@@ -2080,14 +2118,17 @@ async function releasePhase2(options = {}) {
     let changelog = '';
     let hasChangelog = false;
     try {
-      git.executeGit(
-        ['--no-replace-objects', 'cat-file', '-e', `${releaseRevision}:CHANGELOG.md`],
+      // A tree lookup decides presence: only an absent path is an absent
+      // section, never a failed Git read.
+      const changelogEntry = git.executeGit(
+        ['--no-replace-objects', 'ls-tree', '--name-only', releaseRevision, '--', 'CHANGELOG.md'],
         repoRoot
       );
-      hasChangelog = true;
-    } catch {
-      // Only a missing CHANGELOG.md at that revision is an absent section.
-      hasChangelog = false;
+      hasChangelog = Boolean(changelogEntry);
+    } catch (error) {
+      throw new Error(`Could not check CHANGELOG.md at ${releaseRevision}: ${error.message}`, {
+        cause: error,
+      });
     }
     if (hasChangelog) {
       // A large changelog exceeds Node's 1 MiB execFileSync default.
