@@ -110,6 +110,23 @@ describe('versionManager', () => {
       assert.match(raw, /'MYPLUGIN_VERSION', '1\.0\.1'/);
     });
 
+    it('reads a version whose trailing spaces run past the header window', () => {
+      const dir = path.join(testDir, 'plugin-window');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      const version = '1.2.3';
+      const head = '<?php\n/*\n * Plugin Name: Window\n * Description: ';
+      const tail = `\n * Version: ${version}`;
+      // The value ends just inside the 8 KB window; the terminating newline
+      // sits beyond what the windowed read can see, after 100 spaces.
+      const target = 8180;
+      const pad = 'x'.repeat(target - head.length - tail.length);
+      fs.writeFileSync(mainFile, head + pad + tail + ' '.repeat(100) + '\n');
+
+      assert.strictEqual(versionManager.readVersionFromPluginFile(mainFile), version);
+    });
+
     it('recognises the global define imported without an alias', () => {
       const dir = path.join(testDir, 'plugin-imported-define');
       fs.rmSync(dir, { recursive: true, force: true });

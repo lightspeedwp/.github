@@ -138,6 +138,7 @@ case "$1 $2" in
   "api repos/x/y/pulls/"*"/commits"* | "api repos/{owner}/{repo}/pulls/"*"/commits"*)
     printf '%s\n' "\${GH_PR_COMMITS_JSON:-[]}" ;;
   "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
+    log "$*"
     case "$*" in
       *state=open*) printf '%s\n' "\${GH_PULLS_OPEN:-[]}" ;;
       *) printf '%s\n' "\${GH_PULLS_MERGED:-[]}" ;;
@@ -410,6 +411,23 @@ describe('releasePhase2', () => {
       assert.match(result.message, /CI is red on the integration head: tests/);
     });
     assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('ignores a superseded failing check run for the same name', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('stale-check-run');
+    // The check-runs endpoint returns every historical run for the commit: an
+    // old failure must not outvote the newest success for the same check.
+    const runs = JSON.stringify({
+      check_runs: [
+        { id: 1, name: 'tests', status: 'COMPLETED', conclusion: 'FAILURE' },
+        { id: 2, name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' },
+      ],
+    });
+    await withEnv({ GH_CHECK_RUNS_JSON: runs }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'success', result.message);
+    });
   });
 
   it('refuses when the integration head has no CI results', async () => {
@@ -1430,6 +1448,24 @@ describe('releasePhase2', () => {
     assert.match(result.message, /same repository host/);
   });
 
+  it('refuses a GH_REPO that names another host', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('gh-repo-host');
+    const githubOps = require('../githubOps.cjs');
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        remoteRepo: () => 'o/r',
+        remoteIdentity: () => 'github.com/o/r',
+      },
+    };
+    await withEnv({ GH_REPO: 'ghes.example.com/o/r' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, deps });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /use the same repository for git and gh/);
+    });
+  });
+
   it('refuses a two-part GH_REPO that resolves on another host', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('gh-repo-two-part-host');
@@ -1503,6 +1539,7 @@ describe('releasePhase2', () => {
   });
 
   it('creates the pull request from the given head repository', async () => {
+    resetGhLog();
     const { root } = makeReleaseRepo('create-head-repo');
     const githubOps = require('../githubOps.cjs');
     // The gh target (x/y) differs from the validated head: the REST path is
@@ -1523,6 +1560,11 @@ describe('releasePhase2', () => {
           { cwd: root }
         );
         assert.equal(created.number, 77);
+        // The created PR must name the validated head, not origin.
+        const calls = ghCalls();
+        assert.match(calls, /api repos\/x\/y\/pulls/);
+        assert.match(calls, /head=upstream:develop/);
+        assert.match(calls, /head_repo=upstream-repo/);
       }
     );
   });

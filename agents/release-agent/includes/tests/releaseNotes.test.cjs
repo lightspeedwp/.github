@@ -439,6 +439,25 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /^~~~/m);
   });
 
+  it('closes a doubly quoted fence inside both quotes', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [guide][g].',
+      '',
+      '>> ~~~md',
+      '>> code',
+      '## [1.0.0] - 2026-08-24',
+      '- First.',
+      '',
+      '[g]: https://example.com/upgrade',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The marker repeats the fence's own quote prefix: one level would leave
+    // an empty code block inside the outer quote and swallow the definition.
+    assert.match(section, /\n>> ~~~\n\n\[g\]: https:\/\/example\.com\/upgrade/);
+    assert.doesNotMatch(section, /^> ~~~/m);
+  });
+
   it('uses raw URLs for shortcut image references', () => {
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
     assert.match(

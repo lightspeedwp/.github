@@ -63,7 +63,7 @@ function closeOpenFence(text) {
   // item instead of opening a new top-level fence. A quoted fence closes
   // inside its quote, or the appended marker would open a new one.
   const indent = ' '.repeat(openFence.container || 0);
-  const quote = openFence.quoted ? '> ' : '';
+  const quote = openFence.quotePrefix || (openFence.quoted ? '> ' : '');
   return `${text}\n${indent}${quote}${openFence.char.repeat(openFence.length)}`;
 }
 
@@ -499,10 +499,12 @@ function scanBlocks(text) {
     // A fence can sit inside a block quote (`> ~~~`): its markers are read
     // from the quoted content, and the fence ends when the quote does.
     const quotedFence = /^ {0,3}>/.test(fenceLine);
+    // The actual quote prefix, so a fence two quotes deep closes inside both.
+    const quotePrefix = quotedFence ? fenceLine.match(/^ {0,3}(?:>[ \t]?)+/)[0] : '';
     const opener =
       inComment || code ? null : nextFence(null, quotedFence ? unquote(fenceLine) : fenceLine);
     if (opener) {
-      fence = { ...opener, container, quoted: quotedFence };
+      fence = { ...opener, container, quoted: quotedFence, quotePrefix };
       paragraph = false;
       scanned.push({ line, fenced: true, nested: false, comment, lazy: false, item: false });
       continue;

@@ -262,17 +262,17 @@ On every new conversation:
 - [ ] CHANGELOG validated (schema + unreleased content present).
 - [ ] VERSION matches target bump.
 - [ ] Lint/test gates green.
-- [ ] Release branch created from develop.
-- [ ] Release PR opened to main.
-- [ ] Tag `vX.Y.Z` created and pushed.
-- [ ] GitHub Release published with compiled notes.
+- [ ] Phase 1: release branch created from develop; PR merged into develop.
+- [ ] Phase 2: promotion PR (develop -> main) merged with a merge commit.
+- [ ] Phase 2: tag `vX.Y.Z` created on the production merge commit and pushed.
+- [ ] Phase 2: GitHub Release published with compiled notes.
 - [ ] Maintainers notified; audit log recorded.
 
 # Scope parameter quick guide
 
-- `--scope` controls SemVer bumps: `patch` (default), `minor`, `major`.
+- `scope` controls SemVer bumps: `patch` (default), `minor`, `major`.
 - Use `patch` for fixes/docs/perf tweaks; `minor` for new features/backward-compatible changes; `major` for breaking changes or required platform bumps.
-- Dry-run support for safe previews: `node scripts/agents/release.agent.js --scope=major --dry-run`.
+- Dry-run support for safe previews: `releaseWorkflow({ scope: 'major', dryRun: true })` (the module exports functions; there is no argv parser).
 
 # Release label guidance
 

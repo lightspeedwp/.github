@@ -26,7 +26,12 @@ function executeGhSafe(args, options = {}) {
     if (options.maxBuffer) execOpts.maxBuffer = options.maxBuffer;
     return execFileSync('gh', args, execOpts).trim();
   } catch (error) {
-    throw new Error(`GitHub CLI command failed: ${args.join(' ')}\n${error.message}`, {
+    // A release-notes body can be 100k+ characters: keep the failing
+    // subcommand readable instead of echoing the whole payload into logs.
+    const shown = args
+      .map((arg) => (String(arg).length > 200 ? `${String(arg).slice(0, 200)}…` : arg))
+      .join(' ');
+    throw new Error(`GitHub CLI command failed: ${shown}\n${error.message}`, {
       cause: error,
     });
   }
@@ -698,7 +703,7 @@ function getCommitChecks(sha, options = {}) {
           `repos/{owner}/{repo}/commits/${sha}/check-runs`,
           '--paginate',
           '--jq',
-          '{check_runs: [.check_runs[] | {name, status, conclusion}]}',
+          '{check_runs: [.check_runs[] | {name, status, conclusion, id}]}',
         ],
         options.cwd
       ),
@@ -714,7 +719,7 @@ function getCommitChecks(sha, options = {}) {
           `repos/{owner}/{repo}/commits/${sha}/status`,
           '--paginate',
           '--jq',
-          '{statuses: [.statuses[] | {context, state}]}',
+          '{statuses: [.statuses[] | {context, state, created_at}]}',
         ],
         options.cwd
       ),
@@ -722,7 +727,30 @@ function getCommitChecks(sha, options = {}) {
     ) || '',
     (page) => page.statuses || []
   ).flat();
-  return [...runs, ...statuses];
+  // The endpoint returns every historical run for the commit, and a superseded
+  // run keeps its old conclusion: one stale failure would mark a check red
+  // forever. Keep the newest entry per name, as a statusCheckRollup does
+  // (check runs by id, legacy statuses by creation time).
+  const latest = (entries, keyOf, rankOf) => {
+    const byKey = new Map();
+    for (const entry of entries) {
+      const key = keyOf(entry);
+      const current = byKey.get(key);
+      if (!current || rankOf(entry) > rankOf(current)) byKey.set(key, entry);
+    }
+    return [...byKey.values()];
+  };
+  const latestRuns = latest(
+    runs,
+    (run) => run.name || 'unnamed check',
+    (run) => Number(run.id) || 0
+  ).map(({ name, status, conclusion }) => ({ name, status, conclusion }));
+  const latestStatuses = latest(
+    statuses,
+    (status) => status.context || 'unnamed check',
+    (status) => String(status.created_at || '')
+  ).map(({ context, state }) => ({ context, state }));
+  return [...latestRuns, ...latestStatuses];
 }
 
 /**
