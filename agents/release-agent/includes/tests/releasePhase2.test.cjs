@@ -2479,7 +2479,21 @@ describe('releasePhase2', () => {
           if (++reads >= 3 && release) {
             cp.execFileSync(
               'git',
-              ['--git-dir', bare, 'tag', '-f', '-a', '-m', 'moved', 'v1.1.0', 'main^'],
+              [
+                '--git-dir',
+                bare,
+                '-c',
+                'user.name=T',
+                '-c',
+                'user.email=t@example.com',
+                'tag',
+                '-f',
+                '-a',
+                '-m',
+                'moved',
+                'v1.1.0',
+                'main^',
+              ],
               { cwd: root }
             );
           }
