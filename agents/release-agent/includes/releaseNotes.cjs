@@ -922,9 +922,14 @@ function referenceDefinitions(text) {
  * @returns {string}
  */
 function normaliseReferenceLabel(label) {
+  // CommonMark matches labels with Unicode case folding, not lowercasing: `ẞ`,
+  // `ß` and `SS` are one label. The lower-upper-lower round trip approximates
+  // the fold (JS has none built in) while ASCII and whitespace stay as they are.
   return String(label || '')
     .trim()
     .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .toUpperCase()
     .toLowerCase();
 }
 

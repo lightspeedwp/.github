@@ -488,6 +488,19 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(escaped || '', /\[guide\]:/);
   });
 
+  it('folds reference labels as CommonMark does', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Follow the [upgrade guide][ẞ].',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[SS]: docs/UPGRADE.md',
+    ].join('\n');
+    // Case folding makes ẞ and SS the same label: the definition is carried.
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /\[SS\]: docs\/UPGRADE\.md/);
+  });
+
   it('ignores a definition-shaped paragraph line', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
