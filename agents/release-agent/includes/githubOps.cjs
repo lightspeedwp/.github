@@ -945,12 +945,29 @@ function getBranchMergeSafety(branch, options = {}) {
         ? Boolean(protection.allow_deletions.enabled)
         : null;
     } catch (error) {
-      // A 404 only says classic protection is absent (or unreadable): it does
-      // not prove that a ruleset blocks deletion. Unknown fails closed below.
+      // A 404 only says classic protection is absent (or unreadable). A
+      // ruleset can still block deletion: an active `deletion` rule is that
+      // evidence. Anything else stays unknown and fails closed below.
       if (!isNotFoundError(error)) {
         throw error;
       }
       allowsDeletion = null;
+      try {
+        const rules = JSON.parse(
+          executeGhSafe(
+            withHost(
+              ['api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(branch)}`],
+              options.cwd
+            ),
+            opts
+          )
+        );
+        if (Array.isArray(rules) && rules.some((rule) => rule.type === 'deletion')) {
+          allowsDeletion = false;
+        }
+      } catch {
+        // Unreadable: unknown, which fails closed.
+      }
     }
   }
   return {

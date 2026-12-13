@@ -494,13 +494,32 @@ function decidePhase2Readiness({
  */
 function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
   if (!Array.isArray(commits) || commits.length < 2) return null;
+  // GitHub's rebase drops commits that replay to nothing, and an originally
+  // empty commit always does. Verified empty (readable, empty patch) commits
+  // leave the sequence; an unreadable one stays, so the length check refuses.
+  const isEmptyCommit = (oid) => {
+    try {
+      return (
+        git
+          .executeGit(
+            ['--no-replace-objects', 'diff-tree', '--no-commit-id', '-p', '--no-renames', oid],
+            repoRoot
+          )
+          .trim() === ''
+      );
+    } catch {
+      return false;
+    }
+  };
+  const replayLength = commits.filter((commit) => !isEmptyCommit(commit.oid)).length;
+  if (replayLength < 2) return null;
   const chain = git
     .executeGit(
       [
         '--no-replace-objects',
         'log',
         '--first-parent',
-        `-n${commits.length}`,
+        `-n${replayLength}`,
         // The hash comes first: executeGit() trims the whole output, which
         // would otherwise eat the first subject's leading whitespace.
         '--format=%H%x00%s%x00%ae%x00%at',
@@ -514,14 +533,17 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
       const [oid, subject, email, at] = entry.split('\u0000');
       return { oid, subject, email, at };
     });
-  const expected = [...commits].reverse().map((commit) => ({
-    oid: commit.oid,
-    subject: commit.messageHeadline,
-    email: commit.authors && commit.authors[0] ? commit.authors[0].email : '',
-    at: commit.authoredDate
-      ? String(Math.floor(new Date(commit.authoredDate).getTime() / 1000))
-      : '',
-  }));
+  const expected = [...commits]
+    .reverse()
+    .filter((commit) => !isEmptyCommit(commit.oid))
+    .map((commit) => ({
+      oid: commit.oid,
+      subject: commit.messageHeadline,
+      email: commit.authors && commit.authors[0] ? commit.authors[0].email : '',
+      at: commit.authoredDate
+        ? String(Math.floor(new Date(commit.authoredDate).getTime() / 1000))
+        : '',
+    }));
   const replayed =
     chain.length === expected.length &&
     chain.every(
@@ -626,7 +648,7 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
   if (normalise(seen) !== normalise(wanted)) return null;
   // The chain is the rebased PR: its parent is the integration revision.
   try {
-    return git.revParse(`${mergeOid}~${commits.length}`, repoRoot);
+    return git.revParse(`${mergeOid}~${expected.length}`, repoRoot);
   } catch {
     return null;
   }
@@ -686,6 +708,9 @@ function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommi
           [
             'fetch',
             '--no-tags',
+            // A configured fetch.pruneTags would delete local-only tags here too.
+            '--no-prune',
+            '--no-prune-tags',
             '--refmap=',
             '--recurse-submodules=no',
             '--no-write-fetch-head',

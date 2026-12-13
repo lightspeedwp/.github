@@ -634,6 +634,10 @@ gh auth login
 gh auth status
 ```
 
+Phase 2 reads branch protection and merge-queue settings before promoting. A
+fine-grained token therefore needs Administration: read on the repository; a
+read that fails stops the promotion (it is never taken as "no queue").
+
 ## Examples
 
 ### Example 1: Patch Release (Bug Fix)

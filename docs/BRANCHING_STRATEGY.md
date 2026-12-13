@@ -802,7 +802,9 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 ## 6. Merge Discipline
 
 - Keep branches current; resolve all conversations before merging.
-- Squash merge only; PR title becomes the squash commit.
+- Squash merge by default; PR title becomes the squash commit. The exceptions are
+  the `develop` → `main` promotion and the `main` → `develop` sync, which use merge
+  commits (section 7).
 - Delete the branch after merge.
   **[NEW]**
 - Never force push to shared branches (`main`, `develop`); use protected branch settings.

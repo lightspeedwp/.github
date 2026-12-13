@@ -157,9 +157,15 @@ function makeVersionRepo() {
         authoredDate: new Date(Number(at) * 1000).toISOString(),
       };
     });
+  // Main moves in another file, so the replay rewrites the PR commits.
+  git(['checkout', '-q', 'main']);
+  fs.writeFileSync(path.join(dir, 'main.txt'), 'main\n');
+  git(['add', '-A']);
+  git(['commit', '-qm', 'main moves']);
+  const originalTip = git(['rev-parse', 'pr']);
   git(['checkout', '-q', 'pr']);
   git(['rebase', '-q', 'main']);
-  return { dir, git, commits, tip: git(['rev-parse', 'pr']) };
+  return { dir, git, commits, originalTip, tip: git(['rev-parse', 'pr']) };
 }
 
 describe('introducedVersion', () => {
@@ -173,8 +179,10 @@ describe('introducedVersion', () => {
   afterEach(() => restoreEnv());
 
   it('does not credit a rebase whose replayed base already carries the version', () => {
-    const { dir, commits, tip } = makeVersionRepo();
+    const { dir, commits, originalTip, tip } = makeVersionRepo();
     try {
+      // The rebase rewrote the commits: the replay really differs from the list.
+      assert.notEqual(tip, originalTip);
       // The immediate parent is the replayed `one` commit (1.0.0); the pre-PR
       // base already had 1.1.0, so the PR introduced nothing.
       assert.equal(
@@ -238,6 +246,55 @@ describe('rebasedBaseRevision', () => {
     }
   });
 
+  it('skips originally empty commits dropped by the replay', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rebase-empty-'));
+    checkouts.push(dir);
+    const git = (args, extra = {}) =>
+      execFileSync('git', args, {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...process.env, ...extra },
+      }).trim();
+    try {
+      git(['init', '-q', '-b', 'main', '--template=']);
+      git(['config', 'user.email', 'pr@example.com']);
+      git(['config', 'user.name', 'PR']);
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'a\n');
+      git(['add', '-A']);
+      git(['commit', '-qm', 'base']);
+      git(['checkout', '-qb', 'pr']);
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'a2\n');
+      git(['add', '-A']);
+      git(['commit', '-qm', 'one']);
+      git(['commit', '-q', '--allow-empty', '-m', 'empty']);
+      fs.writeFileSync(path.join(dir, 'b.txt'), 'b\n');
+      git(['add', '-A']);
+      git(['commit', '-qm', 'two']);
+      const commits = git(['log', '--reverse', '--format=%H%x00%s%x00%ae%x00%at', '-3', 'pr'])
+        .split('\n')
+        .map((line) => {
+          const [oid, subject, email, at] = line.split('\u0000');
+          return {
+            oid,
+            messageHeadline: subject,
+            authors: [{ email }],
+            authoredDate: new Date(Number(at) * 1000).toISOString(),
+          };
+        });
+      // GitHub's replay drops the empty commit: replay only the real edits,
+      // on a branch, so main stays the pre-PR base.
+      git(['checkout', '-q', '-b', 'replayed', 'main']);
+      git(['cherry-pick', commits[0].oid, commits[2].oid]);
+      const tip = git(['rev-parse', 'HEAD']);
+      assert.equal(
+        release.rebasedBaseRevision(gitOps, commits, tip, dir),
+        git(['rev-parse', 'main'])
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('rejects the chain when the replayed edits differ', () => {
     const { dir, git, commits, tip } = makeRepo();
     try {
@@ -274,8 +331,9 @@ describe('rebasedBaseRevision', () => {
       // Same text, same metadata, different mode: only the mode records can
       // see this, and a mode flip must not pass as the original edit. The index
       // is staged directly, so a filesystem without executable bits still does.
-      git(['update-index', '--chmod=+x', '--', 'one.txt']);
-      assert.match(git(['ls-files', '-s', 'one.txt']), /^100755 /);
+      // two.txt is in the original patch: the header cannot hide the mode.
+      git(['update-index', '--chmod=+x', '--', 'two.txt']);
+      assert.match(git(['ls-files', '-s', 'two.txt']), /^100755 /);
       git(['commit', '-q', '--amend', '--no-edit']);
       const amended = git(['rev-parse', 'pr']);
       assert.notEqual(amended, tip);

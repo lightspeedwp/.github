@@ -134,8 +134,8 @@ describe('push', () => {
     const remote = path.join(dir, 'remote.git');
     const work = path.join(dir, 'work');
     try {
-      cp.execFileSync('git', ['init', '-q', '--bare', remote]);
-      cp.execFileSync('git', ['init', '-q', '-b', 'main', work]);
+      cp.execFileSync('git', ['init', '-q', '--bare', '--template=', remote]);
+      cp.execFileSync('git', ['init', '-q', '-b', 'main', '--template=', work]);
       cp.execFileSync('git', ['config', 'user.email', 'a@b'], { cwd: work });
       cp.execFileSync('git', ['config', 'user.name', 'a'], { cwd: work });
       fs.writeFileSync(path.join(work, 'f'), 'x');
@@ -167,7 +167,7 @@ describe('createTag', () => {
   it('creates an annotated tag and reports a duplicate', () => {
     const dir = fs.mkdtempSync(path.join(tmp, 'tag-'));
     try {
-      cp.execFileSync('git', ['init', '-q'], { cwd: dir });
+      cp.execFileSync('git', ['init', '-q', '--template='], { cwd: dir });
       cp.execFileSync('git', ['config', 'user.email', 'a@b'], { cwd: dir });
       cp.execFileSync('git', ['config', 'user.name', 'a'], { cwd: dir });
       fs.writeFileSync(path.join(dir, 'f'), 'x');

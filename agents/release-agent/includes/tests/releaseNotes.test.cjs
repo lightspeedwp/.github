@@ -120,8 +120,9 @@ describe('extractChangelogSection', () => {
     const out = notes.condenseReleaseNotes('- Parent\n    1. First\n    2. Second', {
       maxLength: 1000,
     });
-    // `2.` is a sibling of `1.` in the nested list, not lazy paragraph text.
-    assert.match(out, /Second/);
+    // Both markers stay four spaces deep under the parent, not lazy text.
+    assert.match(out, /^ {4}1\. First$/m);
+    assert.match(out, /^ {4}2\. Second$/m);
   });
 
   it('keeps adjacent siblings of one list together', () => {
@@ -232,6 +233,27 @@ describe('extractChangelogSection', () => {
     ].join('\n');
     // The rest of the closing line is discarded: no comment reopens from it.
     assert.match(notes.extractChangelogSection(changelog, '1.0.0') || '', /Old entry/);
+  });
+
+  it('keeps a heading inside CDATA as content', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '<![CDATA[',
+      '## Example',
+      ']]>',
+      '',
+      'After cdata.',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The CDATA section ends at `]]>`, so the heading is content.
+    assert.match(section, /## Example/);
+    assert.match(section, /After cdata/);
+    assert.doesNotMatch(section, /Old entry/);
   });
 
   it('reads a self-closing block tag as HTML', () => {
@@ -808,6 +830,16 @@ describe('extractChangelogSection', () => {
     );
   });
 
+  it('keeps a span literal after an unmatched backtick run', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    // The single backtick is literal; the double-backtick span is code.
+    const out = notes.absolutiseLinks(
+      'One literal `, then ``[Guide](docs/GUIDE.md)``.',
+      linkOptions
+    );
+    assert.doesNotMatch(out, /https:\/\/github\.com/);
+  });
+
   it('keeps code spans literal in a nested label', () => {
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
     assert.equal(
@@ -926,6 +958,17 @@ describe('extractChangelogSection', () => {
       compareLink: '',
     });
     // The whole double-backtick span is code: the URL is text, not a link.
+    assert.match(out, new RegExp(`Full changelog: ${url}`));
+  });
+
+  it('keeps the footer when the URL is only an HTML attribute', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- See <span title="<${url}>">details</span>.`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    // An attribute value is not a link readers can follow.
     assert.match(out, new RegExp(`Full changelog: ${url}`));
   });
 

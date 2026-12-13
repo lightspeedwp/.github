@@ -460,7 +460,11 @@ function scanBlocks(text) {
         htmlBlock = null;
       } else {
         const closes =
-          htmlBlock === '' ? !line.trim() : new RegExp(`</${htmlBlock}>`, 'i').test(line);
+          htmlBlock === ''
+            ? !line.trim()
+            : htmlBlock === 'CDATA'
+              ? line.includes(']]>')
+              : new RegExp(`</${htmlBlock}>`, 'i').test(line);
         scanned.push({
           line,
           fenced: false,
@@ -523,6 +527,30 @@ function scanBlocks(text) {
         htmlBlock = tag;
         // The deepest open item this line belongs to (its own marker, if any,
         // is not pushed yet, so this is the enclosing one).
+        htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
+      }
+      continue;
+    }
+    // A CDATA section is a raw HTML block that ends at `]]>`, not at a blank
+    // line: a heading-looking line inside it is content.
+    const cdataOpen = !inComment && line.match(/^ {0,3}<!\[CDATA\[/);
+    if (cdataOpen) {
+      paragraph = false;
+      while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
+        listIndents.pop();
+      }
+      scanned.push({
+        line,
+        fenced: false,
+        nested: false,
+        comment: false,
+        code: false,
+        lazy: false,
+        item: false,
+        html: true,
+      });
+      if (!line.includes(']]>')) {
+        htmlBlock = 'CDATA';
         htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
       }
       continue;
@@ -1020,8 +1048,10 @@ function maskCodeSpans(text) {
     while (text[tick + run] === '`') run++;
     const closing = findClosingRun(text, tick + run, run);
     if (closing === -1) {
-      masked += text.slice(cursor);
-      break;
+      // The run is literal text; a later run may still open a real span.
+      masked += text.slice(cursor, tick + run);
+      cursor = tick + run;
+      continue;
     }
     masked += `${text.slice(cursor, tick)}\u0000${spans.length}\u0000`;
     spans.push(text.slice(tick, closing + run));
@@ -1244,8 +1274,10 @@ function absolutiseLinks(markdown, options = {}) {
       while (line[tick + run] === '`') run++;
       const closing = findClosingRun(line, tick + run, run);
       if (closing === -1) {
-        out += rewriteText(line.slice(cursor));
-        break;
+        // The run is literal text; a later run may still open a real span.
+        out += rewriteText(line.slice(cursor, tick + run));
+        cursor = tick + run;
+        continue;
       }
       out += rewriteText(line.slice(cursor, tick)) + line.slice(tick, closing + run);
       cursor = closing + run;
@@ -1543,9 +1575,14 @@ function condenseReleaseNotes(body, options = {}) {
   // An autolink is a bare <url>: strip inline links and images first, so an
   // angle-delimited destination (`[x](<url>)`, `![x]( <url>)`) is not one.
   const withoutLinks = withoutCode.replace(/!?\[(?:[^[\]]|\[[^\]]*\])*\]\([^)]*\)/g, '');
+  // An autolink is a tag of its own: the same text inside an attribute
+  // (`<span title="<url>">`) is not a link readers can follow.
+  const hasAutolink = (text) => {
+    const autolink = `<${fullChangelogUrl}>`;
+    return text.replace(/<[^>]*>/g, (tag) => (tag === autolink ? tag : '')).includes(autolink);
+  };
   const linksChangelog =
-    Boolean(fullChangelogUrl) &&
-    (linkPattern.test(withoutCode) || withoutLinks.includes(`<${fullChangelogUrl}>`));
+    Boolean(fullChangelogUrl) && (linkPattern.test(withoutCode) || hasAutolink(withoutLinks));
   const footer = footerLine && !linksChangelog ? footerLine : '';
   const finalTail = [compareLine, footer, ...keptDefinitions].filter(Boolean).join('\n\n');
   const finalSeparator = finalTail ? '\n\n' : '';

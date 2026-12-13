@@ -158,7 +158,7 @@ case "$1 $2" in
     log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
   "api repos/x/y/pulls/"*"/commits"* | "api repos/{owner}/{repo}/pulls/"*"/commits"*)
     if [ -n "$GH_PR_COMMITS_JSON" ]; then printf '%s\n' "$GH_PR_COMMITS_JSON"; else
-      printf '[{"oid":"%s","messageHeadline":"release","authors":[{"email":"r@example.com"}],"authoredDate":"2026-01-01T00:00:00Z"}]\n' "$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")"
+      printf '[{"sha":"%s","commit":{"message":"release","author":{"email":"r@example.com","date":"2026-01-01T00:00:00Z"}}}]\n' "$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")"
     fi ;;
   "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
     log "$*"
@@ -2287,6 +2287,18 @@ describe('releasePhase2', () => {
         assert.equal(githubOps.getMergeQueueMethod('maintenance/404', { cwd: root }), '');
       }
     );
+    // An active ruleset that blocks deletion is protection too.
+    await withEnv(
+      {
+        GH_PROTECTION_ERROR: '(HTTP 404)',
+        GH_DELETE_BRANCH_ON_MERGE: '1',
+        GH_MERGE_QUEUE_RULES: JSON.stringify([{ type: 'deletion' }]),
+      },
+      async () => {
+        const safety = githubOps.getBranchMergeSafety('maintenance/404', { cwd: root });
+        assert.equal(safety.blocksDeletion, true);
+      }
+    );
   });
 
   it('does not read deletion protection when automatic deletion is off', async () => {
@@ -2453,6 +2465,23 @@ describe('releasePhase2', () => {
     // The queued merge did not land: production keeps its original head.
     assert.equal(git(['--git-dir', bare, 'rev-parse', 'main'], root), productionBefore);
     assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+  });
+
+  it('keeps local-only tags when fetching branches', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('fetch-prune-tags');
+    git(['config', 'fetch.prune', 'true'], root);
+    git(['config', 'fetch.pruneTags', 'true'], root);
+    git(['tag', 'local-only'], root);
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      repo: 'o/r',
+      dryRun: true,
+    });
+    assert.equal(result.status, 'success', result.message);
+    // The preview fetches branches; it must not prune tags against the remote.
+    assert.equal(git(['tag', '--list', 'local-only'], root), 'local-only');
   });
 
   it('refuses conflicting local and remote tags before merging production', async () => {
@@ -3018,10 +3047,18 @@ describe('releasePhase2 decisions', () => {
       pr: MERGED_PR,
       version: '1.1.0',
       repoVersion: '1.1.0',
-      integrationChecks: [{ name: 'tests', status: 'COMPLETED', conclusion: 'NEUTRAL' }],
+      integrationChecks: [
+        { name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' },
+        { name: 'tests', status: 'COMPLETED', conclusion: 'NEUTRAL' },
+      ],
       requiredChecks: ['tests'],
     });
     assert.equal(neutral.ready, false);
+    // The required-check rule names it, not just the general readiness gate.
+    assert.match(
+      neutral.errors.join(' '),
+      /Required CI checks did not succeed on the integration head: tests/
+    );
   });
 
   it('checks required names against the selected CI source', () => {

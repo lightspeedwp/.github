@@ -81,7 +81,7 @@ Plain-text alternative: on production drift it stops, unless the production merg
   - Runs on pull requests targeting `develop` and `main` to ensure:
     - `CHANGELOG.md` conforms to `changelog.schema.json`.
     - Unreleased section exists; it may be empty right after a release rollover.
-  - Validation is skipped for docs-only pull requests and those labelled `meta:no-changelog` when they do not change `CHANGELOG.md`; the schema and Unreleased-section checks above apply whenever it runs.
+  - Validation is skipped for docs-only pull requests and those labelled `meta:no-changelog` when they do not change `CHANGELOG.md` and do not carry a restricted type label (such as `type:release`); the schema and Unreleased-section checks above apply whenever it runs.
 - **Release execution is manual**: no active workflow invokes the release agent. ([`release-agent-tests.yml`](../.github/workflows/release-agent-tests.yml) only runs its tests.)
   - Phase 1: `releaseWorkflow({ baseBranch: 'develop' })` on a checked-out release branch, then the release PR is merged by a maintainer.
   - Phase 2 after the Phase 1 PR merges: `releasePhase2({ prNumber, integrationBranch, productionBranch })`; see the example in `agents/release-agent/README.md`.
@@ -127,7 +127,7 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 
 1. **Validate readiness**: VERSION + changelog schema + unreleased content; warn if dirty working tree.
 1. **Create branch**: operator creates and checks out `release/vX.Y.Z` from `develop`.
-1. **Bump & document**: the agent updates `VERSION`; the release manager moves `CHANGELOG.md` `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`, recreates an empty `[Unreleased]` section and updates the link definitions (`[Unreleased]` from the new version to `HEAD`, and `[X.Y.Z]` against the preceding tag) in the same change (in the release PR or a follow-up on `develop`) before Phase 2.
+1. **Bump & document**: the agent updates `VERSION`; the release manager moves `CHANGELOG.md` `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`, recreates an empty `[Unreleased]` section and updates the link definitions (`[Unreleased]` from the new version to `HEAD`, and `[X.Y.Z]` against the preceding tag) in the same change (in the release PR before it merges: a `VERSION`-only follow-up on `develop` fails the changelog gate, and `meta:no-changelog` is refused for `type:release` PRs) before Phase 2.
 1. **Commit & push**: `releaseWorkflow()` already committed and pushed the `VERSION` bump; the release manager separately stages, commits and pushes the `CHANGELOG.md` change (to the release PR or its follow-up) before Phase 2.
 1. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
 1. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`). If the tracked `main` ruleset requires approval, approve the open PR and rerun Phase 2 when the immediate merge attempt fails; Phase 2 reuses the existing PR.

@@ -264,12 +264,16 @@ function revParse(ref, workDir = process.cwd()) {
  */
 function fetchBranch(branch, remote = 'origin', workDir = process.cwd()) {
   // --no-tags: a fetch must not import tags into the checkout (a dry run changes nothing else).
+  // --no-prune/--no-prune-tags: a configured fetch.pruneTags would still delete local-only
+  // tags; a preview changes nothing but the requested remote-tracking branch.
   // --refmap=: ignore configured fetch mappings, so a preview cannot update tags or other refs.
   // refs/heads: the source is the branch, never a tag that happens to share its name.
   executeGit(
     [
       'fetch',
       '--no-tags',
+      '--no-prune',
+      '--no-prune-tags',
       '--refmap=',
       '--recurse-submodules=no',
       '--no-write-fetch-head',
