@@ -2143,10 +2143,17 @@ async function releasePhase2(options = {}) {
           .trim()
           .split(/\s+/)
           .slice(1);
+        // A merge of identical heads is a no-op: git may record one parent.
+        const noOpMerge =
+          commitsToPromote === 0 &&
+          productionHead === integrationSha &&
+          parents.length === 1 &&
+          parents[0] === productionHead;
         if (
-          parents[0] !== productionHead ||
-          parents[1] !== integrationSha ||
-          !isAncestor(git, parents[0], parents[1], repoRoot)
+          !noOpMerge &&
+          (parents[0] !== productionHead ||
+            parents[1] !== integrationSha ||
+            !isAncestor(git, parents[0], parents[1], repoRoot))
         ) {
           throw new Error(
             `The production merge commit ${mergeSha} has parents ${parents.join(', ') || 'none'}, ` +
@@ -2613,7 +2620,7 @@ async function releasePhase2(options = {}) {
         : unverifiedPublication
           ? `Un-drafted ${result.tag.name}, but its publication could not be verified.`
           : unchangedRelease
-            ? `${result.tag.commit ? 'Verified' : 'Found'} ${result.tag.name}: its release already existed and was left unchanged.`
+            ? `${confirmedMerge || promotionRecovered ? 'Verified' : 'Found'} ${result.tag.name}: its release already existed and was left unchanged.`
             : `Released ${result.tag.name}.`
     );
     if (result.releaseNotes.condensed) {

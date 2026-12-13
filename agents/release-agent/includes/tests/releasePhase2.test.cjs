@@ -191,7 +191,12 @@ case "$1 $2" in
     base=$(git --git-dir="$BARE" rev-parse "$GH_PRODUCTION")
     head=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")
     tree=$(git --git-dir="$BARE" rev-parse "$head^{tree}")
-    sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11") || exit 1
+    if [ "$base" = "$head" ]; then
+      # Identical heads: git records a no-op merge with one parent.
+      sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -m "Merge pull request #11") || exit 1
+    else
+      sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11") || exit 1
+    fi
     git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha" || exit 1
     echo "$sha" > "$GH_LOG.merge-sha"
     case "$*" in *--delete-branch*) git --git-dir="$BARE" update-ref -d "refs/heads/$GH_INTEGRATION" ;; esac
@@ -244,7 +249,7 @@ case "$1 $2" in
     printf '%s\n' "\${GH_RELEASES_JSON:-[]}" ;;
   "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
     case "$*" in
-      *check-runs*) if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
+      *check-runs*) log "$*"; if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
       *status*) if [ -n "$GH_STATUS_JSON" ]; then printf '%s\\n' "$GH_STATUS_JSON"; else echo '{"statuses":[]}'; fi ;;
     esac ;;
 esac
@@ -410,7 +415,10 @@ describe('releasePhase2', () => {
     // Release notes come from the changelog section plus a compare link.
     assert.match(result.releaseNotes.body, /^- Item 0/m);
     assert.match(result.releaseNotes.body, /One fix\./);
-    assert.match(result.releaseNotes.body, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
+    assert.match(
+      result.releaseNotes.body,
+      /compare\/refs\/tags\/v1\.0\.0\.\.\.refs\/tags\/v1\.1\.0/
+    );
     assert.equal(result.releaseNotes.condensed, false);
   });
 
@@ -922,6 +930,8 @@ describe('releasePhase2', () => {
       assert.equal(result.status, 'success', result.message);
       assert.match(ghCalls(), /release create v1\.1\.0 /);
       assert.match(ghCalls(), /--latest=false/);
+      // The check-runs projection is what the deduplication key reads.
+      assert.match(ghCalls(), /app: \.app\.slug/);
     });
   });
 
@@ -1117,7 +1127,10 @@ describe('releasePhase2', () => {
     git(['tag', '-d', 'v1.0.0', 'v1.0.1'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.match(result.releaseNotes.compareLink, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
+    assert.match(
+      result.releaseNotes.compareLink,
+      /compare\/refs\/tags\/v1\.0\.0\.\.\.refs\/tags\/v1\.1\.0/
+    );
   });
 
   it('orders pre-release tags by full SemVer for the compare base', async () => {
@@ -1131,7 +1144,7 @@ describe('releasePhase2', () => {
     assert.equal(result.status, 'success', result.message);
     assert.match(
       result.releaseNotes.compareLink,
-      /compare\/tags\/v1\.1\.0-rc\.2\.\.\.tags\/v1\.1\.0/
+      /compare\/refs\/tags\/v1\.1\.0-rc\.2\.\.\.refs\/tags\/v1\.1\.0/
     );
   });
 
@@ -1149,7 +1162,7 @@ describe('releasePhase2', () => {
     assert.equal(result.status, 'success', result.message);
     assert.match(
       result.releaseNotes.compareLink,
-      /compare\/tags\/v1\.1\.0-rc\.18446744073709551617\.\.\.tags\/v1\.1\.0/
+      /compare\/refs\/tags\/v1\.1\.0-rc\.18446744073709551617\.\.\.refs\/tags\/v1\.1\.0/
     );
   });
 
@@ -1182,7 +1195,10 @@ describe('releasePhase2', () => {
 
     const result = await agent.releasePhase2({ repoRoot: clone, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.match(result.releaseNotes.compareLink, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
+    assert.match(
+      result.releaseNotes.compareLink,
+      /compare\/refs\/tags\/v1\.0\.0\.\.\.refs\/tags\/v1\.1\.0/
+    );
   });
 
   it('excludes suffix-marked tags from the compare base', async () => {
@@ -1193,7 +1209,10 @@ describe('releasePhase2', () => {
     git(['tag', '-d', 'v1.0.0', 'v1.1.0.bak'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.match(result.releaseNotes.compareLink, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
+    assert.match(
+      result.releaseNotes.compareLink,
+      /compare\/refs\/tags\/v1\.0\.0\.\.\.refs\/tags\/v1\.1\.0/
+    );
   });
 
   it('ignores a local-only tag when choosing the compare base', async () => {
@@ -1203,7 +1222,10 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', ':refs/tags/v1.0.0'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.equal(result.releaseNotes.compareLink, 'https://github.com/o/r/compare/tags/v1.1.0');
+    assert.equal(
+      result.releaseNotes.compareLink,
+      'https://github.com/o/r/compare/refs/tags/v1.1.0'
+    );
   });
 
   it('does not report a reused local tag as created', async () => {
@@ -1950,6 +1972,22 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('does not call a reported tag verified without a promotion', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('release-report-tag');
+    // Production already contains the release and the release exists: the run
+    // only reports it. An observed tag is not proof that a promotion verified it.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'release', 'main'], root);
+    git(['push', '-q', 'origin', 'v1.1.0'], root);
+    await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+      assert.ok(result.tag.commit);
+      assert.match(result.message, /^Found v1\.1\.0:/);
+    });
+  });
+
   it('refuses the merge when a required check turns skipped after readiness', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('required-check-skipped');
@@ -1994,7 +2032,10 @@ describe('releasePhase2', () => {
     git(['checkout', '-q', 'develop'], root);
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
     assert.equal(result.status, 'success', result.message);
-    assert.match(result.releaseNotes.compareLink, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0$/);
+    assert.match(
+      result.releaseNotes.compareLink,
+      /compare\/refs\/tags\/v1\.0\.0\.\.\.refs\/tags\/v1\.1\.0$/
+    );
   });
 
   it('refuses a local tag that does not point at a commit', async () => {
@@ -2066,6 +2107,33 @@ describe('releasePhase2', () => {
       assert.equal(result.productionPr.existing, true);
       assert.doesNotMatch(ghCalls(), /pr create/);
     });
+  });
+
+  it('tags a no-op promotion merged as a single-parent commit', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('noop-merge');
+    // Production already contains the integration, and the open PR is still
+    // merged: git records that no-op merge with a single parent.
+    git(['push', '-q', 'origin', 'develop:main'], root);
+    const openPr = JSON.stringify([
+      {
+        number: 11,
+        url: 'https://github.com/x/y/pull/11',
+        title: 'Release',
+        state: 'open',
+        mergeCommit: null,
+        mergedAt: null,
+        baseRefName: 'main',
+        headRefName: 'develop',
+        headRepository: { nameWithOwner: 'x/y' },
+        headRepositoryOwner: { login: 'x' },
+      },
+    ]);
+    await withEnv({ GH_PULLS_OPEN: openPr }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'success', result.message);
+    });
+    assert.match(ghCalls(), /pr merge/);
   });
 
   it('ignores a fork production PR when the remote identity is unknown', async () => {
@@ -2160,7 +2228,7 @@ describe('releasePhase2', () => {
     const { root, bare } = makeReleaseRepo('unavailable-tag');
     // A commit and tag created in another checkout, pushed to the remote.
     const other = path.join(tmp, 'unavailable-source');
-    cp.execFileSync('git', ['clone', '-q', bare, other]);
+    cp.execFileSync('git', ['clone', '-q', '--template=', bare, other]);
     git(['config', 'user.email', 't@example.com'], other);
     git(['config', 'user.name', 'T'], other);
     fs.writeFileSync(path.join(other, 'remote.txt'), 'x\n');
@@ -2802,7 +2870,10 @@ describe('releasePhase2', () => {
     };
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
     assert.equal(result.status, 'success', result.message);
-    assert.match(result.releaseNotes.body, /compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/);
+    assert.match(
+      result.releaseNotes.body,
+      /compare\/refs\/tags\/v1\.0\.0\.\.\.refs\/tags\/v1\.1\.0/
+    );
   });
 
   it('reports a real helper error in the workflow result', async () => {

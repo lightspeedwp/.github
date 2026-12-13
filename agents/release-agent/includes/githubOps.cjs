@@ -436,10 +436,11 @@ function createPullRequest(options = {}, execOptions = {}) {
   const urlMatch = output.match(/https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/(\d+)/);
   const number = urlMatch ? parseInt(urlMatch[1], 10) : null;
   if (number === null) {
+    // No lifecycle-specific advice: Phase 1 and Phase 2 react differently to
+    // an already-open PR, and each caller adds its own.
     throw new Error(
       `Could not read the pull request number from gh output: ${output}\n` +
-        'The pull request may already exist: check the branch on GitHub before retrying ' +
-        '(a re-run bumps the version again).'
+        'The pull request may already exist: check the branch on GitHub before retrying.'
     );
   }
   return { number, url: output, id: number };
@@ -580,8 +581,12 @@ function remoteRepo(remote = 'origin', cwd) {
   let mirror = '';
   try {
     // Git's boolean type: `yes`, `1` and `on` mean the same as `true`.
+    // GIT_CONFIG redirects `git config` to one file, but git push ignores it:
+    // without this removal a mirror setting could be missed.
+    const env = gitEnv();
+    delete env.GIT_CONFIG;
     mirror = execFileSync('git', ['config', '--type=bool', '--get', `remote.${remote}.mirror`], {
-      env: gitEnv(),
+      env,
       cwd,
       encoding: 'utf8',
     }).trim();
@@ -716,6 +721,14 @@ function remoteRepo(remote = 'origin', cwd) {
   };
   const fetchLocal = localDestination(fetchUrl);
   const pushLocal = urls.map(localDestination);
+  // No destination is a GitHub repository and none is a verified local mirror:
+  // git still pushes to them, so the release would be published unvalidated.
+  if (!repos.length && urls.length && !fetchLocal) {
+    throw new Error(
+      `The '${remote}' remote has no identifiable push destination; ` +
+        'configure exactly one GitHub repository or one local mirror so the release tag cannot go to an unvalidated destination.'
+    );
+  }
   if (
     fetchLocal &&
     pushLocal.every(Boolean) &&

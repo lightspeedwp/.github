@@ -118,6 +118,15 @@ function findClosingRun(text, from, length) {
  * @returns {boolean} Whether a comment is still open after it
  */
 function nextCommentState(line, inComment) {
+  // A comment carried in from a previous line is a block comment: its closing
+  // line is discarded after the first delimiter (as stripHtmlComments does), so
+  // an opener later on that line does not start a new comment.
+  if (inComment) {
+    const end = line.indexOf('-->');
+    if (end === -1) return true;
+    line = line.slice(0, end + 3);
+    inComment = false;
+  }
   let cursor = 0;
   // Cache the next opener; only re-search once the cursor passes it.
   let open = line.indexOf('<!--');
@@ -521,7 +530,9 @@ function scanBlocks(text) {
     // Other block-level tags (details, div, table, ...) start a raw HTML block
     // that ends at a blank line: a Markdown-looking line inside them is
     // content, not a heading or a list.
-    const blockTag = !inComment && line.match(/^ {0,3}<\/?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s>]|$)/);
+    // `/>` starts a block too (`<hr/>`), but only for the type-6 tags: `<pre/>`
+    // is not a type-1 opener (it needs whitespace, `>` or the line end).
+    const blockTag = !inComment && line.match(/^ {0,3}<\/?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s>]|\/>|$)/);
     if (blockTag && HTML_BLOCK_TAGS.has(blockTag[1].toLowerCase())) {
       paragraph = false;
       while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
@@ -942,14 +953,15 @@ function referenceDefinitions(text) {
  */
 function normaliseReferenceLabel(label) {
   // CommonMark matches labels with Unicode case folding, not lowercasing: `ẞ`,
-  // `ß` and `SS` are one label. JS has no fold, so lowercase and map the sharp
-  // s, its common divergence. A round trip through uppercase would also merge
-  // dotless `ı` into `i`, which CommonMark keeps distinct.
+  // `ß` and `SS` are one label, as are final and medial sigma. JS has no fold,
+  // so lowercase and map those divergences. A round trip through uppercase
+  // would also merge dotless `ı` into `i`, which CommonMark keeps distinct.
   return String(label || '')
     .trim()
     .replace(/\s+/g, ' ')
     .toLowerCase()
-    .replace(/ß/g, 'ss');
+    .replace(/ß/g, 'ss')
+    .replace(/ς/g, 'σ');
 }
 
 /**
@@ -1123,6 +1135,9 @@ function absolutiseLinks(markdown, options = {}) {
       // A shortcut image (![Diagram]) uses its own text as the label; an inline
       // image has a destination instead of a reference.
       if (match[2] === undefined && text[match.index + match[0].length] === '(') continue;
+      // An escaped marker (`\\![Guide]`) is literal text: the bracket is an
+      // ordinary reference link, which serves the file page.
+      if (isEscaped(text, match.index)) continue;
       imageLabels.add(normaliseReferenceLabel(match[2] || match[1] || ''));
     }
   };
@@ -1300,11 +1315,13 @@ function buildCompareLink({
   if (!repo || !tag) return '';
   const base = `${String(webBaseUrl).replace(/\/+$/, '')}/${repo}`;
   // Qualify both refs as tags: an unqualified name resolves to a branch when
-  // one shares the tag's name. The prefix stays outside encodeURIComponent.
+  // one shares the tag's name, and only the full `refs/tags/` form is resolved
+  // as a tag (`tags/x` is read as a ref literally named `tags/x`). The prefix
+  // stays outside encodeURIComponent.
   const to = encodeURIComponent(tag);
   return previousTag
-    ? `${base}/compare/tags/${encodeURIComponent(previousTag)}...tags/${to}`
-    : `${base}/compare/tags/${to}`;
+    ? `${base}/compare/refs/tags/${encodeURIComponent(previousTag)}...refs/tags/${to}`
+    : `${base}/compare/refs/tags/${to}`;
 }
 
 /**
@@ -1516,7 +1533,7 @@ function condenseReleaseNotes(body, options = {}) {
   // The footer is only added when the surviving text no longer links the
   // changelog: the budget reserved it either way. A URL inside a code span
   // renders as text, not a link, so code spans are ignored when deciding.
-  const withoutCode = condensed.replace(/`[^`]*`/g, '');
+  const withoutCode = maskCodeSpans(condensed).masked;
   const escapedUrl = fullChangelogUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // A real inline link with an unescaped label: `\[full](url)` renders as text,
   // and `![img](url)` is an image, not a link readers can follow.

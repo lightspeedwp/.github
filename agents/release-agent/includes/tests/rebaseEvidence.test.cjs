@@ -23,6 +23,8 @@ function isolateGitConfig() {
   // it applies to every git call, including the verifier's, which inherits
   // process.env, and a list of individual names kept needing one more entry.
   // Global and system config are then pinned to nothing.
+  // Allocated first: a failure here must not leave the environment half-changed.
+  const emptyXdg = fs.mkdtempSync(path.join(os.tmpdir(), 'xdg-empty-'));
   const saved = {};
   for (const key of Object.keys(process.env)) {
     if (key.startsWith('GIT_')) {
@@ -35,15 +37,14 @@ function isolateGitConfig() {
   // The default ignore file lives under XDG_CONFIG_HOME/git/ignore: an empty
   // directory keeps a user's patterns from hiding fixture files.
   const savedXdg = process.env.XDG_CONFIG_HOME;
-  const emptyXdg = fs.mkdtempSync(path.join(os.tmpdir(), 'xdg-empty-'));
   process.env.XDG_CONFIG_HOME = emptyXdg;
   return () => {
     delete process.env.GIT_CONFIG_GLOBAL;
     delete process.env.GIT_CONFIG_SYSTEM;
     if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = savedXdg;
-    fs.rmSync(emptyXdg, { recursive: true, force: true });
     Object.assign(process.env, saved);
+    fs.rmSync(emptyXdg, { recursive: true, force: true });
   };
 }
 

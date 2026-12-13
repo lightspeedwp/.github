@@ -447,6 +447,7 @@ treats as mandatory.
     url: string | null,
     existing?: boolean,
     planned?: boolean,              // dry run
+    alreadyPromoted?: boolean,      // production already contained the release
   },
   mergeCommit: string | null,       // production merge commit; null when a dry run could not create it
   release: {

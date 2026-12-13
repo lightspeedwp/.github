@@ -395,7 +395,13 @@ describe('remoteParts', () => {
   });
 
   it('treats an scp-style destination without a user as a remote', () => {
+    // A stub `ssh -G` keeps the test independent of the developer's ssh config.
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ssh-bin-'));
+    fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname $2"\n');
+    fs.chmodSync(path.join(bin, 'ssh'), 0o755);
+    const originalPath = process.env.PATH;
     try {
+      process.env.PATH = `${bin}${path.delimiter}${originalPath}`;
       execFileSync(
         'git',
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
@@ -410,6 +416,8 @@ describe('remoteParts', () => {
       assert.equal(gh.remoteRepo('origin', dir), 'o/r');
       assert.equal(gh.remoteIdentity('origin', dir), 'github.com/o/r');
     } finally {
+      process.env.PATH = originalPath;
+      fs.rmSync(bin, { recursive: true, force: true });
       execFileSync(
         'git',
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
@@ -418,6 +426,47 @@ describe('remoteParts', () => {
       execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
         env: process.env,
       });
+    }
+  });
+
+  it('reads mirror mode from the config git push reads', () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'git-config-'));
+    const redirect = path.join(scratch, 'config');
+    fs.writeFileSync(redirect, '');
+    const saved = process.env.GIT_CONFIG;
+    try {
+      execFileSync('git', ['-C', dir, 'config', 'remote.origin.mirror', 'true'], {
+        env: process.env,
+      });
+      // `git config` follows the redirect; git push does not.
+      process.env.GIT_CONFIG = redirect;
+      assert.throws(() => gh.remoteRepo('origin', dir), /is a mirror/);
+    } finally {
+      if (saved === undefined) delete process.env.GIT_CONFIG;
+      else process.env.GIT_CONFIG = saved;
+      fs.rmSync(scratch, { recursive: true, force: true });
+      execFileSync('git', ['-C', dir, 'config', '--unset', 'remote.origin.mirror'], {
+        env: process.env,
+      });
+    }
+  });
+
+  it('refuses a remote whose destinations cannot be identified', () => {
+    try {
+      // A deep SSH path has no owner/repository pair to parse, and it is not a
+      // local mirror: nothing would validate where git pushes the tag.
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'ssh://git@mirror.example/srv/git/release.git'],
+        { env: process.env }
+      );
+      assert.throws(() => gh.remoteRepo('origin', dir), /no identifiable push destination/);
+    } finally {
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
     }
   });
 

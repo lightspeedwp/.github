@@ -221,6 +221,38 @@ describe('extractChangelogSection', () => {
     assert.match(notes.extractChangelogSection(changelog, '1.0.0') || '', /Old entry/);
   });
 
+  it('ends a block comment at its closing line', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '<!-- example',
+      '--> <span title="<!--">note</span>',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    // The rest of the closing line is discarded: no comment reopens from it.
+    assert.match(notes.extractChangelogSection(changelog, '1.0.0') || '', /Old entry/);
+  });
+
+  it('reads a self-closing block tag as HTML', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      '<hr/>',
+      '## Example',
+      '',
+      'More notes.',
+      '',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // `<hr/>` opens a block: the heading is its content, not the next section.
+    assert.match(section, /## Example/);
+    assert.doesNotMatch(section, /Old entry/);
+  });
+
   it('reads a lone closing tag as an HTML block, not as text', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -532,6 +564,18 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(section, /OLD/);
   });
 
+  it('folds final sigma into sigma', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- [Guide][ς]',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '[σ]: docs/GUIDE.md',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /\[σ\]: docs\/GUIDE\.md/);
+  });
+
   it('ignores a definition-shaped paragraph line', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -721,6 +765,20 @@ describe('extractChangelogSection', () => {
     );
   });
 
+  it('treats an escaped image marker as a reference link', () => {
+    const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
+    // `\!` is literal: the bracket is an ordinary reference, served as a file page.
+    assert.match(
+      notes.absolutiseLinks('\\![Guide]\n\n[Guide]: docs/GUIDE.md', linkOptions),
+      /\[Guide\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/
+    );
+    // An unescaped marker stays an image.
+    assert.match(
+      notes.absolutiseLinks('![Diagram]\n\n[Diagram]: docs/diagram.png', linkOptions),
+      /\[Diagram\]: https:\/\/github\.com\/o\/r\/raw\/v1\.2\.3\/docs\/diagram\.png/
+    );
+  });
+
   it('uses raw URLs for shortcut image references', () => {
     const linkOptions = { repo: 'o/r', ref: 'v1.2.3', webBaseUrl: 'https://github.com' };
     assert.match(
@@ -857,6 +915,17 @@ describe('extractChangelogSection', () => {
     });
     // A code span renders as text, not a link: the footer is still the only
     // clickable path to the changelog.
+    assert.match(out, new RegExp(`Full changelog: ${url}`));
+  });
+
+  it('keeps the footer when the URL sits in a multi-backtick code span', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- See \`\`<${url}>\`\` for the rest.`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    // The whole double-backtick span is code: the URL is text, not a link.
     assert.match(out, new RegExp(`Full changelog: ${url}`));
   });
 
@@ -1339,14 +1408,14 @@ describe('buildCompareLink', () => {
   it('links the previous tag to the new tag', () => {
     assert.equal(
       notes.buildCompareLink({ repo: 'o/r', previousTag: 'v1.0.0', tag: 'v1.1.0' }),
-      'https://github.com/o/r/compare/tags/v1.0.0...tags/v1.1.0'
+      'https://github.com/o/r/compare/refs/tags/v1.0.0...refs/tags/v1.1.0'
     );
   });
 
   it('compares the tag with the default branch when there is no previous tag', () => {
     assert.equal(
       notes.buildCompareLink({ repo: 'o/r', tag: 'v1.1.0' }),
-      'https://github.com/o/r/compare/tags/v1.1.0'
+      'https://github.com/o/r/compare/refs/tags/v1.1.0'
     );
   });
 
@@ -1820,7 +1889,7 @@ describe('compileReleaseNotes', () => {
     assert.match(out.body, /New widget/);
     assert.match(
       out.body,
-      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/tags\/v1\.0\.0\.\.\.tags\/v1\.1\.0/
+      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/refs\/tags\/v1\.0\.0\.\.\.refs\/tags\/v1\.1\.0/
     );
   });
 
@@ -1886,7 +1955,7 @@ describe('compileReleaseNotes', () => {
     // line is rendered as its literal content.
     assert.match(
       out.body,
-      /<\/pre>\n\n\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/tags\/v1\.1\.0/
+      /<\/pre>\n\n\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/refs\/tags\/v1\.1\.0/
     );
   });
 
@@ -2027,7 +2096,7 @@ describe('compileReleaseNotes', () => {
     // The compare line survives condensation even when the footer is appended.
     assert.match(
       out.body,
-      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/tags\/v1\.0\.0\.\.\.tags\/v2\.0\.0/
+      /\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/refs\/tags\/v1\.0\.0\.\.\.refs\/tags\/v2\.0\.0/
     );
     assert.match(
       out.body,
@@ -2332,7 +2401,7 @@ describe('compileReleaseNotes', () => {
     );
     const huge =
       `## [2.0.0]\n\n### Added\n\n` +
-      `- See https://github.com/o/r/compare/tags/v1.0.0...tags/v2.0.0 for context\n` +
+      `- See https://github.com/o/r/compare/refs/tags/v1.0.0...refs/tags/v2.0.0 for context\n` +
       `${items.join('\n')}\n`;
     const out = notes.compileReleaseNotes({
       changelog: huge,
@@ -2343,7 +2412,7 @@ describe('compileReleaseNotes', () => {
     assert.equal(out.condensed, true);
     assert.match(
       out.body,
-      /- See https:\/\/github\.com\/o\/r\/compare\/tags\/v1\.0\.0\.\.\.tags\/v2\.0\.0 for context/
+      /- See https:\/\/github\.com\/o\/r\/compare\/refs\/tags\/v1\.0\.0\.\.\.refs\/tags\/v2\.0\.0 for context/
     );
   });
 

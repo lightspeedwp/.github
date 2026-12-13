@@ -825,6 +825,10 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
   develop-headed PR. The guard only runs for PRs targeting `main`, so it does not enforce
   this restriction on PRs targeting other bases (such as `master`).
 - **Hotfix:** Branch from `main` as `hotfix/<slug>`, minimal fix, PR to `main`, tag, cherry-pick/back-merge to `develop` (if used).
+- **Fork heads:** the Main Branch Guard requires the head branch to live in the same
+  repository as `main` for every PR targeting it, so a fork's `release/*` or
+  `hotfix/*` PR is rejected as well: push the branch to the repository and open the
+  PR from it.
   **[NEW]**
 - Always update release notes and changelog for each release/hotfix, even when changes seem minor.
 
