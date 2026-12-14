@@ -650,6 +650,26 @@ It also refuses, before merging anything, when the production branch requires li
 history (a ruleset or classic protection), because that rejects the merge commit the
 promotion needs. An unreadable classic-protection answer does not block the release.
 
+**When the production branch requires linear history**
+
+Phase 2 stops with a message and changes nothing. The promotion is a merge commit by
+design, so the repository owner decides how to proceed:
+
+1. Allow merge commits on the production branch for the release (ruleset or branch
+   protection), then re-run Phase 2.
+2. Or merge the promotion PR by hand with a merge commit, then re-run Phase 2 with
+   `productionPrNumber` so it tags and publishes the merged result.
+
+The agent never switches to squash or rebase to get past the rule, and never changes a
+branch rule itself.
+
+**Repository identity**
+
+Phase 2 binds the GitHub CLI to the repository of the release remote (or origin when the
+release remote is a local mirror) by setting `GH_REPO` and `GH_HOST` for the run, and
+restores them afterwards. An explicit `GH_REPO` that names a different repository or host
+is refused before any call is made.
+
 ## Examples
 
 ### Example 1: Patch Release (Bug Fix)

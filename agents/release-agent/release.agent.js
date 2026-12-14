@@ -1201,7 +1201,7 @@ function latestVersionTag(git, repoRoot, ref, excludeTag, remote = '') {
  * @returns {Promise<Object>} Result with version, tag, productionPr, mergeCommit,
  *   release, releaseNotes, drift, status, message and steps
  */
-async function releasePhase2(options = {}) {
+async function releasePhase2Inner(options = {}) {
   const {
     repoRoot = process.cwd(),
     prNumber,
@@ -1291,91 +1291,6 @@ async function releasePhase2(options = {}) {
         ? gh.ghDefaultRepo(repoRoot)
         : null;
     const cliIdentity = ghTargetRepo || cliRepo;
-    if (gitRepo && cliIdentity && gitRepo.toLowerCase() !== cliIdentity.toLowerCase()) {
-      throw new Error(
-        `The '${remote}' remote is ${gitRepo} but the GitHub CLI targets ${cliIdentity}; ` +
-          'use the same repository for git and gh.'
-      );
-    }
-    // The same owner/name on another host is another repository: an explicit
-    // GH_REPO host must match the remote's host too.
-    const cliHostParts = process.env.GH_REPO ? process.env.GH_REPO.split('/') : [];
-    if (gitRepo && cliHostParts.length === 3 && typeof gh.remoteIdentity === 'function') {
-      const gitIdentity = gh.remoteIdentity(remote, repoRoot);
-      const gitHost = gitIdentity ? gitIdentity.split('/')[0] : '';
-      if (gitHost && gitHost.toLowerCase() !== cliHostParts[0].toLowerCase()) {
-        throw new Error(
-          `The '${remote}' remote is ${gitIdentity} but the GitHub CLI targets ` +
-            `${process.env.GH_REPO}; use the same repository for git and gh.`
-        );
-      }
-    }
-    // A two-part GH_REPO carries no host: the CLI resolves it on its default
-    // host (GH_HOST, else its configured default, else github.com), while the
-    // REST helpers use the remote's.
-    if (gitRepo && cliHostParts.length === 2 && typeof gh.remoteIdentity === 'function') {
-      const gitIdentity = gh.remoteIdentity(remote, repoRoot);
-      const gitHost = gitIdentity ? gitIdentity.split('/')[0] : '';
-      const cliHost = String(
-        process.env.GH_HOST ||
-          (typeof gh.ghDefaultHost === 'function' && gh.ghDefaultHost(repoRoot)) ||
-          'github.com'
-      ).toLowerCase();
-      if (gitHost && gitHost.toLowerCase() !== cliHost) {
-        throw new Error(
-          `The '${remote}' remote is ${gitIdentity} but GH_REPO=${process.env.GH_REPO} ` +
-            `resolves on ${cliHost}; add the host to GH_REPO or use the same host for git and gh.`
-        );
-      }
-    }
-    // gh fills {owner}/{repo} from its selected repository: if that repository
-    // is the same owner/name on another host, the preflight reads would check a
-    // different repository than the one released. Refuse unless the hosts agree.
-    if (gitRepo && !process.env.GH_REPO && typeof gh.ghDefaultHost === 'function') {
-      const gitIdentity =
-        typeof gh.remoteIdentity === 'function' ? gh.remoteIdentity(remote, repoRoot) : null;
-      const gitHost = gitIdentity ? gitIdentity.split('/')[0] : '';
-      const ghHost = gh.ghDefaultHost(repoRoot);
-      if (gitHost && ghHost && gitHost.toLowerCase() !== ghHost.toLowerCase()) {
-        throw new Error(
-          `The '${remote}' remote is ${gitIdentity} but the GitHub CLI's default repository is ` +
-            `on ${ghHost}; use the same repository host for git and gh.`
-        );
-      }
-    }
-    // The REST helpers bind to origin when GH_REPO is unset, whatever the
-    // release remote is: origin must agree with the repository the CLI selects,
-    // or reads go to another host. (The release remote may be a local mirror.)
-    if (!process.env.GH_REPO && typeof gh.ghDefaultHost === 'function') {
-      // Only the host matters here, and only the one the REST helpers use: a
-      // split origin (fetch one repository, push another) is not a reason to
-      // stop a release that never pushes through origin.
-      const originHost = typeof gh.githubHost === 'function' ? gh.githubHost(repoRoot) || '' : '';
-      const ghHost = gh.ghDefaultHost(repoRoot);
-      if (originHost && ghHost && originHost.toLowerCase() !== ghHost.toLowerCase()) {
-        throw new Error(
-          `The 'origin' remote is on ${originHost} but the GitHub CLI's default repository is ` +
-            `on ${ghHost}; use the same repository host for git and gh.`
-        );
-      }
-    }
-    // With GH_REPO unset the CLI resolves origin, and the gh helpers bind their
-    // API calls to origin's host: a release remote on another host would push
-    // the tag to one repository while gh reads another.
-    if (gitRepo && !process.env.GH_REPO && typeof gh.remoteIdentity === 'function') {
-      const identityParts = (identity) => (identity ? identity.split('/') : []);
-      const gitIdentity = gh.remoteIdentity(remote, repoRoot);
-      const gitHost = identityParts(gitIdentity).length === 3 ? identityParts(gitIdentity)[0] : '';
-      // Origin only supplies the host the REST calls bind to: its push
-      // destinations are not validated here (nothing is pushed through it).
-      const originHost = typeof gh.githubHost === 'function' ? gh.githubHost(repoRoot) || '' : '';
-      if (gitHost && originHost && gitHost.toLowerCase() !== originHost.toLowerCase()) {
-        throw new Error(
-          `The '${remote}' remote is ${gitIdentity} but origin is on ${originHost}; ` +
-            `use the same repository host for git and gh.`
-        );
-      }
-    }
 
     // Only PRs whose head is the configured integration repository are used.
     // When the remote identity is unknown (e.g. a local path remote), the
@@ -2766,6 +2681,68 @@ async function releasePhase2(options = {}) {
     finishLastStep(result.steps, 'failed');
     result.steps.push({ step: `Error: ${error.message}`, status: 'failed' });
     return result;
+  }
+}
+
+/**
+ * Bind git and the GitHub CLI to ONE repository: the release remote's.
+ * An explicit GH_REPO must name the same repository, otherwise refuse once.
+ * @param {Object} options - releasePhase2 options
+ * @returns {Promise<Object>}
+ */
+async function releasePhase2(options = {}) {
+  const { repoRoot = process.cwd(), remote = 'origin', deps = {} } = options;
+  const gh = deps.githubOps || githubOps;
+  const saved = { GH_REPO: process.env.GH_REPO, GH_HOST: process.env.GH_HOST };
+  try {
+    let identity = null;
+    try {
+      if (
+        typeof gh.remoteIdentity === 'function' &&
+        /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(String(remote))
+      ) {
+        // A release remote with no GitHub identity is a local mirror: the REST
+        // helpers then follow origin, so gh is bound to origin's repository.
+        identity = gh.remoteIdentity(remote, repoRoot) || gh.remoteIdentity('origin', repoRoot);
+      }
+    } catch (error) {
+      return {
+        dryRun: Boolean(options.dryRun),
+        status: 'failed',
+        message: `Phase 2 refused: ${error.message}`,
+        steps: [],
+      };
+    }
+    const parts = identity ? identity.split('/') : [];
+    if (parts.length === 3) {
+      const [host, owner, name] = parts;
+      const explicit = process.env.GH_REPO ? process.env.GH_REPO.split('/') : [];
+      if (explicit.length) {
+        const cliHost =
+          process.env.GH_HOST ||
+          (typeof gh.ghDefaultHost === 'function' && gh.ghDefaultHost(repoRoot)) ||
+          'github.com';
+        const exp = explicit.length === 3 ? explicit : [cliHost, ...explicit];
+        if (exp.join('/').toLowerCase() !== identity.toLowerCase()) {
+          return {
+            dryRun: Boolean(options.dryRun),
+            status: 'failed',
+            message:
+              `Phase 2 refused: the '${remote}' remote is ${identity} but GH_REPO is ` +
+              `${process.env.GH_REPO}; use the same repository for git and gh.`,
+            steps: [],
+          };
+        }
+      }
+      process.env.GH_REPO = `${host}/${owner}/${name}`;
+      process.env.GH_HOST = host;
+    }
+    return await releasePhase2Inner(options);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 }
 

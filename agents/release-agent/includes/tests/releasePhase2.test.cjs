@@ -1033,14 +1033,29 @@ describe('releasePhase2', () => {
     assert.match(result.message, /VERSION is 1\.1\.0 but the version being released is 1\.2\.0/);
   });
 
-  it('refuses when gh targets another repository than the release remote', async () => {
+  it('binds gh to the release remote when the CLI default targets another repository', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('gh-other-repo');
+    const seen = [];
+    const gitOps = require('../gitOps.cjs');
+    const spyGit = {
+      ...gitOps,
+      // Step 1 fetches the integration branch: record the environment gh would see, then stop.
+      fetchBranch: () => {
+        seen.push({ repo: process.env.GH_REPO, host: process.env.GH_HOST });
+        throw new Error('stop after binding');
+      },
+    };
     // origin is a fork; the stub gh resolves its default to x/y.
     git(['remote', 'set-url', 'origin', 'https://github.com/fork/y.git'], root);
-    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+    const result = await agent.releasePhase2({
+      repoRoot: root,
+      prNumber: 10,
+      deps: { gitOps: spyGit },
+    });
     assert.equal(result.status, 'failed');
-    assert.match(result.message, /GitHub CLI targets x\/y/);
+    assert.match(result.message, /stop after binding/);
+    assert.deepEqual(seen, [{ repo: 'github.com/fork/y', host: 'github.com' }]);
   });
 
   it('stops and suggests a resolution when production has commits integration lacks', async () => {
@@ -1864,20 +1879,32 @@ describe('releasePhase2', () => {
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
-  it('refuses when origin is on another host than the CLI default', async () => {
+  it('binds gh to origin when the release remote is a local mirror', async () => {
     resetGhLog();
     const { root, bare } = makeReleaseRepo('cli-host-origin');
-    // The release remote is a local mirror (no identity): origin alone decides
-    // the REST host, and it disagrees with the repository the CLI selects.
+    const seen = [];
+    const gitOps = require('../gitOps.cjs');
+    const spyGit = {
+      ...gitOps,
+      // Step 1 fetches the integration branch: record the environment gh would see, then stop.
+      fetchBranch: () => {
+        seen.push({ repo: process.env.GH_REPO, host: process.env.GH_HOST });
+        throw new Error('stop after binding');
+      },
+    };
+    // The release remote is a local mirror (no identity): gh follows origin,
+    // whatever repository or host the CLI would select on its own.
     git(['remote', 'add', 'mirror', bare], root);
     git(['remote', 'set-url', 'origin', 'https://github.com/x/y.git'], root);
     await withEnv({ GH_REPO_URL: 'https://ghes.example.com/x/y' }, async () => {
-      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, remote: 'mirror' });
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        remote: 'mirror',
+        deps: { gitOps: spyGit },
+      });
       assert.equal(result.status, 'failed');
-      assert.match(
-        result.message,
-        /'origin' remote is .* but the GitHub CLI's default repository is on ghes/
-      );
+      assert.deepEqual(seen, [{ repo: 'github.com/x/y', host: 'github.com' }]);
     });
   });
 
@@ -1915,17 +1942,26 @@ describe('releasePhase2', () => {
     });
   });
 
-  it('refuses a release remote on another host than the GitHub CLI', async () => {
+  it("binds gh to the release remote's host, not origin's", async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('host-mismatch');
+    const seen = [];
+    const gitOps = require('../gitOps.cjs');
+    const spyGit = {
+      ...gitOps,
+      // Step 1 fetches the integration branch: record the environment gh would see, then stop.
+      fetchBranch: () => {
+        seen.push({ repo: process.env.GH_REPO, host: process.env.GH_HOST });
+        throw new Error('stop after binding');
+      },
+    };
     const githubOps = require('../githubOps.cjs');
     const deps = {
+      gitOps: spyGit,
       githubOps: {
         ...githubOps,
         remoteRepo: () => 'o/r',
         ghDefaultRepo: () => 'o/r',
-        // Origin is read for its host only; the release remote keeps the
-        // strict identity.
         githubHost: () => 'github.com',
         remoteIdentity: (name) => (name === 'origin' ? 'github.com/o/r' : 'ghes.example.com/o/r'),
       },
@@ -1938,7 +1974,7 @@ describe('releasePhase2', () => {
       deps,
     });
     assert.equal(result.status, 'failed');
-    assert.match(result.message, /same repository host/);
+    assert.deepEqual(seen, [{ repo: 'ghes.example.com/o/r', host: 'ghes.example.com' }]);
   });
 
   it('refuses a GH_REPO that names another host', async () => {
@@ -1959,62 +1995,96 @@ describe('releasePhase2', () => {
     });
   });
 
-  it('refuses a two-part GH_REPO that resolves on another host', async () => {
+  it('refuses a two-part GH_REPO whose GH_HOST is another host than the release remote', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('gh-repo-two-part-host');
+    const seen = [];
+    const gitOps = require('../gitOps.cjs');
+    const spyGit = {
+      ...gitOps,
+      // Step 1 fetches the integration branch: record the environment gh would see, then stop.
+      fetchBranch: () => {
+        seen.push({ repo: process.env.GH_REPO, host: process.env.GH_HOST });
+        throw new Error('stop after binding');
+      },
+    };
     const githubOps = require('../githubOps.cjs');
     const deps = {
+      gitOps: spyGit,
       githubOps: {
         ...githubOps,
         remoteRepo: () => 'o/r',
         remoteIdentity: () => 'github.com/o/r',
       },
     };
-    // A two-part override carries no host: the CLI resolves it on GH_HOST.
+    // A two-part override carries no host: it resolves on the CLI's host, which is not the remote's.
     await withEnv({ GH_REPO: 'o/r', GH_HOST: 'ghes.example.com' }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, deps });
       assert.equal(result.status, 'failed');
-      assert.match(result.message, /GH_REPO=o\/r resolves on ghes\.example\.com/);
+      assert.match(result.message, /GH_REPO is o\/r/);
+      assert.deepEqual(seen, [], 'nothing ran after the refusal');
     });
   });
 
-  it('refuses a two-part GH_REPO that the CLI resolves off github.com', async () => {
+  it('refuses a two-part GH_REPO that the CLI resolves on another host than the release remote', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('gh-repo-two-part-cli-host');
+    const seen = [];
+    const gitOps = require('../gitOps.cjs');
+    const spyGit = {
+      ...gitOps,
+      // Step 1 fetches the integration branch: record the environment gh would see, then stop.
+      fetchBranch: () => {
+        seen.push({ repo: process.env.GH_REPO, host: process.env.GH_HOST });
+        throw new Error('stop after binding');
+      },
+    };
     const githubOps = require('../githubOps.cjs');
     const deps = {
+      gitOps: spyGit,
       githubOps: {
         ...githubOps,
         remoteRepo: () => 'o/r',
         remoteIdentity: () => 'github.com/o/r',
       },
     };
-    // No GH_HOST: the CLI's configured default host decides, not github.com.
+    // A two-part override carries no host: it resolves on the CLI's host, which is not the remote's.
     await withEnv({ GH_REPO: 'o/r', GH_REPO_URL: 'https://ghes.example.com/o/r' }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, deps });
       assert.equal(result.status, 'failed');
-      assert.match(result.message, /GH_REPO=o\/r resolves on ghes\.example\.com/);
+      assert.match(result.message, /GH_REPO is o\/r/);
+      assert.deepEqual(seen, [], 'nothing ran after the refusal');
     });
   });
 
-  it('refuses when the gh default repository is on another host', async () => {
+  it('binds gh to the release remote even when the gh default repository is on another host', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('gh-default-host');
+    const seen = [];
+    const gitOps = require('../gitOps.cjs');
+    const spyGit = {
+      ...gitOps,
+      // Step 1 fetches the integration branch: record the environment gh would see, then stop.
+      fetchBranch: () => {
+        seen.push({ repo: process.env.GH_REPO, host: process.env.GH_HOST });
+        throw new Error('stop after binding');
+      },
+    };
     const githubOps = require('../githubOps.cjs');
     const deps = {
+      gitOps: spyGit,
       githubOps: {
         ...githubOps,
         remoteRepo: () => 'o/r',
         remoteIdentity: () => 'github.com/o/r',
         ghDefaultRepo: () => 'o/r',
-        // The same owner/name, selected on a GHES host: gh fills {owner}/{repo}
-        // from it while the API reads are bound to github.com.
+        // The same owner/name, selected on a GHES host by `gh repo set-default`.
         ghDefaultHost: () => 'ghes.example.com',
       },
     };
     const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, deps });
     assert.equal(result.status, 'failed');
-    assert.match(result.message, /default repository is on ghes\.example\.com/);
+    assert.deepEqual(seen, [{ repo: 'github.com/o/r', host: 'github.com' }]);
     assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 

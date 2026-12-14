@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Release Agent Repository Binding** — Phase 2 binds the GitHub CLI to the release remote's repository for the run instead of cross-checking six host and mirror combinations, and refuses an explicit `GH_REPO` that disagrees. Documents the linear-history runbook. (#4195)
 - **Node.js** — the runtime pins and cloud setup move from Node 24.20.0 to the latest stable Node 26.14.0 long-term support release; `.nvmrc`, `engines.node` and the setup scripts are aligned. (#4197)
 
 - **Release agent** — Pull request base follows the default branch, not develop. Themes/plugins need no separate version file, bumps preserve layout, and invalid versions name the file and format (non-version readme tags are ignored). (#4194)
