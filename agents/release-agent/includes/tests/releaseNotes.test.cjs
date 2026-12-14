@@ -1177,6 +1177,15 @@ describe('extractChangelogSection', () => {
     assert.doesNotMatch(out, /\[gu?…/);
   });
 
+  it('keeps a shortcut reference image whole when the item is shortened', () => {
+    const filler = 'x'.repeat(150);
+    const body = `- ${filler} ![diagram]\n\n[diagram]: https://example.com/d.png`;
+    const out = notes.condenseReleaseNotes(body, { maxLength: 100000 });
+    // The `!` is part of the image token: the cut must not leave `![diag…`.
+    assert.match(out, /!\[diagram\]/);
+    assert.doesNotMatch(out, /!\[diag?…/);
+  });
+
   it('keeps the footer when a quoted attribute contains a > before a link', () => {
     const url = 'https://example.com/changelog';
     const out = notes.condenseReleaseNotes(`- See <span title="> [full](${url})">details</span>.`, {
@@ -1431,6 +1440,22 @@ describe('extractChangelogSection', () => {
       '---',
       '- Not release content.',
     ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    assert.match(section, /Notes/);
+    assert.doesNotMatch(section, /Not release content/);
+  });
+
+  it('reads a leading hash as text, not as an ATX heading', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '- Notes.',
+      '',
+      '#4195 contributors',
+      '---',
+      '- Not release content.',
+    ].join('\n');
+    // `#4195` has no space after the hash: it is a paragraph, and `---` makes it
+    // a Setext heading, so the section ends there.
     const section = notes.extractChangelogSection(changelog, '1.1.0');
     assert.match(section, /Notes/);
     assert.doesNotMatch(section, /Not release content/);

@@ -885,6 +885,30 @@ function getCommitChecks(sha, options = {}) {
     ) || '',
     (page) => page.check_runs || []
   ).flat();
+  // A rerequested check suite is queued while its previous run keeps its old
+  // conclusion: the run alone would still read as a success. The suite state
+  // is the pending evidence, so a run whose suite is not completed is pending.
+  const suites = parseJsonPages(
+    executeGhSafe(
+      withHost(
+        [
+          'api',
+          `repos/{owner}/{repo}/commits/${sha}/check-suites`,
+          '--paginate',
+          '--jq',
+          '{check_suites: [.check_suites[] | {id, status}]}',
+        ],
+        options.cwd
+      ),
+      opts
+    ) || '',
+    (page) => page.check_suites || []
+  ).flat();
+  const queuedSuites = new Map(
+    suites
+      .filter((suite) => suite.status && String(suite.status).toUpperCase() !== 'COMPLETED')
+      .map((suite) => [String(suite.id), String(suite.status).toUpperCase()])
+  );
   const statuses = parseJsonPages(
     executeGhSafe(
       withHost(
@@ -922,7 +946,11 @@ function getCommitChecks(sha, options = {}) {
     runs,
     (run) => `${run.app || ''}\u0000${run.suite || ''}\u0000${run.name || 'unnamed check'}`,
     (run) => Number(run.id) || 0
-  ).map(({ name, status, conclusion }) => ({ name, status, conclusion }));
+  ).map(({ name, status, conclusion, suite }) =>
+    queuedSuites.has(String(suite))
+      ? { name, status: queuedSuites.get(String(suite)), conclusion: null }
+      : { name, status, conclusion }
+  );
   const latestStatuses = latest(
     statuses,
     (status) => status.context || 'unnamed check',

@@ -900,7 +900,10 @@ function extractChangelogSection(changelog, version) {
       !lazy &&
       Boolean(line.trim()) &&
       indentOf(line) < 4 &&
-      !/^ {0,3}(?:[#>]|[-*+]\s|\d+[.)]\s)/.test(line) &&
+      !/^ {0,3}(?:>|[-*+]\s|\d+[.)]\s)/.test(line) &&
+      // A real ATX heading is not a paragraph title; `#4195 contributors` is
+      // text, and `---` after it makes a Setext heading.
+      !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line) &&
       // A reference definition is not a paragraph title (`[g]: docs/GUIDE.md` + `---`).
       !/^ {0,3}\[[^\]]+\]:/.test(line) &&
       // A thematic break is not a paragraph, so it cannot be a Setext title.
@@ -1560,12 +1563,16 @@ function cutMarkdown(text, max, hardMax = max, shortcutLabels = null) {
   if (shortcutLabels && shortcutLabels.size) {
     // A shortcut reference `[guide]` is a link only when a definition exists:
     // cutting through it would leave `[g…` and orphan the definition.
-    for (const match of value.matchAll(/\[((?:[^[\]]|\[[^\]]*\])*)\]/g)) {
+    // `![diagram]` is one token: the `!` is part of the image, and cutting it
+    // away would leave broken image syntax.
+    for (const match of value.matchAll(/!?\[((?:[^[\]]|\[[^\]]*\])*)\]/g)) {
       const start = match.index;
-      if (start > 0 && value[start - 1] === '!') continue;
-      if (links.some((link) => start >= link.start && start < link.end)) continue;
+      const end = start + match[0].length;
+      // A shortcut inside a full link (`[label][ref]`, `![alt](url)`) is
+      // already covered by it.
+      if (links.some((link) => start < link.end && end > link.start)) continue;
       if (!shortcutLabels.has(normaliseReferenceLabel(match[1]))) continue;
-      links.push({ start, end: start + match[0].length, label: match[1] });
+      links.push({ start, end, label: match[1] });
     }
     links.sort((a, b) => a.start - b.start);
   }

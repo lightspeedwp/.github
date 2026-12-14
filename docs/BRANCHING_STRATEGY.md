@@ -265,6 +265,12 @@ jobs:
           fi
 ```
 
+**Note:** the example above validates the branch NAME only. The PR template router
+(`scripts/pr-template-router.js`) routes the `develop` → `main` promotion as
+release maintenance, but a `main` → `develop` sync has no `{type}/` prefix and is
+not routed: apply its template and labels manually, or open it from a typed
+branch.
+
 **[NEW]**
 
 - For monorepos, ensure branch naming applies to each package/subproject, or use a consistent prefix (e.g. `feat/frontend-...`, `fix/api-...`).

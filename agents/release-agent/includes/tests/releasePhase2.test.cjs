@@ -60,6 +60,7 @@ const STUB_ENV = [
   'GH_HOST',
   'GH_LATEST_RELEASE',
   'GH_CHECK_RUNS_JSON',
+  'GH_SUITE_PENDING',
   'GH_STATUS_JSON',
   'GH_DEFAULT_BRANCH',
   'BARE',
@@ -391,6 +392,7 @@ describe('releasePhase2', () => {
     "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
       case "$*" in
         *check-runs*) log "$*"; if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
+        *check-suites*) if [ -n "$GH_SUITE_PENDING" ]; then echo '{"check_suites":[{"id":'"$GH_SUITE_PENDING"' ,"status":"QUEUED"}]}'; else echo '{"check_suites":[]}'; fi ;;
         *status*) if [ -n "$GH_STATUS_JSON" ]; then printf '%s\\n' "$GH_STATUS_JSON"; else echo '{"statuses":[]}'; fi ;;
       esac ;;
   esac
@@ -653,6 +655,30 @@ describe('releasePhase2', () => {
     await withEnv({ GH_CHECK_RUNS_JSON: runs }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
       assert.equal(result.status, 'success', result.message);
+    });
+  });
+
+  it('blocks while a rerequested check suite is queued', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('suite-queued');
+    // The run still says success, but its suite was rerequested and is queued:
+    // the old conclusion is not evidence that the check passed.
+    const runs = JSON.stringify({
+      check_runs: [
+        {
+          id: 2,
+          name: 'tests',
+          status: 'COMPLETED',
+          conclusion: 'SUCCESS',
+          app: 'github-actions',
+          suite: 11,
+        },
+      ],
+    });
+    await withEnv({ GH_CHECK_RUNS_JSON: runs, GH_SUITE_PENDING: '11' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /CI is still running on the integration head: tests/);
     });
   });
 
@@ -2388,7 +2414,7 @@ describe('releasePhase2', () => {
 
   it('tags a no-op promotion merged as a single-parent commit', async () => {
     resetGhLog();
-    const { root } = makeReleaseRepo('noop-merge');
+    const { root, bare } = makeReleaseRepo('noop-merge');
     // Production already contains the integration, and the open PR is still
     // merged: git records that no-op merge with a single parent.
     git(['push', '-q', 'origin', 'develop:main'], root);
@@ -2411,6 +2437,13 @@ describe('releasePhase2', () => {
       assert.equal(result.status, 'success', result.message);
     });
     assert.match(ghCalls(), /pr merge/);
+    // A no-op merge still tags: annotated, on production's resulting commit.
+    const remoteGit = (...args) => git(['--git-dir', bare, ...args], root);
+    assert.equal(remoteGit('cat-file', '-t', 'refs/tags/v1.1.0'), 'tag');
+    assert.equal(
+      remoteGit('rev-parse', 'refs/tags/v1.1.0^{}'),
+      remoteGit('rev-parse', 'refs/heads/main')
+    );
   });
 
   it('ignores a fork production PR when the remote identity is unknown', async () => {

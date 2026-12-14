@@ -26,10 +26,18 @@ function isolateGitConfig() {
   // Allocated first: a failure here must not leave the environment half-changed.
   // One root for both, so a failed second allocation cannot leak the first.
   const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'git-empty-'));
-  const emptyXdg = path.join(emptyRoot, 'xdg');
-  const emptyHome = path.join(emptyRoot, 'home');
-  fs.mkdirSync(emptyXdg);
-  fs.mkdirSync(emptyHome);
+  let emptyXdg;
+  let emptyHome;
+  try {
+    emptyXdg = path.join(emptyRoot, 'xdg');
+    emptyHome = path.join(emptyRoot, 'home');
+    fs.mkdirSync(emptyXdg);
+    fs.mkdirSync(emptyHome);
+  } catch (error) {
+    // Nothing is set yet: remove the root and report the setup failure.
+    fs.rmSync(emptyRoot, { recursive: true, force: true });
+    throw error;
+  }
   const saved = {};
   for (const key of Object.keys(process.env)) {
     if (key.startsWith('GIT_')) {
