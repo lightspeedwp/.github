@@ -229,6 +229,39 @@ describe('extractChangelogSection', () => {
     assert.match(out, /\[g\]: https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/);
   });
 
+  it('does not let an escaped backtick open a code span', () => {
+    // Old behaviour: the escaped tick opened a span to the final tick, so the
+    // link between them was treated as code and left unrewritten.
+    const out = notes.absolutiseLinks('Use \\` and [Guide](docs/GUIDE.md) \\`', {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    assert.match(out, /\[Guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)/);
+  });
+
+  it('keeps a type-1 HTML block opened by a list item literal', () => {
+    const markdown = [
+      '- <pre>',
+      '  [Guide](docs/GUIDE.md)',
+      '  </pre>',
+      '',
+      '- Real [Guide](docs/GUIDE.md)',
+    ].join('\n');
+    const out = notes.absolutiseLinks(markdown, {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    // The example inside <pre> is literal HTML content...
+    assert.match(out, /- <pre>\n {2}\[Guide\]\(docs\/GUIDE\.md\)\n {2}<\/pre>/);
+    // ...while the same link in list prose is still rewritten.
+    assert.match(
+      out,
+      /- Real \[Guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)/
+    );
+  });
+
   it('ends a raw HTML block with its list item', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -2190,6 +2223,9 @@ describe('compileReleaseNotes', () => {
     });
     assert.ok(out.length <= 300, `length ${out.length}`);
     assert.match(out, /Notes truncated/);
+    // What fits is kept: dropping every entry would also satisfy the two
+    // assertions above.
+    assert.match(out, /- Item 0 \[d0\]/);
   });
 
   it('does not end the section at a heading inside a blank-line HTML block', () => {

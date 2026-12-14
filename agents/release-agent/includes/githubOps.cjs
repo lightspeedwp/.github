@@ -280,6 +280,8 @@ function parseRemoteUrl(url) {
   // such as mirrors/team/project.git is a local directory to git, however many
   // segments it has, so it is never given a made-up host.
   const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
+  // A file:// URL is a local path to git, never a hosted repository.
+  if (/^file:\/\//i.test(value)) return null;
   // scp-style needs no user name (host:path); a URL scheme is not scp-style.
   // git+ssh and ssh+git are the same SSH transport as ssh://.
   const ssh = /^(ssh:\/\/|git\+ssh:\/\/|ssh\+git:\/\/|(?:[^@/]+@)?[^:/]+:(?!\/\/))/i.test(value);
@@ -699,6 +701,10 @@ function remoteRepo(remote = 'origin', cwd) {
   const localDestination = (url) => {
     if (!url) return null;
     let text = url.startsWith('file://') ? url.slice('file://'.length) : url;
+    // file://localhost/path is the local path /path, as git reads it.
+    if (url.startsWith('file://') && (text === 'localhost' || text.startsWith('localhost/'))) {
+      text = text.slice('localhost'.length);
+    }
     // A file URL may be percent-encoded: the same mirror can be spelled both
     // ways. A plain path is taken as written.
     if (url.startsWith('file://')) {

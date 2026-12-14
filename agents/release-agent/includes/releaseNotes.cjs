@@ -99,6 +99,20 @@ function isEscaped(text, index) {
 }
 
 /**
+ * Index of the next backtick that can open a code span, or -1.
+ * An escaped backtick is literal punctuation, not an opener; a closing run is
+ * searched separately, because backslashes are literal inside a span.
+ * @param {string} text
+ * @param {number} from
+ * @returns {number}
+ */
+function nextSpanOpener(text, from) {
+  let tick = text.indexOf('`', from);
+  while (tick !== -1 && isEscaped(text, tick)) tick = text.indexOf('`', tick + 1);
+  return tick;
+}
+
+/**
  * Index of the next backtick run of exactly `length`, or -1.
  * CommonMark closes a code span only with a run of the opening length; the
  * prefix of a longer run does not close it.
@@ -159,7 +173,7 @@ function nextCommentState(line, state = { open: false, block: false }) {
       continue;
     }
     if (nextComment === -1) return { open: false, block: false };
-    const tick = line.indexOf('`', cursor);
+    const tick = nextSpanOpener(line, cursor);
     if (tick !== -1 && tick < nextComment) {
       let runLength = 0;
       while (line[tick + runLength] === '`') runLength++;
@@ -219,7 +233,7 @@ function stripHtmlComments(text) {
     let cursor = 0;
     // Cache both openers; only re-search once the cursor passes them.
     let nextComment = line.indexOf('<!--');
-    let nextTick = line.indexOf('`');
+    let nextTick = nextSpanOpener(line, 0);
     while (cursor < line.length) {
       if (inComment) {
         const end = line.indexOf('-->', cursor);
@@ -236,7 +250,7 @@ function stripHtmlComments(text) {
           nextComment = line.indexOf('<!--', cursor);
         }
         if (nextTick !== -1 && nextTick < cursor) {
-          nextTick = line.indexOf('`', cursor);
+          nextTick = nextSpanOpener(line, cursor);
         }
       } else if (fenced) {
         // Inside a fence everything is literal, including comment markers.
@@ -244,7 +258,7 @@ function stripHtmlComments(text) {
         cursor = line.length;
       } else {
         if (nextTick !== -1 && nextTick < cursor) {
-          nextTick = line.indexOf('`', cursor);
+          nextTick = nextSpanOpener(line, cursor);
         }
         if (nextTick !== -1 && (nextComment === -1 || nextTick < nextComment)) {
           let runLength = 0;
@@ -258,7 +272,7 @@ function stripHtmlComments(text) {
             if (nextComment !== -1 && nextComment < cursor) {
               nextComment = line.indexOf('<!--', cursor);
             }
-            nextTick = line.indexOf('`', cursor);
+            nextTick = nextSpanOpener(line, cursor);
             continue;
           }
           // An unmatched run is literal text: keep it, then keep scanning so
@@ -266,7 +280,7 @@ function stripHtmlComments(text) {
           const end = nextTick + runLength;
           visible += line.slice(cursor, end);
           cursor = end;
-          nextTick = line.indexOf('`', cursor);
+          nextTick = nextSpanOpener(line, cursor);
           continue;
         }
         if (nextComment === -1) {
@@ -278,7 +292,7 @@ function stripHtmlComments(text) {
           cursor = nextComment + 4;
           nextComment = line.indexOf('<!--', cursor);
           if (nextTick !== -1 && nextTick < cursor) {
-            nextTick = line.indexOf('`', cursor);
+            nextTick = nextSpanOpener(line, cursor);
           }
         } else {
           visible += line.slice(cursor, nextComment);
@@ -291,7 +305,7 @@ function stripHtmlComments(text) {
           cursor = nextComment + 4;
           nextComment = line.indexOf('<!--', cursor);
           if (nextTick !== -1 && nextTick < cursor) {
-            nextTick = line.indexOf('`', cursor);
+            nextTick = nextSpanOpener(line, cursor);
           }
         }
       }
@@ -564,15 +578,26 @@ function scanBlocks(text) {
       htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
       continue;
     }
-    const htmlOpen = !inComment && line.match(/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i);
+    // A type-1 opener can start a list item's content (`- <pre>`): judge the
+    // opener on the content, as the fence check does, and register the item so
+    // the block ends when the item does.
+    const outer = listIndents.length ? listIndents[listIndents.length - 1] : 0;
+    const markerLine = !inComment && !blank ? dedentColumns(line, outer) : '';
+    const itemMarker = /^(?:[-*+]|\d{1,9}[.)])[ \t]+</.test(markerLine)
+      ? listMarker(markerLine, outer, true, false)
+      : null;
+    const htmlSource = itemMarker ? markerLine.slice(itemMarker.index) : line;
+    const htmlOpen =
+      !inComment && htmlSource.match(/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i);
     if (htmlOpen) {
       paragraph = false;
       while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
         listIndents.pop();
       }
+      if (itemMarker) listIndents.push(itemMarker.column);
 
       const tag = htmlOpen[1].toLowerCase();
-      const closes = new RegExp(`</${tag}>`, 'i').test(line);
+      const closes = new RegExp(`</${tag}>`, 'i').test(htmlSource);
       scanned.push({
         line,
         fenced: false,
@@ -585,9 +610,11 @@ function scanBlocks(text) {
       });
       if (!closes) {
         htmlBlock = tag;
-        // The deepest open item this line belongs to (its own marker, if any,
-        // is not pushed yet, so this is the enclosing one).
-        htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
+        // The deepest open item this line belongs to. Its own marker, if any,
+        // is the innermost container: the block is a leaf of that item.
+        htmlContainer = itemMarker
+          ? itemMarker.column
+          : listIndents.filter((seen) => seen <= leading).pop() || 0;
       }
       continue;
     }
@@ -1150,7 +1177,7 @@ function maskCodeSpans(text) {
   let masked = '';
   let cursor = 0;
   while (cursor < text.length) {
-    const tick = text.indexOf('`', cursor);
+    const tick = nextSpanOpener(text, cursor);
     if (tick === -1) {
       masked += text.slice(cursor);
       break;
@@ -1340,7 +1367,7 @@ function absolutiseLinks(markdown, options = {}) {
     let out = '';
     let cursor = 0;
     while (cursor < line.length) {
-      const tick = line.indexOf('`', cursor);
+      const tick = nextSpanOpener(line, cursor);
       const open = line.indexOf('[', cursor);
       if (open !== -1 && (tick === -1 || open < tick)) {
         if (isEscaped(line, open)) {

@@ -85,229 +85,6 @@ const STUB_ENV = [
 ];
 const originalStubEnv = {};
 
-before(() => {
-  // Isolate the stub from environment variables inherited from the parent process.
-  for (const key of STUB_ENV) {
-    originalStubEnv[key] = process.env[key];
-    delete process.env[key];
-  }
-  // Clear the WHOLE GIT_* namespace first: an inherited variable (GIT_DIR,
-  // GIT_CONFIG_COUNT, GIT_TEMPLATE_DIR, ...) redirects the fixture's git despite
-  // its cwd. Then pin global/system config to nothing.
-  for (const key of Object.keys(process.env)) {
-    if (key.startsWith('GIT_')) {
-      savedCommandConfig[key] = process.env[key];
-      delete process.env[key];
-    }
-  }
-  process.env.GIT_CONFIG_GLOBAL = os.devNull;
-  process.env.GIT_CONFIG_NOSYSTEM = '1';
-  // System attributes are not Git config: a build machine could force an
-  // encoding on VERSION and make `git add` fail before Phase 2 runs.
-  process.env.GIT_ATTR_NOSYSTEM = '1';
-  // A relative TMPDIR would make every fixture path relative to the test
-  // process, not to the git children that run in the fixture.
-  tmp = fs.mkdtempSync(path.join(path.resolve(os.tmpdir()), 'release-phase2-'));
-  // The default ignore file lives under XDG_CONFIG_HOME/git/ignore: point it
-  // at an empty directory so a user's ignore patterns cannot hide VERSION.
-  savedXdg = process.env.XDG_CONFIG_HOME;
-  process.env.XDG_CONFIG_HOME = path.join(tmp, 'xdg-empty');
-  fs.mkdirSync(process.env.XDG_CONFIG_HOME);
-  fs.mkdirSync(path.join(tmp, 'bin'));
-  ghLog = path.join(tmp, 'gh.log');
-  process.env.GH_LOG = ghLog;
-  fs.writeFileSync(
-    path.join(tmp, 'bin', 'gh'),
-    `#!/bin/sh
-log() { echo "$*" >> "$GH_LOG"; }
-merge_sha() { if [ -n "$GH_PRODUCTION_MERGE" ]; then echo "$GH_PRODUCTION_MERGE"; else git --git-dir="$BARE" rev-parse "$GH_PRODUCTION" 2>/dev/null || echo abc; fi; }
-case "$1 $2" in
-  "pr view")
-    log "$*"
-    if [ "$3" = "10" ] && [ -n "$GH_PR_10_JSON" ]; then printf '%s\\n' "$GH_PR_10_JSON"; elif [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else
-      if [ "$3" = "10" ]; then target=\${GH_PHASE1_MERGE:-$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")}; else target=$(merge_sha); fi
-      json=$(printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$target/")
-      if [ "$3" != "10" ]; then
-        json=$(printf '%s' "$json" | sed 's/"baseRefName":"develop"/"baseRefName":"'"$GH_PRODUCTION"'"/; s|"headRefName":"release/1.1.0"|"headRefName":"develop"|')
-      fi
-      if [ "$3" != "10" ]; then
-        if [ -n "$GH_PRODUCTION_PR_STATE" ]; then
-          # An explicit fixture state; MERGED keeps the seeded merge commit.
-          if [ "$GH_PRODUCTION_PR_STATE" != "MERGED" ]; then
-            json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"'"$GH_PRODUCTION_PR_STATE"'"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
-          fi
-        elif [ -f "$GH_LOG.merge-sha" ] && [ "$(cut -d' ' -f1 "$GH_LOG.merge-sha")" = "$3" ]; then
-          # Only a landed merge reports MERGED, at the commit it created, for
-          # the PR that was merged.
-          sha=$(cut -d' ' -f2 "$GH_LOG.merge-sha")
-          json=$(printf '%s' "$json" | sed 's/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":{"oid":"'"$sha"'"}/')
-        else
-          # Not merged yet: an OPEN PR the agent may merge.
-          json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
-        fi
-      fi
-      if [ "$3" != "10" ] && [ -n "$GH_PRODUCTION_PR_DRAFT" ]; then
-        json=$(printf '%s' "$json" | sed 's/"url":/"isDraft":true,"url":/')
-      fi
-      if [ -n "$GH_REPO" ]; then
-        # The CLI resolves GH_REPO: the stub's PRs are in that repository.
-        slug=$(printf '%s' "$GH_REPO" | awk -F/ '{print (NF==3 ? $2"/"$3 : $1"/"$2)}')
-        json=$(printf '%s' "$json" | sed 's|"nameWithOwner":"x/y"|"nameWithOwner":"'"$slug"'"|')
-      fi
-      if [ "$3" != "10" ] && [ -n "$3" ]; then
-        json=$(printf '%s' "$json" | sed 's/"number":10/"number":'"$3"'/')
-      fi
-      if [ -n "$GH_MERGE_UNMERGED" ] && [ -f "$GH_LOG.merged" ]; then
-        json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
-      fi
-      printf '%s\\n' "$json"
-    fi ;;
-  "pr list")
-    log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
-  "api repos/x/y/pulls/"*"/commits"* | "api repos/{owner}/{repo}/pulls/"*"/commits"*)
-    if [ -n "$GH_PR_COMMITS_JSON" ]; then printf '%s\n' "$GH_PR_COMMITS_JSON"; else
-      # The PR's own commit record, not the live tip: develop may have advanced.
-      printf '[{"sha":"%s","commit":{"message":"release","author":{"email":"r@example.com","date":"2026-01-01T00:00:00Z"}}}]\n' "$(git --git-dir="$BARE" rev-parse "\${GH_PHASE1_MERGE:-$GH_INTEGRATION}")"
-    fi ;;
-  "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
-    log "$*"
-    case "$*" in
-      *state=open*) printf '%s\n' "\${GH_PULLS_OPEN:-[]}" ;;
-      *state=closed*) printf '%s\n' "\${GH_PULLS_MERGED:-[]}" ;;
-      *) printf '%s\n' "\${GH_PULLS_CREATED:-[]}" ;;
-    esac ;;
-  "api repos/x/y/rules/branches/"* | "api repos/{owner}/{repo}/rules/branches/"*)
-    printf '%s\n' "\${GH_MERGE_QUEUE_RULES:-[]}" ;;
-  "release list")
-    log "$*"
-    fields=$(echo "$*" | sed 's/.*--json //; s/ .*//')
-    case ",$fields," in
-      *,url,*) echo "unknown JSON field: url" >&2; exit 1 ;;
-    esac
-    echo '[]' ;;
-  "pr create")
-    log "$*"; echo "\${GH_PR_CREATE_URL:-https://github.com/x/y/pull/11}" ;;
-  "pr merge")
-    log "$*"
-    if [ -n "$GH_MERGE_FAIL" ]; then echo "boom from gh merge" >&2; exit 1; fi
-    if [ "$5" = "--match-head-commit" ] && [ "$6" != "$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")" ]; then
-      echo "match-head-commit mismatch: $6" >&2; exit 1
-    fi
-    if [ -n "$GH_MERGE_UNMERGED" ]; then
-      # A queued merge returns success before the merge lands.
-      touch "$GH_LOG.merged"; echo queued; exit 0
-    fi
-    base=$(git --git-dir="$BARE" rev-parse "$GH_PRODUCTION")
-    head=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")
-    tree=$(git --git-dir="$BARE" rev-parse "$head^{tree}")
-    if [ "$base" = "$head" ]; then
-      # Identical heads: git records a no-op merge with one parent.
-      sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -m "Merge pull request #11") || exit 1
-    else
-      sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11") || exit 1
-    fi
-    git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha" || exit 1
-    echo "$3 $sha" > "$GH_LOG.merge-sha"
-    case "$*" in *--delete-branch*) git --git-dir="$BARE" update-ref -d "refs/heads/$GH_INTEGRATION" ;; esac
-    echo merged ;;
-  "release view")
-    log "$*"
-    case "$3" in
-      ""|--json)
-        # No tag: the Latest release query. Reject fields the real CLI lacks.
-        case ",$4," in *,isLatest,*) echo "unknown JSON field: isLatest" >&2; exit 1 ;; esac
-        if [ -n "$GH_LATEST_RELEASE" ]; then
-          echo '{"tagName":"'"$GH_LATEST_RELEASE"'","isLatest":true}'
-        elif [ -n "$GH_RELEASE_EXISTS" ]; then
-          echo '{"tagName":"v1.1.0","isLatest":true}'
-        else echo "release not found" >&2; exit 1; fi ;;
-      *)
-        if [ -n "$GH_RELEASE_EXISTS" ]; then
-          reads=$(cat "$GH_LOG.release-reads" 2>/dev/null || echo 0)
-          reads=$((reads + 1))
-          echo "$reads" > "$GH_LOG.release-reads"
-          # The flag is seeded and only changed by an edit that names it, so a
-          # verification read can tell the correct edit from a missing flag.
-          pre=$(cat "$GH_LOG.prerelease" 2>/dev/null || echo "\${GH_RELEASE_PRERELEASE:-false}")
-          if [ -n "$GH_RELEASE_DRAFT" ] && [ ! -f "$GH_LOG.published" ] && { [ -z "$GH_RELEASE_DRAFT_READS" ] || [ "$reads" -le "$GH_RELEASE_DRAFT_READS" ]; }; then
-            echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true,"isPrerelease":'"$pre"'}'
-          else
-            echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":false,"isPrerelease":'"$pre"'}'
-          fi
-        else echo "release not found" >&2; exit 1; fi ;;
-    esac ;;
-  "release edit")
-    log "$*"
-    case "$*" in
-      *--prerelease=false*) echo false > "$GH_LOG.prerelease" ;;
-      *--prerelease*) echo true > "$GH_LOG.prerelease" ;;
-    esac
-    if [ "$5" = "--notes-file" ]; then cp "$6" "$GH_LOG.notes"; fi
-    touch "$GH_LOG.published"; echo "https://github.com/x/y/releases/tag/v1.1.0" ;;
-  "release create")
-    log "release create $*"
-    if [ "$6" = "--notes-file" ]; then printf '%s' "$7" > "$GH_LOG.notespath"; cp "$7" "$GH_LOG.notes"; fi
-    echo "https://github.com/x/y/releases/tag/$3" ;;
-  "repo view")
-    case "$*" in *nameWithOwner*) if [ -n "$GH_REPO" ]; then printf '%s' "$GH_REPO" | awk -F/ '{print (NF==3 ? $2"/"$3 : $1"/"$2)}'; else echo "x/y"; fi ;; *url*) echo "\${GH_REPO_URL:-https://github.com/x/y}" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
-  "api repos/x/y" | "api repos/{owner}/{repo}")
-    if [ "\${GH_ALLOW_MERGE_COMMIT:-true}" = omit ]; then
-      echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"'}'
-    else
-      echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"',"allow_merge_commit":'"\${GH_ALLOW_MERGE_COMMIT:-true}"'}'
-    fi ;;
-  "api repos/"*"/branches/"*)
-    case "$2" in
-      */protection) if [ -n "$GH_PROTECTION_ERROR" ]; then echo "gh: $GH_PROTECTION_ERROR at $*" >&2; exit 1; elif [ -n "$GH_PROTECTION_OMIT_ALLOW_DELETIONS" ]; then echo '{}' ; else echo '{"allow_deletions":{"enabled":'"\${GH_PROTECTION_ALLOW_DELETIONS:-false}"'}}' ; fi ;;
-      *) if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
-    esac ;;
-  "api repos/x/y/releases" | "api repos/{owner}/{repo}/releases")
-    printf '%s\n' "\${GH_RELEASES_JSON:-[]}" ;;
-  "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
-    case "$*" in
-      *check-runs*) log "$*"; if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
-      *status*) if [ -n "$GH_STATUS_JSON" ]; then printf '%s\\n' "$GH_STATUS_JSON"; else echo '{"statuses":[]}'; fi ;;
-    esac ;;
-esac
-`,
-    { mode: 0o755 }
-  );
-  process.env.PATH = `${path.join(tmp, 'bin')}${path.delimiter}${originalPath}`;
-  // The stub is first on PATH, so an executable stub always wins over a real
-  // gh. If it cannot run (a noexec TMPDIR), gh lookup could fall through to
-  // that real CLI: fail explicitly instead of testing something else.
-  try {
-    cp.execFileSync(path.join(tmp, 'bin', 'gh'), ['--version'], { stdio: 'ignore' });
-  } catch (error) {
-    throw new Error(
-      `The gh stub in ${tmp} cannot run (is TMPDIR mounted noexec?): ${error.message}; ` +
-        'the release tests need an executable temporary directory.',
-      { cause: error }
-    );
-  }
-});
-
-after(() => {
-  process.env.PATH = originalPath;
-  delete process.env.GH_LOG;
-  for (const key of STUB_ENV) {
-    if (originalStubEnv[key] === undefined) delete process.env[key];
-    else process.env[key] = originalStubEnv[key];
-  }
-  if (originalGitConfig.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
-  else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
-  if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
-  else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
-  if (originalGitConfig.attrs === undefined) delete process.env.GIT_ATTR_NOSYSTEM;
-  else process.env.GIT_ATTR_NOSYSTEM = originalGitConfig.attrs;
-  if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
-  else process.env.XDG_CONFIG_HOME = savedXdg;
-  for (const [key, value] of Object.entries(savedCommandConfig)) {
-    process.env[key] = value;
-  }
-  fs.rmSync(tmp, { recursive: true, force: true });
-});
-
 /** Run fn with temporary environment variables, restoring them afterwards. */
 async function withEnv(vars, fn) {
   const saved = {};
@@ -401,6 +178,228 @@ function makeReleaseRepo(name, options = {}) {
 }
 
 describe('releasePhase2', () => {
+  before(() => {
+    // Isolate the stub from environment variables inherited from the parent process.
+    for (const key of STUB_ENV) {
+      originalStubEnv[key] = process.env[key];
+      delete process.env[key];
+    }
+    // Clear the WHOLE GIT_* namespace first: an inherited variable (GIT_DIR,
+    // GIT_CONFIG_COUNT, GIT_TEMPLATE_DIR, ...) redirects the fixture's git despite
+    // its cwd. Then pin global/system config to nothing.
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith('GIT_')) {
+        savedCommandConfig[key] = process.env[key];
+        delete process.env[key];
+      }
+    }
+    process.env.GIT_CONFIG_GLOBAL = os.devNull;
+    process.env.GIT_CONFIG_NOSYSTEM = '1';
+    // System attributes are not Git config: a build machine could force an
+    // encoding on VERSION and make `git add` fail before Phase 2 runs.
+    process.env.GIT_ATTR_NOSYSTEM = '1';
+    // A relative TMPDIR would make every fixture path relative to the test
+    // process, not to the git children that run in the fixture.
+    tmp = fs.mkdtempSync(path.join(path.resolve(os.tmpdir()), 'release-phase2-'));
+    // The default ignore file lives under XDG_CONFIG_HOME/git/ignore: point it
+    // at an empty directory so a user's ignore patterns cannot hide VERSION.
+    savedXdg = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = path.join(tmp, 'xdg-empty');
+    fs.mkdirSync(process.env.XDG_CONFIG_HOME);
+    fs.mkdirSync(path.join(tmp, 'bin'));
+    ghLog = path.join(tmp, 'gh.log');
+    process.env.GH_LOG = ghLog;
+    fs.writeFileSync(
+      path.join(tmp, 'bin', 'gh'),
+      `#!/bin/sh
+  log() { echo "$*" >> "$GH_LOG"; }
+  merge_sha() { if [ -n "$GH_PRODUCTION_MERGE" ]; then echo "$GH_PRODUCTION_MERGE"; else git --git-dir="$BARE" rev-parse "$GH_PRODUCTION" 2>/dev/null || echo abc; fi; }
+  case "$1 $2" in
+    "pr view")
+      log "$*"
+      if [ "$3" = "10" ] && [ -n "$GH_PR_10_JSON" ]; then printf '%s\\n' "$GH_PR_10_JSON"; elif [ -n "$GH_PR_JSON" ]; then printf '%s\\n' "$GH_PR_JSON"; else
+        if [ "$3" = "10" ]; then target=\${GH_PHASE1_MERGE:-$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")}; else target=$(merge_sha); fi
+        json=$(printf '%s\\n' '${JSON.stringify(MERGED_PR)}' | sed "s/__MERGE__/$target/")
+        if [ "$3" != "10" ]; then
+          json=$(printf '%s' "$json" | sed 's/"baseRefName":"develop"/"baseRefName":"'"$GH_PRODUCTION"'"/; s|"headRefName":"release/1.1.0"|"headRefName":"develop"|')
+        fi
+        if [ "$3" != "10" ]; then
+          if [ -n "$GH_PRODUCTION_PR_STATE" ]; then
+            # An explicit fixture state; MERGED keeps the seeded merge commit.
+            if [ "$GH_PRODUCTION_PR_STATE" != "MERGED" ]; then
+              json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"'"$GH_PRODUCTION_PR_STATE"'"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+            fi
+          elif [ -f "$GH_LOG.merge-sha" ] && [ "$(cut -d' ' -f1 "$GH_LOG.merge-sha")" = "$3" ]; then
+            # Only a landed merge reports MERGED, at the commit it created, for
+            # the PR that was merged.
+            sha=$(cut -d' ' -f2 "$GH_LOG.merge-sha")
+            json=$(printf '%s' "$json" | sed 's/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":{"oid":"'"$sha"'"}/')
+          else
+            # Not merged yet: an OPEN PR the agent may merge.
+            json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+          fi
+        fi
+        if [ "$3" != "10" ] && [ -n "$GH_PRODUCTION_PR_DRAFT" ]; then
+          json=$(printf '%s' "$json" | sed 's/"url":/"isDraft":true,"url":/')
+        fi
+        if [ -n "$GH_REPO" ]; then
+          # The CLI resolves GH_REPO: the stub's PRs are in that repository.
+          slug=$(printf '%s' "$GH_REPO" | awk -F/ '{print (NF==3 ? $2"/"$3 : $1"/"$2)}')
+          json=$(printf '%s' "$json" | sed 's|"nameWithOwner":"x/y"|"nameWithOwner":"'"$slug"'"|')
+        fi
+        if [ "$3" != "10" ] && [ -n "$3" ]; then
+          json=$(printf '%s' "$json" | sed 's/"number":10/"number":'"$3"'/')
+        fi
+        if [ -n "$GH_MERGE_UNMERGED" ] && [ -f "$GH_LOG.merged" ]; then
+          json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"OPEN"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
+        fi
+        printf '%s\\n' "$json"
+      fi ;;
+    "pr list")
+      log "$*"; printf '%s\\n' "\${GH_PR_LIST:-[]}" ;;
+    "api repos/x/y/pulls/"*"/commits"* | "api repos/{owner}/{repo}/pulls/"*"/commits"*)
+      if [ -n "$GH_PR_COMMITS_JSON" ]; then printf '%s\n' "$GH_PR_COMMITS_JSON"; else
+        # The PR's own commit record, not the live tip: develop may have advanced.
+        printf '[{"sha":"%s","commit":{"message":"release","author":{"email":"r@example.com","date":"2026-01-01T00:00:00Z"}}}]\n' "$(git --git-dir="$BARE" rev-parse "\${GH_PHASE1_MERGE:-$GH_INTEGRATION}")"
+      fi ;;
+    "api repos/x/y/pulls"* | "api repos/{owner}/{repo}/pulls"*)
+      log "$*"
+      case "$*" in
+        *state=open*) printf '%s\n' "\${GH_PULLS_OPEN:-[]}" ;;
+        *state=closed*) printf '%s\n' "\${GH_PULLS_MERGED:-[]}" ;;
+        *) printf '%s\n' "\${GH_PULLS_CREATED:-[]}" ;;
+      esac ;;
+    "api repos/x/y/rules/branches/"* | "api repos/{owner}/{repo}/rules/branches/"*)
+      printf '%s\n' "\${GH_MERGE_QUEUE_RULES:-[]}" ;;
+    "release list")
+      log "$*"
+      fields=$(echo "$*" | sed 's/.*--json //; s/ .*//')
+      case ",$fields," in
+        *,url,*) echo "unknown JSON field: url" >&2; exit 1 ;;
+      esac
+      echo '[]' ;;
+    "pr create")
+      log "$*"; echo "\${GH_PR_CREATE_URL:-https://github.com/x/y/pull/11}" ;;
+    "pr merge")
+      log "$*"
+      if [ -n "$GH_MERGE_FAIL" ]; then echo "boom from gh merge" >&2; exit 1; fi
+      if [ "$5" = "--match-head-commit" ] && [ "$6" != "$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")" ]; then
+        echo "match-head-commit mismatch: $6" >&2; exit 1
+      fi
+      if [ -n "$GH_MERGE_UNMERGED" ]; then
+        # A queued merge returns success before the merge lands.
+        touch "$GH_LOG.merged"; echo queued; exit 0
+      fi
+      base=$(git --git-dir="$BARE" rev-parse "$GH_PRODUCTION")
+      head=$(git --git-dir="$BARE" rev-parse "$GH_INTEGRATION")
+      tree=$(git --git-dir="$BARE" rev-parse "$head^{tree}")
+      if [ "$base" = "$head" ]; then
+        # Identical heads: git records a no-op merge with one parent.
+        sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -m "Merge pull request #11") || exit 1
+      else
+        sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11") || exit 1
+      fi
+      git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha" || exit 1
+      echo "$3 $sha" > "$GH_LOG.merge-sha"
+      case "$*" in *--delete-branch*) git --git-dir="$BARE" update-ref -d "refs/heads/$GH_INTEGRATION" ;; esac
+      echo merged ;;
+    "release view")
+      log "$*"
+      case "$3" in
+        ""|--json)
+          # No tag: the Latest release query. Reject fields the real CLI lacks.
+          case ",$4," in *,isLatest,*) echo "unknown JSON field: isLatest" >&2; exit 1 ;; esac
+          if [ -n "$GH_LATEST_RELEASE" ]; then
+            echo '{"tagName":"'"$GH_LATEST_RELEASE"'","isLatest":true}'
+          elif [ -n "$GH_RELEASE_EXISTS" ]; then
+            echo '{"tagName":"v1.1.0","isLatest":true}'
+          else echo "release not found" >&2; exit 1; fi ;;
+        *)
+          if [ -n "$GH_RELEASE_EXISTS" ]; then
+            reads=$(cat "$GH_LOG.release-reads" 2>/dev/null || echo 0)
+            reads=$((reads + 1))
+            echo "$reads" > "$GH_LOG.release-reads"
+            # The flag is seeded and only changed by an edit that names it, so a
+            # verification read can tell the correct edit from a missing flag.
+            pre=$(cat "$GH_LOG.prerelease" 2>/dev/null || echo "\${GH_RELEASE_PRERELEASE:-false}")
+            if [ -n "$GH_RELEASE_DRAFT" ] && [ ! -f "$GH_LOG.published" ] && { [ -z "$GH_RELEASE_DRAFT_READS" ] || [ "$reads" -le "$GH_RELEASE_DRAFT_READS" ]; }; then
+              echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":true,"isPrerelease":'"$pre"'}'
+            else
+              echo '{"tagName":"v1.1.0","name":"v1.1.0","url":"https://github.com/x/y/releases/tag/v1.1.0","isDraft":false,"isPrerelease":'"$pre"'}'
+            fi
+          else echo "release not found" >&2; exit 1; fi ;;
+      esac ;;
+    "release edit")
+      log "$*"
+      case "$*" in
+        *--prerelease=false*) echo false > "$GH_LOG.prerelease" ;;
+        *--prerelease*) echo true > "$GH_LOG.prerelease" ;;
+      esac
+      if [ "$5" = "--notes-file" ]; then cp "$6" "$GH_LOG.notes"; fi
+      touch "$GH_LOG.published"; echo "https://github.com/x/y/releases/tag/v1.1.0" ;;
+    "release create")
+      log "release create $*"
+      if [ "$6" = "--notes-file" ]; then printf '%s' "$7" > "$GH_LOG.notespath"; cp "$7" "$GH_LOG.notes"; fi
+      echo "https://github.com/x/y/releases/tag/$3" ;;
+    "repo view")
+      case "$*" in *nameWithOwner*) if [ -n "$GH_REPO" ]; then printf '%s' "$GH_REPO" | awk -F/ '{print (NF==3 ? $2"/"$3 : $1"/"$2)}'; else echo "x/y"; fi ;; *url*) echo "\${GH_REPO_URL:-https://github.com/x/y}" ;; *) echo "\${GH_DEFAULT_BRANCH:-main}" ;; esac ;;
+    "api repos/x/y" | "api repos/{owner}/{repo}")
+      if [ "\${GH_ALLOW_MERGE_COMMIT:-true}" = omit ]; then
+        echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"'}'
+      else
+        echo '{"delete_branch_on_merge":'"\${GH_DELETE_BRANCH_ON_MERGE:-false}"',"allow_merge_commit":'"\${GH_ALLOW_MERGE_COMMIT:-true}"'}'
+      fi ;;
+    "api repos/"*"/branches/"*)
+      case "$2" in
+        */protection) if [ -n "$GH_PROTECTION_ERROR" ]; then echo "gh: $GH_PROTECTION_ERROR at $*" >&2; exit 1; elif [ -n "$GH_PROTECTION_OMIT_ALLOW_DELETIONS" ]; then echo '{}' ; else echo '{"allow_deletions":{"enabled":'"\${GH_PROTECTION_ALLOW_DELETIONS:-false}"'}}' ; fi ;;
+        *) if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
+      esac ;;
+    "api repos/x/y/releases" | "api repos/{owner}/{repo}/releases")
+      printf '%s\n' "\${GH_RELEASES_JSON:-[]}" ;;
+    "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
+      case "$*" in
+        *check-runs*) log "$*"; if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
+        *status*) if [ -n "$GH_STATUS_JSON" ]; then printf '%s\\n' "$GH_STATUS_JSON"; else echo '{"statuses":[]}'; fi ;;
+      esac ;;
+  esac
+  `,
+      { mode: 0o755 }
+    );
+    process.env.PATH = `${path.join(tmp, 'bin')}${path.delimiter}${originalPath}`;
+    // The stub is first on PATH, so an executable stub always wins over a real
+    // gh. If it cannot run (a noexec TMPDIR), gh lookup could fall through to
+    // that real CLI: fail explicitly instead of testing something else.
+    try {
+      cp.execFileSync(path.join(tmp, 'bin', 'gh'), ['--version'], { stdio: 'ignore' });
+    } catch (error) {
+      throw new Error(
+        `The gh stub in ${tmp} cannot run (is TMPDIR mounted noexec?): ${error.message}; ` +
+          'the release tests need an executable temporary directory.',
+        { cause: error }
+      );
+    }
+  });
+
+  after(() => {
+    process.env.PATH = originalPath;
+    delete process.env.GH_LOG;
+    for (const key of STUB_ENV) {
+      if (originalStubEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = originalStubEnv[key];
+    }
+    if (originalGitConfig.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
+    if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+    else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
+    if (originalGitConfig.attrs === undefined) delete process.env.GIT_ATTR_NOSYSTEM;
+    else process.env.GIT_ATTR_NOSYSTEM = originalGitConfig.attrs;
+    if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = savedXdg;
+    for (const [key, value] of Object.entries(savedCommandConfig)) {
+      process.env[key] = value;
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
   it('merges with a merge commit, keeps develop, tags production and publishes a release', async () => {
     resetGhLog();
     const { root, bare } = makeReleaseRepo('happy');

@@ -269,6 +269,9 @@ describe('remoteParts', () => {
     // git reads mirrors/team/project.git as a local directory: no host exists.
     assert.equal(parse('mirrors/team/project.git'), null);
     assert.equal(parse('/srv/mirrors/team/project.git'), null);
+    // A file:// URL is a local path to git, never a hosted repository.
+    assert.equal(parse('file:///srv/mirrors/team/project.git'), null);
+    assert.equal(parse('file://localhost/srv/mirrors/team/project.git'), null);
   });
 
   it('does not echo a push URL in an identity error', () => {
@@ -360,6 +363,34 @@ describe('remoteParts', () => {
       // Refs are read from the fetch URL while the tag is pushed to the other:
       // the release would be validated in one mirror and published to another.
       assert.throws(() => gh.remoteRepo('origin', dir), /different local destinations/);
+    } finally {
+      fs.rmSync(mirrors, { recursive: true, force: true });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+        { env: process.env }
+      );
+      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+        env: process.env,
+      });
+    }
+  });
+
+  it('treats a file:// push destination as the local path git reads', () => {
+    const mirrors = fs.mkdtempSync(path.join(tmpRoot, 'mirror-paths-'));
+    try {
+      const shared = path.join(mirrors, 'shared.git');
+      fs.mkdirSync(shared);
+      execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', shared], {
+        env: process.env,
+      });
+      // git reads file://localhost/path as the local path /path: one mirror.
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', `file://localhost${shared}`],
+        { env: process.env }
+      );
+      assert.equal(gh.remoteRepo('origin', dir), null);
     } finally {
       fs.rmSync(mirrors, { recursive: true, force: true });
       execFileSync(
