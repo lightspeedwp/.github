@@ -2,8 +2,9 @@
 title: 'Changelog'
 description: 'All notable changes to this project, formatted per Keep a Changelog 1.1.0 and Semantic Versioning'
 file_type: 'documentation'
+version: 'v1.1'
 created_date: '2025-09-20'
-last_updated: '2026-12-07'
+last_updated: '2026-12-10'
 consolidation_phase: 'Phase 1 (merged sections)'
 owners:
   - LightSpeed Team
@@ -28,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Release Agent Rulesets Unavailable** — Phase 2 now treats a repository without rulesets or branch protection (HTTP 403, plan limit) as having none, instead of failing the merge gate. ([#4195](https://github.com/lightspeedwp/.github/issues/4195))
+- **Release Agent Repository Binding** — Phase 2 now runs every GitHub call against the release remote's repository and refuses a conflicting repository override, replacing six separate host checks. (#4195)
 - **Node.js** — the runtime pins and cloud setup move from Node 24.20.0 to the latest stable Node 26.14.0 long-term support release; `.nvmrc`, `engines.node` and the setup scripts are aligned. (#4197)
 
 - **Release agent** — Pull request base follows the default branch, not develop. Themes/plugins need no separate version file, bumps preserve layout, and invalid versions name the file and format (non-version readme tags are ignored). (#4194)
@@ -42,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Release Agent Linear-History Preflight** — Phase 2 now stops before merging when the production branch requires linear history, and a dry run after the production merge creates no tag or release. (#4195)
+- **Release agent Phase 2** — `releasePhase2()` gates on the merged PR, green CI and a version match, merges integration into production with a merge commit, tags and publishes notes. ([#4195](https://github.com/lightspeedwp/.github/issues/4195))
 - **Theme Validator Script** — `wordpress-theme-validation` now checks a block theme from its files: theme.json, styles, patterns, templates, block markup and alt text, with an allow-list for recorded debt. (#4070)
 - **Pull Request Preflight** — `npm run pr:preflight` checks a pull request's template sections, changelog entry and spec audit before it is opened, using the CI rules. ([#4103](https://github.com/lightspeedwp/.github/issues/4103))
 - **Agent and Skill Standards Specification** — Plans the rewrite of the nine agent and skill standards documents around one verified file and folder structure. ([#3464](https://github.com/lightspeedwp/.github/issues/3464))

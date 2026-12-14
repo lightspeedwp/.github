@@ -137,11 +137,11 @@ function prContext({ branch, title, labels = [] }) {
   };
 }
 
-function routeBranch(branchName) {
+function routeBranch(branchName, env = {}) {
   const result = spawnSync(
     'node',
     [path.join(REPO_ROOT, 'scripts/pr-template-router.js'), branchName],
-    { encoding: 'utf8' }
+    { encoding: 'utf8', env: { ...process.env, ...env } }
   );
   expect(result.status).toBe(0);
   return JSON.parse(result.stdout).default_labels;
@@ -992,6 +992,21 @@ describe('label governance contracts (#3545)', () => {
       });
       expect(agentFirst.state.labels.filter((l) => l.startsWith('type:'))).toEqual([]);
       expect(routeBranch('docs/spec-x')).toContain('type:docs');
+      // The release agent's develop -> main promotion has no `type/` prefix.
+      expect(routeBranch('develop', { BASE_REF: 'main', HEAD_REPO: 'o/r', REPO: 'o/r' })).toContain(
+        'type:release'
+      );
+      // A fork PR from a branch named develop is not the promotion: no
+      // release routing (and no release-template changelog gate).
+      const fork = spawnSync(
+        'node',
+        [path.join(REPO_ROOT, 'scripts/pr-template-router.js'), 'develop'],
+        {
+          encoding: 'utf8',
+          env: { ...process.env, BASE_REF: 'main', HEAD_REPO: 'fork/r', REPO: 'o/r' },
+        }
+      );
+      expect(fork.status).not.toBe(0);
     });
 
     test('routing workflow applies type labels only, not scope areas', () => {

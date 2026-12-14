@@ -56,6 +56,11 @@ jobs:
         # must not be expanded inline into the shell command line.
         env:
           BRANCH_NAME: ${{ github.head_ref }}
+          # The router scopes the develop exception to a same-repository
+          # promotion into main: a fork's develop branch is not one.
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
         run: |
           set -x  # Enable debug output
 

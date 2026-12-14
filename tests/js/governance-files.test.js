@@ -278,7 +278,7 @@ describe('documentation governance regressions', () => {
 
   test('the agent index has valid metadata and repository-relative links', () => {
     const frontmatter = readFrontmatter('agents/agent.md');
-    expect(frontmatter.last_updated).toBe('2026-11-30');
+    expect(frontmatter.last_updated).toBe('2026-12-10');
     expect(frontmatter.owners).toContain('Ash Shaw');
     expect(frontmatter.language).toBe('en');
     const agentIndex = readRepoFile('agents/agent.md');

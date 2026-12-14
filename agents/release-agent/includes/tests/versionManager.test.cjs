@@ -109,6 +109,217 @@ describe('versionManager', () => {
       assert.match(raw, /Version: 1\.0\.1/);
       assert.match(raw, /'MYPLUGIN_VERSION', '1\.0\.1'/);
     });
+
+    it('reads a version whose trailing spaces run past the header window', () => {
+      const dir = path.join(testDir, 'plugin-window');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      const version = '1.2.3';
+      const head = '<?php\n/*\n * Plugin Name: Window\n * Description: ';
+      const tail = `\n * Version: ${version}`;
+      // The value ends just inside the 8 KB window; the terminating newline
+      // sits beyond what the windowed read can see, after 100 spaces.
+      const target = 8180;
+      const pad = 'x'.repeat(target - head.length - tail.length);
+      fs.writeFileSync(mainFile, head + pad + tail + ' '.repeat(100) + '\n');
+
+      assert.strictEqual(versionManager.readVersionFromPluginFile(mainFile), version);
+      // The bump must accept the same header the reader accepted.
+      assert.doesNotThrow(() => versionManager.writeVersionToPluginFile(mainFile, '1.2.4'));
+      assert.match(fs.readFileSync(mainFile, 'utf8'), /Version: 1\.2\.4/);
+    });
+
+    it('rejects a closing delimiter split by the header window', () => {
+      const dir = path.join(testDir, 'plugin-split');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      const head = '<?php\n/*\n * Plugin Name: Split\n * Description: ';
+      const tail = '\n * Version: 1.2.3';
+      // The value ends at 8180; `*/` starts at 8191: one byte is visible, one is not.
+      const target = 8180;
+      const pad = 'x'.repeat(target - head.length - tail.length);
+      fs.writeFileSync(mainFile, head + pad + tail + ' '.repeat(11) + '*/');
+      assert.throws(
+        () => versionManager.writeVersionToPluginFile(mainFile, '1.2.4'),
+        /would be split/
+      );
+    });
+
+    it('reads back a version whose closing delimiter is cut by the header read', () => {
+      const dir = path.join(testDir, 'plugin-read-cut');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      const head = '<?php\n/*\n * Plugin Name: Cut\n * Description: ';
+      const tail = '\n * Version: 1.2.9';
+      const target = 8180;
+      const pad = 'x'.repeat(target - head.length - tail.length);
+      // 42 spaces put `*/` at 8222-8223, inside the 8224-byte read.
+      fs.writeFileSync(mainFile, head + pad + tail + ' '.repeat(42) + '*/');
+      // The bump makes the value one byte longer: the read then stops after `*`,
+      // and the reader must look ahead instead of reporting a missing version.
+      versionManager.writeVersionToPluginFile(mainFile, '1.2.10');
+      assert.equal(versionManager.readVersionFromPluginFile(mainFile), '1.2.10');
+    });
+
+    it('accepts a closing delimiter wholly beyond the header window', () => {
+      const dir = path.join(testDir, 'plugin-beyond');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      const head = '<?php\n/*\n * Plugin Name: Beyond\n * Description: ';
+      const tail = '\n * Version: 1.2.3';
+      // `*/` starts at 8200: WordPress never sees any of it.
+      const target = 8180;
+      const pad = 'x'.repeat(target - head.length - tail.length);
+      fs.writeFileSync(mainFile, head + pad + tail + ' '.repeat(20) + '*/');
+      assert.doesNotThrow(() => versionManager.writeVersionToPluginFile(mainFile, '1.2.4'));
+      // A write that silently skipped the header would not throw either.
+      assert.equal(versionManager.readVersionFromPluginFile(mainFile), '1.2.4');
+    });
+
+    it('recognises the global define imported without an alias', () => {
+      const dir = path.join(testDir, 'plugin-imported-define');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // `use function \define;` imports the global define: the constant counts.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nuse function \\define;\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+    });
+    it('applies a function import only after its declaration', () => {
+      const dir = path.join(testDir, 'plugin-import-after-call');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // PHP compiles in order: the call before `use function Vendor\define;`
+      // is the global define, so the constant must still be bumped. Verified
+      // with php: the same order prints the global define's effect.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nnamespace Plugin;\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\nuse function Vendor\\define;\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+    });
+
+    it('does not apply an imported alias to a namespace-relative call', () => {
+      const dir = path.join(testDir, 'plugin-relative-alias');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // `namespace\record(...)` resolves to Plugin\record, not the `record`
+      // imported from define: only the unqualified call may be rewritten.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nnamespace Plugin {\n  function record($name, $value) {}\n}\nnamespace Plugin {\n  use function \\define as record;\n  namespace\\record( 'MY_PLUGIN_VERSION', '1.0.0' );\n  record( 'MY_PLUGIN_VERSION', '1.0.0' );\n}\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /namespace\\record\( 'MY_PLUGIN_VERSION', '1\.0\.0' \)/);
+      assert.match(raw, /\n {2}record\( 'MY_PLUGIN_VERSION', '1\.0\.1' \)/);
+    });
+    it('recognises namespace-relative define in the global namespace', () => {
+      const dir = path.join(testDir, 'plugin-relative-global');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // In the global namespace `namespace\define` is the built-in define.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nnamespace\\define( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+    });
+    it('resolves namespace-relative define without the import table', () => {
+      const dir = path.join(testDir, 'plugin-relative-imported');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // `use function Vendor\define;` rebinds the name define, but
+      // `namespace\define` in the global namespace is still the built-in.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nuse function Vendor\\define;\nnamespace\\define( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+    });
+    it('does not treat a grouped function import as the global define', () => {
+      const dir = path.join(testDir, 'plugin-grouped-define');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // `use Vendor\{function define};` imports Vendor\define, not the built-in.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nuse Vendor\\{function define};\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      // The imported function is not define(): its argument is not the plugin version.
+      assert.doesNotMatch(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+      assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.0'/);
+    });
   });
 
   describe('validateVersionConsistency()', () => {
