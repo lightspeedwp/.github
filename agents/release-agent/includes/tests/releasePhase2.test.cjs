@@ -3212,6 +3212,36 @@ describe('releasePhase2', () => {
     assert.equal(result.mergeCommit, null);
   });
 
+  it('dryRun after the production merge creates and pushes no tag and publishes no release', async () => {
+    resetGhLog();
+    const { root, bare } = makeReleaseRepo('dry-run-merged-no-tag');
+    // The production merge has landed (main merged develop) but nothing is tagged yet.
+    git(['fetch', '-q', 'origin'], root);
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', '--ff-only', 'origin/main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+
+    const result = await withEnv({ GH_PRODUCTION_PR_STATE: 'MERGED' }, async () =>
+      agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+        dryRun: true,
+      })
+    );
+    assert.equal(result.status, 'success', result.message);
+    assert.equal(result.tag.created, false);
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '', 'no local tag');
+    assert.equal(git(['--git-dir', bare, 'tag', '--list', 'v1.1.0'], root), '', 'no remote tag');
+    assert.doesNotMatch(ghCalls(), /release create/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
   it('refuses to merge when no check actually succeeded after readiness', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('premerge-skipped');
