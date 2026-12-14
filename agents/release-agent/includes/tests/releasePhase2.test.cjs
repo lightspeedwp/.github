@@ -79,6 +79,7 @@ const STUB_ENV = [
   'GH_PROTECTION_ALLOW_DELETIONS',
   'GH_PROTECTION_OMIT_ALLOW_DELETIONS',
   'GH_PROTECTION_ERROR',
+  'GH_PROTECTION_LINEAR',
   'GH_ALLOW_MERGE_COMMIT',
   'GH_PULLS_OPEN',
   'GH_PULLS_MERGED',
@@ -384,7 +385,7 @@ describe('releasePhase2', () => {
       fi ;;
     "api repos/"*"/branches/"*)
       case "$2" in
-        */protection) if [ -n "$GH_PROTECTION_ERROR" ]; then echo "gh: $GH_PROTECTION_ERROR at $*" >&2; exit 1; elif [ -n "$GH_PROTECTION_OMIT_ALLOW_DELETIONS" ]; then echo '{}' ; else echo '{"allow_deletions":{"enabled":'"\${GH_PROTECTION_ALLOW_DELETIONS:-false}"'}}' ; fi ;;
+        */protection) if [ -n "$GH_PROTECTION_ERROR" ]; then echo "gh: $GH_PROTECTION_ERROR at $*" >&2; exit 1; elif [ -n "$GH_PROTECTION_OMIT_ALLOW_DELETIONS" ]; then echo '{}' ; else echo '{"allow_deletions":{"enabled":'"\${GH_PROTECTION_ALLOW_DELETIONS:-false}"'},"required_linear_history":{"enabled":'"\${GH_PROTECTION_LINEAR:-false}"'}}' ; fi ;;
         *) if [ "$3" = "-q" ]; then echo "\${2##*/}"; else echo '{"name":"'"\${2##*/}"'","protected":'"\${GH_BRANCH_PROTECTED:-true}"'}' ; fi ;;
       esac ;;
     "api repos/x/y/releases" | "api repos/{owner}/{repo}/releases")
@@ -3240,6 +3241,36 @@ describe('releasePhase2', () => {
     assert.equal(git(['--git-dir', bare, 'tag', '--list', 'v1.1.0'], root), '', 'no remote tag');
     assert.doesNotMatch(ghCalls(), /release create/);
     assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses before merging when the production branch requires linear history', async () => {
+    // The promotion is a merge commit (never a squash): a branch that requires
+    // linear history would reject it only after the agent had started merging.
+    for (const [label, env] of [
+      ['ruleset', { GH_MERGE_QUEUE_RULES: '[{"type":"required_linear_history"}]' }],
+      ['classic protection', { GH_PROTECTION_LINEAR: 'true' }],
+    ]) {
+      resetGhLog();
+      const { root } = makeReleaseRepo(`linear-history-${label.replace(' ', '-')}`);
+      const result = await withEnv(env, async () =>
+        agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' })
+      );
+      assert.equal(result.status, 'failed', `${label}: ${result.message}`);
+      assert.match(result.message, /linear history/i, label);
+      assert.match(result.message, /merge commit/i, label);
+      assert.doesNotMatch(ghCalls(), /pr merge/, label);
+      assert.doesNotMatch(ghCalls(), /pr create/, label);
+      assert.equal(git(['tag', '--list', 'v1.1.0'], root), '', label);
+    }
+  });
+
+  it('still promotes when the production branch does not require linear history', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('linear-history-off');
+    const result = await withEnv({ GH_PROTECTION_LINEAR: 'false' }, async () =>
+      agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' })
+    );
+    assert.equal(result.status, 'success', result.message);
   });
 
   it('refuses to merge when no check actually succeeded after readiness', async () => {

@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Release Agent Linear-History Preflight** — Phase 2 now refuses before merging when the production branch requires linear history, which would reject the promotion's merge commit. Also pins that a dry run after the production merge creates no tag or release. (#4195)
 - **Release agent Phase 2** — `releasePhase2()` gates on the merged PR, green CI and a version match, merges integration into production with a merge commit, tags and publishes notes. ([#4195](https://github.com/lightspeedwp/.github/issues/4195))
 - **Theme Validator Script** — `wordpress-theme-validation` now checks a block theme from its files: theme.json, styles, patterns, templates, block markup and alt text, with an allow-list for recorded debt. (#4070)
 - **Pull Request Preflight** — `npm run pr:preflight` checks a pull request's template sections, changelog entry and spec audit before it is opened, using the CI rules. ([#4103](https://github.com/lightspeedwp/.github/issues/4103))

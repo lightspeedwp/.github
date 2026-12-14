@@ -1097,6 +1097,47 @@ function getMergeQueueMethod(branch, options = {}) {
 }
 
 /**
+ * Whether a branch requires linear history (a ruleset or classic protection),
+ * which rejects the merge commit a production promotion needs.
+ * @param {string} branch
+ * @param {Object} options - Optional { cwd }
+ * @returns {boolean|null} true when required, false when known not required,
+ *   null when the setting cannot be read (a token without Administration: read)
+ */
+function branchRequiresLinearHistory(branch, options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  const rules = parseJsonPages(
+    executeGhSafe(
+      withHost(
+        ['api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(branch)}`, '--paginate'],
+        options.cwd
+      ),
+      opts
+    ) || ''
+  ).flat();
+  if (rules.some((rule) => rule.type === 'required_linear_history')) {
+    return true;
+  }
+  try {
+    const protection = JSON.parse(
+      executeGhSafe(
+        withHost(
+          ['api', `repos/{owner}/{repo}/branches/${encodeURIComponent(branch)}/protection`],
+          options.cwd
+        ),
+        opts
+      )
+    );
+    return Boolean(
+      protection.required_linear_history && protection.required_linear_history.enabled
+    );
+  } catch (error) {
+    // No classic protection means no classic rule; an unreadable answer is unknown.
+    return isNotFoundError(error) ? false : null;
+  }
+}
+
+/**
  * Git's subject (`%s`): the first paragraph, its lines joined by spaces.
  * @param {string} message - Full commit message
  * @returns {string}
@@ -1545,6 +1586,7 @@ module.exports = {
   getCommitChecks,
   getBranchMergeSafety,
   getMergeQueueMethod,
+  branchRequiresLinearHistory,
   findPullRequest,
   remoteRepo,
   remoteIdentity,

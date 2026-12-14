@@ -646,6 +646,10 @@ Phase 2 reads branch protection and merge-queue settings before promoting. A
 fine-grained token therefore needs Administration: read on the repository; a
 read that fails stops the promotion (it is never taken as "no queue").
 
+It also refuses, before merging anything, when the production branch requires linear
+history (a ruleset or classic protection), because that rejects the merge commit the
+promotion needs. An unreadable classic-protection answer does not block the release.
+
 ## Examples
 
 ### Example 1: Patch Release (Bug Fix)

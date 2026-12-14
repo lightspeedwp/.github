@@ -1949,6 +1949,17 @@ async function releasePhase2(options = {}) {
                 'requires one.'
         );
       }
+      if (
+        typeof gh.branchRequiresLinearHistory === 'function' &&
+        gh.branchRequiresLinearHistory(productionBranch, { cwd: repoRoot }) === true
+      ) {
+        throw new Error(
+          `The ${productionBranch} branch requires linear history, which rejects the merge commit ` +
+            'the production promotion needs (never a squash). Allow merge commits on ' +
+            `${productionBranch} for the release, or promote it by hand, then re-run Phase 2 ` +
+            'with productionPrNumber.'
+        );
+      }
       const queueMethod =
         typeof gh.getMergeQueueMethod === 'function'
           ? gh.getMergeQueueMethod(productionBranch, { cwd: repoRoot })
