@@ -251,9 +251,10 @@ jobs:
         run: |
           # Allow dependabot/renovate
           if [[ "$BRANCH" =~ ^(dependabot|renovate)/ ]]; then exit 0; fi
-          # Allow the develop -> main promotion PR (Phase 2, section 7); the
-          # head must be this repository's develop, not a fork branch named so
+          # Allow the develop -> main promotion PR (Phase 2, section 7) and the
+          # main -> develop sync (section 2); same-repository heads only
           if [[ "$BRANCH" == "develop" && "$BASE" == "main" && "$HEAD_REPO" == "$REPO" ]]; then exit 0; fi
+          if [[ "$BRANCH" == "main" && "$BASE" == "develop" && "$HEAD_REPO" == "$REPO" ]]; then exit 0; fi
           # Allow release branches with semantic versioning
           if [[ "$BRANCH" =~ ^release/v?[0-9]+\.[0-9]+\.[0-9]+ ]]; then exit 0; fi
           # Standard pattern: {type}/{scope}-{title}

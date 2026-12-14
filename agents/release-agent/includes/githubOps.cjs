@@ -655,8 +655,10 @@ function remoteRepo(remote = 'origin', cwd) {
     );
   }
   // Branches, tags and the PR head are read through the fetch URL while the
-  // merge, tag push and gh calls write through the push URL: one repository
-  // must serve both, or the release validates one and changes another.
+  // merge, tag push and gh calls write through the push URL: when both are
+  // GitHub, one repository must serve both, or the release validates one and
+  // changes another. A local fetch mirror may pair with one identified push
+  // repository: the tag is validated where it is pushed.
   let fetchUrl = '';
   try {
     fetchUrl = execFileSync('git', ['remote', 'get-url', remote], {
@@ -1495,6 +1497,7 @@ module.exports = {
   originRepo,
   ghDefaultRepo,
   ghDefaultHost,
+  githubHost,
   remoteParts,
   createPullRequest,
   mergePullRequest,

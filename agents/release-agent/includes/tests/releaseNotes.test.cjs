@@ -289,6 +289,19 @@ describe('extractChangelogSection', () => {
     assert.match(out, /\[Guide\]\(docs\/GUIDE\.md\)/);
   });
 
+  it('keeps a link query out of path normalisation', () => {
+    const out = notes.absolutiseLinks('[Guide](docs/GUIDE.md?path=foo/../bar)', {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    // Only the path is normalised: the query is kept as written.
+    assert.match(
+      out,
+      /\[Guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\?path=foo\/\.\.\/bar\)/
+    );
+  });
+
   it('keeps a type-1 HTML block opened by a list item literal', () => {
     const markdown = [
       '- <pre>',

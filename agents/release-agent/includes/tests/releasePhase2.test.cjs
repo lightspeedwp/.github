@@ -37,6 +37,8 @@ let tmp;
 let ghLog;
 const originalPath = process.env.PATH;
 let savedXdg;
+// Git 2.30/2.31 read $HOME/.gitconfig (GIT_CONFIG_GLOBAL arrived in 2.32).
+let savedHome;
 const originalGitConfig = {
   global: process.env.GIT_CONFIG_GLOBAL,
   nosystem: process.env.GIT_CONFIG_NOSYSTEM,
@@ -197,6 +199,8 @@ describe('releasePhase2', () => {
     else process.env.GIT_ATTR_NOSYSTEM = originalGitConfig.attrs;
     if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = savedXdg;
+    if (savedHome === undefined) delete process.env.HOME;
+    else process.env.HOME = savedHome;
     for (const [key, value] of Object.entries(savedCommandConfig)) {
       process.env[key] = value;
     }
@@ -230,6 +234,10 @@ describe('releasePhase2', () => {
     // at an empty directory so a user's ignore patterns cannot hide VERSION.
     process.env.XDG_CONFIG_HOME = path.join(tmp, 'xdg-empty');
     fs.mkdirSync(process.env.XDG_CONFIG_HOME);
+    // An empty HOME: a user .gitconfig (hooks, signing) cannot reach the fixture.
+    savedHome = process.env.HOME;
+    process.env.HOME = path.join(tmp, 'home');
+    fs.mkdirSync(process.env.HOME);
     fs.mkdirSync(path.join(tmp, 'bin'));
     ghLog = path.join(tmp, 'gh.log');
     process.env.GH_LOG = ghLog;
@@ -1808,6 +1816,9 @@ describe('releasePhase2', () => {
         ...githubOps,
         remoteRepo: () => 'o/r',
         ghDefaultRepo: () => 'o/r',
+        // Origin is read for its host only; the release remote keeps the
+        // strict identity.
+        githubHost: () => 'github.com',
         remoteIdentity: (name) => (name === 'origin' ? 'github.com/o/r' : 'ghes.example.com/o/r'),
       },
     };

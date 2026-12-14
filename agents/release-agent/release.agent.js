@@ -1347,13 +1347,14 @@ async function releasePhase2(options = {}) {
     // release remote is: origin must agree with the repository the CLI selects,
     // or reads go to another host. (The release remote may be a local mirror.)
     if (!process.env.GH_REPO && typeof gh.ghDefaultHost === 'function') {
-      const originIdentity =
-        typeof gh.remoteIdentity === 'function' ? gh.remoteIdentity('origin', repoRoot) : null;
-      const originHost = originIdentity ? originIdentity.split('/')[0] : '';
+      // Only the host matters here, and only the one the REST helpers use: a
+      // split origin (fetch one repository, push another) is not a reason to
+      // stop a release that never pushes through origin.
+      const originHost = typeof gh.githubHost === 'function' ? gh.githubHost(repoRoot) || '' : '';
       const ghHost = gh.ghDefaultHost(repoRoot);
       if (originHost && ghHost && originHost.toLowerCase() !== ghHost.toLowerCase()) {
         throw new Error(
-          `The 'origin' remote is ${originIdentity} but the GitHub CLI's default repository is ` +
+          `The 'origin' remote is on ${originHost} but the GitHub CLI's default repository is ` +
             `on ${ghHost}; use the same repository host for git and gh.`
         );
       }
@@ -1364,14 +1365,14 @@ async function releasePhase2(options = {}) {
     if (gitRepo && !process.env.GH_REPO && typeof gh.remoteIdentity === 'function') {
       const identityParts = (identity) => (identity ? identity.split('/') : []);
       const gitIdentity = gh.remoteIdentity(remote, repoRoot);
-      const originIdentity = gh.remoteIdentity('origin', repoRoot);
       const gitHost = identityParts(gitIdentity).length === 3 ? identityParts(gitIdentity)[0] : '';
-      const originHost =
-        identityParts(originIdentity).length === 3 ? identityParts(originIdentity)[0] : '';
+      // Origin only supplies the host the REST calls bind to: its push
+      // destinations are not validated here (nothing is pushed through it).
+      const originHost = typeof gh.githubHost === 'function' ? gh.githubHost(repoRoot) || '' : '';
       if (gitHost && originHost && gitHost.toLowerCase() !== originHost.toLowerCase()) {
         throw new Error(
-          `The '${remote}' remote is ${gitIdentity} but the GitHub CLI resolves ` +
-            `${originIdentity}; use the same repository host for git and gh.`
+          `The '${remote}' remote is ${gitIdentity} but origin is on ${originHost}; ` +
+            `use the same repository host for git and gh.`
         );
       }
     }

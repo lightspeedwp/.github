@@ -15,7 +15,7 @@ function loadConfig(filePath) {
   try {
     const content = fs.readFileSync(filePath, 'utf8');
     return yamlLoad(content);
-  } catch (error) {
+  } catch {
     return null;
   }
 }
@@ -29,12 +29,24 @@ const INTEGRATION_BRANCHES = new Set(['develop']);
 
 /**
  * Extract branch type from branch name
- * Pattern: {type}/{scope}-{title}, or an integration branch
+ * Pattern: {type}/{scope}-{title}, or the promotion from an integration branch
+ * @param {string} branchName
+ * @param {{base?: string, headRepo?: string, repo?: string}} [context] - PR
+ *   fields; without them the integration branch keeps its historical routing.
  */
-function extractBranchType(branchName) {
+function extractBranchType(branchName, context = {}) {
   const match = branchName.match(/^([a-z0-9]+)\//);
   if (match) return match[1];
-  return INTEGRATION_BRANCHES.has(branchName) ? 'release' : null;
+  if (!INTEGRATION_BRANCHES.has(branchName)) return null;
+  // The integration branch only routes as release for the release agent's
+  // promotion: this repository's develop into main. A fork PR whose head is
+  // named develop is not a promotion, and release routing would also put it
+  // under the changelog gate that rejects meta:no-changelog.
+  const { base = '', headRepo = '', repo = '' } = context;
+  if (!base && !headRepo && !repo) return 'release';
+  return base === 'main' && headRepo && repo && headRepo.toLowerCase() === repo.toLowerCase()
+    ? 'release'
+    : null;
 }
 
 /**
@@ -81,7 +93,7 @@ function getAreaLabels(scope, labelsConfig) {
   const keywords = labelsConfig.area_keywords_reference || {};
 
   // Check each keyword category
-  Object.entries(keywords).forEach(([category, config]) => {
+  Object.entries(keywords).forEach(([, config]) => {
     if (config.keywords && Array.isArray(config.keywords)) {
       config.keywords.forEach((keyword) => {
         if (scope.includes(keyword)) {
@@ -99,7 +111,7 @@ function getAreaLabels(scope, labelsConfig) {
 /**
  * Main routing function - returns routing data object
  */
-function routePR(branchName) {
+function routePR(branchName, context) {
   // Load configurations
   const typesConfig = loadConfig('.github/branch-types.yml');
   const labelsConfig = loadConfig('.github/branch-labels.yml');
@@ -113,7 +125,7 @@ function routePR(branchName) {
   }
 
   // Extract branch type
-  const branchType = extractBranchType(branchName);
+  const branchType = extractBranchType(branchName, context);
   if (!branchType) {
     throw new Error(`Could not extract branch type from: ${branchName}`);
   }
@@ -143,6 +155,13 @@ function routePR(branchName) {
 
 // Get branch name from command line or environment
 const branchName = process.argv[2] || process.env.BRANCH_NAME;
+// The workflow passes the PR fields: they scope the integration-branch
+// exception to a same-repository promotion into main.
+const context = {
+  base: process.env.BASE_REF || '',
+  headRepo: process.env.HEAD_REPO || '',
+  repo: process.env.REPO || '',
+};
 
 if (!branchName) {
   console.error('Branch name required. Usage: pr-template-router.js <branch-name>');
@@ -150,7 +169,7 @@ if (!branchName) {
 }
 
 try {
-  const result = routePR(branchName);
+  const result = routePR(branchName, context);
   // Only output the JSON - no debug messages
   console.log(JSON.stringify(result));
 } catch (error) {

@@ -25,6 +25,7 @@ function isolateGitConfig() {
   // Global and system config are then pinned to nothing.
   // Allocated first: a failure here must not leave the environment half-changed.
   const emptyXdg = fs.mkdtempSync(path.join(os.tmpdir(), 'xdg-empty-'));
+  const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'home-empty-'));
   const saved = {};
   for (const key of Object.keys(process.env)) {
     if (key.startsWith('GIT_')) {
@@ -42,6 +43,10 @@ function isolateGitConfig() {
   // directory keeps a user's patterns from hiding fixture files.
   const savedXdg = process.env.XDG_CONFIG_HOME;
   process.env.XDG_CONFIG_HOME = emptyXdg;
+  // Git before 2.32 ignores GIT_CONFIG_GLOBAL: an empty HOME keeps a user's
+  // .gitconfig (signing, url rewrites) out of the fixture.
+  const savedHome = process.env.HOME;
+  process.env.HOME = emptyHome;
   return () => {
     delete process.env.GIT_CONFIG_GLOBAL;
     delete process.env.GIT_CONFIG_SYSTEM;
@@ -49,8 +54,11 @@ function isolateGitConfig() {
     if (!hadAttrs) delete process.env.GIT_ATTR_NOSYSTEM;
     if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = savedXdg;
+    if (savedHome === undefined) delete process.env.HOME;
+    else process.env.HOME = savedHome;
     Object.assign(process.env, saved);
     fs.rmSync(emptyXdg, { recursive: true, force: true });
+    fs.rmSync(emptyHome, { recursive: true, force: true });
   };
 }
 

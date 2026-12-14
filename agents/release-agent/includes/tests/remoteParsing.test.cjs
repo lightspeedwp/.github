@@ -30,6 +30,10 @@ const assertStubRuns = (bin, name = 'gh', args = ['--version']) => {
 
 describe('remoteParts', () => {
   let dir;
+  let homeDir;
+  let xdgDir;
+  let savedHome;
+  let savedXdg;
   const saved = {};
   before(() => {
     // The whole GIT_* namespace is cleared so an inherited GIT_DIR cannot
@@ -42,6 +46,15 @@ describe('remoteParts', () => {
     }
     process.env.GIT_CONFIG_GLOBAL = '/dev/null';
     process.env.GIT_CONFIG_NOSYSTEM = '1';
+    // Git before 2.32 ignores GIT_CONFIG_GLOBAL: an empty HOME (and
+    // XDG_CONFIG_HOME for the default ignore file) keeps a user's
+    // url.*.insteadOf rule from rewriting the fixture remote.
+    savedHome = process.env.HOME;
+    savedXdg = process.env.XDG_CONFIG_HOME;
+    homeDir = fs.mkdtempSync(path.join(tmpRoot, 'home-empty-'));
+    xdgDir = fs.mkdtempSync(path.join(tmpRoot, 'xdg-empty-'));
+    process.env.HOME = homeDir;
+    process.env.XDG_CONFIG_HOME = xdgDir;
     dir = fs.mkdtempSync(path.join(tmpRoot, 'remote-parts-'));
     execFileSync('git', ['init', '-q', '--template=', dir], { env: process.env });
     execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://github.com/o/r.git'], {
@@ -51,8 +64,14 @@ describe('remoteParts', () => {
   after(() => {
     delete process.env.GIT_CONFIG_GLOBAL;
     delete process.env.GIT_CONFIG_NOSYSTEM;
+    if (savedHome === undefined) delete process.env.HOME;
+    else process.env.HOME = savedHome;
+    if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = savedXdg;
     Object.assign(process.env, saved);
     fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(homeDir, { recursive: true, force: true });
+    fs.rmSync(xdgDir, { recursive: true, force: true });
   });
   const parse = (url) => {
     execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', url], { env: process.env });
@@ -186,9 +205,13 @@ describe('remoteParts', () => {
           env: process.env,
         }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -220,9 +243,13 @@ describe('remoteParts', () => {
       process.env.PATH = originalPath;
       if (bin) fs.rmSync(bin, { recursive: true, force: true });
       // Unset the override so later tests see the fetch URL again.
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -251,9 +278,13 @@ describe('remoteParts', () => {
       assert.equal(gh.remoteRepo('origin', dir), 'o/r');
     } finally {
       process.env.PATH = originalPath;
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
       if (bin) fs.rmSync(bin, { recursive: true, force: true });
     }
   });
@@ -297,9 +328,13 @@ describe('remoteParts', () => {
         (error) => /cannot be identified/.test(error.message) && !/secret-token/.test(error.message)
       );
     } finally {
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -325,9 +360,13 @@ describe('remoteParts', () => {
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
         { env: process.env }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -342,9 +381,13 @@ describe('remoteParts', () => {
       // from GitHub would change one repository and validate another.
       assert.throws(() => gh.remoteRepo('origin', dir), /no identifiable push destination/);
     } finally {
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -374,9 +417,13 @@ describe('remoteParts', () => {
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
         { env: process.env }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -403,9 +450,13 @@ describe('remoteParts', () => {
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
         { env: process.env }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -441,9 +492,13 @@ describe('remoteParts', () => {
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
         { env: process.env }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -482,9 +537,13 @@ describe('remoteParts', () => {
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
         { env: process.env }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -520,9 +579,13 @@ describe('remoteParts', () => {
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
         { env: process.env }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -622,9 +685,13 @@ describe('remoteParts', () => {
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
         { env: process.env }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -650,9 +717,13 @@ describe('remoteParts', () => {
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
         { env: process.env }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -676,9 +747,13 @@ describe('remoteParts', () => {
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
         { env: process.env }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 
@@ -763,9 +838,13 @@ describe('remoteParts', () => {
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
         { env: process.env }
       );
-      execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
-        env: process.env,
-      });
+      try {
+        execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
+          env: process.env,
+        });
+      } catch {
+        // Setup failed before the push URL was configured: nothing to unset.
+      }
     }
   });
 

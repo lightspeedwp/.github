@@ -434,7 +434,7 @@ treats as mandatory.
 {
   dryRun: boolean,
   version: string,                  // e.g. "1.2.4" (no leading v)
-  tag: {                            // null before VERSION is read; a string (vX.Y.Z) if readiness fails after it
+  tag: null | string | {            // null before VERSION is read; "vX.Y.Z" if readiness fails after it
     name: string,                   // e.g. "v1.2.4"
     commit: string | null,          // null until the merge or tag exists
     object?: string,                // the tag object pushed, when one was

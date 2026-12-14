@@ -1137,9 +1137,9 @@ function normaliseReferenceLabel(label) {
   // would also merge dotless `ı` into `i`, which CommonMark keeps distinct.
   return (
     String(label || '')
-      .trim()
-      // CommonMark collapses spaces, tabs and line endings only: a non-breaking
-      // space is part of the label, and JS \s would also merge it.
+      // CommonMark strips and collapses spaces, tabs and line endings only: a
+      // non-breaking space is part of the label, and JS trim()/\s would merge it.
+      .replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '')
       .replace(/[ \t\r\n]+/g, ' ')
       .toLowerCase()
       .replace(/ß/g, 'ss')
@@ -1282,8 +1282,13 @@ function absolutiseLinks(markdown, options = {}) {
       return destination;
     }
     const hashIndex = dest.indexOf('#');
-    const pathPart = hashIndex === -1 ? dest : dest.slice(0, hashIndex);
+    const beforeHash = hashIndex === -1 ? dest : dest.slice(0, hashIndex);
     const anchor = hashIndex === -1 ? '' : dest.slice(hashIndex);
+    // A query is not a path: its slashes and dot segments must not be
+    // normalised away (docs/GUIDE.md?path=foo/../bar keeps its query).
+    const queryIndex = beforeHash.indexOf('?');
+    const pathPart = queryIndex === -1 ? beforeHash : beforeHash.slice(0, queryIndex);
+    const query = queryIndex === -1 ? '' : beforeHash.slice(queryIndex);
     const segments = [];
     for (const part of pathPart.split('/')) {
       if (!part || part === '.') continue;
@@ -1308,7 +1313,7 @@ function absolutiseLinks(markdown, options = {}) {
             encodeURI(part).replace(/[()]/g, (char) => (char === '(' ? '%28' : '%29'))
       )
       .join('');
-    return `${base}/${view}/${encodeURIComponent(ref)}/${file}${anchor}`;
+    return `${base}/${view}/${encodeURIComponent(ref)}/${file}${query}${anchor}`;
   };
 
   // A definition used by an image must serve raw bytes, not the file page.
