@@ -82,6 +82,7 @@ const STUB_ENV = [
   'GH_PULLS_CREATED',
   'GH_MERGE_QUEUE_RULES',
   'GH_PR_COMMITS_JSON',
+  'GH_LATEST_ERROR',
 ];
 const originalStubEnv = {};
 
@@ -2164,6 +2165,10 @@ describe('releasePhase2', () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'success', result.message);
       assert.equal(result.tag.commit, tagged);
+      // Reported and untouched - not a promotion the run verified.
+      assert.equal(result.tag.existing, true);
+      assert.equal(result.tag.created, false);
+      assert.match(result.tag.message, /already exists; leaving its tag and release unchanged/);
       assert.match(result.message, /^Found v1\.1\.0:/);
     });
   });

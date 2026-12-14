@@ -116,6 +116,7 @@ describe('getPullRequestCommits', () => {
     // Git whitespace is space, tab and carriage return only: U+00A0, vertical
     // tab and form feed stay content, while trailing spaces and tabs are
     // stripped and the paragraph's lines are joined with one space.
+    const savedCommits = process.env.GH_COMMITS_JSON;
     process.env.GH_COMMITS_JSON = JSON.stringify([
       {
         sha: 'a1',
@@ -129,7 +130,9 @@ describe('getPullRequestCommits', () => {
       const [commit] = githubOps.getPullRequestCommits(5);
       assert.equal(commit.messageHeadline, 'feat: keep\u00a0nbsp\v\f second line');
     } finally {
-      delete process.env.GH_COMMITS_JSON;
+      // The caller's value, not just absence: the test sets and must not eat it.
+      if (savedCommits === undefined) delete process.env.GH_COMMITS_JSON;
+      else process.env.GH_COMMITS_JSON = savedCommits;
     }
   });
 });

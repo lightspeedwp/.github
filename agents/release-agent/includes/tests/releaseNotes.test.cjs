@@ -311,6 +311,22 @@ describe('extractChangelogSection', () => {
     );
   });
 
+  it('does not end a paragraph at a closing type-1 tag', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      'See the closing tag:',
+      '</pre>',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    // A closing tag cannot interrupt a paragraph: the heading is visible.
+    const section = notes.extractChangelogSection(changelog, '1.0.0');
+    assert.ok(section);
+    assert.match(section, /Old entry\./);
+  });
+
   it('ends a type-1 HTML block at any type-1 end tag', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',

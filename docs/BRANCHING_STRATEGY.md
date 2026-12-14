@@ -241,13 +241,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Enforce {type}/{scope}-{short-title}
+        env:
+          # Expressions are data in the environment, never spliced into the
+          # shell: a branch name can contain shell syntax.
+          BRANCH: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
         run: |
-          BRANCH="${{ github.head_ref }}"
           # Allow dependabot/renovate
           if [[ "$BRANCH" =~ ^(dependabot|renovate)/ ]]; then exit 0; fi
           # Allow the develop -> main promotion PR (Phase 2, section 7); the
           # head must be this repository's develop, not a fork branch named so
-          if [[ "$BRANCH" == "develop" && "${{ github.base_ref }}" == "main" && "${{ github.event.pull_request.head.repo.full_name }}" == "${{ github.repository }}" ]]; then exit 0; fi
+          if [[ "$BRANCH" == "develop" && "$BASE" == "main" && "$HEAD_REPO" == "$REPO" ]]; then exit 0; fi
           # Allow release branches with semantic versioning
           if [[ "$BRANCH" =~ ^release/v?[0-9]+\.[0-9]+\.[0-9]+ ]]; then exit 0; fi
           # Standard pattern: {type}/{scope}-{title}
@@ -836,7 +842,7 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
   unreleased commits), or use an approved protection exception for the sync. The sync must
   not promote unreleased `develop` commits; if a hotfix lands meanwhile, rebuild the sync
   branch from the new `main` instead of force-pushing it.
-- **Hotfix:** Branch from `main` as `hotfix/<slug>`, minimal fix, PR to `main`, tag, cherry-pick/back-merge to `develop` (if used).
+- **Hotfix:** Branch from `main` as `hotfix/<slug>`, minimal fix, PR to `main`, tag, then sync `main` back into `develop` with the merge-based procedure above - never cherry-pick it, because the hotfix commit would stay missing from `develop`'s ancestry and the next promotion stops on drift.
 - **Fork heads:** the Main Branch Guard requires the head branch to live in the same
   repository as `main` for every PR targeting it, so a fork's `release/*` or
   `hotfix/*` PR is rejected as well: push the branch to the repository and open the

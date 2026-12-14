@@ -80,7 +80,7 @@ describe('remoteParts', () => {
       process.env.PATH = savedPath;
       if (savedGitDir === undefined) delete process.env.GIT_DIR;
       else process.env.GIT_DIR = savedGitDir;
-      fs.rmSync(bin, { recursive: true, force: true });
+      if (bin) fs.rmSync(bin, { recursive: true, force: true });
     }
   });
 
@@ -195,12 +195,14 @@ describe('remoteParts', () => {
   it('treats ssh.github.com as github.com when comparing fetch and push', () => {
     // A stub `ssh -G` keeps the test independent of the developer's ssh config,
     // which could rewrite ssh.github.com.
-    const bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
-    fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname $2"\n');
-    fs.chmodSync(path.join(bin, 'ssh'), 0o755);
-    assertStubRuns(bin, 'ssh', ['-G', 'probe']);
+    let bin;
     const originalPath = process.env.PATH;
     try {
+      // Created under the cleanup guard: a noexec probe must not leak it.
+      bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
+      fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname $2"\n');
+      fs.chmodSync(path.join(bin, 'ssh'), 0o755);
+      assertStubRuns(bin, 'ssh', ['-G', 'probe']);
       process.env.PATH = `${bin}${path.delimiter}${originalPath}`;
       execFileSync(
         'git',
@@ -216,7 +218,7 @@ describe('remoteParts', () => {
       assert.equal(gh.remoteRepo('origin', dir), 'o/r');
     } finally {
       process.env.PATH = originalPath;
-      fs.rmSync(bin, { recursive: true, force: true });
+      if (bin) fs.rmSync(bin, { recursive: true, force: true });
       // Unset the override so later tests see the fetch URL again.
       execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
         env: process.env,
@@ -226,12 +228,14 @@ describe('remoteParts', () => {
 
   it('resolves an SSH alias before comparing fetch and push', () => {
     // A stub `ssh -G` resolves the alias: the real one would need ~/.ssh/config.
-    const bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
-    fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname github.com"\n');
-    fs.chmodSync(path.join(bin, 'ssh'), 0o755);
-    assertStubRuns(bin, 'ssh', ['-G', 'probe']);
+    let bin;
     const originalPath = process.env.PATH;
     try {
+      // Created under the cleanup guard: a noexec probe must not leak it.
+      bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
+      fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname github.com"\n');
+      fs.chmodSync(path.join(bin, 'ssh'), 0o755);
+      assertStubRuns(bin, 'ssh', ['-G', 'probe']);
       process.env.PATH = `${bin}${path.delimiter}${originalPath}`;
       execFileSync(
         'git',
@@ -250,7 +254,7 @@ describe('remoteParts', () => {
       execFileSync('git', ['-C', dir, 'config', '--unset-all', 'remote.origin.pushurl'], {
         env: process.env,
       });
-      fs.rmSync(bin, { recursive: true, force: true });
+      if (bin) fs.rmSync(bin, { recursive: true, force: true });
     }
   });
 
@@ -486,12 +490,14 @@ describe('remoteParts', () => {
 
   it('treats an scp-style destination without a user as a remote', () => {
     // A stub `ssh -G` keeps the test independent of the developer's ssh config.
-    const bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
-    fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname $2"\n');
-    fs.chmodSync(path.join(bin, 'ssh'), 0o755);
-    assertStubRuns(bin, 'ssh', ['-G', 'probe']);
+    let bin;
     const originalPath = process.env.PATH;
     try {
+      // Created under the cleanup guard: a noexec probe must not leak it.
+      bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
+      fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname $2"\n');
+      fs.chmodSync(path.join(bin, 'ssh'), 0o755);
+      assertStubRuns(bin, 'ssh', ['-G', 'probe']);
       process.env.PATH = `${bin}${path.delimiter}${originalPath}`;
       execFileSync(
         'git',
@@ -508,7 +514,7 @@ describe('remoteParts', () => {
       assert.equal(gh.remoteIdentity('origin', dir), 'github.com/o/r');
     } finally {
       process.env.PATH = originalPath;
-      fs.rmSync(bin, { recursive: true, force: true });
+      if (bin) fs.rmSync(bin, { recursive: true, force: true });
       execFileSync(
         'git',
         ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
@@ -715,7 +721,7 @@ describe('remoteParts', () => {
         }
       );
       process.env.PATH = savedPath;
-      fs.rmSync(bin, { recursive: true, force: true });
+      if (bin) fs.rmSync(bin, { recursive: true, force: true });
       if (savedRepo === undefined) delete process.env.GH_REPO;
       else process.env.GH_REPO = savedRepo;
       if (savedHost === undefined) delete process.env.GH_HOST;

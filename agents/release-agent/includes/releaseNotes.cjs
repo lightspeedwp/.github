@@ -556,8 +556,10 @@ function scanBlocks(text) {
     // A lone closing tag is a type-7 HTML block that ends at a blank line: it
     // must not let a following opener start a type-1 block that swallows the
     // next version heading (HTML examples in a changelog).
+    // Type 7 cannot interrupt a paragraph, and an incomplete tag is not one:
+    // a `</pre>` right after prose stays text and must not hide a heading.
     const closingTypeOne =
-      !inComment && line.match(/^ {0,3}<\/(pre|script|style|textarea)(?=\s|>|$)/i);
+      !inComment && !paragraph && line.match(/^ {0,3}<\/(pre|script|style|textarea)\s*>/i);
     if (closingTypeOne) {
       paragraph = false;
       while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
