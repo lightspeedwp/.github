@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Release Agent Rulesets Unavailable** — Phase 2 now treats a repository without rulesets or branch protection (HTTP 403, plan limit) as having none, instead of failing the merge gate. ([#4195](https://github.com/lightspeedwp/.github/issues/4195))
 - **Release Agent Repository Binding** — Phase 2 now runs every GitHub call against the release remote's repository and refuses a conflicting repository override, replacing six separate host checks. (#4195)
 - **Node.js** — the runtime pins and cloud setup move from Node 24.20.0 to the latest stable Node 26.14.0 long-term support release; `.nvmrc`, `engines.node` and the setup scripts are aligned. (#4197)
 

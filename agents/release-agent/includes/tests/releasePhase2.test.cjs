@@ -80,6 +80,7 @@ const STUB_ENV = [
   'GH_PROTECTION_OMIT_ALLOW_DELETIONS',
   'GH_PROTECTION_ERROR',
   'GH_PROTECTION_LINEAR',
+  'GH_RULES_UNAVAILABLE',
   'GH_ALLOW_MERGE_COMMIT',
   'GH_PULLS_OPEN',
   'GH_PULLS_MERGED',
@@ -303,6 +304,7 @@ describe('releasePhase2', () => {
         *) printf '%s\n' "\${GH_PULLS_CREATED:-[]}" ;;
       esac ;;
     "api repos/x/y/rules/branches/"* | "api repos/{owner}/{repo}/rules/branches/"*)
+      if [ -n "$GH_RULES_UNAVAILABLE" ]; then echo "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)" >&2; exit 1; fi
       printf '%s\n' "\${GH_MERGE_QUEUE_RULES:-[]}" ;;
     "release list")
       log "$*"
@@ -3332,6 +3334,29 @@ describe('releasePhase2', () => {
       assert.doesNotMatch(ghCalls(), /pr create/, label);
       assert.equal(git(['tag', '--list', 'v1.1.0'], root), '', label);
     }
+  });
+
+  it('promotes when GitHub says rulesets are unavailable for the repository', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('rules-unavailable');
+    // A private repository on a plan without rulesets answers 403 "Upgrade to
+    // GitHub Pro": no rule can exist, so it is not a failure.
+    const result = await withEnv({ GH_RULES_UNAVAILABLE: '1' }, async () =>
+      agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' })
+    );
+    assert.equal(result.status, 'success', result.message);
+  });
+
+  it('promotes on a free-plan repository where branch protection is unavailable too', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('free-plan');
+    const error =
+      'Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)';
+    const result = await withEnv(
+      { GH_RULES_UNAVAILABLE: '1', GH_PROTECTION_ERROR: error },
+      async () => agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' })
+    );
+    assert.equal(result.status, 'success', result.message);
   });
 
   it('still promotes when the production branch does not require linear history', async () => {

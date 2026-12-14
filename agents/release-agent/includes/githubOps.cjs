@@ -96,6 +96,27 @@ function isNotFoundError(error) {
 }
 
 /**
+ * True when GitHub says a feature is not available for the repository (HTTP
+ * 403 "Upgrade to GitHub Pro or make this repository public"), such as rulesets
+ * or branch protection on a private repository on a plan without them. No rule
+ * of that kind can exist there, so it reads as absent, like a 404.
+ * @param {Error} error
+ * @returns {boolean}
+ */
+function isFeatureUnavailableError(error) {
+  const message = String(error && error.message ? error.message : error);
+  return (
+    /HTTP 403/.test(message) &&
+    /Upgrade to GitHub Pro or make this repository public/i.test(message)
+  );
+}
+
+/** A 404 or an unavailable feature: the setting is absent, not unreadable. */
+function isAbsentSettingError(error) {
+  return isNotFoundError(error) || isFeatureUnavailableError(error);
+}
+
+/**
  * Real host behind an SSH alias such as `github-work` (HostName in ~/.ssh/config).
  * @param {string} host
  * @returns {string}
@@ -1046,6 +1067,36 @@ function getBranchMergeSafety(branch, options = {}) {
 }
 
 /**
+ * Rules that apply to a branch (every page), or none when rulesets are not
+ * available for the repository.
+ * @param {string} branch
+ * @param {Object} options - Optional { cwd }
+ * @returns {Object[]}
+ * @throws {Error} With the gh error for any other failure
+ */
+function readBranchRules(branch, options = {}) {
+  const opts = options.cwd ? { cwd: options.cwd } : {};
+  try {
+    return parseJsonPages(
+      executeGhSafe(
+        withHost(
+          [
+            'api',
+            `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(branch)}`,
+            '--paginate',
+          ],
+          options.cwd
+        ),
+        opts
+      ) || ''
+    ).flat();
+  } catch (error) {
+    if (isFeatureUnavailableError(error)) return [];
+    throw error;
+  }
+}
+
+/**
  * Merge method a branch's merge queue applies, or an empty string without one.
  * @param {string} branch
  * @param {Object} options - Optional { cwd }
@@ -1055,15 +1106,7 @@ function getBranchMergeSafety(branch, options = {}) {
 function getMergeQueueMethod(branch, options = {}) {
   const opts = options.cwd ? { cwd: options.cwd } : {};
   // Every page: many rulesets can apply to one branch.
-  const rules = parseJsonPages(
-    executeGhSafe(
-      withHost(
-        ['api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(branch)}`, '--paginate'],
-        options.cwd
-      ),
-      opts
-    ) || ''
-  ).flat();
+  const rules = readBranchRules(branch, options);
   const queue = rules.find((rule) => rule.type === 'merge_queue');
   if (queue) {
     return String((queue.parameters && queue.parameters.merge_method) || 'MERGE');
@@ -1088,7 +1131,7 @@ function getMergeQueueMethod(branch, options = {}) {
     // other failure (a token that cannot read protection, an unparseable
     // answer) leaves the setting unknown: the merge gate must stop instead
     // of assuming there is no queue.
-    if (isNotFoundError(error)) {
+    if (isAbsentSettingError(error)) {
       return '';
     }
     throw error;
@@ -1106,15 +1149,7 @@ function getMergeQueueMethod(branch, options = {}) {
  */
 function branchRequiresLinearHistory(branch, options = {}) {
   const opts = options.cwd ? { cwd: options.cwd } : {};
-  const rules = parseJsonPages(
-    executeGhSafe(
-      withHost(
-        ['api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(branch)}`, '--paginate'],
-        options.cwd
-      ),
-      opts
-    ) || ''
-  ).flat();
+  const rules = readBranchRules(branch, options);
   if (rules.some((rule) => rule.type === 'required_linear_history')) {
     return true;
   }
@@ -1133,7 +1168,7 @@ function branchRequiresLinearHistory(branch, options = {}) {
     );
   } catch (error) {
     // No classic protection means no classic rule; an unreadable answer is unknown.
-    return isNotFoundError(error) ? false : null;
+    return isAbsentSettingError(error) ? false : null;
   }
 }
 
