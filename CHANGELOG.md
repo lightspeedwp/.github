@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Requirements Checklist Engine** — The checklist engine now registers all eight dimension evaluators and judges each template item from its dimension, so results depend on the specification instead of passing every item. (#3371)
 - **Theme Validator Script** — `wordpress-theme-validation` now checks a block theme from its files: theme.json, styles, patterns, templates, block markup and alt text, with an allow-list for recorded debt. (#4070)
 - **Pull Request Preflight** — `npm run pr:preflight` checks a pull request's template sections, changelog entry and spec audit before it is opened, using the CI rules. ([#4103](https://github.com/lightspeedwp/.github/issues/4103))
 - **Agent and Skill Standards Specification** — Plans the rewrite of the nine agent and skill standards documents around one verified file and folder structure. ([#3464](https://github.com/lightspeedwp/.github/issues/3464))
@@ -304,6 +305,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Requirements Quality Checklist** — Assessment checklists for 8 quality dimensions with 35+ automated checks and 4 audience templates; tests tracked in T089–T095. ([PR #3371](https://github.com/lightspeedwp/.github/pull/3371))
 - **GitHub Checks API for Changelog Validation** — Changelog violations now publish as a check run with per-entry annotations, each anchored to its own line and coloured by severity. ([PR #3376](https://github.com/lightspeedwp/.github/pull/3376))
 - **Changelog Check Run Skips Forks** — Check-run publication now requires a same-repository pull request, so a fork PR touching a changelog no longer fails on a read-only token. ([PR #3376](https://github.com/lightspeedwp/.github/pull/3376))
 - **Plugin Advisories and Register** — Added current scaffold tracking, safe asset versioning, a rate-limited newsletter example and project-controlled gateway approval. ([#1396](https://github.com/lightspeedwp/.github/issues/1396))
