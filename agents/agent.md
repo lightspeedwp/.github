@@ -55,11 +55,11 @@ All agent specs are in the `agents/` directory:
 
 ## Agent Test Strategy
 
-Release-agent suites run from `agents/release-agent/` (or as `npm --prefix agents/release-agent <script>` from the repository root):
+Release-agent suites run from `agents/release-agent/` (or as `npm --prefix agents/release-agent run <script>` from the repository root):
 
 - `npm test` - every suite under `includes/tests/`.
-- `npm run test:unit` - every suite except `releasePhase2.test.cjs`, `rebaseEvidence.test.cjs` and `git3060Reproduction.test.cjs`: helper and parser units, release-notes compilation, version management and the Phase 2 decision matrix.
-- `npm run test:integration` - `releasePhase2.test.cjs`, `rebaseEvidence.test.cjs` and `git3060Reproduction.test.cjs`: real temporary Git repositories, a bare remote and a stub `gh`.
+- `npm run test:unit` - every suite except `releasePhase2.test.cjs`, `rebaseEvidence.test.cjs`, `git3060Reproduction.test.cjs`, `helpersSafety.test.cjs` and `remoteParsing.test.cjs`: helper and parser units, release-notes compilation, version management and the Phase 2 decision matrix.
+- `npm run test:integration` - `releasePhase2.test.cjs`, `rebaseEvidence.test.cjs`, `git3060Reproduction.test.cjs`, `helpersSafety.test.cjs` and `remoteParsing.test.cjs`: real temporary Git repositories, a bare remote and a stub `gh`.
 
 Workflow-level checks run in CI (`.github/workflows/release-agent-tests.yml`).
 
