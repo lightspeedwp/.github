@@ -2,7 +2,7 @@
 file_type: documentation
 title: Governance Revision Log
 description: Lightweight change-tracking log for governance and process documentation updates.
-version: '1.0'
+version: '1.1'
 last_updated: '2026-12-12'
 owners:
   - LightSpeed Team

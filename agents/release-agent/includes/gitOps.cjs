@@ -276,6 +276,8 @@ function fetchBranch(branch, remote = 'origin', workDir = process.cwd()) {
       '--no-tags',
       '--no-prune',
       '--no-prune-tags',
+      // No automatic maintenance: a preview must not gc or expire reflogs.
+      '--no-auto-maintenance',
       '--refmap=',
       '--recurse-submodules=no',
       '--no-write-fetch-head',

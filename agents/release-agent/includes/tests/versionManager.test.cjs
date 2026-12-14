@@ -176,6 +176,8 @@ describe('versionManager', () => {
       const pad = 'x'.repeat(target - head.length - tail.length);
       fs.writeFileSync(mainFile, head + pad + tail + ' '.repeat(20) + '*/');
       assert.doesNotThrow(() => versionManager.writeVersionToPluginFile(mainFile, '1.2.4'));
+      // A write that silently skipped the header would not throw either.
+      assert.equal(versionManager.readVersionFromPluginFile(mainFile), '1.2.4');
     });
 
     it('recognises the global define imported without an alias', () => {

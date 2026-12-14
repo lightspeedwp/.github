@@ -710,30 +710,36 @@ function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommi
   // A rebase rewrites the PR commits, so they may be absent from the fetched
   // branches: fetch the PR head when an object is missing, before the patch
   // evidence is read (it is reported if that still leaves them unavailable).
+  // Returns whether every commit is readable afterwards: a failed fetch is
+  // unavailable evidence, not a confirmed non-rebase.
   const ensureCommitsFetched = (commits) => {
-    if (remote && commits.some((commit) => !hasCommit(git, commit.oid, repoRoot))) {
-      try {
-        // --refmap= and --no-write-fetch-head: write no branch and no FETCH_HEAD, like
-        // fetchBranch; no submodule recursion.
-        git.executeGit(
-          [
-            'fetch',
-            '--no-tags',
-            // A configured fetch.pruneTags would delete local-only tags here too.
-            '--no-prune',
-            '--no-prune-tags',
-            '--refmap=',
-            '--recurse-submodules=no',
-            '--no-write-fetch-head',
-            remote,
-            `pull/${pr.number}/head`,
-          ],
-          repoRoot
-        );
-      } catch {
-        // The verification below reports the missing evidence.
-      }
+    if (!(remote && commits.some((commit) => !hasCommit(git, commit.oid, repoRoot)))) {
+      return true;
     }
+    try {
+      // --refmap= and --no-write-fetch-head: write no branch and no FETCH_HEAD, like
+      // fetchBranch; no submodule recursion.
+      git.executeGit(
+        [
+          'fetch',
+          '--no-tags',
+          // A configured fetch.pruneTags would delete local-only tags here too.
+          '--no-prune',
+          '--no-prune-tags',
+          // No automatic maintenance: evidence gathering must not gc.
+          '--no-auto-maintenance',
+          '--refmap=',
+          '--recurse-submodules=no',
+          '--no-write-fetch-head',
+          remote,
+          `pull/${pr.number}/head`,
+        ],
+        repoRoot
+      );
+    } catch {
+      // The verification below reports the missing evidence.
+    }
+    return commits.every((commit) => hasCommit(git, commit.oid, repoRoot));
   };
   if (baseVersion(parents[0]) !== mergedVersion) {
     // The immediate parent is the pre-PR base only for a squash or a
@@ -750,9 +756,15 @@ function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommi
     if (commits.length <= 1) {
       return true;
     }
-    ensureCommitsFetched(commits);
+    const complete = ensureCommitsFetched(commits);
     const rebasedBase = rebasedBaseRevision(git, commits, mergeOid, repoRoot);
-    // An unprovable rebase: keep the shortcut, as the parent suggests.
+    if (!rebasedBase && !complete) {
+      throw new Error(
+        `Cannot verify whether PR #${pr.number} introduced ${mergedVersion}: its original ` +
+          'commits are unavailable in this checkout. Fetch them and retry.'
+      );
+    }
+    // No rebase found: keep the shortcut, as the parent suggests.
     return !rebasedBase || baseVersion(rebasedBase) !== mergedVersion;
   }
   // The first parent already carries it: a rebase may still have introduced it.
@@ -763,10 +775,16 @@ function introducedVersion(git, pr, mergeOid, mergedVersion, repoRoot, readCommi
         'is unavailable. Fetch it and retry.'
     );
   }
-  ensureCommitsFetched(commits);
+  const complete = ensureCommitsFetched(commits);
   const rebasedBase = rebasedBaseRevision(git, commits, mergeOid, repoRoot);
   if (!rebasedBase) {
-    // A squash (or an unprovable rebase): the merge itself did not introduce it.
+    if (!complete) {
+      throw new Error(
+        `Cannot verify whether PR #${pr.number} was rebase-merged: its original commits are ` +
+          'unavailable in this checkout. Fetch them and retry.'
+      );
+    }
+    // A squash: the merge itself did not introduce it.
     return false;
   }
   return baseVersion(rebasedBase) !== mergedVersion;
@@ -1886,19 +1904,14 @@ async function releasePhase2(options = {}) {
     // commit and still reported as the existing release: consumers of the
     // version name would silently get different content. Only the report-only
     // path creates no tag, so only it is exempt - a recovered promotion tags
-    // too.
+    // too. A local tag is no evidence either: the release is served from the
+    // remote, and the local tag may point somewhere else.
     const reportsOnly = !productionPr && !promotionRecovered && commitsToPromote === 0;
-    if (
-      preflightRelease &&
-      !preflightRelease.isDraft &&
-      !preMergeLocalTag &&
-      !preMergeRemoteTag &&
-      !reportsOnly
-    ) {
+    if (preflightRelease && !preflightRelease.isDraft && !preMergeRemoteTag && !reportsOnly) {
       throw new Error(
-        `Release ${result.tag} is published but its tag is missing locally and on ` +
-          `${remote}; a new tag would point the existing release at different content. ` +
-          'Restore the tag or delete the release before promoting.'
+        `Release ${result.tag} is published but its tag is missing on ${remote}; a new or ` +
+          'restored tag could point the existing release at different content. Restore the ' +
+          'original tag or delete the release before promoting.'
       );
     }
     if (

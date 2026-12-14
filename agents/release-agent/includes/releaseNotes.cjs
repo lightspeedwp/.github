@@ -581,7 +581,9 @@ function scanBlocks(text) {
     // A type-1 opener can start a list item's content (`- <pre>`): judge the
     // opener on the content, as the fence check does, and register the item so
     // the block ends when the item does.
-    const outer = listIndents.length ? listIndents[listIndents.length - 1] : 0;
+    // The container that still holds this line: a sibling marker at a lower
+    // indent starts a new item, so an ended item's column is not its base.
+    const outer = listIndents.filter((seen) => seen <= leading).pop() || 0;
     const markerLine = !inComment && !blank ? dedentColumns(line, outer) : '';
     const itemMarker = /^(?:[-*+]|\d{1,9}[.)])[ \t]+</.test(markerLine)
       ? listMarker(markerLine, outer, true, false)

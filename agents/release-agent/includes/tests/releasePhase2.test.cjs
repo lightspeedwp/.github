@@ -630,7 +630,7 @@ describe('releasePhase2', () => {
         GH_PHASE1_MERGE: inherited,
         GH_PR_COMMITS_JSON: JSON.stringify([
           {
-            sha: 'ccc',
+            sha: inherited,
             commit: {
               message: 'docs: later',
               author: { email: 't@example.com', date: '2026-01-01T00:00:00Z' },
@@ -827,6 +827,41 @@ describe('releasePhase2', () => {
     const pr = JSON.stringify({
       ...MERGED_PR,
       mergeCommit: { oid: merged },
+      commits: [{ oid: merged, messageHeadline: 'docs: fix a typo' }],
+    });
+    await withEnv(
+      {
+        GH_PR_10_JSON: pr,
+        GH_PR_COMMITS_JSON: JSON.stringify([
+          {
+            sha: merged,
+            commit: {
+              message: 'docs: fix a typo',
+              author: { email: 't@example.com', date: '2026-01-01T00:00:00Z' },
+            },
+          },
+        ]),
+      },
+      async () => {
+        const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+        assert.equal(result.status, 'failed');
+        assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
+      }
+    );
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('refuses when the original commits cannot be fetched for a rebase check', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('docs-only-unfetchable');
+    fs.appendFileSync(path.join(root, 'README.md'), 'docs only\n');
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'docs: fix a typo'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    const merged = git(['rev-parse', 'develop'], root);
+    const pr = JSON.stringify({
+      ...MERGED_PR,
+      mergeCommit: { oid: merged },
       commits: [{ oid: 'ccc', messageHeadline: 'docs: fix a typo' }],
     });
     await withEnv(
@@ -845,10 +880,10 @@ describe('releasePhase2', () => {
       async () => {
         const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
         assert.equal(result.status, 'failed');
-        assert.match(result.message, /did not introduce VERSION 1\.1\.0/);
+        // Unavailable evidence is not a confirmed non-rebase.
+        assert.match(result.message, /original commits are unavailable/);
       }
     );
-    assert.doesNotMatch(ghCalls(), /pr merge/);
   });
 
   it('refuses when VERSION does not match the version being released', async () => {
@@ -1406,6 +1441,31 @@ describe('releasePhase2', () => {
       assert.match(result.message, /published but its tag is missing/);
       // Nothing was tagged or pushed: the original tag must be restored.
       assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+      assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+    });
+  });
+
+  it('refuses to restore a published release tag from a local tag alone', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('recovered-local-tag');
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main', '-m', 'Sync main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    // A local tag exists, but the published release is served from the remote,
+    // where the tag is gone: the local tag proves nothing about its content.
+    git(['tag', '-a', 'v1.1.0', '-m', 'release', 'main'], root);
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_PRODUCTION_PR_STATE: 'MERGED' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /published but its tag is missing/);
       assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
     });
   });

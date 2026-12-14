@@ -56,7 +56,11 @@ function executeGhSafe(args, options = {}) {
     const shown = args
       .map((arg) => (String(arg).length > 200 ? `${String(arg).slice(0, 200)}…` : arg))
       .join(' ');
-    throw new Error(`GitHub CLI command failed: ${shown}\n${error.message}`, {
+    // execFileSync's own message repeats the full command line (and any
+    // payload in it): keep the exit status and GitHub's diagnostic instead.
+    const status = error.status === undefined ? '' : ` (exit ${error.status})`;
+    const stderr = String(error.stderr || '').trim();
+    throw new Error(`GitHub CLI command failed${status}: ${shown}${stderr ? `\n${stderr}` : ''}`, {
       cause: error,
     });
   }

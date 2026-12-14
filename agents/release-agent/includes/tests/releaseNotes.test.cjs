@@ -259,6 +259,18 @@ describe('extractChangelogSection', () => {
     );
   });
 
+  it('opens a type-1 HTML block on a sibling list item', () => {
+    const markdown = ['- First', '- <pre>', '  [Guide](docs/GUIDE.md)', '  </pre>'].join('\n');
+    const out = notes.absolutiseLinks(markdown, {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    // The second bullet is a sibling at column 2, not a child of the first at 4:
+    // the two-space continuation stays inside its block.
+    assert.match(out, /\[Guide\]\(docs\/GUIDE\.md\)/);
+  });
+
   it('recognises a type-1 HTML block on an item continuation line', () => {
     const markdown = [
       '- outer',
