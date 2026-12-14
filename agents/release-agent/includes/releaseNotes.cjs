@@ -586,7 +586,9 @@ function scanBlocks(text) {
     const itemMarker = /^(?:[-*+]|\d{1,9}[.)])[ \t]+</.test(markerLine)
       ? listMarker(markerLine, outer, true, false)
       : null;
-    const htmlSource = itemMarker ? markerLine.slice(itemMarker.index) : line;
+    // A continuation line is judged at its container's column too: four
+    // spaces under a two-space item is paragraph content, not indented code.
+    const htmlSource = itemMarker ? markerLine.slice(itemMarker.index) : markerLine || line;
     const htmlOpen =
       !inComment && htmlSource.match(/^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i);
     if (htmlOpen) {
@@ -1122,12 +1124,16 @@ function normaliseReferenceLabel(label) {
   // `ß` and `SS` are one label, as are final and medial sigma. JS has no fold,
   // so lowercase and map those divergences. A round trip through uppercase
   // would also merge dotless `ı` into `i`, which CommonMark keeps distinct.
-  return String(label || '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toLowerCase()
-    .replace(/ß/g, 'ss')
-    .replace(/ς/g, 'σ');
+  return (
+    String(label || '')
+      .trim()
+      // CommonMark collapses spaces, tabs and line endings only: a non-breaking
+      // space is part of the label, and JS \s would also merge it.
+      .replace(/[ \t\r\n]+/g, ' ')
+      .toLowerCase()
+      .replace(/ß/g, 'ss')
+      .replace(/ς/g, 'σ')
+  );
 }
 
 /**
@@ -1526,7 +1532,7 @@ function cutMarkdown(text, max, hardMax = max) {
   // Inline [label](destination) and reference [label][ref] links. A label may
   // nest one bracket pair, so a linked image is one unit.
   const pattern =
-    /\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)|\[((?:[^[\]]|\[[^\]]*\])*)\]\[[^\]]*\]/g;
+    /\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:<[^>\n]*>|(?:[^()]|\([^()]*\))*)\)|\[((?:[^[\]]|\[[^\]]*\])*)\]\[[^\]]*\]/g;
   for (const match of value.matchAll(pattern)) {
     links.push({
       start: match.index,

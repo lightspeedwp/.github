@@ -43,6 +43,8 @@ function gitEnv() {
     'GIT_OBJECT_DIRECTORY',
     'GIT_ALTERNATE_OBJECT_DIRECTORIES',
     'GIT_NAMESPACE',
+    // A shallow boundary from the caller would override the selected checkout's own.
+    'GIT_SHALLOW_FILE',
   ]) {
     delete env[key];
   }

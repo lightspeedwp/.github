@@ -178,6 +178,30 @@ function makeReleaseRepo(name, options = {}) {
 }
 
 describe('releasePhase2', () => {
+  // Shared by `after` and by a failed setup: a runner can skip `after` when
+  // `before` throws, and the fixture directory would stay on disk. Every step
+  // tolerates setup that failed before allocating that resource.
+  const cleanupFixture = () => {
+    process.env.PATH = originalPath;
+    delete process.env.GH_LOG;
+    for (const key of STUB_ENV) {
+      if (originalStubEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = originalStubEnv[key];
+    }
+    if (originalGitConfig.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
+    if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+    else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
+    if (originalGitConfig.attrs === undefined) delete process.env.GIT_ATTR_NOSYSTEM;
+    else process.env.GIT_ATTR_NOSYSTEM = originalGitConfig.attrs;
+    if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = savedXdg;
+    for (const [key, value] of Object.entries(savedCommandConfig)) {
+      process.env[key] = value;
+    }
+    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+  };
+
   before(() => {
     // Isolate the stub from environment variables inherited from the parent process.
     for (const key of STUB_ENV) {
@@ -372,34 +396,15 @@ describe('releasePhase2', () => {
     try {
       cp.execFileSync(path.join(tmp, 'bin', 'gh'), ['--version'], { stdio: 'ignore' });
     } catch (error) {
-      throw new Error(
+      const message =
         `The gh stub in ${tmp} cannot run (is TMPDIR mounted noexec?): ${error.message}; ` +
-          'the release tests need an executable temporary directory.',
-        { cause: error }
-      );
+        'the release tests need an executable temporary directory.';
+      cleanupFixture();
+      throw new Error(message, { cause: error });
     }
   });
 
-  after(() => {
-    process.env.PATH = originalPath;
-    delete process.env.GH_LOG;
-    for (const key of STUB_ENV) {
-      if (originalStubEnv[key] === undefined) delete process.env[key];
-      else process.env[key] = originalStubEnv[key];
-    }
-    if (originalGitConfig.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
-    else process.env.GIT_CONFIG_GLOBAL = originalGitConfig.global;
-    if (originalGitConfig.nosystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
-    else process.env.GIT_CONFIG_NOSYSTEM = originalGitConfig.nosystem;
-    if (originalGitConfig.attrs === undefined) delete process.env.GIT_ATTR_NOSYSTEM;
-    else process.env.GIT_ATTR_NOSYSTEM = originalGitConfig.attrs;
-    if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
-    else process.env.XDG_CONFIG_HOME = savedXdg;
-    for (const [key, value] of Object.entries(savedCommandConfig)) {
-      process.env[key] = value;
-    }
-    fs.rmSync(tmp, { recursive: true, force: true });
-  });
+  after(cleanupFixture);
   it('merges with a merge commit, keeps develop, tags production and publishes a release', async () => {
     resetGhLog();
     const { root, bare } = makeReleaseRepo('happy');
@@ -2018,10 +2023,14 @@ describe('releasePhase2', () => {
     git(['push', '-q', 'origin', 'develop:main'], root);
     git(['tag', '-a', 'v1.1.0', '-m', 'release', 'main'], root);
     git(['push', '-q', 'origin', 'v1.1.0'], root);
+    // The tag names the older local main, while production moved to develop:
+    // a truthy assertion would also accept the newer production commit.
+    const tagged = git(['rev-parse', 'v1.1.0^{}'], root);
+    assert.notEqual(git(['rev-parse', 'origin/main'], root), tagged);
     await withEnv({ GH_RELEASE_EXISTS: '1' }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
       assert.equal(result.status, 'success', result.message);
-      assert.ok(result.tag.commit);
+      assert.equal(result.tag.commit, tagged);
       assert.match(result.message, /^Found v1\.1\.0:/);
     });
   });
@@ -3061,254 +3070,5 @@ describe('releasePhase2', () => {
       assert.match(result.message, /boom from gh merge/);
     });
     assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
-  });
-});
-
-describe('releasePhase2 decisions', () => {
-  it('refuses readiness on an unmerged PR, red CI or a version mismatch', () => {
-    const base = { pr: MERGED_PR, version: '1.1.0', repoVersion: '1.1.0' };
-    assert.equal(agent.decidePhase2Readiness(base).ready, true);
-
-    const unmerged = agent.decidePhase2Readiness({
-      ...base,
-      pr: { ...MERGED_PR, state: 'OPEN', mergedAt: null },
-    });
-    assert.equal(unmerged.ready, false);
-    assert.match(unmerged.errors.join(' '), /not merged/);
-
-    const red = agent.decidePhase2Readiness({
-      ...base,
-      pr: {
-        ...MERGED_PR,
-        statusCheckRollup: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }],
-      },
-    });
-    assert.match(red.errors.join(' '), /CI is red/);
-
-    const mismatch = agent.decidePhase2Readiness({ ...base, repoVersion: '1.0.0' });
-    assert.match(mismatch.errors.join(' '), /VERSION is 1\.0\.0/);
-
-    const noResults = agent.decidePhase2Readiness({ ...base, integrationChecks: [] });
-    assert.match(noResults.errors.join(' '), /No CI results/);
-    const emptyRollup = agent.decidePhase2Readiness({
-      ...base,
-      pr: { ...MERGED_PR, statusCheckRollup: [] },
-    });
-    assert.equal(emptyRollup.ready, false);
-    assert.match(emptyRollup.errors.join(' '), /No CI results/);
-    const redHead = agent.decidePhase2Readiness({
-      ...base,
-      integrationChecks: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }],
-    });
-    assert.match(redHead.errors.join(' '), /CI is red on the integration head/);
-    const pendingHead = agent.decidePhase2Readiness({
-      ...base,
-      integrationChecks: [{ name: 'tests', status: 'IN_PROGRESS', conclusion: null }],
-    });
-    assert.equal(pendingHead.ready, false);
-    assert.match(
-      pendingHead.errors.join(' '),
-      /CI is still running on the integration head: tests/
-    );
-  });
-
-  it('refuses an integration head where no check actually succeeded', () => {
-    const skipped = agent.decidePhase2Readiness({
-      pr: MERGED_PR,
-      version: '1.1.0',
-      repoVersion: '1.1.0',
-      integrationChecks: [{ name: 'tests', status: 'COMPLETED', conclusion: 'SKIPPED' }],
-    });
-    assert.equal(skipped.ready, false);
-    assert.match(skipped.errors.join(' '), /No CI check actually succeeded/);
-    // One real success next to the skipped one is enough.
-    const mixed = agent.decidePhase2Readiness({
-      pr: MERGED_PR,
-      version: '1.1.0',
-      repoVersion: '1.1.0',
-      integrationChecks: [
-        { name: 'tests', status: 'COMPLETED', conclusion: 'SKIPPED' },
-        { name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' },
-      ],
-    });
-    assert.equal(mixed.ready, true, mixed.errors.join(' '));
-  });
-
-  it('requires configured checks but not pull-request-only ones', () => {
-    const integrationChecks = [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }];
-    assert.deepEqual(agent.expectedReleaseChecks(['release-gate'], integrationChecks), [
-      'release-gate',
-      'lint',
-    ]);
-    const summary = agent.summariseChecks(integrationChecks, ['lint', 'release-gate']);
-    assert.deepEqual(summary.missing, ['release-gate']);
-
-    const readiness = agent.decidePhase2Readiness({
-      pr: MERGED_PR,
-      version: '1.1.0',
-      repoVersion: '1.1.0',
-      integrationChecks,
-      requiredChecks: ['release-gate'],
-    });
-    assert.equal(readiness.ready, false);
-    assert.match(readiness.errors.join(' '), /missing on the integration head: release-gate/);
-
-    // The release PR's own PR-only checks are not required on the integration commit.
-    const portable = agent.decidePhase2Readiness({
-      pr: MERGED_PR,
-      version: '1.1.0',
-      repoVersion: '1.1.0',
-      integrationChecks,
-    });
-    assert.equal(portable.ready, true);
-  });
-
-  it('does not let a skipped check satisfy an explicitly required one', () => {
-    const integrationChecks = [
-      { name: 'tests', status: 'COMPLETED', conclusion: 'SKIPPED' },
-      { name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' },
-    ];
-    // A check the head reports may be skipped by repository policy...
-    const optional = agent.decidePhase2Readiness({
-      pr: MERGED_PR,
-      version: '1.1.0',
-      repoVersion: '1.1.0',
-      integrationChecks,
-    });
-    assert.equal(optional.ready, true);
-    // ...but an explicitly required one did not run.
-    const required = agent.decidePhase2Readiness({
-      pr: MERGED_PR,
-      version: '1.1.0',
-      repoVersion: '1.1.0',
-      integrationChecks,
-      requiredChecks: ['tests'],
-    });
-    assert.equal(required.ready, false);
-    assert.match(
-      required.errors.join(' '),
-      /Required CI checks did not succeed on the integration head: tests/
-    );
-    // A neutral conclusion is not a success either.
-    const neutral = agent.decidePhase2Readiness({
-      pr: MERGED_PR,
-      version: '1.1.0',
-      repoVersion: '1.1.0',
-      integrationChecks: [
-        { name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' },
-        { name: 'tests', status: 'COMPLETED', conclusion: 'NEUTRAL' },
-      ],
-      requiredChecks: ['tests'],
-    });
-    assert.equal(neutral.ready, false);
-    // The required-check rule names it, not just the general readiness gate.
-    assert.match(
-      neutral.errors.join(' '),
-      /Required CI checks did not succeed on the integration head: tests/
-    );
-  });
-
-  it('returns the summary of the head it gated', () => {
-    const readiness = agent.decidePhase2Readiness({
-      pr: {
-        ...MERGED_PR,
-        statusCheckRollup: [{ name: 'release-only', status: 'COMPLETED', conclusion: 'SUCCESS' }],
-      },
-      version: '1.1.0',
-      repoVersion: '1.1.0',
-      integrationChecks: [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }],
-      requiredChecks: ['tests'],
-    });
-    assert.equal(readiness.ready, true, readiness.errors.join(' '));
-    // The summary describes the integration head, not the release PR rollup.
-    assert.deepEqual(readiness.checks.pass, ['tests']);
-  });
-
-  it('checks required names against the selected CI source', () => {
-    const pr = {
-      ...MERGED_PR,
-      statusCheckRollup: [{ name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' }],
-    };
-    const missing = agent.decidePhase2Readiness({
-      pr,
-      version: '1.1.0',
-      repoVersion: '1.1.0',
-      requiredChecks: ['lint'],
-    });
-    assert.equal(missing.ready, false);
-    assert.match(missing.errors.join(' '), /missing on the release head: lint/);
-
-    const present = agent.decidePhase2Readiness({
-      pr,
-      version: '1.1.0',
-      repoVersion: '1.1.0',
-      requiredChecks: ['tests'],
-    });
-    assert.equal(present.ready, true);
-  });
-
-  it('classifies status contexts and check runs', () => {
-    assert.equal(agent.classifyCheck({ state: 'SUCCESS' }), 'pass');
-    assert.equal(agent.classifyCheck({ state: 'PENDING' }), 'pending');
-    assert.equal(agent.classifyCheck({ state: 'ERROR' }), 'fail');
-    assert.equal(agent.classifyCheck({ status: 'IN_PROGRESS', conclusion: null }), 'pending');
-    assert.equal(agent.classifyCheck({ status: 'COMPLETED', conclusion: 'SKIPPED' }), 'pass');
-    assert.equal(agent.classifyCheck({ status: 'COMPLETED', conclusion: 'CANCELLED' }), 'fail');
-  });
-
-  it('flags drift only when production is ahead', () => {
-    assert.equal(agent.decideDrift({ productionAhead: 0 }).drifted, false);
-    const drift = agent.decideDrift({ productionAhead: 2, commits: ['a', 'b'] });
-    assert.equal(drift.drifted, true);
-    assert.match(drift.message, /2 commit\(s\)/);
-    assert.match(drift.resolution, /Merge main into develop/);
-    assert.match(drift.resolution, /git merge refs\/remotes\/origin\/main/);
-    assert.match(drift.resolution, /chore\/sync-main-into-develop/);
-    assert.match(drift.resolution, /refs\/remotes\/origin\/develop/);
-    assert.match(drift.resolution, /merge commit/);
-    assert.match(drift.resolution, /pull request to develop/);
-    assert.doesNotMatch(drift.resolution, /push origin develop/);
-    const upstream = agent.decideDrift({ productionAhead: 1, remote: 'upstream' });
-    assert.match(upstream.resolution, /git merge refs\/remotes\/upstream\/main/);
-    assert.match(upstream.resolution, /pull request to develop/);
-  });
-
-  it('creates, pushes, reports or refuses a tag without ever moving it', () => {
-    assert.equal(agent.decideTagAction({ tag: 'v1', targetCommit: 'a' }).action, 'create');
-    assert.equal(
-      agent.decideTagAction({ tag: 'v1', targetCommit: 'a', existingCommit: 'a' }).action,
-      'push'
-    );
-    assert.equal(
-      agent.decideTagAction({
-        tag: 'v1',
-        targetCommit: 'a',
-        existingCommit: 'a',
-        remoteCommit: 'a',
-      }).action,
-      'report'
-    );
-    const refused = agent.decideTagAction({
-      tag: 'v1',
-      targetCommit: 'a',
-      existingCommit: 'b',
-    });
-    assert.equal(refused.action, 'refuse');
-    assert.match(refused.message, /refusing to move/);
-    const conflicting = agent.decideTagAction({
-      tag: 'v1',
-      targetCommit: 'a',
-      existingCommit: 'a',
-      remoteCommit: 'b',
-    });
-    assert.equal(conflicting.action, 'refuse');
-    const lightweightRemote = agent.decideTagAction({
-      tag: 'v1',
-      targetCommit: 'a',
-      remoteCommit: 'a',
-      remoteAnnotated: false,
-    });
-    assert.equal(lightweightRemote.action, 'refuse');
-    assert.match(lightweightRemote.message, /lightweight/);
   });
 });

@@ -20,6 +20,8 @@ function gitEnv() {
     'GIT_OBJECT_DIRECTORY',
     'GIT_ALTERNATE_OBJECT_DIRECTORIES',
     'GIT_NAMESPACE',
+    // A shallow boundary from the caller would override the selected checkout's own.
+    'GIT_SHALLOW_FILE',
   ]) {
     delete env[key];
   }
@@ -700,10 +702,13 @@ function remoteRepo(remote = 'origin', cwd) {
   // validated in one mirror and published to another.
   const localDestination = (url) => {
     if (!url) return null;
-    let text = url.startsWith('file://') ? url.slice('file://'.length) : url;
-    // file://localhost/path is the local path /path, as git reads it.
-    if (url.startsWith('file://') && (text === 'localhost' || text.startsWith('localhost/'))) {
-      text = text.slice('localhost'.length);
+    let text = url;
+    if (url.startsWith('file://')) {
+      // Git discards the authority on POSIX: file://host/path, file://localhost/path
+      // and file:///path all name the local path /path.
+      const afterScheme = url.slice('file://'.length);
+      const slash = afterScheme.indexOf('/');
+      text = slash === -1 ? '' : afterScheme.slice(slash);
     }
     // A file URL may be percent-encoded: the same mirror can be spelled both
     // ways. A plain path is taken as written.

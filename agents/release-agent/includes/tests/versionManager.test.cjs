@@ -200,6 +200,30 @@ describe('versionManager', () => {
       const raw = fs.readFileSync(mainFile, 'utf8');
       assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
     });
+    it('does not apply an imported alias to a namespace-relative call', () => {
+      const dir = path.join(testDir, 'plugin-relative-alias');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // `namespace\record(...)` resolves to Plugin\record, not the `record`
+      // imported from define: only the unqualified call may be rewritten.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nnamespace Plugin {\n  function record($name, $value) {}\n}\nnamespace Plugin {\n  use function \\define as record;\n  namespace\\record( 'MY_PLUGIN_VERSION', '1.0.0' );\n  record( 'MY_PLUGIN_VERSION', '1.0.0' );\n}\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /namespace\\record\( 'MY_PLUGIN_VERSION', '1\.0\.0' \)/);
+      assert.match(raw, /\n {2}record\( 'MY_PLUGIN_VERSION', '1\.0\.1' \)/);
+    });
     it('does not treat a grouped function import as the global define', () => {
       const dir = path.join(testDir, 'plugin-grouped-define');
       fs.rmSync(dir, { recursive: true, force: true });

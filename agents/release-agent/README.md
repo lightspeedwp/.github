@@ -214,13 +214,15 @@ const { releasePhase2 } = require('./release.agent.js');
 ```javascript
 const { validateRelease } = require('./release.agent.js');
 
-const validation = await validateRelease({
-  repoRoot: process.cwd(),
-});
+(async () => {
+  const validation = await validateRelease({
+    repoRoot: '/path/to/the-repository-being-released',
+  });
 
-if (!validation.isValid) {
-  console.error('Release validation failed:', validation.errors);
-}
+  if (!validation.isValid) {
+    console.error('Release validation failed:', validation.errors);
+  }
+})();
 ```
 
 ## Supported Repository Types

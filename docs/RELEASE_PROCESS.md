@@ -28,6 +28,18 @@ Related files:
 - [Changelog schema](../.schemas/changelog.schema.json)
 - [Changelog source of truth](../CHANGELOG.md)
 
+## Table of Contents
+
+- [Branch flow](#branch-flow)
+- [Promotion flow](#promotion-flow)
+- [Automation & gates](#automation--gates)
+- [Semantic versioning & scope](#semantic-versioning--scope)
+- [Pre-release checklist (run on develop)](#pre-release-checklist-run-on-develop)
+- [Release execution (agent-driven)](#release-execution-agent-driven)
+- [Changelog governance](#changelog-governance)
+- [Release notes generation](#release-notes-generation)
+- [Troubleshooting](#troubleshooting)
+
 ## Branch flow
 
 1. Work on `develop`.
@@ -132,7 +144,7 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 1. **PR to integration**: agent opens PR `release/vX.Y.Z` → `develop` (Phase 1).
 1. **Production merge**: Phase 2 merges `develop` → `main` with a merge commit (never squash, never deleting `develop`). If the tracked `main` ruleset requires approval, approve the open PR and rerun Phase 2 when the immediate merge attempt fails; Phase 2 reuses the existing PR.
 1. **Tag & release**: annotated tag `vX.Y.Z` on the production merge commit; GitHub Release with notes from the version's changelog section plus a compare link (condensed to fit GitHub's 125,000-character limit).
-1. **Post-merge**: validate the changelog at the verified production merge commit (the `vX.Y.Z` release tag), not at a `main` that may have advanced since: `git fetch origin --tags && git checkout vX.Y.Z`. Then run `node scripts/validation/validate-changelog.cjs CHANGELOG.md`, `node scripts/agents/includes/changelogUtils.cjs --validate` and `node scripts/agents/includes/changelogUtils.cjs --unreleased` (right after a release there is nothing unreleased: the last command must print `No unreleased changes` and exit 1, and any other exit 1 is a failure, not an empty result). Then refresh `main` (`git checkout main && git pull --ff-only`) and sync it back into `develop` with a **merge commit** (never squash), so the production merge commit stays in `develop`'s ancestry; this sync is the explicit exception to the squash-only policy. A sync PR may have no changed files and be rejected by the changelog gate: add the eligible `meta:no-changelog` label (and remove `meta:needs-changelog`, as `changelog-unified.yml` refuses both). Then prep the next cycle if needed.
+1. **Post-merge**: validate the changelog at the verified production merge commit (the `vX.Y.Z` release tag), not at a `main` that may have advanced since: `git fetch origin --tags && git checkout --detach refs/tags/vX.Y.Z` (a local branch of the same name would win a plain checkout). Then run `node scripts/validation/validate-changelog.cjs CHANGELOG.md`, `node scripts/agents/includes/changelogUtils.cjs --validate` and `node scripts/agents/includes/changelogUtils.cjs --unreleased` (it reads `[Unreleased]` at the tag: exit 1 printing `No unreleased changes` when nothing merged after the rollover, or exit 0 printing `✓ Unreleased changes found` when `develop` advanced since - those entries belong to the next release, so both are valid. Any other output or exit code is a failure. `--validate` checks structure only: also confirm by hand that the tag's `CHANGELOG.md` has the `vX.Y.Z` version section and a recreated `[Unreleased]` section). Then refresh `main` (`git checkout main && git pull --ff-only`) and sync it back into `develop` with a **merge commit** (never squash), so the production merge commit stays in `develop`'s ancestry; this sync is the explicit exception to the squash-only policy. A sync PR may have no changed files and be rejected by the changelog gate: add the eligible `meta:no-changelog` label (and remove `meta:needs-changelog`, as `changelog-unified.yml` refuses both). Then prep the next cycle if needed.
 
 ## Changelog governance
 

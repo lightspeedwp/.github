@@ -695,13 +695,19 @@ function versionConstantMatches(content) {
     }
     if (node.kind === 'call' && node.what?.kind === 'name') {
       const rawName = String(node.what.name);
-      const qualified = rawName.startsWith('\\');
+      // php-parser: fqn = fully qualified, uqn = unqualified, rn = namespace\X.
+      // A relative name resolves in the current namespace, never through an
+      // import, and is not the built-in define.
+      const relative = node.what.resolution === 'rn';
+      const qualified = rawName.startsWith('\\') || node.what.resolution === 'fqn';
       const callName = rawName.replace(/^\\+/, '').toLowerCase();
-      // Imported aliases never apply to a fully qualified call.
-      const isDefine = qualified
-        ? callName === 'define'
-        : namesFor(scope).has(callName) && !(callName === 'define' && reboundDefine.has(scope));
-      const shadowed = !qualified && callName === 'define' && localDefine.has(scope);
+      // Imported aliases never apply to a fully qualified or relative call.
+      const isDefine = relative
+        ? false
+        : qualified
+          ? callName === 'define'
+          : namesFor(scope).has(callName) && !(callName === 'define' && reboundDefine.has(scope));
+      const shadowed = !qualified && !relative && callName === 'define' && localDefine.has(scope);
       if (isDefine && !shadowed) {
         const args = node.arguments ?? [];
         const named = (key) =>

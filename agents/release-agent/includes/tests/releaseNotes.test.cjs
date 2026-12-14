@@ -240,6 +240,24 @@ describe('extractChangelogSection', () => {
     assert.match(out, /\[Guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)/);
   });
 
+  it('recognises a type-1 HTML block on an item continuation line', () => {
+    const markdown = [
+      '- outer',
+      '  - nested',
+      '      <pre>',
+      '      [Guide](docs/GUIDE.md)',
+      '      </pre>',
+    ].join('\n');
+    const out = notes.absolutiseLinks(markdown, {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    // Six spaces is paragraph content two columns past the nested item (4):
+    // the example link stays literal.
+    assert.match(out, /\[Guide\]\(docs\/GUIDE\.md\)/);
+  });
+
   it('keeps a type-1 HTML block opened by a list item literal', () => {
     const markdown = [
       '- <pre>',
@@ -2535,6 +2553,18 @@ describe('compileReleaseNotes', () => {
       compareLink: '',
     });
     assert.match(out, /\[guide\]\(https:\/\/example\.com\/guide\)/);
+  });
+
+  it('keeps an angle-delimited destination with a parenthesis whole', () => {
+    // A literal ( is allowed inside <...>: the balanced-parenthesis rule must
+    // not miss the link and slice through its destination.
+    const item = `- ${'a'.repeat(150)} [guide](<https://example.com/guide(v2>) ${'b'.repeat(50)}`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 100000,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.match(out, /\[guide\]\(<https:\/\/example\.com\/guide\(v2>\)/);
   });
 
   it('keeps the readable label when a link cannot fit the remaining budget', () => {

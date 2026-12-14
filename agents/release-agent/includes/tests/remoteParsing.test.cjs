@@ -385,11 +385,12 @@ describe('remoteParts', () => {
         env: process.env,
       });
       // git reads file://localhost/path as the local path /path: one mirror.
-      execFileSync(
-        'git',
-        ['-C', dir, 'remote', 'set-url', '--push', 'origin', `file://localhost${shared}`],
-        { env: process.env }
-      );
+      // The path is encoded as a file URL first, so a literal % in TMPDIR is not
+      // read back as an escape.
+      const fileUrl = pathToFileURL(shared).href.replace('file://', 'file://localhost');
+      execFileSync('git', ['-C', dir, 'remote', 'set-url', '--push', 'origin', fileUrl], {
+        env: process.env,
+      });
       assert.equal(gh.remoteRepo('origin', dir), null);
     } finally {
       fs.rmSync(mirrors, { recursive: true, force: true });
