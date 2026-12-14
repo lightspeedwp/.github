@@ -28,7 +28,7 @@ Related files:
 - [Changelog schema](../.schemas/changelog.schema.json)
 - [Changelog source of truth](../CHANGELOG.md)
 
-## Table of Contents
+## Table of contents
 
 - [Branch flow](#branch-flow)
 - [Promotion flow](#promotion-flow)
@@ -169,7 +169,7 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 - **Changelog validation fails:** run `node scripts/validation/validate-changelog.cjs CHANGELOG.md` and fix schema violations/empty sections.
 - **No unreleased changes:** add entries under `[Unreleased]` before running release agent.
 - **PR not created:** ensure `gh` CLI and `GITHUB_TOKEN` available; otherwise open the Phase 1 PR from `release/vX.Y.Z` → `develop` manually, and keep `main` for the separate production PR.
-- **Tag conflicts:** the agent never moves a tag. If it is wrong, inspect it and delete it deliberately before rerunning; ensure the working tree is clean.
+- **Tag conflicts:** the agent never moves a tag. If it is wrong, inspect the GitHub release first: if the release is published, deleting the tag does not unblock the retry (Phase 2 refuses to recreate the tag of a published release), so stop and reconcile the tag and release manually. Delete a wrong tag deliberately only when no published release uses it, then rerun with a clean working tree.
 - **Tag push failed after the production merge:** retry with the completed `productionPrNumber` (for example `releasePhase2({ prNumber, productionPrNumber: 11 })`) instead of merging `main` back into `develop` first; Phase 2 recognises the verified promotion and resumes. A remote lightweight tag is refused, so recreate it as an annotated tag if needed.
 
 ---

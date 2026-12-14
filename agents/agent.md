@@ -53,7 +53,7 @@ All agent specs are in the `agents/` directory:
 | **Automation Standards** | [../instructions/automation.instructions.md](../instructions/automation.instructions.md)                                                                                                    | Comprehensive automation standards for agents                                                                                                                                                                     |
 | **Release Agent Tests**  | [release-agent/includes/tests/releasePhase2.test.cjs](./release-agent/includes/tests/releasePhase2.test.cjs), [releasePhase2Decisions.test.cjs](./release-agent/includes/tests/releasePhase2Decisions.test.cjs), [releaseNotes.test.cjs](./release-agent/includes/tests/releaseNotes.test.cjs), [rebaseEvidence.test.cjs](./release-agent/includes/tests/rebaseEvidence.test.cjs), [remoteParsing.test.cjs](./release-agent/includes/tests/remoteParsing.test.cjs) | Phase 2 merge/tag/release, decision, release-notes, rebase-evidence and remote-identity suites: `npm --prefix agents/release-agent test` (from the repository root) |
 
-## Agent Test Strategy
+## Agent test strategy
 
 Release-agent suites run from `agents/release-agent/` (or as `npm --prefix agents/release-agent run <script>` from the repository root):
 
