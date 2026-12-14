@@ -165,9 +165,13 @@ function nextCommentState(line, state = { open: false, block: false }) {
       while (line[tick + runLength] === '`') runLength++;
       const close = findClosingRun(line, tick + runLength, runLength);
       // An unmatched run is literal text: scanning continues after it, or a
-      // later valid span containing the opener would be missed. The run ends
-      // at or before the opener, so the cached position stays valid.
+      // later valid span containing the opener would be missed.
       cursor = close !== -1 ? close + runLength : tick + runLength;
+      // A span can enclose the opener (its closing run lies beyond it): drop a
+      // cached position the cursor has passed, as stripHtmlComments() does.
+      if (nextComment !== -1 && nextComment < cursor) {
+        nextComment = line.indexOf('<!--', cursor);
+      }
       continue;
     }
     if (isEscaped(line, nextComment)) {

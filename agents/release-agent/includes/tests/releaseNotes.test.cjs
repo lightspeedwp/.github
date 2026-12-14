@@ -106,6 +106,20 @@ describe('extractChangelogSection', () => {
     assert.match(section, /after/);
   });
 
+  it('keeps a heading after a code span that contains a comment marker', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      'Use `<!--` in templates.',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    // The marker is inside the span: the next heading is still a heading.
+    assert.match(notes.extractChangelogSection(changelog, '1.1.0'), /in templates/);
+    assert.match(notes.extractChangelogSection(changelog, '1.0.0'), /Old entry/);
+  });
+
   it('keeps scanning after an unmatched backtick run before a comment', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',

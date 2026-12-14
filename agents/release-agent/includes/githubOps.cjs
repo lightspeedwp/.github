@@ -952,13 +952,15 @@ function getBranchMergeSafety(branch, options = {}) {
         ? Boolean(protection.allow_deletions.enabled)
         : null;
     } catch (error) {
-      // A 404 only says classic protection is absent (or unreadable). A
-      // ruleset can still block deletion: an active `deletion` rule is that
-      // evidence. Anything else stays unknown and fails closed below.
+      // A 404 only says classic protection is absent (or unreadable).
       if (!isNotFoundError(error)) {
         throw error;
       }
       allowsDeletion = null;
+    }
+    // GitHub enforces classic protection and rulesets together: a ruleset can
+    // block deletion even when classic protection is absent or allows it.
+    if (allowsDeletion !== false) {
       try {
         // Every page: many rulesets can apply to one branch.
         const rules = parseJsonPages(

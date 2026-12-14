@@ -17,12 +17,12 @@ const gh = require('../githubOps.cjs');
 
 // The stub is first on PATH, but a noexec TMPDIR makes exec fall through to a
 // real gh: fail explicitly instead of testing something else.
-const assertStubRuns = (bin) => {
+const assertStubRuns = (bin, name = 'gh', args = ['--version']) => {
   try {
-    execFileSync(path.join(bin, 'gh'), ['--version'], { stdio: 'ignore' });
+    execFileSync(path.join(bin, name), args, { stdio: 'ignore' });
   } catch (error) {
     throw new Error(
-      `The gh stub in ${bin} cannot run (is TMPDIR mounted noexec?): ${error.message}`,
+      `The ${name} stub in ${bin} cannot run (is TMPDIR mounted noexec?): ${error.message}`,
       { cause: error }
     );
   }
@@ -198,6 +198,7 @@ describe('remoteParts', () => {
     const bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
     fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname $2"\n');
     fs.chmodSync(path.join(bin, 'ssh'), 0o755);
+    assertStubRuns(bin, 'ssh', ['-G', 'probe']);
     const originalPath = process.env.PATH;
     try {
       process.env.PATH = `${bin}${path.delimiter}${originalPath}`;
@@ -228,6 +229,7 @@ describe('remoteParts', () => {
     const bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
     fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname github.com"\n');
     fs.chmodSync(path.join(bin, 'ssh'), 0o755);
+    assertStubRuns(bin, 'ssh', ['-G', 'probe']);
     const originalPath = process.env.PATH;
     try {
       process.env.PATH = `${bin}${path.delimiter}${originalPath}`;
@@ -455,6 +457,7 @@ describe('remoteParts', () => {
     const bin = fs.mkdtempSync(path.join(tmpRoot, 'ssh-bin-'));
     fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\necho "hostname $2"\n');
     fs.chmodSync(path.join(bin, 'ssh'), 0o755);
+    assertStubRuns(bin, 'ssh', ['-G', 'probe']);
     const originalPath = process.env.PATH;
     try {
       process.env.PATH = `${bin}${path.delimiter}${originalPath}`;

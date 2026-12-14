@@ -2343,6 +2343,19 @@ describe('releasePhase2', () => {
         assert.equal(safety.blocksDeletion, true);
       }
     );
+    // GitHub enforces both layers: a ruleset counts even when classic
+    // protection is present and allows deletion.
+    await withEnv(
+      {
+        GH_DELETE_BRANCH_ON_MERGE: '1',
+        GH_PROTECTION_ALLOW_DELETIONS: '1',
+        GH_MERGE_QUEUE_RULES: JSON.stringify([{ type: 'deletion' }]),
+      },
+      async () => {
+        const safety = githubOps.getBranchMergeSafety('maintenance/404', { cwd: root });
+        assert.equal(safety.blocksDeletion, true);
+      }
+    );
   });
 
   it('does not read deletion protection when automatic deletion is off', async () => {
@@ -2474,8 +2487,10 @@ describe('releasePhase2', () => {
         publishRelease: () => ({
           edited: true,
           verified: false,
-          // What the real helper returns when the follow-up read throws.
+          // What the real helper returns when the follow-up read throws:
+          // no release object, but the URL the edit itself printed.
           release: null,
+          url: 'https://github.com/x/y/releases/tag/v1.1.0',
           verificationError: 'gh read failed',
         }),
       },
@@ -2492,7 +2507,7 @@ describe('releasePhase2', () => {
       assert.equal(result.release.published, true);
       assert.equal(result.release.verified, false);
       assert.equal(result.release.verificationError, 'gh read failed');
-      assert.equal(result.release.url, '');
+      assert.equal(result.release.url, 'https://github.com/x/y/releases/tag/v1.1.0');
       assert.match(result.message, /could not be verified/);
     });
   });
