@@ -1541,7 +1541,7 @@ function safeCut(text, index) {
  * @param {number} [hardMax=max] - Hard limit for a complete link
  * @returns {string}
  */
-function cutMarkdown(text, max, hardMax = max) {
+function cutMarkdown(text, max, hardMax = max, shortcutLabels = null) {
   const value = String(text);
   if (value.length <= max) return value;
   const cut = safeCut(value, max);
@@ -1556,6 +1556,18 @@ function cutMarkdown(text, max, hardMax = max) {
       end: match.index + match[0].length,
       label: match[1] !== undefined ? match[1] : match[2],
     });
+  }
+  if (shortcutLabels && shortcutLabels.size) {
+    // A shortcut reference `[guide]` is a link only when a definition exists:
+    // cutting through it would leave `[g…` and orphan the definition.
+    for (const match of value.matchAll(/\[((?:[^[\]]|\[[^\]]*\])*)\]/g)) {
+      const start = match.index;
+      if (start > 0 && value[start - 1] === '!') continue;
+      if (links.some((link) => start >= link.start && start < link.end)) continue;
+      if (!shortcutLabels.has(normaliseReferenceLabel(match[1]))) continue;
+      links.push({ start, end: start + match[0].length, label: match[1] });
+    }
+    links.sort((a, b) => a.start - b.start);
   }
   for (const link of links) {
     if (link.start >= cut || link.end <= cut) continue;
@@ -1587,11 +1599,11 @@ function cutMarkdown(text, max, hardMax = max) {
  * @param {number} [hardMax=max] - Hard maximum
  * @returns {string}
  */
-function shorten(line, max, hardMax = max) {
+function shorten(line, max, hardMax = max, shortcutLabels = null) {
   const limit = Math.min(max, hardMax);
   if (limit <= 0) return '';
   if (line.length <= limit) return line;
-  const cut = cutMarkdown(line, limit - 1, hardMax).trimEnd();
+  const cut = cutMarkdown(line, limit - 1, hardMax, shortcutLabels).trimEnd();
   // A preserved complete link can use the whole hard budget: an ellipsis then
   // would exceed it. Keep it only when there is room.
   return cut.length + 1 > hardMax ? cut : `${cut}…`;
@@ -1626,6 +1638,10 @@ function condenseReleaseNotes(body, options = {}) {
   let pendingBlank = false;
   let lastItemFamily = '';
 
+  // Parsed once: retained entries keep their definitions, and a shortcut
+  // reference is recognised as a link when it is cut.
+  const definitions = referenceDefinitions(body);
+  const shortcutLabels = new Set(definitions.keys());
   for (const { line, fenced, code, nested, item: startsItem, html } of scanBlocks(body).lines) {
     if (!line.trim()) {
       pendingBlank = true;
@@ -1657,7 +1673,7 @@ function condenseReleaseNotes(body, options = {}) {
         // The item limit is the preferred cut; the body budget lets a complete
         // link extend past it, and the final cut enforces the budget itself.
         const remaining = Math.max(CONDENSED_ITEM_LENGTH, maxLength - keptLength);
-        keep(`${item[1]}${shorten(trimmed, CONDENSED_ITEM_LENGTH, remaining)}`);
+        keep(`${item[1]}${shorten(trimmed, CONDENSED_ITEM_LENGTH, remaining, shortcutLabels)}`);
         listIndents.push(indent);
       }
     } else if (trimmed.startsWith('**Full Changelog**') || /^https?:\/\//.test(trimmed)) {
@@ -1679,7 +1695,6 @@ function condenseReleaseNotes(body, options = {}) {
   // A deliberate blank separator is not an absent compare/footer line.
   const items = kept.filter((line) => !line || (line !== compareLine && line !== footerLine));
   // Definitions used by retained entries stay with them (they are dropped above).
-  const definitions = referenceDefinitions(body);
   const keptLabels = referenceLabels(items.join('\n'));
   const labelDefinitions = [...keptLabels]
     .filter((label) => definitions.has(label))
@@ -1711,13 +1726,33 @@ function condenseReleaseNotes(body, options = {}) {
         );
       }
       const budget = maxLength - separator.length - tail.length - marker.length;
-      condensed = `${cutMarkdown(source, budget).trimEnd()}${marker}`;
+      condensed = `${cutMarkdown(source, budget, budget, shortcutLabels).trimEnd()}${marker}`;
       // A definition whose entry was cut away goes too: it would be orphaned,
       // and its space is reused by the entries on the next pass.
       const surviving = referenceLabels(condensed);
       const next = pairs.filter((pair) => surviving.has(pair.label));
       if (next.length === pairs.length) break;
       pairs = next;
+    }
+    // A dropped definition can fit once a larger one is gone: restore the
+    // ones whose entries survived, smallest first, as long as no reference
+    // that already resolves is lost.
+    const current = referenceLabels(condensed);
+    const missing = labelDefinitions
+      .filter((pair) => !pairs.includes(pair) && current.has(pair.label))
+      .sort((a, b) => a.entry.length - b.entry.length);
+    for (const pair of missing) {
+      const trial = [...pairs, pair];
+      const trialTail = [reserved, ...trial.map((p) => p.entry)].filter(Boolean).join('\n\n');
+      const trialSeparator = trialTail ? '\n\n' : '';
+      const trialBudget = maxLength - trialSeparator.length - trialTail.length - marker.length;
+      if (trialBudget <= 0) continue;
+      const trialText = `${cutMarkdown(source, trialBudget, trialBudget, shortcutLabels).trimEnd()}${marker}`;
+      const trialLabels = referenceLabels(trialText);
+      if (!trialLabels.has(pair.label)) continue;
+      if (![...current].every((label) => trialLabels.has(label))) continue;
+      pairs = trial;
+      condensed = trialText;
     }
     keptDefinitions = pairs.map((pair) => pair.entry);
   }
@@ -1740,11 +1775,24 @@ function condenseReleaseNotes(body, options = {}) {
     const autolink = `<${fullChangelogUrl}>`;
     return text.replace(/<[^>]*>/g, (tag) => (tag === autolink ? tag : '')).includes(autolink);
   };
-  // A match inside an HTML tag is attribute text, not a link: the nearest
-  // unmatched `<` before it proves the position is inside the tag.
+  // A match inside an HTML tag is attribute text, not a link: scan from the
+  // nearest `<`, where a `>` inside a quoted attribute value does not end the
+  // tag (title="> [full](url)" is still attribute text).
   const inHtmlTag = (text, index) => {
     const open = text.lastIndexOf('<', index);
-    return open !== -1 && text.lastIndexOf('>', index) < open;
+    if (open === -1) return false;
+    let quote = '';
+    for (let position = open + 1; position < index; position++) {
+      const char = text[position];
+      if (quote) {
+        if (char === quote) quote = '';
+      } else if (char === '"' || char === "'") {
+        quote = char;
+      } else if (char === '>') {
+        return false;
+      }
+    }
+    return true;
   };
   const hasMarkdownLink = (text) => {
     const pattern = new RegExp(linkPattern.source, 'g');

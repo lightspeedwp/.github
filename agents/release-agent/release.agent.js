@@ -2014,8 +2014,11 @@ async function releasePhase2(options = {}) {
     }
 
     let mergedThisRun = false;
+    // A dry run cannot merge a draft PR: later plans say the action waits for it.
+    let draftBlocked = false;
     if (productionPr && !productionMerged) {
       if (dryRun) {
+        draftBlocked = Boolean(productionPr.draft);
         finishLastStep(
           result.steps,
           'pending',
@@ -2557,7 +2560,9 @@ async function releasePhase2(options = {}) {
           result.steps,
           'pending',
           publishDraft
-            ? `Would publish draft release ${result.tag.name}`
+            ? draftBlocked
+              ? `Draft release ${result.tag.name} would be published after PR #${productionPr.number} is marked ready`
+              : `Would publish draft release ${result.tag.name}`
             : `Draft release ${result.tag.name} exists; re-run Phase 2 with publishDraft: true ` +
                 'to publish it'
         );
@@ -2662,7 +2667,9 @@ async function releasePhase2(options = {}) {
       finishLastStep(
         result.steps,
         'pending',
-        `Would publish release ${result.tag.name} with ${result.releaseNotes.length}-character notes`
+        draftBlocked
+          ? `Release ${result.tag.name} would be published after PR #${productionPr.number} is marked ready (${result.releaseNotes.length}-character notes)`
+          : `Would publish release ${result.tag.name} with ${result.releaseNotes.length}-character notes`
       );
     } else {
       // The Latest lookup can take time: resolve it first, then confirm the tag

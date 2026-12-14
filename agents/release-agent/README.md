@@ -38,7 +38,7 @@ The Release Agent automates both halves of a release.
 1. **Publish** a GitHub Release from the changelog section plus a compare link, condensed to fit GitHub's 125,000-character limit
 1. **Dry run** with `dryRun: true`: fetches both branches (updating local remote-tracking refs) and reports planned actions, but does not merge, tag or publish
 
-> Phase 2 requires `VERSION` on the integration head, even when `options.version` is supplied. This does not change Phase 1's optional-`VERSION` guidance for plugins and themes.
+> Phase 2 requires `VERSION` on the integration head, even when `options.version` is supplied. This does not change Phase 1's optional-`VERSION` guidance for plugins and themes. One exception: a retry with `productionPrNumber` after the production merge landed checks the recorded integration parent, so `VERSION` may already be gone from the integration head.
 >
 > When Phase 2 will follow, run Phase 1 with `baseBranch: 'develop'`: Phase 2 promotes `develop` to production, so the release PR must target `develop`, not the repository's default `main`.
 
@@ -169,6 +169,7 @@ const { releaseWorkflow } = require('./release.agent.js');
     dryRun: true, // No commits or PRs created
     repoRoot: '/path/to/the/repository-being-released',
   });
+  console.log(result); // the planned bump, PR and labels
 })();
 ```
 
@@ -206,6 +207,7 @@ const { releasePhase2 } = require('./release.agent.js');
   });
   // Fetches both branches (updating local remote-tracking refs) and reports
   // planned actions: nothing is merged, tagged or published.
+  console.log(result.steps); // review the plan before a live run
 })();
 ```
 
@@ -426,7 +428,8 @@ Executes the release after the Phase 1 PR is merged: verify, merge to production
 Set `requiredChecks` to the repository's lint and test check names. Without it
 the gate still requires that every check reported on the integration head passes
 and that at least one reports, but it cannot know which checks your repository
-treats as mandatory.
+treats as mandatory. Each configured required check must also report and
+succeed: a skipped required check is refused, not accepted as a result.
 
 **Returns:**
 
@@ -607,7 +610,7 @@ npm run test:unit
 Phase 2 (merge, tag and release) runs against real git repositories, a bare remote and a stub `gh`:
 
 ```bash
-node --test includes/tests/releasePhase2.test.cjs
+node --test includes/tests/releasePhase2.test.cjs includes/tests/rebaseEvidence.test.cjs
 # or: npm run test:integration
 ```
 
@@ -727,11 +730,11 @@ Commit or stash uncommitted changes before running `releaseWorkflow()`.
 
 Production drifted from integration. Follow the resolution Phase 2 prints, which uses your configured remote and branch names (`git merge <remote>/<productionBranch>`). Resolve any conflicts, then bring the merge into the integration branch: push it directly when the branch allows it, or (when it requires pull requests) push it to a sync branch and open a PR into the integration branch, merged with a merge commit. Run Phase 2 again. Do not tag or release until both branches agree.
 
-If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of merging production back first: Phase 2 recognises the verified promotion and resumes tagging and publication.
+If the production merge already completed and only the tag push failed, retry with the completed `productionPrNumber` instead of merging production back first: Phase 2 recognises the verified promotion and resumes tagging and publication. If another commit has landed on production since, the retry stops instead: reconcile the existing tag with the production drift manually.
 
 ### "Tag vX.Y.Z already exists at ...; refusing to move it"
 
-The tag names a different commit than the production merge commit. Phase 2 never moves a tag. If the tag is wrong, delete it deliberately (`git tag -d vX.Y.Z`, `git push <remote> --delete vX.Y.Z` with your configured remote, `origin` by default), then re-run.
+The tag names a different commit than the production merge commit. Phase 2 never moves a tag. If the tag is wrong, delete it deliberately (`git tag -d vX.Y.Z`, `git push <remote> --delete vX.Y.Z` with your configured remote, `origin` by default), then re-run. Check the GitHub release first: if it is published, deleting its tag does not unblock the retry (Phase 2 refuses to recreate the tag of a published release), so stop and reconcile the original tag and release manually.
 
 ### "Release notes are ... characters; GitHub accepts at most 125000"
 

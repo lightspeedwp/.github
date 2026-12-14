@@ -24,8 +24,12 @@ function isolateGitConfig() {
   // process.env, and a list of individual names kept needing one more entry.
   // Global and system config are then pinned to nothing.
   // Allocated first: a failure here must not leave the environment half-changed.
-  const emptyXdg = fs.mkdtempSync(path.join(os.tmpdir(), 'xdg-empty-'));
-  const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'home-empty-'));
+  // One root for both, so a failed second allocation cannot leak the first.
+  const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'git-empty-'));
+  const emptyXdg = path.join(emptyRoot, 'xdg');
+  const emptyHome = path.join(emptyRoot, 'home');
+  fs.mkdirSync(emptyXdg);
+  fs.mkdirSync(emptyHome);
   const saved = {};
   for (const key of Object.keys(process.env)) {
     if (key.startsWith('GIT_')) {
@@ -35,6 +39,8 @@ function isolateGitConfig() {
   }
   process.env.GIT_CONFIG_GLOBAL = '/dev/null';
   process.env.GIT_CONFIG_SYSTEM = '/dev/null';
+  // Git 2.30 does not read GIT_CONFIG_SYSTEM: NOSYSTEM covers it.
+  process.env.GIT_CONFIG_NOSYSTEM = '1';
   // System attributes are not Git config: a forced encoding on fixture files
   // would make `git add` fail before the rebase assertions run.
   const hadAttrs = 'GIT_ATTR_NOSYSTEM' in saved;
@@ -50,6 +56,8 @@ function isolateGitConfig() {
   return () => {
     delete process.env.GIT_CONFIG_GLOBAL;
     delete process.env.GIT_CONFIG_SYSTEM;
+    // Restored by the saved snapshot below when it was set before.
+    delete process.env.GIT_CONFIG_NOSYSTEM;
     // The saved snapshot does not restore keys that were unset before.
     if (!hadAttrs) delete process.env.GIT_ATTR_NOSYSTEM;
     if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
@@ -57,8 +65,7 @@ function isolateGitConfig() {
     if (savedHome === undefined) delete process.env.HOME;
     else process.env.HOME = savedHome;
     Object.assign(process.env, saved);
-    fs.rmSync(emptyXdg, { recursive: true, force: true });
-    fs.rmSync(emptyHome, { recursive: true, force: true });
+    fs.rmSync(emptyRoot, { recursive: true, force: true });
   };
 }
 

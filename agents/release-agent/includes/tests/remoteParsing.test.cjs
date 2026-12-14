@@ -69,9 +69,9 @@ describe('remoteParts', () => {
     if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = savedXdg;
     Object.assign(process.env, saved);
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.rmSync(homeDir, { recursive: true, force: true });
-    fs.rmSync(xdgDir, { recursive: true, force: true });
+    for (const leftover of [dir, homeDir, xdgDir]) {
+      if (leftover) fs.rmSync(leftover, { recursive: true, force: true });
+    }
   });
   const parse = (url) => {
     execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', url], { env: process.env });
@@ -175,27 +175,27 @@ describe('remoteParts', () => {
     // remoteRepo keeps the host for its duplicate check: the same owner/repo on
     // another host would receive the tag too. An unparseable fetch URL leaves
     // the push destinations as the only identities to compare.
-    execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', dir], { env: process.env });
-    execFileSync(
-      'git',
-      ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'https://github.com/acme/tools.git'],
-      { env: process.env }
-    );
-    execFileSync(
-      'git',
-      [
-        '-C',
-        dir,
-        'remote',
-        'set-url',
-        '--add',
-        '--push',
-        'origin',
-        'https://ghe.example.com/acme/tools.git',
-      ],
-      { env: process.env }
-    );
     try {
+      execFileSync('git', ['-C', dir, 'remote', 'set-url', 'origin', dir], { env: process.env });
+      execFileSync(
+        'git',
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', 'https://github.com/acme/tools.git'],
+        { env: process.env }
+      );
+      execFileSync(
+        'git',
+        [
+          '-C',
+          dir,
+          'remote',
+          'set-url',
+          '--add',
+          '--push',
+          'origin',
+          'https://ghe.example.com/acme/tools.git',
+        ],
+        { env: process.env }
+      );
       assert.throws(() => gh.remoteRepo('origin', dir), /multiple push destinations/);
     } finally {
       execFileSync(
@@ -592,9 +592,9 @@ describe('remoteParts', () => {
   it('reads mirror mode from the config git push reads', () => {
     const scratch = fs.mkdtempSync(path.join(tmpRoot, 'git-config-'));
     const redirect = path.join(scratch, 'config');
-    fs.writeFileSync(redirect, '');
     const saved = process.env.GIT_CONFIG;
     try {
+      fs.writeFileSync(redirect, '');
       execFileSync('git', ['-C', dir, 'config', 'remote.origin.mirror', 'true'], {
         env: process.env,
       });
@@ -788,13 +788,17 @@ describe('remoteParts', () => {
       process.env.GH_HOST = 'ghes.example.com';
       assert.equal(gh.webBaseUrl('origin', dir), 'https://ghes.example.com');
     } finally {
-      execFileSync(
-        'git',
-        ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
-        {
-          env: process.env,
-        }
-      );
+      try {
+        execFileSync(
+          'git',
+          ['-C', dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git'],
+          {
+            env: process.env,
+          }
+        );
+      } catch {
+        // The suite directory is removed below: the environment still restores.
+      }
       process.env.PATH = savedPath;
       if (bin) fs.rmSync(bin, { recursive: true, force: true });
       if (savedRepo === undefined) delete process.env.GH_REPO;

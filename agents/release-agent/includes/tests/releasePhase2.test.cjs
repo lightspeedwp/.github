@@ -2487,10 +2487,11 @@ describe('releasePhase2', () => {
         dryRun: true,
       });
       assert.equal(preview.status, 'success', preview.message);
-      assert.match(
-        preview.steps.map((entry) => entry.step).join('\n'),
-        /draft; it must be marked ready/
-      );
+      const planned = preview.steps.map((entry) => entry.step).join('\n');
+      assert.match(planned, /draft; it must be marked ready/);
+      // The preview must not promise a publication the live run would block.
+      assert.match(planned, /would be published after PR #11 is marked ready/);
+      assert.doesNotMatch(planned, /^Would publish release/m);
       // The live run refuses before merging.
       const result = await agent.releasePhase2({
         repoRoot: root,

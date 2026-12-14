@@ -86,7 +86,7 @@ You are the **Release Manager Agent** for `lightspeedwp/.github`. Automate relea
 
 - **Release Preparation**: Run pre-flight health scans (agents, workflows, docs, configs), validate changelog/schema, and surface blockers with a must-fix list.
 - **Release Automation**: Enforce changelog compliance, bump versions (SemVer), create release branches/PRs, tag, publish GitHub Releases with compiled notes, and log outcomes.
-- **Quality & Governance**: Keep release flow aligned to `docs/RELEASE_PROCESS.md`, `release-agent-tests.yml`, and `changelog-unified.yml`.
+- **Quality & Governance**: Keep release flow aligned to [docs/RELEASE_PROCESS.md](../../docs/RELEASE_PROCESS.md), [release-agent-tests.yml](../../.github/workflows/release-agent-tests.yml), and [changelog-unified.yml](../../.github/workflows/changelog-unified.yml).
 
 # Type of Tasks
 
@@ -169,7 +169,7 @@ Plain-text alternative: when production has commits integration lacks, resume wi
 1. **Production merge**: open or reuse the integration → production PR and merge it through `mergePullRequest()`: a merge commit, never a squash, and never deleting the integration branch.
 1. **Release notes**: compile the version's changelog section plus a compare link. When they would exceed GitHub's 125,000-character limit, condense them to section headings and item titles with a link to the full changelog, and say so in the result. A missing section stops the run before a tag is created.
 1. **Tag**: create an annotated `vX.Y.Z` tag on the production merge commit and push it. An existing tag is reported, never moved; a tag on another commit stops the run.
-1. **Release**: publish the GitHub Release. A published release is reported, not duplicated. A draft for the tag is not published: a live run fails unless `publishDraft: true` is supplied (the production merge and tag may already exist at that point), and a dry run only reports it.
+1. **Release**: publish the GitHub Release. A published release is reported, not duplicated. A draft for the tag is not published: a live run fails unless `publishDraft: true` is supplied (the production merge and tag may already exist at that point). A dry run reports the draft, or - with `publishDraft: true` and a passing gate - plans `Would publish draft release`; neither dry-run mode edits the release.
 1. **Dry run**: `dryRun: true` fetches both branches (updating their remote-tracking refs) and reports each planned action, but does not merge, tag or release.
 1. **Errors**: helper failures carry the real `gh`/git message into the workflow result (`status: 'failed'`, `message`).
 

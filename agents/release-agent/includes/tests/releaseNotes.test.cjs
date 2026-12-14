@@ -1167,6 +1167,28 @@ describe('extractChangelogSection', () => {
     assert.match(out, new RegExp(`Full changelog: ${url}`));
   });
 
+  it('keeps a shortcut reference whole when the item is shortened', () => {
+    const filler = 'x'.repeat(153);
+    const body = `- ${filler} [guide]\n\n[guide]: https://example.com/guide`;
+    const out = notes.condenseReleaseNotes(body, { maxLength: 100000 });
+    // The preferred cut lands inside the shortcut reference: since its
+    // definition exists it is a real link, kept whole instead of `[gu…`.
+    assert.match(out, /\[guide\]/);
+    assert.doesNotMatch(out, /\[gu?…/);
+  });
+
+  it('keeps the footer when a quoted attribute contains a > before a link', () => {
+    const url = 'https://example.com/changelog';
+    const out = notes.condenseReleaseNotes(`- See <span title="> [full](${url})">details</span>.`, {
+      maxLength: 100000,
+      fullChangelogUrl: url,
+      compareLink: '',
+    });
+    // The first `>` is inside the quoted attribute: the link-shaped text after
+    // it is still attribute text, not a link readers can follow.
+    assert.match(out, new RegExp(`Full changelog: ${url}`));
+  });
+
   it('keeps the footer when the changelog URL is only an attribute of a link', () => {
     const url = 'https://example.com/changelog';
     const out = notes.condenseReleaseNotes(`- See <span title="[full](${url})">details</span>.`, {
@@ -1306,6 +1328,9 @@ describe('extractChangelogSection', () => {
     // freed space goes back to the surviving entries instead of being lost.
     assert.match(out, /First entry with a huge definition/);
     assert.match(out, /Second entry that should survive/);
+    // The short definition fits again once the huge one is gone: the surviving
+    // entry keeps a working link instead of an unresolved label.
+    assert.match(out, /\[o\]: https:\/\/example\.com\/o/);
     assert.match(out, /Notes truncated/);
   });
 

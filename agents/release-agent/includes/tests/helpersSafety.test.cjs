@@ -23,6 +23,7 @@ let ghLog;
 const originalPath = process.env.PATH;
 const originalGitEnv = {};
 const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+const originalHome = process.env.HOME;
 
 before(() => {
   // Clear the whole GIT_* namespace: an inherited GIT_DIR or GIT_WORK_TREE
@@ -44,6 +45,10 @@ before(() => {
   // hide a staged file.
   process.env.XDG_CONFIG_HOME = path.join(tmp, 'xdg');
   fs.mkdirSync(process.env.XDG_CONFIG_HOME);
+  // Git before 2.32 ignores GIT_CONFIG_GLOBAL: an empty HOME keeps a user's
+  // .gitconfig (hooks, signing) out of the fixture.
+  process.env.HOME = path.join(tmp, 'home');
+  fs.mkdirSync(process.env.HOME);
   fs.mkdirSync(path.join(tmp, 'bin'));
   ghLog = path.join(tmp, 'gh.log');
   fs.writeFileSync(
@@ -84,6 +89,8 @@ after(() => {
   delete process.env.GIT_ATTR_NOSYSTEM;
   if (originalXdgConfigHome === undefined) delete process.env.XDG_CONFIG_HOME;
   else process.env.XDG_CONFIG_HOME = originalXdgConfigHome;
+  if (originalHome === undefined) delete process.env.HOME;
+  else process.env.HOME = originalHome;
   Object.assign(process.env, originalGitEnv);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
@@ -130,6 +137,13 @@ describe('getPullRequestCommits', () => {
     // tab and form feed stay content, while trailing spaces and tabs are
     // stripped and the paragraph's lines are joined with one space.
     const savedCommits = process.env.GH_COMMITS_JSON;
+    const savedRepo = process.env.GH_REPO;
+    const savedHost = process.env.GH_HOST;
+    delete process.env.GH_REPO;
+    delete process.env.GH_HOST;
+    // A fixture-owned checkout: the runner's origin (and SSH config) must not
+    // reach the lookup that runs before the gh stub answers.
+    const cwd = fs.mkdtempSync(path.join(tmp, 'subject-cwd-'));
     process.env.GH_COMMITS_JSON = JSON.stringify([
       {
         sha: 'a1',
@@ -140,12 +154,17 @@ describe('getPullRequestCommits', () => {
       },
     ]);
     try {
-      const [commit] = githubOps.getPullRequestCommits(5);
+      const [commit] = githubOps.getPullRequestCommits(5, { cwd });
       assert.equal(commit.messageHeadline, 'feat: keep\u00a0nbsp\v\f second line');
     } finally {
       // The caller's value, not just absence: the test sets and must not eat it.
       if (savedCommits === undefined) delete process.env.GH_COMMITS_JSON;
       else process.env.GH_COMMITS_JSON = savedCommits;
+      if (savedRepo === undefined) delete process.env.GH_REPO;
+      else process.env.GH_REPO = savedRepo;
+      if (savedHost === undefined) delete process.env.GH_HOST;
+      else process.env.GH_HOST = savedHost;
+      fs.rmSync(cwd, { recursive: true, force: true });
     }
   });
 });
