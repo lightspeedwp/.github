@@ -1870,9 +1870,9 @@ async function releasePhase2Inner(options = {}) {
       ) {
         throw new Error(
           `The ${productionBranch} branch requires linear history, which rejects the merge commit ` +
-            'the production promotion needs (never a squash). Allow merge commits on ' +
-            `${productionBranch} for the release, or promote it by hand, then re-run Phase 2 ` +
-            'with productionPrNumber.'
+            'the production promotion needs (never a squash). Relax the rule on ' +
+            `${productionBranch} for the release, or have someone with bypass permission merge ` +
+            'the promotion PR with a merge commit, then re-run Phase 2 with productionPrNumber.'
         );
       }
       const queueMethod =

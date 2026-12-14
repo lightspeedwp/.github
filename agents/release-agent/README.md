@@ -655,9 +655,10 @@ promotion needs. An unreadable classic-protection answer does not block the rele
 Phase 2 stops with a message and changes nothing. The promotion is a merge commit by
 design, so the repository owner decides how to proceed:
 
-1. Allow merge commits on the production branch for the release (ruleset or branch
-   protection), then re-run Phase 2.
-2. Or merge the promotion PR by hand with a merge commit, then re-run Phase 2 with
+1. Relax the linear-history rule on the production branch for the release (ruleset or
+   branch protection), then re-run Phase 2.
+2. Or have someone with bypass permission on that rule merge the promotion PR with a merge
+   commit (the rule rejects merge commits from everyone else), then re-run Phase 2 with
    `productionPrNumber` so it tags and publishes the merged result.
 
 The agent never switches to squash or rebase to get past the rule, and never changes a
