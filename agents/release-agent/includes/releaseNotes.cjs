@@ -1670,7 +1670,8 @@ function condenseReleaseNotes(body, options = {}) {
       lastItemFamily = '';
       listIndents = [];
     } else if (item) {
-      const family = /^[ \t]*\d/.test(line) ? 'ordered' : 'bullet';
+      // Another delimiter (`.` or `)`) or bullet character starts a new list.
+      const family = item[0].trim().replace(/^\d+/, '#');
       if (pendingBlank && lastItemFamily && family !== lastItemFamily) keep('');
       pendingBlank = false;
       lastItemFamily = family;

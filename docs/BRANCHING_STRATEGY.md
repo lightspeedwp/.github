@@ -267,8 +267,9 @@ jobs:
 
 **Note:** the example above validates the branch NAME only. The PR template router
 (`scripts/pr-template-router.js`) routes the `develop` → `main` promotion as
-release maintenance, but a `main` → `develop` sync has no `{type}/` prefix and is
-not routed: apply its template and labels manually, or open it from a typed
+release maintenance, but a `main` → `develop` sync has no `{type}/` prefix. The
+router rejects that branch name and the routing check fails, and applying the
+template and labels by hand does not clear the failure. Open the sync from a typed
 branch.
 
 **[NEW]**

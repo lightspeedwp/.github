@@ -3343,6 +3343,34 @@ describe('releasePhase2', () => {
     assert.equal(result.status, 'success', result.message);
   });
 
+  it('leaves GH_REPO and GH_HOST as they were after concurrent calls', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('concurrent-bind');
+    const gitOps = require('../gitOps.cjs');
+    const seen = [];
+    const deps = {
+      gitOps: {
+        ...gitOps,
+        fetchBranch: () => {
+          seen.push(process.env.GH_REPO);
+          throw new Error('stop after binding');
+        },
+      },
+    };
+    git(['remote', 'set-url', 'origin', 'https://github.com/fork/y.git'], root);
+    assert.equal(process.env.GH_REPO, undefined);
+    assert.equal(process.env.GH_HOST, undefined);
+    // Two overlapping calls: the second must not capture the first one's temporary binding.
+    const results = await Promise.all([
+      agent.releasePhase2({ repoRoot: root, prNumber: 10, deps }),
+      agent.releasePhase2({ repoRoot: root, prNumber: 10, deps }),
+    ]);
+    assert.deepEqual(seen, ['github.com/fork/y', 'github.com/fork/y']);
+    for (const result of results) assert.equal(result.status, 'failed');
+    assert.equal(process.env.GH_REPO, undefined, 'GH_REPO restored');
+    assert.equal(process.env.GH_HOST, undefined, 'GH_HOST restored');
+  });
+
   it('refuses to merge when no check actually succeeded after readiness', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('premerge-skipped');

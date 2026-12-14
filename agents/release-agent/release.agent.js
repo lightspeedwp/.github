@@ -2690,7 +2690,7 @@ async function releasePhase2Inner(options = {}) {
  * @param {Object} options - releasePhase2 options
  * @returns {Promise<Object>}
  */
-async function releasePhase2(options = {}) {
+function releasePhase2(options = {}) {
   const { repoRoot = process.cwd(), remote = 'origin', deps = {} } = options;
   const gh = deps.githubOps || githubOps;
   const saved = { GH_REPO: process.env.GH_REPO, GH_HOST: process.env.GH_HOST };
@@ -2706,12 +2706,12 @@ async function releasePhase2(options = {}) {
         identity = gh.remoteIdentity(remote, repoRoot) || gh.remoteIdentity('origin', repoRoot);
       }
     } catch (error) {
-      return {
+      return Promise.resolve({
         dryRun: Boolean(options.dryRun),
         status: 'failed',
         message: `Phase 2 refused: ${error.message}`,
         steps: [],
-      };
+      });
     }
     const parts = identity ? identity.split('/') : [];
     if (parts.length === 3) {
@@ -2724,20 +2724,24 @@ async function releasePhase2(options = {}) {
           'github.com';
         const exp = explicit.length === 3 ? explicit : [cliHost, ...explicit];
         if (exp.join('/').toLowerCase() !== identity.toLowerCase()) {
-          return {
+          return Promise.resolve({
             dryRun: Boolean(options.dryRun),
             status: 'failed',
             message:
               `Phase 2 refused: the '${remote}' remote is ${identity} but GH_REPO is ` +
               `${process.env.GH_REPO}; use the same repository for git and gh.`,
             steps: [],
-          };
+          });
         }
       }
       process.env.GH_REPO = `${host}/${owner}/${name}`;
       process.env.GH_HOST = host;
     }
-    return await releasePhase2Inner(options);
+    // releasePhase2Inner has no await: every gh call runs inside this synchronous
+    // call, so the binding is restored before control returns to the caller and
+    // an overlapping call can never capture it. Do not add an await to the inner
+    // function without passing the repository to each gh child's environment.
+    return releasePhase2Inner(options);
   } finally {
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];

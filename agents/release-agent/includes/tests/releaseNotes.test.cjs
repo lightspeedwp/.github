@@ -179,6 +179,17 @@ describe('extractChangelogSection', () => {
     assert.match(out, /- First step\n\n2\. Restart the service/);
   });
 
+  it('keeps a blank line between lists that use different markers', () => {
+    const run = (body) => notes.condenseReleaseNotes(body, { maxLength: 1000 });
+    // A new delimiter or bullet character starts a new list: dropping the blank
+    // would leave `2)` unable to interrupt the paragraph, and `*` as lazy text.
+    assert.match(run('1. Install\n\n2) Restart'), /1\. Install\n\n2\) Restart/);
+    assert.match(run('- One\n\n* Two'), /- One\n\n\* Two/);
+    // Ordinary siblings of one list still condense together.
+    assert.match(run('1. Install\n\n2. Restart'), /1\. Install\n2\. Restart/);
+    assert.match(run('- One\n\n- Two'), /- One\n- Two/);
+  });
+
   it('keeps ordered siblings nested four spaces deep', () => {
     const out = notes.condenseReleaseNotes('- Parent\n    1. First\n    2. Second', {
       maxLength: 1000,

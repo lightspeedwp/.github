@@ -612,7 +612,9 @@ npm run test:unit
 Phase 2 (merge, tag and release) runs against real git repositories, a bare remote and a stub `gh`:
 
 ```bash
-node --test includes/tests/releasePhase2.test.cjs includes/tests/rebaseEvidence.test.cjs
+node --test includes/tests/releasePhase2.test.cjs includes/tests/rebaseEvidence.test.cjs \
+  includes/tests/git3060Reproduction.test.cjs includes/tests/helpersSafety.test.cjs \
+  includes/tests/remoteParsing.test.cjs
 # or: npm run test:integration
 ```
 
