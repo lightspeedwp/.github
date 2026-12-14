@@ -538,7 +538,7 @@ function scanBlocks(text) {
                 ? line.includes('?>')
                 : htmlBlock === '!'
                   ? line.includes('>')
-                  : new RegExp(`</${htmlBlock}>`, 'i').test(line);
+                  : /<\/(?:pre|script|style|textarea)>/i.test(line);
         scanned.push({
           line,
           fenced: false,
@@ -599,7 +599,9 @@ function scanBlocks(text) {
       if (itemMarker) listIndents.push(itemMarker.column);
 
       const tag = htmlOpen[1].toLowerCase();
-      const closes = new RegExp(`</${tag}>`, 'i').test(htmlSource);
+      // CommonMark ends a type-1 block at any of the four end tags, not only
+      // the one that opened it.
+      const closes = /<\/(?:pre|script|style|textarea)>/i.test(htmlSource);
       scanned.push({
         line,
         fenced: false,
@@ -697,12 +699,14 @@ function scanBlocks(text) {
     // content, not a heading or a list.
     // `/>` starts a block too (`<hr/>`), but only for the type-6 tags: `<pre/>`
     // is not a type-1 opener (it needs whitespace, `>` or the line end).
-    const blockTag = !inComment && line.match(/^ {0,3}<\/?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s>]|\/>|$)/);
+    const blockTag =
+      !inComment && htmlSource.match(/^ {0,3}<\/?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s>]|\/>|$)/);
     if (blockTag && HTML_BLOCK_TAGS.has(blockTag[1].toLowerCase())) {
       paragraph = false;
       while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
         listIndents.pop();
       }
+      if (itemMarker) listIndents.push(itemMarker.column);
 
       scanned.push({
         line,
@@ -716,8 +720,11 @@ function scanBlocks(text) {
       });
       htmlBlock = '';
       // Its own container, like a type-1 block: a stale item indent from an
-      // earlier block must not end this one early.
-      htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
+      // earlier block must not end this one early. A marker on this line is
+      // the innermost container: the block is a leaf of that item.
+      htmlContainer = itemMarker
+        ? itemMarker.column
+        : listIndents.filter((seen) => seen <= leading).pop() || 0;
       continue;
     }
     let itemContentStart = null;

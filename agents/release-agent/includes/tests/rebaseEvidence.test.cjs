@@ -60,6 +60,16 @@ function makeRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rebase-evidence-'));
   // Registered before any fixture command: a throw mid-setup still gets it removed.
   checkouts.push(dir);
+  try {
+    return buildRepo(dir);
+  } catch (error) {
+    // A runner that skips afterEach when the test throws would leak it.
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function buildRepo(dir) {
   const git = (args, extra = {}) =>
     execFileSync('git', args, {
       cwd: dir,
@@ -131,6 +141,15 @@ function makeRepo() {
 function makeVersionRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'introduced-version-'));
   checkouts.push(dir);
+  try {
+    return buildVersionRepo(dir);
+  } catch (error) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function buildVersionRepo(dir) {
   const git = (args, extra = {}) =>
     execFileSync('git', args, {
       cwd: dir,
@@ -180,6 +199,9 @@ describe('introducedVersion', () => {
     for (const dir of checkouts.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
   beforeEach(() => {
+    // A thrown test on a runner that then skips afterEach must not make the
+    // next test save an isolated environment as its baseline.
+    if (restoreEnv) restoreEnv();
     restoreEnv = isolateGitConfig();
   });
   afterEach(() => restoreEnv());
@@ -239,6 +261,9 @@ describe('rebasedBaseRevision', () => {
     for (const dir of checkouts.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
   beforeEach(() => {
+    // A thrown test on a runner that then skips afterEach must not make the
+    // next test save an isolated environment as its baseline.
+    if (restoreEnv) restoreEnv();
     restoreEnv = isolateGitConfig();
   });
   afterEach(() => restoreEnv());

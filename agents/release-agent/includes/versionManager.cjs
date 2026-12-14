@@ -699,15 +699,27 @@ function versionConstantMatches(content) {
       // A relative name resolves in the current namespace, never through an
       // import, and is not the built-in define.
       const relative = node.what.resolution === 'rn';
+      // In the global namespace (including an anonymous `namespace { ... }`
+      // block) `namespace\X` is the global X; in a named namespace it is not.
+      const relativeGlobal = relative && !String(scope?.name ?? '');
       const qualified = rawName.startsWith('\\') || node.what.resolution === 'fqn';
       const callName = rawName.replace(/^\\+/, '').toLowerCase();
       // Imported aliases never apply to a fully qualified or relative call.
-      const isDefine = relative
-        ? false
-        : qualified
-          ? callName === 'define'
-          : namesFor(scope).has(callName) && !(callName === 'define' && reboundDefine.has(scope));
-      const shadowed = !qualified && !relative && callName === 'define' && localDefine.has(scope);
+      const isDefine =
+        relative && !relativeGlobal
+          ? false
+          : // In the global namespace `namespace\X` bypasses the import table.
+            relativeGlobal
+            ? callName === 'define'
+            : qualified
+              ? callName === 'define'
+              : namesFor(scope).has(callName) &&
+                !(callName === 'define' && reboundDefine.has(scope));
+      const shadowed =
+        !qualified &&
+        (!relative || relativeGlobal) &&
+        callName === 'define' &&
+        localDefine.has(scope);
       if (isDefine && !shadowed) {
         const args = node.arguments ?? [];
         const named = (key) =>

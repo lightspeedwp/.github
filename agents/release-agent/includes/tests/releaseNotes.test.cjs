@@ -240,6 +240,25 @@ describe('extractChangelogSection', () => {
     assert.match(out, /\[Guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)/);
   });
 
+  it('keeps a type-6 HTML block opened by a list item literal', () => {
+    const markdown = [
+      '- <div>',
+      '  [Guide](docs/GUIDE.md)',
+      '',
+      '- Real [Guide](docs/GUIDE.md)',
+    ].join('\n');
+    const out = notes.absolutiseLinks(markdown, {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    assert.match(out, /- <div>\n {2}\[Guide\]\(docs\/GUIDE\.md\)/);
+    assert.match(
+      out,
+      /- Real \[Guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)/
+    );
+  });
+
   it('recognises a type-1 HTML block on an item continuation line', () => {
     const markdown = [
       '- outer',
@@ -278,6 +297,25 @@ describe('extractChangelogSection', () => {
       out,
       /- Real \[Guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)/
     );
+  });
+
+  it('ends a type-1 HTML block at any type-1 end tag', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '',
+      'Intro.',
+      '',
+      '<pre>',
+      'example',
+      '</style>',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    // CommonMark ends the block at </style>: the next heading is visible.
+    const section = notes.extractChangelogSection(changelog, '1.0.0');
+    assert.ok(section);
+    assert.match(section, /Old entry\./);
   });
 
   it('ends a raw HTML block with its list item', () => {

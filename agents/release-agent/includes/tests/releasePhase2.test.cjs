@@ -202,7 +202,7 @@ describe('releasePhase2', () => {
     if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
   };
 
-  before(() => {
+  const setupFixture = () => {
     // Isolate the stub from environment variables inherited from the parent process.
     for (const key of STUB_ENV) {
       originalStubEnv[key] = process.env[key];
@@ -227,7 +227,6 @@ describe('releasePhase2', () => {
     tmp = fs.mkdtempSync(path.join(path.resolve(os.tmpdir()), 'release-phase2-'));
     // The default ignore file lives under XDG_CONFIG_HOME/git/ignore: point it
     // at an empty directory so a user's ignore patterns cannot hide VERSION.
-    savedXdg = process.env.XDG_CONFIG_HOME;
     process.env.XDG_CONFIG_HOME = path.join(tmp, 'xdg-empty');
     fs.mkdirSync(process.env.XDG_CONFIG_HOME);
     fs.mkdirSync(path.join(tmp, 'bin'));
@@ -339,7 +338,7 @@ describe('releasePhase2', () => {
             echo '{"tagName":"v1.1.0","isLatest":true}'
           else echo "release not found" >&2; exit 1; fi ;;
         *)
-          if [ -n "$GH_RELEASE_EXISTS" ]; then
+          if [ -n "$GH_RELEASE_EXISTS" ] && [ "$3" = "v1.1.0" ]; then
             reads=$(cat "$GH_LOG.release-reads" 2>/dev/null || echo 0)
             reads=$((reads + 1))
             echo "$reads" > "$GH_LOG.release-reads"
@@ -399,8 +398,19 @@ describe('releasePhase2', () => {
       const message =
         `The gh stub in ${tmp} cannot run (is TMPDIR mounted noexec?): ${error.message}; ` +
         'the release tests need an executable temporary directory.';
-      cleanupFixture();
       throw new Error(message, { cause: error });
+    }
+  };
+
+  before(() => {
+    // Captured before anything changes, so a failed setup restores it.
+    savedXdg = process.env.XDG_CONFIG_HOME;
+    try {
+      setupFixture();
+    } catch (error) {
+      // A runner can skip `after` when `before` throws.
+      cleanupFixture();
+      throw error;
     }
   });
 
@@ -1371,6 +1381,31 @@ describe('releasePhase2', () => {
       assert.equal(result.status, 'failed');
       // The recorded parent's red CI is caught by the readiness gate.
       assert.match(result.message, /CI is red/);
+      assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
+    });
+  });
+
+  it('refuses to re-tag a published release on a recovered promotion', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('recovered-release-no-tag');
+    git(['checkout', '-q', 'main'], root);
+    git(['merge', '-q', '--no-ff', 'origin/develop', '-m', 'Merge develop'], root);
+    git(['push', '-q', 'origin', 'main'], root);
+    // Synced back: commitsToPromote is zero, so only the recovery path remains.
+    git(['checkout', '-q', 'develop'], root);
+    git(['merge', '-q', 'origin/main', '-m', 'Sync main'], root);
+    git(['push', '-q', 'origin', 'develop'], root);
+    await withEnv({ GH_RELEASE_EXISTS: '1', GH_PRODUCTION_PR_STATE: 'MERGED' }, async () => {
+      const result = await agent.releasePhase2({
+        repoRoot: root,
+        prNumber: 10,
+        repo: 'o/r',
+        productionPrNumber: 11,
+      });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /published but its tag is missing/);
+      // Nothing was tagged or pushed: the original tag must be restored.
+      assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
       assert.doesNotMatch(git(['ls-remote', '--tags', 'origin'], root), /refs\/tags\/v1\.1\.0/);
     });
   });

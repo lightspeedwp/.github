@@ -1884,14 +1884,16 @@ async function releasePhase2(options = {}) {
 
     // A published release whose tag is gone would be re-tagged at a new merge
     // commit and still reported as the existing release: consumers of the
-    // version name would silently get different content.
+    // version name would silently get different content. Only the report-only
+    // path creates no tag, so only it is exempt - a recovered promotion tags
+    // too.
+    const reportsOnly = !productionPr && !promotionRecovered && commitsToPromote === 0;
     if (
       preflightRelease &&
       !preflightRelease.isDraft &&
       !preMergeLocalTag &&
       !preMergeRemoteTag &&
-      !promotionRecovered &&
-      (commitsToPromote > 0 || willMergeProductionPr)
+      !reportsOnly
     ) {
       throw new Error(
         `Release ${result.tag} is published but its tag is missing locally and on ` +
@@ -2307,7 +2309,7 @@ async function releasePhase2(options = {}) {
     } else {
       // An existing remote tag is not proof of a verified promotion: without a
       // completed promotion, only an existing release is reported untouched.
-      const noPromotion = !productionPr && !promotionRecovered && commitsToPromote === 0;
+      const noPromotion = reportsOnly;
       noPromotionPath = noPromotion;
       const existingRelease = noPromotion ? gh.getRelease(result.tag, { cwd: repoRoot }) : null;
       if (noPromotion && !existingRelease) {

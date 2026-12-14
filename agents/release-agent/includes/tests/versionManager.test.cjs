@@ -224,6 +224,51 @@ describe('versionManager', () => {
       assert.match(raw, /namespace\\record\( 'MY_PLUGIN_VERSION', '1\.0\.0' \)/);
       assert.match(raw, /\n {2}record\( 'MY_PLUGIN_VERSION', '1\.0\.1' \)/);
     });
+    it('recognises namespace-relative define in the global namespace', () => {
+      const dir = path.join(testDir, 'plugin-relative-global');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // In the global namespace `namespace\define` is the built-in define.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nnamespace\\define( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+    });
+    it('resolves namespace-relative define without the import table', () => {
+      const dir = path.join(testDir, 'plugin-relative-imported');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // `use function Vendor\define;` rebinds the name define, but
+      // `namespace\define` in the global namespace is still the built-in.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nuse function Vendor\\define;\nnamespace\\define( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+    });
     it('does not treat a grouped function import as the global define', () => {
       const dir = path.join(testDir, 'plugin-grouped-define');
       fs.rmSync(dir, { recursive: true, force: true });
