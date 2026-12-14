@@ -332,6 +332,7 @@ describe('releasePhase2', () => {
         ""|--json)
           # No tag: the Latest release query. Reject fields the real CLI lacks.
           case ",$4," in *,isLatest,*) echo "unknown JSON field: isLatest" >&2; exit 1 ;; esac
+          if [ -n "$GH_LATEST_ERROR" ]; then echo "boom from latest" >&2; exit 1; fi
           if [ -n "$GH_LATEST_RELEASE" ]; then
             echo '{"tagName":"'"$GH_LATEST_RELEASE"'","isLatest":true}'
           elif [ -n "$GH_RELEASE_EXISTS" ]; then
@@ -415,6 +416,43 @@ describe('releasePhase2', () => {
   });
 
   after(cleanupFixture);
+  it('keeps the spawn reason when gh cannot start', async () => {
+    const githubOps = require('../githubOps.cjs');
+    // A PATH without gh: the child never starts, so there is no stderr.
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-bin-'));
+    try {
+      await withEnv({ PATH: empty }, async () => {
+        assert.throws(() => githubOps.getLatestRelease(), /ENOENT/);
+      });
+    } finally {
+      fs.rmSync(empty, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a symbolic fetch destination', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('symref-destination');
+    // The destination is an alias: git would follow it and advance the target.
+    git(['symbolic-ref', 'refs/remotes/origin/develop', 'refs/remotes/upstream/develop'], root);
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /symbolic ref/);
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+  });
+
+  it('stops before production when the Latest lookup fails', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('latest-lookup-fails');
+    await withEnv({ GH_LATEST_ERROR: '1' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /Could not read the latest release/);
+    });
+    // The read-only preflight failed: nothing was merged or tagged.
+    assert.doesNotMatch(ghCalls(), /pr merge/);
+    assert.equal(git(['tag', '--list', 'v1.1.0'], root), '');
+  });
+
   it('merges with a merge commit, keeps develop, tags production and publishes a release', async () => {
     resetGhLog();
     const { root, bare } = makeReleaseRepo('happy');

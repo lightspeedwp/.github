@@ -268,6 +268,24 @@ function fetchBranch(branch, remote = 'origin', workDir = process.cwd()) {
   // --no-tags: a fetch must not import tags into the checkout (a dry run changes nothing else).
   // --no-prune/--no-prune-tags: a configured fetch.pruneTags would still delete local-only
   // tags; a preview changes nothing but the requested remote-tracking branch.
+  // A symbolic ref at the destination would silently redirect the update to
+  // its target (git follows it), so the preview would write a ref it cannot
+  // name. Refuse it before fetching.
+  try {
+    const target = executeGit(
+      ['symbolic-ref', '-q', `refs/remotes/${remote}/${branch}`],
+      workDir
+    ).trim();
+    if (target) {
+      throw new Error(
+        `refs/remotes/${remote}/${branch} is a symbolic ref to ${target}: refusing to fetch ` +
+          'through it.'
+      );
+    }
+  } catch (error) {
+    if (/is a symbolic ref to/.test(String(error.message))) throw error;
+    // Not symbolic (or absent): an ordinary destination.
+  }
   // --refmap=: ignore configured fetch mappings, so a preview cannot update tags or other refs.
   // refs/heads: the source is the branch, never a tag that happens to share its name.
   executeGit(

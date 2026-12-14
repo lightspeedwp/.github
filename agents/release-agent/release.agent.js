@@ -1884,6 +1884,17 @@ async function releasePhase2(options = {}) {
       );
     }
 
+    // The Latest lookup decides whether the release may become Latest. It is
+    // read-only, so a failure must stop the run here rather than after the
+    // merge and the tag push (the final read before publication still runs).
+    if (
+      !version.split('+')[0].includes('-') &&
+      !(preflightRelease && !preflightRelease.isDraft) &&
+      typeof gh.getLatestRelease === 'function'
+    ) {
+      gh.getLatestRelease({ cwd: repoRoot });
+    }
+
     // 4. Merge integration into production: merge commit, keep the branch
     step(`Merge ${integrationBranch} into ${productionBranch} with a merge commit`);
 

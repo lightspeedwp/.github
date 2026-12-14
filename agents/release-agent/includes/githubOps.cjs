@@ -58,9 +58,12 @@ function executeGhSafe(args, options = {}) {
       .join(' ');
     // execFileSync's own message repeats the full command line (and any
     // payload in it): keep the exit status and GitHub's diagnostic instead.
-    const status = error.status === undefined ? '' : ` (exit ${error.status})`;
-    const stderr = String(error.stderr || '').trim();
-    throw new Error(`GitHub CLI command failed${status}: ${shown}${stderr ? `\n${stderr}` : ''}`, {
+    // A spawn error has status null (not a number): it never started.
+    const status = Number.isInteger(error.status) ? ` (exit ${error.status})` : '';
+    // A spawn error has no stderr or status, only a code (ENOENT, EACCES): keep
+    // it, or the operator is not told that gh could not start at all.
+    const reason = String(error.stderr || '').trim() || (status ? '' : String(error.code || ''));
+    throw new Error(`GitHub CLI command failed${status}: ${shown}${reason ? `\n${reason}` : ''}`, {
       cause: error,
     });
   }
