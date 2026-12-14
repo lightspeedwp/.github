@@ -64,10 +64,18 @@ function readRawHeaderVersion(filePath, bytes) {
     if (!match) return null;
     const end = match.index + match[0].length;
     const valueEnd = Buffer.byteLength(content.slice(0, end), 'utf8');
-    const rest = buffer.subarray(valueEnd).toString('latin1');
+    const size = fs.statSync(filePath).size;
+    let rest = buffer.subarray(valueEnd).toString('latin1');
+    // Trailing spaces can run past the scanned window, and so can a closing
+    // delimiter cut in half (`*` or `?` of `*/`/`?>`): read on before deciding
+    // that the value is unterminated.
+    if (/^[ \t]*(?:[*?])?$/.test(rest) && valueEnd + rest.length < size) {
+      rest = fs.readFileSync(filePath).subarray(valueEnd).toString('latin1');
+    }
     const terminated = /^[ \t]*(?:[\r\n]|\*\/|\?>)/.test(rest);
-    // At EOF a complete value is followed by nothing but spaces; any other byte continues it.
-    const atEof = valueEnd + rest.length >= buffer.length;
+    // At EOF a complete value is followed by nothing but spaces; any other byte
+    // continues it. Compare with the file's own size, not the buffer's.
+    const atEof = valueEnd + rest.length >= size;
     if (!terminated && !(atEof && /^[ \t]*$/.test(rest))) return null;
     return match[2].trim();
   } catch {
@@ -509,14 +517,29 @@ function assertHeaderFits(content, filePath) {
   const match = content.match(HEADER_VERSION_RE);
   if (!match) return;
   const end = Buffer.byteLength(content.slice(0, match.index + match[0].length), 'utf8');
+  // The value itself must be inside the window WordPress reads.
+  if (end > HEADER_SCAN_BYTES) {
+    throw new Error(
+      `${path.basename(filePath)}: the Version header value ends at byte ${end}, beyond the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
+    );
+  }
   const terminator = content
     .slice(match.index + match[0].length)
-    .match(/^[ \t]*(?:[\r\n]|\*\/|\?>)/);
-  // The whole terminator must fit: a split `*/` or `?>` would otherwise be read as part of the value.
-  const terminatorEnd = terminator ? end + terminator[0].length : end;
-  if (terminatorEnd > HEADER_SCAN_BYTES) {
+    .match(/^[ \t]*(?:\r\n|\n|\r|\*\/|\?>)/);
+  // A line ending beyond the window is harmless: WordPress captures the line
+  // and trims it, and the reader accepts the same header.
+  const lineEnding = terminator && /^[ \t]*(?:\r\n|\n|\r)$/.test(terminator[0]);
+  // Only a two-byte delimiter split by the window is dangerous: if its first
+  // byte is beyond the window, WordPress never sees any of it.
+  const delimiterStart = terminator ? end + terminator[0].indexOf(terminator[0].trim()) : end;
+  const splitTerminator =
+    terminator &&
+    !lineEnding &&
+    delimiterStart < HEADER_SCAN_BYTES &&
+    delimiterStart + 2 > HEADER_SCAN_BYTES;
+  if (splitTerminator) {
     throw new Error(
-      `${path.basename(filePath)}: the Version header would end at byte ${terminatorEnd}, beyond the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
+      `${path.basename(filePath)}: the Version header's closing '${terminator[0].trim()}' would be split by the ${HEADER_SCAN_BYTES}-byte window WordPress reads; shorten the header comment`
     );
   }
 }
@@ -595,13 +618,15 @@ function versionConstantMatches(content) {
   }
   const matches = [];
   // Scope is the namespace block itself: two blocks with the same name do not share imports.
-  const defineNames = new Map();
-  const namesFor = (scope) => {
-    if (!defineNames.has(scope)) defineNames.set(scope, new Set(['define']));
-    return defineNames.get(scope);
+  // Imports bind from their declaration onward (PHP compiles in order): a call
+  // before a `use` still resolves as it did before it. Entries: { alias,
+  // offset, builtin } - builtin is true when the import names the global define.
+  const defineImports = new Map();
+  const importsFor = (scope) => {
+    if (!defineImports.has(scope)) defineImports.set(scope, []);
+    return defineImports.get(scope);
   };
   const localDefine = new Set();
-  const reboundDefine = new Set();
   const collectImports = (node, scope = null) => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
@@ -616,15 +641,33 @@ function versionConstantMatches(content) {
       }
       return;
     }
-    if (node.kind === 'usegroup' && node.type === 'function') {
+    if (node.kind === 'usegroup') {
       const group = String(node.name ?? '');
       for (const item of node.items ?? node.children ?? []) {
+        // The type can sit on the group (`use function A\{b};`) or on the item
+        // (`use A\{function b};`): php-parser keeps them apart, PHP does not.
+        if ((item.type ?? node.type) !== 'function') continue;
         const imported = group ? `${group}\\${item.name}` : String(item.name ?? '');
-        const alias = item.alias ? String(item.alias.name ?? item.alias).toLowerCase() : null;
+        // With no alias PHP imports the last segment (`use function Foo\define;` is
+        // a local `define`), and php-parser puts the whole `Foo\define` in name:
+        // PHP binds the final segment.
+        const alias = item.alias
+          ? String(item.alias.name ?? item.alias).toLowerCase()
+          : String(item.name ?? '')
+              .split('\\')
+              .pop()
+              .toLowerCase();
         if (!alias) continue;
-        if (imported.toLowerCase() === 'define') namesFor(scope).add(alias);
-        // The name define now refers to the imported function, not the global one.
-        else if (alias === 'define') reboundDefine.add(scope);
+        // A leading separator is spelling, not identity: `use function \define;`
+        // imports the global define. `Foo\define` stays a different function.
+        const target = imported.replace(/^\\+/, '').toLowerCase();
+        if (target === 'define' || alias === 'define') {
+          importsFor(scope).push({
+            alias,
+            offset: node.loc?.start?.offset ?? 0,
+            builtin: target === 'define',
+          });
+        }
       }
     }
     for (const [key, value] of Object.entries(node)) {
@@ -635,7 +678,7 @@ function versionConstantMatches(content) {
   collectImports(ast);
   for (const child of ast.children ?? []) if (isDefineFunction(child)) localDefine.add(null);
   const push = (name, literal, index, scope = null) => {
-    if (!name || !/_VERSION$/.test(name)) return;
+    if (!name || !String(name).endsWith('_VERSION')) return;
     const namespace = scope ? String(scope.name ?? '') : '';
     matches.push({
       name,
@@ -658,13 +701,44 @@ function versionConstantMatches(content) {
     }
     if (node.kind === 'call' && node.what?.kind === 'name') {
       const rawName = String(node.what.name);
-      const qualified = rawName.startsWith('\\');
+      // php-parser: fqn = fully qualified, uqn = unqualified, rn = namespace\X.
+      // A relative name resolves in the current namespace, never through an
+      // import, and is not the built-in define.
+      const relative = node.what.resolution === 'rn';
+      // In the global namespace (including an anonymous `namespace { ... }`
+      // block) `namespace\X` is the global X; in a named namespace it is not.
+      const relativeGlobal = relative && !String(scope?.name ?? '');
+      const qualified = rawName.startsWith('\\') || node.what.resolution === 'fqn';
       const callName = rawName.replace(/^\\+/, '').toLowerCase();
-      // Imported aliases never apply to a fully qualified call.
-      const isDefine = qualified
-        ? callName === 'define'
-        : namesFor(scope).has(callName) && !(callName === 'define' && reboundDefine.has(scope));
-      const shadowed = !qualified && callName === 'define' && localDefine.has(scope);
+      // The last import of this name before the call decides what it means.
+      const callOffset = node.loc?.start?.offset ?? 0;
+      let binding = null;
+      for (const entry of importsFor(scope)) {
+        if (
+          entry.alias === callName &&
+          entry.offset <= callOffset &&
+          (!binding || entry.offset >= binding.offset)
+        ) {
+          binding = entry;
+        }
+      }
+      // Imported aliases never apply to a fully qualified or relative call.
+      const isDefine =
+        relative && !relativeGlobal
+          ? false
+          : // In the global namespace `namespace\X` bypasses the import table.
+            relativeGlobal
+            ? callName === 'define'
+            : qualified
+              ? callName === 'define'
+              : binding
+                ? binding.builtin
+                : callName === 'define';
+      const shadowed =
+        !qualified &&
+        (!relative || relativeGlobal) &&
+        callName === 'define' &&
+        localDefine.has(scope);
       if (isDefine && !shadowed) {
         const args = node.arguments ?? [];
         const named = (key) =>

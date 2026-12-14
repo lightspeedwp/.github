@@ -34,7 +34,10 @@ Keep `main` always deployable, reduce merge risk, and make PR automation predict
 - `main` is production-ready at all times.
 - Optional `develop` branch for integration workflows.
 - Short-lived branches; open PRs early and keep changes small.
-- Squash merge to preserve linear history; delete branches post-merge.
+- Squash merge ordinary pull requests to preserve linear history; the `develop` → `main`
+  promotion and the `main` → `develop` sync use merge commits (see section 2); delete
+  short-lived branches post-merge, and retain `main` and `develop` after promotions and
+  syncs.
 - Use branch prefixes that map cleanly to Issue Types and Project fields.
 
 ---
@@ -50,11 +53,14 @@ Apply these GitHub protection rules to `main` (and `develop` if used):
 - Require conversation resolution before merging.
 - Require status checks to pass before merging (lint, tests, build).
 - Require branches to be up to date before merging.
-- Require linear history (squash-merge only).
+- Do not require linear history: the `develop` → `main` promotion and the `main` → `develop` sync use merge commits.
 - Do not allow bypassing (include administrators).
 - Optionally require signed commits.
 
-Enable squash merge only; disable merge commits and rebase merges.
+Enable squash **and** merge commits (the repository setting `allow_merge_commit` must be
+on): merge commits are required for the approved `develop` → `main` promotion and the
+`main` → `develop` sync. Squash stays the default for ordinary pull requests; rebase
+merges are optional.
 
 ---
 
@@ -235,10 +241,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Enforce {type}/{scope}-{short-title}
+        env:
+          # Expressions are data in the environment, never spliced into the
+          # shell: a branch name can contain shell syntax.
+          BRANCH: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
         run: |
-          BRANCH="${{ github.head_ref }}"
           # Allow dependabot/renovate
           if [[ "$BRANCH" =~ ^(dependabot|renovate)/ ]]; then exit 0; fi
+          # Allow the develop -> main promotion PR (Phase 2, section 7) and the
+          # main -> develop sync (section 2); same-repository heads only
+          if [[ "$BRANCH" == "develop" && "$BASE" == "main" && "$HEAD_REPO" == "$REPO" ]]; then exit 0; fi
+          if [[ "$BRANCH" == "main" && "$BASE" == "develop" && "$HEAD_REPO" == "$REPO" ]]; then exit 0; fi
           # Allow release branches with semantic versioning
           if [[ "$BRANCH" =~ ^release/v?[0-9]+\.[0-9]+\.[0-9]+ ]]; then exit 0; fi
           # Standard pattern: {type}/{scope}-{title}
@@ -248,6 +264,13 @@ jobs:
             exit 1
           fi
 ```
+
+**Note:** the example above validates the branch NAME only. The PR template router
+(`scripts/pr-template-router.js`) routes the `develop` → `main` promotion as
+release maintenance, but a `main` → `develop` sync has no `{type}/` prefix. The
+router rejects that branch name and the routing check fails, and applying the
+template and labels by hand does not clear the failure. Open the sync from a typed
+branch.
 
 **[NEW]**
 
@@ -796,8 +819,10 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 ## 6. Merge Discipline
 
 - Keep branches current; resolve all conversations before merging.
-- Squash merge only; PR title becomes the squash commit.
-- Delete the branch after merge.
+- Squash merge by default; PR title becomes the squash commit. The exceptions are
+  the `develop` → `main` promotion and the `main` → `develop` sync, which use merge
+  commits (section 7).
+- Delete short-lived branches after merge; retain `main` and `develop`.
   **[NEW]**
 - Never force push to shared branches (`main`, `develop`); use protected branch settings.
 - For remote teams, always communicate in PR comments and reference related issues for traceability.
@@ -807,7 +832,29 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 ## 7. Release & Hotfix Flow
 
 - **Release:** Open `release/vX.Y.Z`, bump versions and changelog, run full CI, QA on staging, merge to `main`, tag, deploy.
-- **Hotfix:** Branch from `main` as `hotfix/<slug>`, minimal fix, PR to `main`, tag, cherry-pick/back-merge to `develop` (if used).
+- **Promotion exception:** the Phase 2 promotion PR (`develop` → `main`, opened by
+  `releasePhase2()`) is an approved route to `main` even though its head has no `type/`
+  prefix. The head must be `develop` in the same repository as the base. It merges with a
+  **merge commit**, as does the `main` → `develop` sync (see section 2), never deletes
+  `develop`, and the tag goes on that merge commit. The agent refuses the promotion when
+  the merge could delete `develop` (automatic head-branch deletion without protection),
+  so disable that setting or protect `develop` from deletion first. Where the Main Branch
+  Guard is enabled, it admits this route by allowing `develop` as a head when the base is
+  `main` (`isAllowedBranch`); it cannot tell the Phase 2 promotion from a manually opened
+  develop-headed PR. The guard only runs for PRs targeting `main`, so it does not enforce
+  this restriction on PRs targeting other bases (such as `master`).
+- **Post-release sync under up-to-date protection:** when `develop` requires its head to be up
+  to date, a sync PR headed by `main` is out of date whenever `develop` has commits `main`
+  lacks. Open the sync from a short-lived branch that starts at `main` and merges the
+  `develop` tip into it (never merge `develop` into `main` itself, which would promote
+  unreleased commits), or use an approved protection exception for the sync. The sync must
+  not promote unreleased `develop` commits; if a hotfix lands meanwhile, rebuild the sync
+  branch from the new `main` instead of force-pushing it.
+- **Hotfix:** Branch from `main` as `hotfix/<slug>`, minimal fix, PR to `main`, tag, then sync `main` back into `develop` with the merge-based procedure above - never cherry-pick it, because the hotfix commit would stay missing from `develop`'s ancestry and the next promotion stops on drift.
+- **Fork heads:** the Main Branch Guard requires the head branch to live in the same
+  repository as `main` for every PR targeting it, so a fork's `release/*` or
+  `hotfix/*` PR is rejected as well: push the branch to the repository and open the
+  PR from it.
   **[NEW]**
 - Always update release notes and changelog for each release/hotfix, even when changes seem minor.
 
@@ -819,7 +866,11 @@ CodeRabbit applies context-aware review guidance based on branch type to ensure 
 - Adopt branch naming discipline; enforce via CI workflow.
 - Keep `.github/labeler.yml` branch-priority/file rules aligned with the chosen prefixes; PR types remain router-owned.
 - Keep exactly one canonical `type:*` label; use native Issue Types and Project fields for semantic metadata.
-- Squash merge only; delete branches post-merge.
+- Squash merge ordinary pull requests (promotions and syncs use merge commits); delete
+  short-lived branches post-merge, retaining `main` and `develop`.
+- Before Phase 2 runs, disable automatic deletion of head branches or protect `develop`
+  with a rule that disallows deletions: the agent refuses to promote when the merge could
+  delete `develop`.
 - Share this strategy in repo READMEs and onboarding docs.
   **[NEW]**
 - Document exceptions (e.g., legacy branches, vendor integrations) in `CONTRIBUTING.md`.
