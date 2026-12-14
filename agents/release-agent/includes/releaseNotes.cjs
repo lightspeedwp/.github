@@ -71,7 +71,9 @@ function closeOpenFence(text) {
           ? `${closed}\n]]>`
           : openHtmlBlock === '?'
             ? `${closed}\n?>`
-            : `${closed}\n</${openHtmlBlock}>`;
+            : openHtmlBlock === '!'
+              ? `${closed}\n>`
+              : `${closed}\n</${openHtmlBlock}>`;
   }
   if (!openFence) return closed;
   // Close at the fence's own container: a list-item fence closes inside the
@@ -381,7 +383,9 @@ function listMarker(line, baseColumn = 0, allowEmpty = false, inParagraph = fals
   // A bare marker starts an item only at a block boundary: an empty item cannot
   // interrupt a paragraph (CommonMark), hence allowEmpty.
   const match = line.match(
-    allowEmpty ? /^( {0,3})([-*+]|\d+[.)])([ \t]+|$)/ : /^( {0,3})([-*+]|\d+[.)])([ \t]+)(?=\S)/
+    allowEmpty
+      ? /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/
+      : /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+)(?=\S)/
   );
   if (!match) return null;
   // An ordered list can interrupt a paragraph only when it starts with 1.
@@ -514,7 +518,9 @@ function scanBlocks(text) {
               ? line.includes(']]>')
               : htmlBlock === '?'
                 ? line.includes('?>')
-                : new RegExp(`</${htmlBlock}>`, 'i').test(line);
+                : htmlBlock === '!'
+                  ? line.includes('>')
+                  : new RegExp(`</${htmlBlock}>`, 'i').test(line);
         scanned.push({
           line,
           fenced: false,
@@ -625,6 +631,30 @@ function scanBlocks(text) {
       });
       if (!line.includes('?>')) {
         htmlBlock = '?';
+        htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
+      }
+      continue;
+    }
+    // A declaration (`<!DOCTYPE ...>`) is a raw HTML block too (CommonMark
+    // type 4): it ends at the first `>`.
+    const declarationOpen = !inComment && line.match(/^ {0,3}<![A-Za-z]/);
+    if (declarationOpen) {
+      paragraph = false;
+      while (listIndents.length && listIndents[listIndents.length - 1] > leading) {
+        listIndents.pop();
+      }
+      scanned.push({
+        line,
+        fenced: false,
+        nested: false,
+        comment: false,
+        code: false,
+        lazy: false,
+        item: false,
+        html: true,
+      });
+      if (!line.includes('>')) {
+        htmlBlock = '!';
         htmlContainer = listIndents.filter((seen) => seen <= leading).pop() || 0;
       }
       continue;

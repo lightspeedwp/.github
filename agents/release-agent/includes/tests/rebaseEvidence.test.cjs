@@ -301,6 +301,69 @@ describe('rebasedBaseRevision', () => {
     }
   });
 
+  it('rejects a replay that redistributes the same edits between commits', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rebase-redistribute-'));
+    checkouts.push(dir);
+    const git = (args, extra = {}) =>
+      execFileSync('git', args, {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...process.env, ...extra },
+      }).trim();
+    const date1 = {
+      GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+      GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
+    };
+    const date2 = {
+      GIT_AUTHOR_DATE: '2026-01-02T00:00:00Z',
+      GIT_COMMITTER_DATE: '2026-01-02T00:00:00Z',
+    };
+    try {
+      git(['init', '-q', '-b', 'main', '--template=']);
+      git(['config', 'user.email', 'pr@example.com']);
+      git(['config', 'user.name', 'PR']);
+      for (const name of ['a.txt', 'b.txt', 'c.txt']) {
+        fs.writeFileSync(path.join(dir, name), `base ${name}\n`);
+      }
+      git(['add', '-A']);
+      git(['commit', '-qm', 'base']);
+      git(['checkout', '-qb', 'pr']);
+      fs.writeFileSync(path.join(dir, 'c.txt'), 'pr c\n');
+      git(['add', '-A']);
+      git(['commit', '-qm', 'one', '--date', '2026-01-01T00:00:00Z'], date1);
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'pr a\n');
+      fs.writeFileSync(path.join(dir, 'b.txt'), 'pr b\n');
+      git(['add', '-A']);
+      git(['commit', '-qm', 'two', '--date', '2026-01-02T00:00:00Z'], date2);
+      const commits = git(['log', '--reverse', '--format=%H%x00%s%x00%ae%x00%at', '-2', 'pr'])
+        .split('\n')
+        .map((line) => {
+          const [oid, subject, email, at] = line.split('\u0000');
+          return {
+            oid,
+            messageHeadline: subject,
+            authors: [{ email }],
+            authoredDate: new Date(Number(at) * 1000).toISOString(),
+          };
+        });
+      // Same metadata and the same union of edits (a, b, c in that diff order),
+      // redistributed between the commits: only a per-commit comparison sees it.
+      git(['checkout', '-q', 'main']);
+      git(['checkout', '-qb', 'redistributed']);
+      fs.writeFileSync(path.join(dir, 'b.txt'), 'pr b\n');
+      fs.writeFileSync(path.join(dir, 'c.txt'), 'pr c\n');
+      git(['add', '-A']);
+      git(['commit', '-qm', 'one', '--date', '2026-01-01T00:00:00Z'], date1);
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'pr a\n');
+      git(['add', '-A']);
+      git(['commit', '-qm', 'two', '--date', '2026-01-02T00:00:00Z'], date2);
+      const redistributed = git(['rev-parse', 'redistributed']);
+      assert.equal(release.rebasedBaseRevision(gitOps, commits, redistributed, dir), null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('rejects the chain when the replayed edits differ', () => {
     const { dir, git, commits, tip } = makeRepo();
     try {

@@ -3,6 +3,8 @@
  * Portable agent for multi-repo release management and version automation
  */
 
+const fs = require('fs');
+const path = require('path');
 const repoDetector = require('./includes/repoDetector.cjs');
 const versionManager = require('./includes/versionManager.cjs');
 const gitOps = require('./includes/gitOps.cjs');
@@ -638,9 +640,15 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
     while (end > start && !kept[end - 1]) end--;
     return kept.slice(start, end).join('\n');
   };
-  const seen = patches(chain.map((entry) => entry.oid));
-  const wanted = patches(expected.map((commit) => commit.oid));
-  if (!seen || !wanted) {
+  const patchOf = (oid) => {
+    const text = patches([oid]);
+    return text === null ? null : normalise(text);
+  };
+  // Per commit: the same edits redistributed between commits are a different
+  // replay, even when the combined patch text is identical.
+  const seenPatches = chain.map((entry) => patchOf(entry.oid));
+  const wantedPatches = expected.map((commit) => patchOf(commit.oid));
+  if (seenPatches.includes(null) || wantedPatches.includes(null)) {
     // Metadata matched but the patches cannot be read: report it rather than
     // letting the caller treat the version as already present in the base.
     throw new Error(
@@ -648,7 +656,7 @@ function rebasedBaseRevision(git, commits, mergeOid, repoRoot) {
         'read locally (fetch the PR head and retry).'
     );
   }
-  if (normalise(seen) !== normalise(wanted)) return null;
+  if (!seenPatches.every((text, index) => text === wantedPatches[index])) return null;
   // The chain is the rebased PR: its parent is the integration revision.
   try {
     return git.revParse(`${mergeOid}~${expected.length}`, repoRoot);
@@ -1213,6 +1221,17 @@ async function releasePhase2(options = {}) {
   const step = (text, status = 'in-progress') => result.steps.push({ step: text, status });
 
   try {
+    // A legacy graft rewrites parents for every ancestry walk, and
+    // --no-replace-objects does not disable it: a grafted checkout is not
+    // release evidence.
+    const graftsPath = git.executeGit(['rev-parse', '--git-path', 'info/grafts'], repoRoot).trim();
+    const graftsFile = path.resolve(repoRoot, graftsPath);
+    if (fs.existsSync(graftsFile) && fs.statSync(graftsFile).size > 0) {
+      throw new Error(
+        `The checkout has an active Git graft (${graftsPath}); refusing to use its history as ` +
+          'release evidence.'
+      );
+    }
     // A remote name reaches git as a positional argument: refuse one that
     // could be read as an option (git allows remotes named `-x`).
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(String(remote))) {
@@ -2546,7 +2565,11 @@ async function releasePhase2(options = {}) {
         // verification still leaves the publication visible in the result.
         result.release = {
           id: (published && published.release && published.release.tagName) || result.tag.name,
-          url: (published && published.release && published.release.url) || '',
+          // The edit's own output is the fallback when the read failed.
+          url:
+            (published && published.release && published.release.url) ||
+            (published && published.url) ||
+            '',
           existing: true,
           published: Boolean(published && published.edited),
           verified: false,

@@ -1315,6 +1315,7 @@ function createGitHubRelease(options = {}, execOptions = {}) {
 function publishRelease(tag, options = {}) {
   const { body = '', prerelease = false, latest, target = '', cwd } = options;
   const execOptions = cwd ? { cwd } : {};
+  let editedUrl = '';
   const publish = (notesFile) => {
     const args = ['release', 'edit', String(tag), '--draft=false'];
     if (notesFile) {
@@ -1330,7 +1331,9 @@ function publishRelease(tag, options = {}) {
       // Constrain any recreated tag to the checked merge commit.
       args.push('--target', target);
     }
-    executeGhSafe(args, execOptions);
+    // The edit's own output names the release: keep it as a fallback for
+    // when the verification read fails.
+    editedUrl = executeGhSafe(args, execOptions);
   };
   if (body) {
     withNotesFile(body, publish);
@@ -1340,11 +1343,17 @@ function publishRelease(tag, options = {}) {
   try {
     const release = getRelease(tag, execOptions);
     if (!release || release.isDraft || Boolean(release.isPrerelease) !== Boolean(prerelease)) {
-      return { edited: true, verified: false, release: release || null };
+      return { edited: true, verified: false, release: release || null, url: editedUrl };
     }
-    return { edited: true, verified: true, release };
+    return { edited: true, verified: true, release, url: (release && release.url) || editedUrl };
   } catch (error) {
-    return { edited: true, verified: false, release: null, verificationError: error.message };
+    return {
+      edited: true,
+      verified: false,
+      release: null,
+      url: editedUrl,
+      verificationError: error.message,
+    };
   }
 }
 

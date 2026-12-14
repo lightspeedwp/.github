@@ -136,9 +136,10 @@ case "$1 $2" in
           if [ "$GH_PRODUCTION_PR_STATE" != "MERGED" ]; then
             json=$(printf '%s' "$json" | sed 's/"state":"MERGED"/"state":"'"$GH_PRODUCTION_PR_STATE"'"/; s/"mergedAt":"[^"]*"/"mergedAt":null/; s/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":null/')
           fi
-        elif [ -f "$GH_LOG.merge-sha" ]; then
-          # Only a landed merge reports MERGED, at the commit it created.
-          sha=$(cat "$GH_LOG.merge-sha")
+        elif [ -f "$GH_LOG.merge-sha" ] && [ "$(cut -d' ' -f1 "$GH_LOG.merge-sha")" = "$3" ]; then
+          # Only a landed merge reports MERGED, at the commit it created, for
+          # the PR that was merged.
+          sha=$(cut -d' ' -f2 "$GH_LOG.merge-sha")
           json=$(printf '%s' "$json" | sed 's/"mergeCommit":{"oid":"[^"]*"}/"mergeCommit":{"oid":"'"$sha"'"}/')
         else
           # Not merged yet: an OPEN PR the agent may merge.
@@ -206,7 +207,7 @@ case "$1 $2" in
       sha=$(GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.com git --git-dir="$BARE" commit-tree "$tree" -p "$base" -p "$head" -m "Merge pull request #11") || exit 1
     fi
     git --git-dir="$BARE" update-ref "refs/heads/$GH_PRODUCTION" "$sha" || exit 1
-    echo "$sha" > "$GH_LOG.merge-sha"
+    echo "$3 $sha" > "$GH_LOG.merge-sha"
     case "$*" in *--delete-branch*) git --git-dir="$BARE" update-ref -d "refs/heads/$GH_INTEGRATION" ;; esac
     echo merged ;;
   "release view")
@@ -2201,6 +2202,9 @@ describe('releasePhase2', () => {
         assert.ok(result.productionPr, `a production PR is reported: ${result.message}`);
         assert.equal(result.productionPr.number, 12);
         assert.match(ghCalls(), /pr create/);
+        // Only the created PR is merged: the fork's PR is never touched.
+        assert.match(ghCalls(), /pr merge 12/);
+        assert.doesNotMatch(ghCalls(), /pr merge 11/);
       }
     );
   });
@@ -2546,6 +2550,21 @@ describe('releasePhase2', () => {
     });
   });
 
+  it('refuses a checkout with an active Git graft', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('grafted-history');
+    // A graft rewrites parents for every ancestry walk, so drift checks would
+    // read a history the repository does not have.
+    fs.mkdirSync(path.join(root, '.git', 'info'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, '.git', 'info', 'grafts'),
+      `${git(['rev-parse', 'develop'], root)} ${git(['rev-parse', 'main'], root)}\n`
+    );
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, dryRun: true });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /active Git graft/);
+  });
+
   it('keeps local-only tags when fetching branches', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('fetch-prune-tags');
@@ -2845,6 +2864,10 @@ describe('releasePhase2', () => {
       assert.match(result.message, /Dry run/);
       // The valid draft edit path is previewed, never executed.
       assert.doesNotMatch(ghCalls(), /release edit/);
+      assert.ok(
+        result.steps.some((entry) => /Would publish draft release v1\.1\.0/.test(entry.step)),
+        'the preview plans the draft publication'
+      );
       assert.equal(result.release.published, undefined);
     });
   });

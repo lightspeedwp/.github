@@ -2089,6 +2089,24 @@ describe('compileReleaseNotes', () => {
     assert.doesNotMatch(section, /Old entry/);
   });
 
+  it('keeps a heading inside an HTML declaration as content', () => {
+    const changelog = [
+      '## [1.1.0] - 2026-12-04',
+      '<!DOCTYPE example',
+      '## Example',
+      '>',
+      '- Entry after.',
+      '## [1.0.0] - 2026-08-24',
+      '',
+      '- Old entry.',
+    ].join('\n');
+    const section = notes.extractChangelogSection(changelog, '1.1.0');
+    // The declaration ends at `>`, so the heading-looking line is content.
+    assert.match(section, /## Example/);
+    assert.match(section, /Entry after/);
+    assert.doesNotMatch(section, /Old entry/);
+  });
+
   it('keeps a heading inside a processing instruction as content', () => {
     const changelog = [
       '## [1.1.0] - 2026-12-04',
@@ -2119,6 +2137,16 @@ describe('compileReleaseNotes', () => {
       out.body,
       /\]\]>\n\n\*\*Full Changelog\*\*: https:\/\/github\.com\/o\/r\/compare\/refs\/tags\/v1\.1\.0/
     );
+  });
+
+  it('limits ordered list markers to nine digits', () => {
+    const out = notes.condenseReleaseNotes(
+      ['## v2.0.0', '', '1234567890. Deployment notes', '', '2. Restart the service'].join('\n'),
+      { maxLength: 100000 }
+    );
+    // Ten digits are prose, not a list item; a real list item stays.
+    assert.doesNotMatch(out, /Deployment notes/);
+    assert.match(out, /2\. Restart the service/);
   });
 
   it('keeps nested headings out of the top level when condensing', () => {

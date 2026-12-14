@@ -5,6 +5,7 @@
 const { describe, it, before, after } = require('node:test');
 const { strict: assert } = require('node:assert');
 const { execFileSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -13,6 +14,19 @@ const path = require('node:path');
 const tmpRoot = path.resolve(os.tmpdir());
 
 const gh = require('../githubOps.cjs');
+
+// The stub is first on PATH, but a noexec TMPDIR makes exec fall through to a
+// real gh: fail explicitly instead of testing something else.
+const assertStubRuns = (bin) => {
+  try {
+    execFileSync(path.join(bin, 'gh'), ['--version'], { stdio: 'ignore' });
+  } catch (error) {
+    throw new Error(
+      `The gh stub in ${bin} cannot run (is TMPDIR mounted noexec?): ${error.message}`,
+      { cause: error }
+    );
+  }
+};
 
 describe('remoteParts', () => {
   let dir;
@@ -57,6 +71,7 @@ describe('remoteParts', () => {
           mode: 0o755,
         }
       );
+      assertStubRuns(bin);
       process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
       process.env.GIT_DIR = path.join(bin, 'elsewhere');
       // The stub folds GIT_DIR into the hostname: a leaked variable would show.
@@ -583,15 +598,7 @@ describe('remoteParts', () => {
       // The same directory, once as a path and once as a percent-encoded URL.
       execFileSync(
         'git',
-        [
-          '-C',
-          dir,
-          'remote',
-          'set-url',
-          '--push',
-          'origin',
-          `file://${shared.replace(/ /g, '%20')}`,
-        ],
+        ['-C', dir, 'remote', 'set-url', '--push', 'origin', pathToFileURL(shared).href],
         { env: process.env }
       );
       assert.equal(gh.remoteRepo('origin', dir), null);
@@ -657,6 +664,7 @@ describe('remoteParts', () => {
           mode: 0o755,
         }
       );
+      assertStubRuns(bin);
       process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
       process.env.GH_REPO = 'o/r';
       delete process.env.GH_HOST;
