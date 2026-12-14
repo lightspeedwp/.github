@@ -618,13 +618,15 @@ function versionConstantMatches(content) {
   }
   const matches = [];
   // Scope is the namespace block itself: two blocks with the same name do not share imports.
-  const defineNames = new Map();
-  const namesFor = (scope) => {
-    if (!defineNames.has(scope)) defineNames.set(scope, new Set(['define']));
-    return defineNames.get(scope);
+  // Imports bind from their declaration onward (PHP compiles in order): a call
+  // before a `use` still resolves as it did before it. Entries: { alias,
+  // offset, builtin } - builtin is true when the import names the global define.
+  const defineImports = new Map();
+  const importsFor = (scope) => {
+    if (!defineImports.has(scope)) defineImports.set(scope, []);
+    return defineImports.get(scope);
   };
   const localDefine = new Set();
-  const reboundDefine = new Set();
   const collectImports = (node, scope = null) => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
@@ -659,9 +661,13 @@ function versionConstantMatches(content) {
         // A leading separator is spelling, not identity: `use function \define;`
         // imports the global define. `Foo\define` stays a different function.
         const target = imported.replace(/^\\+/, '').toLowerCase();
-        if (target === 'define') namesFor(scope).add(alias);
-        // The name define now refers to the imported function, not the global one.
-        else if (alias === 'define') reboundDefine.add(scope);
+        if (target === 'define' || alias === 'define') {
+          importsFor(scope).push({
+            alias,
+            offset: node.loc?.start?.offset ?? 0,
+            builtin: target === 'define',
+          });
+        }
       }
     }
     for (const [key, value] of Object.entries(node)) {
@@ -704,6 +710,18 @@ function versionConstantMatches(content) {
       const relativeGlobal = relative && !String(scope?.name ?? '');
       const qualified = rawName.startsWith('\\') || node.what.resolution === 'fqn';
       const callName = rawName.replace(/^\\+/, '').toLowerCase();
+      // The last import of this name before the call decides what it means.
+      const callOffset = node.loc?.start?.offset ?? 0;
+      let binding = null;
+      for (const entry of importsFor(scope)) {
+        if (
+          entry.alias === callName &&
+          entry.offset <= callOffset &&
+          (!binding || entry.offset >= binding.offset)
+        ) {
+          binding = entry;
+        }
+      }
       // Imported aliases never apply to a fully qualified or relative call.
       const isDefine =
         relative && !relativeGlobal
@@ -713,8 +731,9 @@ function versionConstantMatches(content) {
             ? callName === 'define'
             : qualified
               ? callName === 'define'
-              : namesFor(scope).has(callName) &&
-                !(callName === 'define' && reboundDefine.has(scope));
+              : binding
+                ? binding.builtin
+                : callName === 'define';
       const shadowed =
         !qualified &&
         (!relative || relativeGlobal) &&

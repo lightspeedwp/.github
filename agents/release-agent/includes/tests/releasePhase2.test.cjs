@@ -235,7 +235,6 @@ describe('releasePhase2', () => {
     process.env.XDG_CONFIG_HOME = path.join(tmp, 'xdg-empty');
     fs.mkdirSync(process.env.XDG_CONFIG_HOME);
     // An empty HOME: a user .gitconfig (hooks, signing) cannot reach the fixture.
-    savedHome = process.env.HOME;
     process.env.HOME = path.join(tmp, 'home');
     fs.mkdirSync(process.env.HOME);
     fs.mkdirSync(path.join(tmp, 'bin'));
@@ -415,6 +414,7 @@ describe('releasePhase2', () => {
   before(() => {
     // Captured before anything changes, so a failed setup restores it.
     savedXdg = process.env.XDG_CONFIG_HOME;
+    savedHome = process.env.HOME;
     try {
       setupFixture();
     } catch (error) {
@@ -591,6 +591,68 @@ describe('releasePhase2', () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
       assert.equal(result.status, 'failed');
       assert.match(result.message, /CI is red on the integration head: tests/);
+    });
+  });
+
+  it('keeps a failing run from another workflow under a shared check name', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('shared-workflow-check-name');
+    // One app, one check name, two workflows (one check suite each): the higher
+    // id is not a re-run, so it must not hide the other workflow's failure.
+    const runs = JSON.stringify({
+      check_runs: [
+        {
+          id: 2,
+          name: 'tests',
+          status: 'COMPLETED',
+          conclusion: 'SUCCESS',
+          app: 'github-actions',
+          suite: 11,
+        },
+        {
+          id: 1,
+          name: 'tests',
+          status: 'COMPLETED',
+          conclusion: 'FAILURE',
+          app: 'github-actions',
+          suite: 22,
+        },
+      ],
+    });
+    await withEnv({ GH_CHECK_RUNS_JSON: runs }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /CI is red on the integration head: tests/);
+    });
+  });
+
+  it('lets a re-run in the same suite supersede its failure', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('rerun-same-suite');
+    // A re-run stays in the check suite: the newest attempt is the check.
+    const runs = JSON.stringify({
+      check_runs: [
+        {
+          id: 1,
+          name: 'tests',
+          status: 'COMPLETED',
+          conclusion: 'FAILURE',
+          app: 'github-actions',
+          suite: 11,
+        },
+        {
+          id: 2,
+          name: 'tests',
+          status: 'COMPLETED',
+          conclusion: 'SUCCESS',
+          app: 'github-actions',
+          suite: 11,
+        },
+      ],
+    });
+    await withEnv({ GH_CHECK_RUNS_JSON: runs }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'success', result.message);
     });
   });
 
@@ -1047,6 +1109,7 @@ describe('releasePhase2', () => {
       assert.match(ghCalls(), /--latest=false/);
       // The check-runs projection is what the deduplication key reads.
       assert.match(ghCalls(), /app: \.app\.slug/);
+      assert.match(ghCalls(), /suite: \.check_suite\.id/);
     });
   });
 
@@ -1117,6 +1180,24 @@ describe('releasePhase2', () => {
       assert.equal(result.status, 'failed');
       assert.match(result.message, /refusing to report a stale commit/);
     });
+  });
+
+  it('refuses to tag when a release was published mid-run', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('release-appeared');
+    const githubOps = require('../githubOps.cjs');
+    let reads = 0;
+    const deps = {
+      githubOps: {
+        ...githubOps,
+        // The preflight sees no release; one is published before the tag step,
+        // so the tag would attach to it at the merge commit.
+        getRelease: () => (++reads <= 1 ? null : { tag: 'v1.1.0', isDraft: false }),
+      },
+    };
+    const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10, repo: 'o/r', deps });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /is published but its tag is missing/);
   });
 
   it('refuses to report an existing release whose tag lost its annotation', async () => {
@@ -2776,7 +2857,11 @@ describe('releasePhase2', () => {
     // release tag already exists on production: the preview must defer the tag
     // decision to the merge, not refuse with "not at the release commit null".
     git(['push', '-q', 'origin', 'develop:main'], root);
-    git(['tag', '-a', 'v1.1.0', '-m', 'release', 'main'], root);
+    // The remote production tip, not the stale local main: the no-op promotion
+    // keeps production where it is, so the tag must sit on that commit.
+    const production = git(['rev-parse', 'origin/main'], root);
+    git(['tag', '-a', 'v1.1.0', '-m', 'release', production], root);
+    assert.equal(git(['rev-parse', 'v1.1.0^{}'], root), production);
     git(['push', '-q', 'origin', 'v1.1.0'], root);
     const openPr = JSON.stringify([
       {
@@ -2824,9 +2909,9 @@ describe('releasePhase2', () => {
   it('refuses to publish a draft another operator already published', async () => {
     resetGhLog();
     const { root } = makeReleaseRepo('draft-published-elsewhere');
-    // The first two release reads see a draft; another operator then publishes it.
+    // The first three release reads see a draft; another operator then publishes it.
     await withEnv(
-      { GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1', GH_RELEASE_DRAFT_READS: '2' },
+      { GH_RELEASE_EXISTS: '1', GH_RELEASE_DRAFT: '1', GH_RELEASE_DRAFT_READS: '3' },
       async () => {
         const result = await agent.releasePhase2({
           repoRoot: root,
@@ -2924,11 +3009,11 @@ describe('releasePhase2', () => {
     const deps = {
       githubOps: {
         ...githubOps,
-        // The preflight and the release read see the draft; by the re-read
-        // before the edit another operator has published it.
+        // The preflight, the tag-step re-check and the release read see the
+        // draft; by the re-read before the edit another operator has published it.
         getRelease: (...args) => {
           const release = githubOps.getRelease(...args);
-          return ++reads >= 3 && release ? { ...release, isDraft: false } : release;
+          return ++reads >= 4 && release ? { ...release, isDraft: false } : release;
         },
       },
     };

@@ -497,11 +497,12 @@ function scanBlocks(text) {
       const quoteMarker = fence.quoted
         ? dedentColumns(line, fence.container || 0).match(/^ {0,3}(?:>[ \t]?)+/)
         : null;
+      // A blank line ends a block quote (a quoted blank line, `>`, stays in
+      // it): without its quote markers the fence's container is gone too.
       const quoteEnded =
         fence.quoted &&
-        !blank &&
         (!quoteMarker || (quoteMarker[0].match(/>/g) || []).length < fence.quoteDepth);
-      if (!blank && (leading < fence.container || quoteEnded)) {
+      if ((!blank && leading < fence.container) || quoteEnded) {
         // The enclosing list item or block quote ended: so did its fence.
         fence = null;
       } else {
@@ -1675,7 +1676,6 @@ function condenseReleaseNotes(body, options = {}) {
   // the body-wide cut can remove that entry. It is dropped afterwards when the
   // surviving text still has the link.
   const reserved = [compareLine, footerLine].filter(Boolean).join('\n\n');
-  const reservedSeparator = reserved ? '\n\n' : '';
   // A deliberate blank separator is not an absent compare/footer line.
   const items = kept.filter((line) => !line || (line !== compareLine && line !== footerLine));
   // Definitions used by retained entries stay with them (they are dropped above).
@@ -1685,8 +1685,6 @@ function condenseReleaseNotes(body, options = {}) {
     .filter((label) => definitions.has(label))
     .map((label) => ({ label, entry: definitions.get(label) }));
   let keptDefinitions = labelDefinitions.map((definition) => definition.entry);
-  const definitionsCost = (entries) =>
-    entries.reduce((total, entry) => total + entry.length + 2, 0);
 
   const marker = '\n\n[Notes truncated: see the full changelog for every entry.]';
   let condensed = items.join('\n');
@@ -1697,30 +1695,31 @@ function condenseReleaseNotes(body, options = {}) {
     // with the entries: labels whose definition does not fit stay readable
     // text, and entries are then cut to what is left, so a changelog full of
     // long definitions never fails the release by itself.
-    while (
-      keptDefinitions.length &&
-      marker.length +
-        reservedSeparator.length +
-        reserved.length +
-        definitionsCost(keptDefinitions) >
-        maxLength
-    ) {
-      keptDefinitions.pop();
+    const source = condensed;
+    let pairs = labelDefinitions;
+    for (;;) {
+      tail = [reserved, ...pairs.map((pair) => pair.entry)].filter(Boolean).join('\n\n');
+      separator = tail ? '\n\n' : '';
+      if (marker.length + separator.length + tail.length > maxLength) {
+        // One definition less buys the reserve its space; below it, give up.
+        if (pairs.length) {
+          pairs = pairs.slice(0, -1);
+          continue;
+        }
+        throw new Error(
+          `The compare link and changelog footer need ${marker.length + separator.length + tail.length} characters, more than the ${maxLength} limit.`
+        );
+      }
+      const budget = maxLength - separator.length - tail.length - marker.length;
+      condensed = `${cutMarkdown(source, budget).trimEnd()}${marker}`;
+      // A definition whose entry was cut away goes too: it would be orphaned,
+      // and its space is reused by the entries on the next pass.
+      const surviving = referenceLabels(condensed);
+      const next = pairs.filter((pair) => surviving.has(pair.label));
+      if (next.length === pairs.length) break;
+      pairs = next;
     }
-    tail = [reserved, ...keptDefinitions].filter(Boolean).join('\n\n');
-    separator = tail ? '\n\n' : '';
-    if (marker.length + separator.length + tail.length > maxLength) {
-      throw new Error(
-        `The compare link and changelog footer need ${marker.length + separator.length + tail.length} characters, more than the ${maxLength} limit.`
-      );
-    }
-    const budget = maxLength - separator.length - tail.length - marker.length;
-    condensed = `${cutMarkdown(condensed, budget).trimEnd()}${marker}`;
-    // A definition whose entry was cut away goes too: it would be orphaned.
-    const surviving = referenceLabels(condensed);
-    keptDefinitions = keptDefinitions.filter((entry, index) =>
-      surviving.has(labelDefinitions[index].label)
-    );
+    keptDefinitions = pairs.map((pair) => pair.entry);
   }
   // The footer is only added when the surviving text no longer links the
   // changelog: the budget reserved it either way. A URL inside a code span

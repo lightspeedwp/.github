@@ -8,8 +8,8 @@
   },
   "scripts": {
     "test": "node --test includes/tests/*.test.cjs",
-    "test:unit": "node -e \"const{spawnSync}=require('child_process'),fs=require('fs');const files=fs.readdirSync('includes/tests').filter(f=>f.endsWith('.test.cjs')&&f!=='releasePhase2.test.cjs').map(f=>'includes/tests/'+f);process.exit(spawnSync(process.execPath,['--test',...files],{stdio:'inherit'}).status??1)\"",
-    "test:integration": "node --test includes/tests/releasePhase2.test.cjs",
+    "test:unit": "node -e \"const{spawnSync}=require('child_process'),fs=require('fs');const files=fs.readdirSync('includes/tests').filter(f=>f.endsWith('.test.cjs')&&f!=='releasePhase2.test.cjs'&&f!=='rebaseEvidence.test.cjs').map(f=>'includes/tests/'+f);process.exit(spawnSync(process.execPath,['--test',...files],{stdio:'inherit'}).status??1)\"",
+    "test:integration": "node --test includes/tests/releasePhase2.test.cjs includes/tests/rebaseEvidence.test.cjs",
     "lint": "eslint ."
   },
   "keywords": [

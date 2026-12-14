@@ -361,11 +361,11 @@ describe('rebasedBaseRevision', () => {
       git(['add', '-A']);
       git(['commit', '-qm', 'base']);
       git(['checkout', '-qb', 'pr']);
-      fs.writeFileSync(path.join(dir, 'a.txt'), 'pr a\n');
+      fs.writeFileSync(path.join(dir, 'c.txt'), 'pr c\n');
       git(['add', '-A']);
       git(['commit', '-qm', 'one', '--date', '2026-01-01T00:00:00Z'], date1);
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'pr a\n');
       fs.writeFileSync(path.join(dir, 'b.txt'), 'pr b\n');
-      fs.writeFileSync(path.join(dir, 'c.txt'), 'pr c\n');
       git(['add', '-A']);
       git(['commit', '-qm', 'two', '--date', '2026-01-02T00:00:00Z'], date2);
       const commits = git(['log', '--reverse', '--format=%H%x00%s%x00%ae%x00%at', '-2', 'pr'])
@@ -379,15 +379,17 @@ describe('rebasedBaseRevision', () => {
             authoredDate: new Date(Number(at) * 1000).toISOString(),
           };
         });
-      // Same metadata and the same union of edits (a, b, c in that diff order),
-      // redistributed between the commits: only a per-commit comparison sees it.
+      // Same metadata at each replay position and the same union of edits,
+      // redistributed so that the two flattened patch streams are equal (the
+      // verifier reads newest first: a then b+c here, a+b then c there): only
+      // the per-commit comparison can reject this replay.
       git(['checkout', '-q', 'main']);
       git(['checkout', '-qb', 'redistributed']);
-      fs.writeFileSync(path.join(dir, 'a.txt'), 'pr a\n');
       fs.writeFileSync(path.join(dir, 'b.txt'), 'pr b\n');
+      fs.writeFileSync(path.join(dir, 'c.txt'), 'pr c\n');
       git(['add', '-A']);
       git(['commit', '-qm', 'one', '--date', '2026-01-01T00:00:00Z'], date1);
-      fs.writeFileSync(path.join(dir, 'c.txt'), 'pr c\n');
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'pr a\n');
       git(['add', '-A']);
       git(['commit', '-qm', 'two', '--date', '2026-01-02T00:00:00Z'], date2);
       const redistributed = git(['rev-parse', 'redistributed']);

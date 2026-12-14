@@ -202,6 +202,31 @@ describe('versionManager', () => {
       const raw = fs.readFileSync(mainFile, 'utf8');
       assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
     });
+    it('applies a function import only after its declaration', () => {
+      const dir = path.join(testDir, 'plugin-import-after-call');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const mainFile = path.join(dir, 'my-plugin.php');
+      // PHP compiles in order: the call before `use function Vendor\define;`
+      // is the global define, so the constant must still be bumped. Verified
+      // with php: the same order prints the global define's effect.
+      fs.writeFileSync(
+        mainFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\nnamespace Plugin;\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\nuse function Vendor\\define;\n"
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: dir,
+        type: 'plugin',
+        mainFile,
+        readmeFile: null,
+      });
+
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+      const raw = fs.readFileSync(mainFile, 'utf8');
+      assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+    });
+
     it('does not apply an imported alias to a namespace-relative call', () => {
       const dir = path.join(testDir, 'plugin-relative-alias');
       fs.rmSync(dir, { recursive: true, force: true });

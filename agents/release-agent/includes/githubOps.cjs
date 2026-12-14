@@ -657,8 +657,8 @@ function remoteRepo(remote = 'origin', cwd) {
   // Branches, tags and the PR head are read through the fetch URL while the
   // merge, tag push and gh calls write through the push URL: when both are
   // GitHub, one repository must serve both, or the release validates one and
-  // changes another. A local fetch mirror may pair with one identified push
-  // repository: the tag is validated where it is pushed.
+  // changes another. A local fetch mirror beside a GitHub push is refused:
+  // the mirror cannot be validated against the repository it would publish to.
   let fetchUrl = '';
   try {
     fetchUrl = execFileSync('git', ['remote', 'get-url', remote], {
@@ -766,8 +766,8 @@ function remoteRepo(remote = 'origin', cwd) {
         'use one mirror for both so the release is validated where it is published.'
     );
   }
-  // Beside a local mirror, every other push destination must be an identified
-  // repository (the supported mirror flow): an unidentifiable one still
+  // Beside a local mirror, every push destination must be local too (a
+  // GitHub one is refused above): a destination that still cannot be parsed
   // receives the tag from git, unvalidated.
   if (fetchLocal) {
     const unverified = urls.filter(
@@ -877,7 +877,7 @@ function getCommitChecks(sha, options = {}) {
           `repos/{owner}/{repo}/commits/${sha}/check-runs`,
           '--paginate',
           '--jq',
-          '{check_runs: [.check_runs[] | {name, status, conclusion, id, app: .app.slug}]}',
+          '{check_runs: [.check_runs[] | {name, status, conclusion, id, app: .app.slug, suite: .check_suite.id}]}',
         ],
         options.cwd
       ),
@@ -904,9 +904,11 @@ function getCommitChecks(sha, options = {}) {
   // The endpoint returns every historical run for the commit, and a superseded
   // run keeps its old conclusion: one stale failure would mark a check red
   // forever. Keep the newest entry per source and name, as a statusCheckRollup
-  // does (check runs by id, legacy statuses by creation time). The app is part
-  // of the key: two apps can publish the same check name, and a passing run
-  // must not hide another app's failure.
+  // does (check runs by id, legacy statuses by creation time). The app and the
+  // check suite are part of the key: two apps - or two workflows of one app -
+  // can publish the same check name, and a passing run must not hide another
+  // workflow's failure. A re-run stays in its suite, so the newest attempt
+  // still supersedes its own earlier run.
   const latest = (entries, keyOf, rankOf) => {
     const byKey = new Map();
     for (const entry of entries) {
@@ -918,7 +920,7 @@ function getCommitChecks(sha, options = {}) {
   };
   const latestRuns = latest(
     runs,
-    (run) => `${run.app || ''}\u0000${run.name || 'unnamed check'}`,
+    (run) => `${run.app || ''}\u0000${run.suite || ''}\u0000${run.name || 'unnamed check'}`,
     (run) => Number(run.id) || 0
   ).map(({ name, status, conclusion }) => ({ name, status, conclusion }));
   const latestStatuses = latest(

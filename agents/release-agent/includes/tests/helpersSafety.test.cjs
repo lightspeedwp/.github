@@ -61,6 +61,19 @@ esac
   );
   process.env.GH_LOG = ghLog;
   process.env.PATH = `${path.join(tmp, 'bin')}${path.delimiter}${originalPath}`;
+  // The stub is first on PATH, but a noexec TMPDIR makes exec fall through to
+  // a real gh: fail explicitly instead of testing something else.
+  try {
+    cp.execFileSync(path.join(tmp, 'bin', 'gh'), ['--version'], {
+      stdio: 'ignore',
+      env: { ...process.env, GH_LOG: ghLog },
+    });
+  } catch (error) {
+    throw new Error(
+      `The gh stub in ${tmp} cannot run (is TMPDIR mounted noexec?): ${error.message}`,
+      { cause: error }
+    );
+  }
 });
 
 after(() => {

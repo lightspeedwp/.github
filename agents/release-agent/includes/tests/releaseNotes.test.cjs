@@ -1269,6 +1269,46 @@ describe('extractChangelogSection', () => {
     assert.match(out, /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/AFTER\.md/);
   });
 
+  it('ends a quoted fence at an unquoted blank line', () => {
+    const markdown = ['> ~~~md', '> example', '', '> [Guide](docs/GUIDE.md)'].join('\n');
+    const out = notes.absolutiseLinks(markdown, {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    // The unquoted blank line ends the block quote, and the fence with it:
+    // the next quoted line is prose, not literal fence content.
+    assert.match(out, /https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md/);
+  });
+
+  it('keeps a quoted blank line inside a quoted fence', () => {
+    const markdown = ['> ~~~md', '>', '> [Guide](docs/GUIDE.md)', '> ~~~'].join('\n');
+    const out = notes.absolutiseLinks(markdown, {
+      repo: 'o/r',
+      ref: 'v1.2.3',
+      webBaseUrl: 'https://github.com',
+    });
+    // `>` is a quoted blank line: the fence stays open, the link stays literal.
+    assert.match(out, /\[Guide\]\(docs\/GUIDE\.md\)/);
+  });
+
+  it('reuses the space of a definition whose entry was cut', () => {
+    const big = 'x'.repeat(320);
+    const body = [
+      '- First entry with a huge definition [big][b]',
+      '- Second entry that should survive [ok][o]',
+      '',
+      `[b]: https://example.com/${big}`,
+      '[o]: https://example.com/o',
+    ].join('\n');
+    const out = notes.condenseReleaseNotes(body, { maxLength: 420 });
+    // The huge definition cannot share the budget and its entry is cut: the
+    // freed space goes back to the surviving entries instead of being lost.
+    assert.match(out, /First entry with a huge definition/);
+    assert.match(out, /Second entry that should survive/);
+    assert.match(out, /Notes truncated/);
+  });
+
   it('keeps a quoted fence in a list item open across its quote lines', () => {
     const markdown = [
       '- outer',

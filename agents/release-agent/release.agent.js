@@ -2336,7 +2336,20 @@ async function releasePhase2(options = {}) {
       // completed promotion, only an existing release is reported untouched.
       const noPromotion = reportsOnly;
       noPromotionPath = noPromotion;
-      const existingRelease = noPromotion ? gh.getRelease(result.tag, { cwd: repoRoot }) : null;
+      // The preflight read the release before the merge, and the remote tag can
+      // be deleted meanwhile: re-read the release against this fresh remote
+      // observation before a tag could be (re)created on the merge commit.
+      // Reusing an existing tag is not affected.
+      const releaseNow =
+        noPromotion || !remoteTagCommit ? gh.getRelease(result.tag, { cwd: repoRoot }) : null;
+      if (!noPromotion && !remoteTagCommit && releaseNow && !releaseNow.isDraft) {
+        throw new Error(
+          `Release ${result.tag} is published but its tag is missing on ${remote}; a new or ` +
+            'restored tag could point the existing release at different content. Restore the ' +
+            'original tag or delete the release before promoting.'
+        );
+      }
+      const existingRelease = noPromotion ? releaseNow : null;
       if (noPromotion && !existingRelease) {
         throw new Error(
           localTagCommit
