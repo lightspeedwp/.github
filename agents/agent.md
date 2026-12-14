@@ -53,6 +53,16 @@ All agent specs are in the `agents/` directory:
 | **Automation Standards** | [../instructions/automation.instructions.md](../instructions/automation.instructions.md)                                                                                                    | Comprehensive automation standards for agents                                                                                                                                                                     |
 | **Release Agent Tests**  | [release-agent/includes/tests/releasePhase2.test.cjs](./release-agent/includes/tests/releasePhase2.test.cjs), [releasePhase2Decisions.test.cjs](./release-agent/includes/tests/releasePhase2Decisions.test.cjs), [releaseNotes.test.cjs](./release-agent/includes/tests/releaseNotes.test.cjs), [rebaseEvidence.test.cjs](./release-agent/includes/tests/rebaseEvidence.test.cjs), [remoteParsing.test.cjs](./release-agent/includes/tests/remoteParsing.test.cjs) | Phase 2 merge/tag/release, decision, release-notes, rebase-evidence and remote-identity suites: `npm --prefix agents/release-agent test` (from the repository root) |
 
+## Agent Test Strategy
+
+Release-agent suites run from `agents/release-agent/` (or as `npm --prefix agents/release-agent <script>` from the repository root):
+
+- `npm test` - every suite under `includes/tests/`.
+- `npm run test:unit` - every suite except `releasePhase2.test.cjs`, `rebaseEvidence.test.cjs` and `git3060Reproduction.test.cjs`: helper and parser units, release-notes compilation, version management and the Phase 2 decision matrix.
+- `npm run test:integration` - `releasePhase2.test.cjs`, `rebaseEvidence.test.cjs` and `git3060Reproduction.test.cjs`: real temporary Git repositories, a bare remote and a stub `gh`.
+
+Workflow-level checks run in CI (`.github/workflows/release-agent-tests.yml`).
+
 ---
 
 ## Agent Instruction Files

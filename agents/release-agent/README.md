@@ -145,6 +145,8 @@ const { releaseWorkflow } = require('./release.agent.js');
     message: 'Bug fixes and improvements',
     // The root of the repository being released, not the release-agent directory.
     repoRoot: '/path/to/the/repository-being-released',
+    // When Phase 2 will promote develop, the PR must target develop.
+    baseBranch: 'develop',
   });
 
   console.log(result);
@@ -734,7 +736,7 @@ If the production merge already completed and only the tag push failed, retry wi
 
 ### "Tag vX.Y.Z already exists at ...; refusing to move it"
 
-The tag names a different commit than the production merge commit. Phase 2 never moves a tag. If the tag is wrong, delete it deliberately (`git tag -d vX.Y.Z`, `git push <remote> --delete vX.Y.Z` with your configured remote, `origin` by default), then re-run. Check the GitHub release first: if it is published, deleting its tag does not unblock the retry (Phase 2 refuses to recreate the tag of a published release), so stop and reconcile the original tag and release manually.
+The tag names a different commit than the production merge commit. Phase 2 never moves a tag. If the tag is wrong, delete it deliberately (`git tag -d vX.Y.Z`, `git push <remote> --delete refs/tags/vX.Y.Z` with your configured remote, `origin` by default), then re-run. Check the GitHub release first: if it is published, deleting its tag does not unblock the retry (Phase 2 refuses to recreate the tag of a published release), so stop and reconcile the original tag and release manually.
 
 ### "Release notes are ... characters; GitHub accepts at most 125000"
 
