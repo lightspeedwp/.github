@@ -112,6 +112,36 @@ describe('wordpressComponents', () => {
       assert.match(component.mainFile, /b-plugin\.php$/);
     });
 
+    it('keeps the readme when an explicit file selects the component', () => {
+      const dir = fixture('wp-plugin-no-version');
+      const component = components.detectComponent(dir, { componentPath: 'my-plugin.php' });
+
+      assert.match(component.readmeFile, /readme\.txt$/);
+    });
+
+    it('refuses a path outside the repository root', () => {
+      const dir = fixture('wp-plugin-no-version');
+
+      assert.throws(
+        () => components.detectComponent(dir, { componentPath: '../outside.php' }),
+        /escapes the repository root/
+      );
+    });
+
+    it('stops on an unreadable header file', { skip: process.getuid?.() === 0 }, () => {
+      const dir = fixture('wp-plugin-no-version');
+      const file = path.join(dir, 'my-plugin.php');
+      fs.chmodSync(file, 0o000);
+      try {
+        assert.throws(
+          () => components.listRootComponents(dir),
+          /Cannot read WordPress header file/
+        );
+      } finally {
+        fs.chmodSync(file, 0o644);
+      }
+    });
+
     it('selects one component from an explicit directory path', () => {
       const dir = fixture('wp-nested');
       const component = components.detectComponent(dir, {
@@ -162,6 +192,19 @@ describe('wordpressComponents', () => {
       assert.equal(config.workspace, null);
       assert.deepEqual(config.versionFiles.sort(), ['my-plugin.php', 'readme.txt'].sort());
       assert.equal(config.readmeFile, path.join(dir, 'readme.txt'));
+    });
+
+    it('configures a nested component relative to the git root', () => {
+      const repoDetector = require('../repoDetector.cjs');
+      const dir = fixture('wp-nested');
+      const component = components.detectComponent(dir, {
+        componentPath: 'plugins/inner-plugin',
+      });
+      const config = components.toRepoConfig(component, dir);
+
+      assert.equal(config.root, dir);
+      assert.deepEqual(config.versionFiles, ['plugins/inner-plugin/inner-plugin.php']);
+      assert.equal(repoDetector.isValidRepoStructure(config), true);
     });
   });
 });

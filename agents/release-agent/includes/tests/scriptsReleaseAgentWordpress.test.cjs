@@ -112,4 +112,46 @@ describe('scripts/agents/release.agent.js WordPress fields', () => {
     assert.match(read('my-plugin.php'), /Version: 1\.0\.0/);
     assert.match(read('readme.txt'), /Stable tag: 1\.0\.0/);
   });
+
+  it('stages the WordPress fields instead of VERSION', async () => {
+    writePlugin('1.0.0', '1.0.0');
+    const { releaseFilePaths } = await loadAgent();
+
+    assert.deepEqual(releaseFilePaths(dir), ['my-plugin.php', 'readme.txt', 'CHANGELOG.md']);
+  });
+
+  it('stages VERSION and package.json only when declared', async () => {
+    write('.release-agent.json', '{"versionFiles":["VERSION","package.json"]}');
+    write('VERSION', '1.0.0\n');
+    write('package.json', '{"version":"1.0.0"}');
+    writePlugin('1.0.0', '1.0.0');
+    const { releaseFilePaths } = await loadAgent();
+
+    assert.deepEqual(releaseFilePaths(dir).sort(), [
+      'CHANGELOG.md',
+      'VERSION',
+      'my-plugin.php',
+      'package.json',
+      'readme.txt',
+    ]);
+  });
+
+  it('keeps the control-plane file list', async () => {
+    write('.github/workflows/ci.yml', 'name: CI\n');
+    write('VERSION', '1.0.0\n');
+    const { releaseFilePaths } = await loadAgent();
+
+    assert.deepEqual(releaseFilePaths(dir), ['VERSION', 'CHANGELOG.md']);
+  });
+
+  it('selects a component with componentPath', async () => {
+    write('a.php', '<?php\n/**\n * Plugin Name: A\n * Version: 1.0.0\n */\n');
+    write('b.php', '<?php\n/**\n * Plugin Name: B\n * Version: 1.0.0\n */\n');
+    const { bumpVersion } = await loadAgent();
+
+    bumpVersion('1.1.0', { repoRoot: dir, componentPath: 'b.php' });
+
+    assert.match(read('b.php'), /Version: 1\.1\.0/);
+    assert.match(read('a.php'), /Version: 1\.0\.0/);
+  });
 });

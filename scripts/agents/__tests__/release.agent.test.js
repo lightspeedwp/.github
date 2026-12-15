@@ -441,4 +441,28 @@ describe("CLI options and release commit", () => {
       'git commit -m "chore(release): bump version to 1.2.3" -- VERSION CHANGELOG.md',
     ]);
   });
+
+  test("stages an explicit WordPress file list", () => {
+    const calls = runInAgent(`
+      import { commitReleaseChanges } from ${JSON.stringify(moduleUrl)};
+      const calls = [];
+      commitReleaseChanges("1.2.3", {
+        execCommand: (command) => calls.push(command),
+        paths: ["my-plugin.php", "readme.txt", "CHANGELOG.md", "my-plugin.php"],
+      });
+      console.log(JSON.stringify(calls));
+    `);
+    expect(calls).toEqual([
+      "git add my-plugin.php readme.txt CHANGELOG.md",
+      'git commit -m "chore(release): bump version to 1.2.3" -- my-plugin.php readme.txt CHANGELOG.md',
+    ]);
+  });
+
+  test("accepts --component-path", () => {
+    const parsed = runInAgent(`
+      import { parseArgs } from ${JSON.stringify(moduleUrl)};
+      console.log(JSON.stringify(parseArgs(["--component-path", "plugins/a"])));
+    `);
+    expect(parsed.componentPath).toBe("plugins/a");
+  });
 });

@@ -59,13 +59,14 @@ const versionManager = require(versionManagerPath);
 /**
  * Detect the WordPress component at the repository root, if any.
  * @param {string} repoRoot - Repository root
+ * @param {string} [componentPath] - Explicit component file or directory
  * @returns {Object|null} Repo config for a plugin or theme, or null
  * @throws {Error} When several components exist or a header cannot be read
  */
-function detectWordPressTarget(repoRoot) {
+function detectWordPressTarget(repoRoot, componentPath) {
   let repo;
   try {
-    repo = repoDetector.detectRepoType(repoRoot);
+    repo = repoDetector.detectRepoType(repoRoot, { componentPath });
   } catch (error) {
     // Nothing declared at the root falls back to the historical VERSION flow;
     // ambiguity and unreadable headers are blockers.
@@ -91,10 +92,12 @@ function validateWordPressFields(target, expectedVersion) {
   }
 
   if (expectedVersion) {
-    // Build metadata does not affect comparison.
-    const identity = (version) => String(version).split("+")[0];
     for (const info of Object.values(versionMap)) {
-      if (info.current && identity(info.current) !== identity(expectedVersion)) {
+      if (
+        info.current &&
+        versionManager.versionIdentity(info.current) !==
+          versionManager.versionIdentity(expectedVersion)
+      ) {
         errors.push(
           `${info.path}: ${info.current} (expected release version ${expectedVersion})`,
         );
@@ -103,6 +106,25 @@ function validateWordPressFields(target, expectedVersion) {
   }
 
   return { errors, versionMap };
+}
+
+/**
+ * Files the release commit stages: every bumped version field plus the changelog.
+ * @param {string} repoRoot - Repository root
+ * @param {string} [componentPath] - Explicit component file or directory
+ * @returns {string[]} Paths relative to repoRoot
+ */
+function releaseFilePaths(repoRoot, componentPath) {
+  const target = detectWordPressTarget(repoRoot, componentPath);
+  if (!target) return ["VERSION", "CHANGELOG.md"];
+  return [
+    ...new Set([
+      ...Object.values(versionManager.detectAllVersionFiles(target)).map((info) =>
+        path.relative(repoRoot, info.fullPath),
+      ),
+      "CHANGELOG.md",
+    ]),
+  ];
 }
 
 /**
@@ -426,6 +448,7 @@ async function validateRelease(options = {}) {
     dryRun = false,
     repoRoot = process.cwd(),
     expectedVersion,
+    componentPath,
   } = options;
 
   const resolvedVersionPath = path.resolve(repoRoot, versionPath);
@@ -439,7 +462,7 @@ async function validateRelease(options = {}) {
   console.log("\n0. Validating WordPress version fields...");
   let wpTarget = null;
   try {
-    wpTarget = detectWordPressTarget(repoRoot);
+    wpTarget = detectWordPressTarget(repoRoot, componentPath);
   } catch (error) {
     errors.push(error.message);
   }
@@ -541,12 +564,17 @@ async function validateRelease(options = {}) {
  * @param {Object} options - Options
  */
 function bumpVersion(newVersion, options = {}) {
-  const { versionPath = "VERSION", dryRun = false, repoRoot = process.cwd() } = options;
+  const {
+    versionPath = "VERSION",
+    dryRun = false,
+    repoRoot = process.cwd(),
+    componentPath,
+  } = options;
 
   console.log(`\n=== Bumping Version to ${newVersion} ===`);
 
   // WordPress targets: header, readme and any file the target declares coupled.
-  const target = detectWordPressTarget(repoRoot);
+  const target = detectWordPressTarget(repoRoot, componentPath);
   if (target) {
     const versionMap = versionManager.detectAllVersionFiles(target);
     if (dryRun) {
@@ -557,7 +585,10 @@ function bumpVersion(newVersion, options = {}) {
     }
     const result = versionManager.applyVersionBump(versionMap, newVersion);
     if (!result.success) {
-      throw new Error(`Failed to bump WordPress versions: ${result.failed.join("; ")}`);
+      const restored = result.restored?.length
+        ? ` (restored: ${result.restored.join(", ")})`
+        : "";
+      throw new Error(`Failed to bump WordPress versions: ${result.failed.join("; ")}${restored}`);
     }
     console.log(`✓ WordPress versions bumped: ${result.updated.join(", ")}`);
     return result;
@@ -737,10 +768,12 @@ function parseArgs(argv = []) {
     // version and notes-from are part of the workflow wrapper's contract
     // (run-release-agent.cjs); the version this run releases still comes from
     // VERSION and the scope, so they are accepted and reported, not applied.
-    const match = arg.match(/^--(scope|provider|version|notes-from)(?:=(.*))?$/);
+    const match = arg.match(
+      /^--(scope|provider|version|notes-from|component-path)(?:=(.*))?$/,
+    );
     if (!match) {
       throw new Error(
-        `Unknown option '${arg}': use --scope, --provider, --version, --notes-from or --dry-run`,
+        `Unknown option '${arg}': use --scope, --provider, --version, --notes-from, --component-path or --dry-run`,
       );
     }
     const value = match[2] !== undefined ? match[2] : argv[++index];
@@ -752,6 +785,8 @@ function parseArgs(argv = []) {
       options.version = value;
     } else if (match[1] === "notes-from") {
       options.notesFrom = value;
+    } else if (match[1] === "component-path") {
+      options.componentPath = value;
     } else if (match[1] === "scope") {
       if (!RELEASE_SCOPES.includes(value)) {
         throw new Error(`Invalid scope '${value}': use ${RELEASE_SCOPES.join(", ")}`);
@@ -778,12 +813,13 @@ function parseArgs(argv = []) {
  * @param {Object} [options] - { execCommand } for tests
  */
 function commitReleaseChanges(nextVersion, options = {}) {
-  const execCommand = options.execCommand || exec;
-  execCommand("git add VERSION CHANGELOG.md");
+  const { execCommand = exec, paths = ["VERSION", "CHANGELOG.md"] } = options;
+  const fileList = [...new Set(paths)].join(" ");
+  execCommand(`git add ${fileList}`);
   // The pathspec makes the commit --only: anything else already staged in the
   // index stays out of the release commit.
   execCommand(
-    `git commit -m "chore(release): bump version to ${nextVersion}" -- VERSION CHANGELOG.md`,
+    `git commit -m "chore(release): bump version to ${nextVersion}" -- ${fileList}`,
   );
 }
 
@@ -793,7 +829,7 @@ function commitReleaseChanges(nextVersion, options = {}) {
 async function run() {
   try {
     // Parse command-line arguments
-    const { dryRun, scope, provider } = parseArgs(process.argv.slice(2));
+    const { dryRun, scope, provider, componentPath } = parseArgs(process.argv.slice(2));
 
     console.log("╔════════════════════════════════════════╗");
     console.log("║     LightSpeed Release Agent           ║");
@@ -805,7 +841,7 @@ async function run() {
     console.log("");
 
     // Step 1: Validate release readiness
-    const validation = await validateRelease({ dryRun });
+    const validation = await validateRelease({ dryRun, componentPath });
 
     if (!validation.valid) {
       console.error("\n❌ Release validation failed:");
@@ -821,7 +857,7 @@ async function run() {
     console.log("\n✅ All validations passed");
 
     // Step 2: Determine next version
-    const wpTarget = detectWordPressTarget(process.cwd());
+    const wpTarget = detectWordPressTarget(process.cwd(), componentPath);
     const currentVersion = wpTarget
       ? versionManager.getCurrentVersion(versionManager.detectAllVersionFiles(wpTarget))
       : fs.readFileSync("VERSION", "utf8").trim();
@@ -862,17 +898,19 @@ async function run() {
     }
 
     // Step 3: Bump version
-    bumpVersion(nextVersion, { dryRun });
+    bumpVersion(nextVersion, { dryRun, componentPath });
 
     // Step 4: Update changelog
     updateChangelog(nextVersion, { dryRun });
 
     // Step 5: Stage the release files and commit (git runs the hooks itself)
+    // A WordPress target changes its header, readme and declared files, not VERSION.
+    const releasePaths = releaseFilePaths(process.cwd(), componentPath);
     if (!dryRun) {
-      commitReleaseChanges(nextVersion);
+      commitReleaseChanges(nextVersion, { paths: releasePaths });
     } else {
       console.log(
-        `\n[DRY-RUN] Would stage VERSION and CHANGELOG.md and commit with message: "chore(release): bump version to ${nextVersion}"`,
+        `\n[DRY-RUN] Would stage ${releasePaths.join(", ")} and commit with message: "chore(release): bump version to ${nextVersion}"`,
       );
     }
 
@@ -1153,6 +1191,7 @@ export {
   run,
   parseArgs,
   commitReleaseChanges,
+  releaseFilePaths,
   validateRelease,
   bumpVersion,
   updateChangelog,

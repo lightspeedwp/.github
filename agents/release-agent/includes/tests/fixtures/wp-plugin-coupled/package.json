@@ -1,4 +1,11 @@
 {
-  "name": "my-plugin",
-  "version": "1.0.0"
+  "name": "@lightspeedwp/my-plugin",
+  "version": "1.0.0",
+  "description": "Fixture WordPress plugin",
+  "author": "LightSpeed Team",
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lightspeedwp/.github.git"
+  }
 }

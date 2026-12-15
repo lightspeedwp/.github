@@ -168,7 +168,7 @@ async function releaseWorkflow(options = {}) {
       status: 'in-progress',
     });
 
-    const versionFiles = Object.values(versionMap).map((v) => v.path);
+    const versionFiles = Object.values(versionMap).map((v) => path.relative(repoRoot, v.fullPath));
     if (!gitOps.stageFiles(versionFiles, repoRoot)) {
       throw new Error(
         'Failed to stage every version file; no commit was made. The bumped files remain in the working tree: ' +
@@ -298,10 +298,12 @@ async function validateRelease(options = {}) {
 
     // Phase 2 readiness: every detected field must equal the release version.
     if (expectedVersion) {
-      // Build metadata does not affect comparison.
-      const identity = (version) => String(version).split('+')[0];
       for (const info of Object.values(versionMap)) {
-        if (info.current && identity(info.current) !== identity(expectedVersion)) {
+        if (
+          info.current &&
+          versionManager.versionIdentity(info.current) !==
+            versionManager.versionIdentity(expectedVersion)
+        ) {
           validation.isValid = false;
           validation.errors.push(
             `${info.path}: ${info.current} (expected release version ${expectedVersion})`

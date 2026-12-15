@@ -78,9 +78,13 @@ describe('WordPress version fields', () => {
     const result = versionManager.applyVersionBump(map, '1.1.0');
     assert.equal(result.success, true, result.failed.join('; '));
     assert.equal(fs.readFileSync(path.join(dir, 'VERSION'), 'utf8'), '1.1.0\n');
+    const originalPackage = fs.readFileSync(
+      path.join(FIXTURES, 'wp-plugin-coupled/package.json'),
+      'utf8'
+    );
     assert.equal(
       fs.readFileSync(path.join(dir, 'package.json'), 'utf8'),
-      '{\n  "name": "my-plugin",\n  "version": "1.1.0"\n}\n',
+      originalPackage.replace('"1.0.0"', '"1.1.0"'),
       'package.json formatting is preserved'
     );
   });
@@ -224,5 +228,40 @@ describe('WordPress version fields', () => {
     for (const [file, bytes] of Object.entries(before)) {
       assert.deepEqual(fs.readFileSync(path.join(dir, file)), bytes, `${file} restored`);
     }
+  });
+
+  it('ignores a VERSION file that is not declared coupled', () => {
+    const dir = fixture('wp-plugin-independent-package');
+    fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\n');
+
+    const map = detect(dir);
+
+    assert.equal(map.VERSION, undefined);
+    assert.equal(versionManager.applyVersionBump(map, '1.1.0').success, true);
+    assert.equal(fs.readFileSync(path.join(dir, 'VERSION'), 'utf8'), '1.0.0\n');
+  });
+
+  it('fails on a malformed coupling declaration', () => {
+    const dir = fixture('wp-plugin-no-version');
+    fs.writeFileSync(path.join(dir, '.release-agent.json'), '{not json');
+
+    assert.throws(() => detect(dir), /\.release-agent\.json/);
+  });
+
+  it('bumps a nested component selected by componentPath', () => {
+    const dir = fixture('wp-nested');
+    const target = repoDetector.detectRepoType(dir, {
+      componentPath: 'plugins/inner-plugin',
+    });
+    const map = versionManager.detectAllVersionFiles(target);
+    assert.equal(map.plugin.current, '1.0.0');
+
+    const result = versionManager.applyVersionBump(map, '1.1.0');
+
+    assert.equal(result.success, true, result.failed.join('; '));
+    assert.match(
+      fs.readFileSync(path.join(dir, 'plugins/inner-plugin/inner-plugin.php'), 'utf8'),
+      /Version: 1\.1\.0/
+    );
   });
 });

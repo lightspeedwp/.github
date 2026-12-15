@@ -75,6 +75,18 @@ function isFile(filePath) {
 }
 
 /**
+ * The readme that carries a Stable tag for a component directory.
+ * Prefers the WordPress readme the utility recognises; a plain readme.txt still counts.
+ * @param {string} dir
+ * @returns {string|null}
+ */
+function readmeAt(dir) {
+  const plainReadme = path.join(dir, 'readme.txt');
+  if (fs.existsSync(plainReadme)) assertReadable(plainReadme);
+  return readmeTxt.findReadmeFile(dir) || (isFile(plainReadme) ? plainReadme : null);
+}
+
+/**
  * Whether a file declares a WordPress plugin header at the start of a line.
  * @param {string} filePath
  * @returns {boolean}
@@ -107,11 +119,7 @@ function isThemeHeader(filePath) {
 function listRootComponents(repoRoot) {
   const plugins = [];
   const themes = [];
-  // Prefer the WordPress readme the utility recognises; a plain root readme.txt
-  // still carries a Stable tag that must be kept in step.
-  const plainReadme = path.join(repoRoot, 'readme.txt');
-  const readmeFile =
-    readmeTxt.findReadmeFile(repoRoot) || (isFile(plainReadme) ? plainReadme : null);
+  const readmeFile = readmeAt(repoRoot);
 
   let entries;
   try {
@@ -129,6 +137,8 @@ function listRootComponents(repoRoot) {
     }
   }
 
+  const styleFile = path.join(repoRoot, 'style.css');
+  if (fs.existsSync(styleFile)) assertReadable(styleFile);
   const themeFile = themeCss.findThemeFile(repoRoot);
   if (themeFile && isThemeHeader(themeFile)) {
     themes.push({ type: 'theme', mainFile: themeFile, readmeFile });
@@ -147,7 +157,7 @@ function listRootComponents(repoRoot) {
  */
 function detectComponent(repoRoot, options = {}) {
   const { componentPath } = options;
-  if (componentPath !== undefined) {
+  if (componentPath) {
     return fromExplicitPath(repoRoot, componentPath);
   }
 
@@ -171,6 +181,10 @@ function detectComponent(repoRoot, options = {}) {
  */
 function fromExplicitPath(repoRoot, componentPath) {
   const target = path.resolve(repoRoot, componentPath);
+  const targetRelative = path.relative(path.resolve(repoRoot), target);
+  if (targetRelative.startsWith('..') || path.isAbsolute(targetRelative)) {
+    throw new Error(`Component path escapes the repository root: ${componentPath}`);
+  }
   let stats;
   try {
     stats = fs.statSync(target);
@@ -193,7 +207,7 @@ function fromExplicitPath(repoRoot, componentPath) {
     return all[0];
   }
 
-  const readmeFile = readmeTxt.findReadmeFile(path.dirname(target));
+  const readmeFile = readmeAt(path.dirname(target));
   if (path.basename(target) === 'style.css') {
     const metadata = themeCss.readMetadata(target);
     if (metadata && metadata.name) {
@@ -248,7 +262,13 @@ function findNestedComponents(repoRoot) {
     }
   };
 
-  for (const entry of fs.readdirSync(repoRoot, { withFileTypes: true })) {
+  let rootEntries;
+  try {
+    rootEntries = fs.readdirSync(repoRoot, { withFileTypes: true });
+  } catch {
+    return found;
+  }
+  for (const entry of rootEntries) {
     if (entry.isDirectory() && !NESTED_SKIP_DIRS.has(entry.name)) {
       walk(path.join(repoRoot, entry.name), 1);
     }
@@ -263,8 +283,10 @@ function findNestedComponents(repoRoot) {
  * @returns {Object} Repo configuration
  */
 function toRepoConfig(component, repoRoot) {
-  const versionFiles = [path.basename(component.mainFile)];
-  if (component.readmeFile) versionFiles.push('readme.txt');
+  // Paths are relative to the git root: the release stages and checks them there.
+  const relative = (file) => path.relative(repoRoot, file).split(path.sep).join('/');
+  const versionFiles = [relative(component.mainFile)];
+  if (component.readmeFile) versionFiles.push(relative(component.readmeFile));
   // VERSION and package.json stay listed for the structure check when present;
   // versionManager decides whether they take part in a release.
   if (fs.existsSync(path.join(repoRoot, 'VERSION'))) versionFiles.push('VERSION');

@@ -149,13 +149,15 @@ function readmeMetadata(content) {
 function detectAllVersionFiles(repoConfig) {
   const detected = {};
   const root = repoConfig.root;
+  // A nested component keeps its declarations and coupled files beside itself.
+  const versionRoot = repoConfig.componentRoot || root;
   const withRaw = (entry, raw) => ({ ...entry, raw });
   const isWordPress = repoConfig.type === 'plugin' || repoConfig.type === 'theme';
   // VERSION and package.json take part only when the target declares them coupled.
-  const coupled = isWordPress ? readCoupledVersionFiles(root) : null;
+  const coupled = isWordPress ? readCoupledVersionFiles(versionRoot) : null;
 
   // Check VERSION file (control plane always; WordPress only when declared)
-  const versionFile = path.join(root, 'VERSION');
+  const versionFile = path.join(versionRoot, 'VERSION');
   if (fs.existsSync(versionFile) && (!isWordPress || coupled.has('VERSION'))) {
     detected.VERSION = withRaw(
       {
@@ -168,7 +170,7 @@ function detectAllVersionFiles(repoConfig) {
   }
 
   // Check package.json (control plane always; WordPress only when declared)
-  const packageJsonFile = path.join(root, 'package.json');
+  const packageJsonFile = path.join(versionRoot, 'package.json');
   if (fs.existsSync(packageJsonFile) && (!isWordPress || coupled.has('package.json'))) {
     const rawPkg = readRawPackageJsonVersion(packageJsonFile);
     detected.packageJson = withRaw(
@@ -269,13 +271,11 @@ function validateVersionConsistency(versionMap) {
   const problems = entries.filter((info) => !info.current).map(describeVersionProblem);
   const valid = entries.filter((info) => info.current);
   const baseVersion = valid.length > 0 ? valid[0].current : null;
-  // Build metadata does not affect comparison (SemVer 2.0.0 section 10).
-  const identity = (version) => String(version).split('+')[0];
-  const baseIdentity = baseVersion === null ? null : identity(baseVersion);
+  const baseIdentity = baseVersion === null ? null : versionIdentity(baseVersion);
   const mismatches = [
     ...problems,
     ...valid
-      .filter((info) => identity(info.current) !== baseIdentity)
+      .filter((info) => versionIdentity(info.current) !== baseIdentity)
       .map((info) => `${info.path}: ${info.current} (expected ${baseVersion})`),
   ];
 
@@ -307,6 +307,16 @@ function describeVersionProblem(info) {
     return `${info.path}: no version found — expected MAJOR.MINOR.PATCH (SemVer); ${hint}`;
   }
   return `${info.path}: "${info.raw}" is not valid SemVer — expected MAJOR.MINOR.PATCH, e.g. 1.2.3; ${hint}`;
+}
+
+/**
+ * Version without build metadata: it does not affect comparison (SemVer 2.0.0 section 10).
+ * @param {string} version
+ * @returns {string}
+ */
+function versionIdentity(version) {
+  // Build metadata does not affect comparison (SemVer 2.0.0 section 10).
+  return String(version).split('+')[0];
 }
 
 /**
@@ -362,7 +372,7 @@ function getNextVersion(currentVersion, scope = 'patch') {
  * Apply version bump to all version files
  * @param {Object} versionMap - Map from detectAllVersionFiles()
  * @param {string} newVersion
- * @returns {Object} { updated: [...], failed: [...], success: boolean }
+ * @returns {Object} { updated, failed, success, unchanged?, restored? }
  */
 function applyVersionBump(versionMap, newVersion) {
   if (!isValidSemVer(newVersion)) {
@@ -1065,6 +1075,7 @@ module.exports = {
   readVersionFromReadme,
   writeVersionToReadme,
   getCurrentVersion,
+  versionIdentity,
   describeVersionProblem,
   findPluginVersionConstant,
   writeVersionConstantsInFile,
