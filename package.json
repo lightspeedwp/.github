@@ -62,6 +62,7 @@
     "docs/",
     "scripts/",
     "agents/release-agent/includes/",
+    "agents/wordpress-release-utilities-agent/includes/",
     ".github/"
   ],
   "scripts": {

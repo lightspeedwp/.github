@@ -257,7 +257,8 @@ repository/
 **Declared fields:**
 
 - `readme.txt` — when present, its `Stable tag` must be a version and is bumped with the header
-- `VERSION`, `package.json` and `define( '*_VERSION', ... )` constants — only when the target declares them coupled (see below)
+- `VERSION` and `package.json` — only when the target declares them coupled (see below)
+- `define( '*_VERSION', ... )` constants that belong to the plugin — checked and updated automatically: the constant is resolved from the plugin file name (`my-plugin.php` → `MY_PLUGIN_VERSION`), a present constant must hold the release version, and an absent constant is optional
 
 **Example:**
 
@@ -294,7 +295,9 @@ or a line in `AGENTS.md` / `CLAUDE.md`:
 Version files: VERSION, package.json
 ```
 
-Without that declaration they are ignored: an independent `package.json` version is never compared or changed. A `Stable tag` of `trunk`, a missing field or a malformed value stops the release with a message naming the file and value.
+Without that declaration they are ignored: an independent `package.json` version is never compared or changed. A declared file that is missing is a problem, not a silent skip. A `Stable tag` of `trunk`, a missing field or a malformed value stops the release with a message naming the file and value.
+
+Version constants are not coupled files and this declaration does not govern them. `versionManager` resolves the plugin's own constant from the plugin file name (`my-plugin.php` → `MY_PLUGIN_VERSION`, `kwv-enhancements.php` → `KWV_ENH_VERSION`) on every release: a constant left at an older version is repaired to the release version, a constant with a value that is not a literal version stops the release, and a plugin without one stays valid. Constants that do not belong to the plugin, such as bundled-library constants, are never changed.
 
 ## Version Files
 
