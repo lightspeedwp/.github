@@ -21,7 +21,7 @@ language: 'en'
 
 Related files:
 
-- [Release agent specification](../agents/release-agent/release.agent.md)
+- [Release agent specification](../agents/release-agent/AGENT.md)
 - [Release agent implementation](../agents/release-agent/release.agent.js)
 - [Changelog validation workflow](../.github/workflows/changelog-unified.yml)
 - [Release agent tests](../.github/workflows/release-agent-tests.yml)
@@ -132,7 +132,7 @@ Add `dryRun: true` for a preview: no commits or PRs are created.
 - [ ] `CHANGELOG.md` has unreleased entries and passes schema validation (`changelog-unified.yml`).
 - [ ] `VERSION` matches intended bump source.
 - [ ] Lint/tests green.
-- [ ] Agent/workflow alignment: `release.agent.js`, `release.agent.md`, `release-agent-tests.yml`, `changelog-unified.yml`.
+- [ ] Agent/workflow alignment: `release.agent.js`, `release-agent/AGENT.md`, `release-agent-tests.yml`, `changelog-unified.yml`.
 - [ ] Documentation current (links valid, branch flow accurate).
 - [ ] No uncommitted changes in working tree.
 

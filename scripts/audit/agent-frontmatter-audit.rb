@@ -15,11 +15,11 @@ rescue StandardError => e
 end
 
 files = Dir['agents/*.agent.md'].sort
-baseline = frontmatter('agents/release.agent.md') || {}
+baseline = frontmatter('agents/release-agent/AGENT.md') || {}
 base_tools = Array(baseline['tools']).map(&:to_s)
 base_perms = Array(baseline['permissions']).map(&:to_s)
 
-puts 'BASELINE: release.agent.md'
+puts 'BASELINE: release-agent/AGENT.md'
 puts "tools(#{base_tools.size}): #{base_tools.join(', ')}"
 puts "permissions(#{base_perms.size}): #{base_perms.join(', ')}"
 puts "\nAGENT AUDIT"

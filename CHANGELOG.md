@@ -100,6 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Release and changelog agents consolidated** — Each agent now has a single definition file, the release agent states that it relies on the changelog agent, and the agent index and Claude Code agent list are generated from that single file. (#3880)
 - **CommonJS test suites now run** — 15 of the 20 `*.test.cjs` suites run in `npm test` and CI: 7 in Jest and 8 through `node --test`. Five that only test mocks are excluded. ([#4112](https://github.com/lightspeedwp/.github/issues/4112))
 - **Test folder rule** — The repository rules, spec 014 and the agent structure checker now accept `tests/` or `__tests__/`, matching what Jest already runs. ([#3469](https://github.com/lightspeedwp/.github/issues/3469))
 - **Renovate Node and Composer updates no longer request reviewers** — Their manifests and lock files have no code owner, so updates that touch only those files skip the review request. ([#4086](https://github.com/lightspeedwp/.github/pull/4086))
@@ -141,6 +142,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Duplicate release and changelog agent specs** — Removed the second copy of the release and changelog agent definitions, so each agent has one definition file to maintain. (#3880)
 - **Dependabot Retired** — Dependabot no longer opens update pull requests for this repository; Renovate now handles them. Dependabot security alerts stay on. ([PR #4090](https://github.com/lightspeedwp/.github/pull/4090))
 - **Qodo PR-Agent Pilot Removed** — The unused Qodo PR-Agent pilot, with its workflows, skill, guide and tests, is removed. CodeRabbit remains the automated reviewer. ([PR #4075](https://github.com/lightspeedwp/.github/pull/4075))
 - **Separate Figma Theme Skills** — The ten Figma theme skills are replaced by `figma-to-block-theme`. ([#3989](https://github.com/lightspeedwp/.github/issues/3989))
