@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Release Agent Check Snapshot and Link Edges** — Check suites are read on both sides of the run list, so a rerequested suite cannot read as a stale success, and three link-scanner edge cases are handled in release-note link handling. (#4430)
 - **Docs Automation** — the Auto-regenerate Documentation job now skips local git hooks for its bot commit, so a runner without semgrep no longer fails after regenerating files. (#4431)
 - **Release Agent Rulesets Unavailable** — Phase 2 now treats a repository without rulesets or branch protection (HTTP 403, plan limit) as having none, instead of failing the merge gate. ([#4195](https://github.com/lightspeedwp/.github/issues/4195))
 - **Release Agent Repository Binding** — Phase 2 now runs every GitHub call against the release remote's repository and refuses a conflicting repository override, replacing six separate host checks. (#4195)

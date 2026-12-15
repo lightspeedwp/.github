@@ -48,6 +48,7 @@ Related files:
 1. The release manager moves `[Unreleased]` into the versioned `CHANGELOG.md` section (`## [X.Y.Z] - YYYY-MM-DD`) and recreates an empty `[Unreleased]` section in the same change, in the release PR (a version-only PR cannot merge: the changelog gate needs `CHANGELOG.md`, and `meta:no-changelog` is refused for `type:release`); the versioned section must exist on `develop` before Phase 2 runs. Update the link definitions too: `[Unreleased]` now compares the new version to `HEAD`, and the new `[X.Y.Z]` entry compares from the preceding tag (for example `[0.7.0]`).
 1. Merge the PR to `develop` after gates are green (Phase 1).
 1. Phase 2 merges `develop` → `main` with a merge commit, tags that production merge commit `vX.Y.Z`, and publishes the GitHub Release with the version's changelog section and a compare link.
+1. `main` must not require linear history for this step (or the promotion needs a documented bypass): Phase 2 refuses rather than squash or rebase. The options are in the release agent README, under "When the production branch requires linear history".
 
 ## Promotion flow
 
