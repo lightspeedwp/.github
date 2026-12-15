@@ -519,4 +519,53 @@ describe("CLI options and release commit", () => {
     expect(result.writes).toBe(0);
     expect(result.logs.join("\n")).toMatch(/VERSION: 1\.0\.0 -> 1\.1\.0/);
   });
+
+  test("dry-run previews an existing release without rolling Unreleased over it", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { createRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-existing-'));
+      const changelog = path.join(dir, 'CHANGELOG.md');
+      fs.writeFileSync(changelog, [
+        '# Changelog', '', '## [Unreleased] - YYYY-MM-DD', '', '### Added', '', '- Later thing.', '',
+        '## [1.0.0] - 2026-01-01', '', '### Added', '', '- Released thing.', ''
+      ].join('\\n'));
+      const logs = [];
+      const original = console.log;
+      console.log = (...args) => logs.push(args.join(' '));
+      createRelease('1.0.0', { changelogPath: changelog, dryRun: true });
+      console.log = original;
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs }));
+    `);
+    expect(result.logs.join("\n")).toMatch(/Released thing\./);
+    expect(result.logs.join("\n")).not.toMatch(/Later thing\./);
+  });
+
+  test("dry-run uses the latest tag as the range base for a new release", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { execFileSync } from 'node:child_process';
+      import { createRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-range-'));
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir });
+      execFileSync('git', ['tag', 'v0.9.0'], { cwd: dir });
+      const changelog = path.join(dir, 'CHANGELOG.md');
+      fs.writeFileSync(changelog, '# Changelog\\n\\n## [Unreleased] - YYYY-MM-DD\\n\\n### Added\\n\\n- New thing.\\n\\n## [0.9.0] - 2026-01-01\\n\\n### Fixed\\n\\n- Old thing.\\n');
+      process.chdir(dir);
+      const logs = [];
+      const original = console.log;
+      console.log = (...args) => logs.push(args.join(' '));
+      createRelease('1.0.0', { changelogPath: changelog, dryRun: true });
+      console.log = original;
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs }));
+    `);
+    expect(result.logs.join("\n")).toMatch(/v0\.9\.0\.\.\.v1\.0\.0/);
+  });
 });

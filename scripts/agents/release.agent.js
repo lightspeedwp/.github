@@ -265,12 +265,13 @@ function formatReleaseNotes(options = {}) {
   const tags = tagsOutput ? tagsOutput.split("\n").filter(Boolean) : [];
   const currentTag = `v${version}`;
   const currentIndex = tags.indexOf(currentTag);
+  // A dry run previews a release whose tag does not exist yet: the range is the
+  // latest tag to HEAD, as it will be after the release commit.
   const previousTag =
-    currentIndex >= 0 && currentIndex < tags.length - 1
-      ? tags[currentIndex + 1]
-      : null;
+    currentIndex >= 0 ? (tags[currentIndex + 1] ?? null) : (tags[0] ?? null);
+  const toTag = currentIndex >= 0 ? currentTag : "HEAD";
 
-  const prs = getMergedPRs(previousTag, currentTag);
+  const prs = getMergedPRs(previousTag, toTag);
   const contributors = getContributors(prs);
   const breakingChanges = includeBreakingChanges
     ? detectBreakingChanges(changelogData, version)
@@ -486,6 +487,18 @@ function rollUnreleased(content, newVersion, today = new Date().toISOString().sp
 }
 
 /**
+ * Changelog content a dry run would release: roll [Unreleased] only when the
+ * version section does not exist yet, so a preview of an old release keeps it.
+ * @param {string} content - Changelog text
+ * @param {string} version - Version being released
+ * @returns {string}
+ */
+function previewChangelog(content, version) {
+  const exists = parseChangelogContent(content).releases.some((r) => r.version === version);
+  return exists ? content : rollUnreleased(content, version);
+}
+
+/**
  * Update CHANGELOG.md with new version
  * @param {string} newVersion - New version string
  * @param {Object} options - Options
@@ -559,7 +572,7 @@ function createRelease(version, options = {}) {
   // so it rolls the content in memory instead of writing it.
   const changelogContent =
     dryRun && fs.existsSync(changelogPath)
-      ? rollUnreleased(fs.readFileSync(changelogPath, "utf8"), version)
+      ? previewChangelog(fs.readFileSync(changelogPath, "utf8"), version)
       : undefined;
   const releaseNotes = formatReleaseNotes({ version, changelogPath, changelogContent });
 
