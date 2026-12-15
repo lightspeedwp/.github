@@ -478,7 +478,11 @@ describe("CLI options and release commit", () => {
       const original = console.log;
       const realWrite = fs.writeFileSync;
       let writes = 0;
-      fs.writeFileSync = (...args) => { writes += 1; return realWrite(...args); };
+      // Count only this fixture's writes: the child inherits CI instrumentation.
+      fs.writeFileSync = (file, ...args) => {
+        if (String(file).startsWith(dir)) writes += 1;
+        return realWrite(file, ...args);
+      };
       console.log = (...args) => logs.push(args.join(' '));
       createRelease('1.0.0', { changelogPath: changelog, dryRun: true });
       console.log = original;
@@ -506,7 +510,11 @@ describe("CLI options and release commit", () => {
       const original = console.log;
       const realWrite = fs.writeFileSync;
       let writes = 0;
-      fs.writeFileSync = (...args) => { writes += 1; return realWrite(...args); };
+      // Count only this fixture's writes: the child inherits CI instrumentation.
+      fs.writeFileSync = (file, ...args) => {
+        if (String(file).startsWith(dir)) writes += 1;
+        return realWrite(file, ...args);
+      };
       console.log = (...args) => logs.push(args.join(' '));
       bumpVersion('1.1.0', { dryRun: true });
       console.log = original;
