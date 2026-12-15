@@ -154,6 +154,18 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.ok(php.includes("define( 'P_DB_VERSION', '2' );"), 'unrelated constant untouched');
   });
 
+  it('dry run resolves the same owned constant as a live run', async () => {
+    const { root } = makeRepo('dry-run-stale-constant', {
+      'p.php':
+        "<?php\n/**\n * Plugin Name: P\n * Version: 1.1.0\n */\ndefine( 'P_VERSION', '1.0.0' );\ndefine( 'BUNDLED_VERSION', '1.1.0' );\n",
+      'readme.txt': 'Stable tag: 1.1.0\n',
+    });
+
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root, dryRun: true });
+
+    assert.equal(result.status, 'success', result.message);
+  });
+
   it('prefers a theme or plugin over the control-plane check even when VERSION and package.json exist', async () => {
     const { root } = makeRepo('mixed', {
       '.github/.keep': '',

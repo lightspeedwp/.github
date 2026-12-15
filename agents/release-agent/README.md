@@ -297,7 +297,7 @@ Version files: VERSION, package.json
 
 Without that declaration they are ignored: an independent `package.json` version is never compared or changed. A declared file that is missing is a problem, not a silent skip. A `Stable tag` of `trunk`, a missing field or a malformed value stops the release with a message naming the file and value.
 
-Version constants are not coupled files and this declaration does not govern them. `versionManager` resolves the plugin's own constant from the plugin file name (`my-plugin.php` → `MY_PLUGIN_VERSION`, `kwv-enhancements.php` → `KWV_ENH_VERSION`) on every release: a constant left at an older version is repaired to the release version, a constant with a value that is not a literal version stops the release, and a plugin without one stays valid. Constants that do not belong to the plugin, such as bundled-library constants, are never changed.
+Version constants are not coupled files and this declaration does not govern them. `versionManager` resolves the plugin's own constant from the plugin file name (`my-plugin.php` → `MY_PLUGIN_VERSION`, `kwv-enhancements.php` → `KWV_ENH_VERSION`) on every release: a constant that differs from the release version is set to it, a constant with a value that is not a literal version stops the release, and a plugin without one stays valid. Constants that do not belong to the plugin, such as bundled-library constants, are never changed.
 
 ## Version Files
 

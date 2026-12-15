@@ -19,6 +19,7 @@ const pluginHeader = require('../../wordpress-release-utilities-agent/includes/p
 const themeCss = require('../../wordpress-release-utilities-agent/includes/themeCss.cjs');
 const readmeTxt = require('../../wordpress-release-utilities-agent/includes/readmeTxt.cjs');
 const { headerFieldRe, readHeaderBytes } = require('./headerPatterns.cjs');
+const { assertWithinRepoRoot } = require('./repoRootContainment.cjs');
 
 /** Directories never searched for nested components. */
 const NESTED_SKIP_DIRS = new Set([
@@ -75,30 +76,19 @@ function isFile(filePath) {
 }
 
 /**
- * Refuse a path whose canonical location leaves the repository root.
- * A symlink inside the repository otherwise lets a read or write reach an external file.
- * @param {string} repoRoot - Repository root
- * @param {string} filePath - Existing file or directory to check
- * @throws {Error} When the resolved path is outside the resolved root
- */
-function assertWithinRepoRoot(repoRoot, filePath) {
-  const realRoot = fs.realpathSync(repoRoot);
-  const realTarget = fs.realpathSync(filePath);
-  const relative = path.relative(realRoot, realTarget);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new Error(`${filePath} resolves outside the repository root: ${realTarget}`);
-  }
-}
-
-/**
  * The readme that carries a Stable tag for a component directory.
  * Prefers the WordPress readme the utility recognises; a plain readme.txt still counts.
  * @param {string} dir
+ * @param {string} [boundaryRoot] - Repository root every readme must stay inside
  * @returns {string|null}
  */
-function readmeAt(dir) {
+function readmeAt(dir, boundaryRoot = dir) {
   const plainReadme = path.join(dir, 'readme.txt');
-  if (fs.existsSync(plainReadme)) assertReadable(plainReadme);
+  if (fs.existsSync(plainReadme)) {
+    // Check the canonical path before the utilities read the file.
+    assertWithinRepoRoot(boundaryRoot, plainReadme);
+    assertReadable(plainReadme);
+  }
   return readmeTxt.findReadmeFile(dir) || (isFile(plainReadme) ? plainReadme : null);
 }
 
@@ -157,7 +147,11 @@ function listRootComponents(repoRoot, boundaryRoot = repoRoot) {
   }
 
   const styleFile = path.join(repoRoot, 'style.css');
-  if (fs.existsSync(styleFile)) assertReadable(styleFile);
+  if (fs.existsSync(styleFile)) {
+    // Check the canonical path before findThemeFile reads the file.
+    assertWithinRepoRoot(boundaryRoot, styleFile);
+    assertReadable(styleFile);
+  }
   const themeFile = themeCss.findThemeFile(repoRoot);
   if (themeFile) {
     assertWithinRepoRoot(boundaryRoot, themeFile);
@@ -204,7 +198,11 @@ function detectComponent(repoRoot, options = {}) {
 function fromExplicitPath(repoRoot, componentPath) {
   const target = path.resolve(repoRoot, componentPath);
   const targetRelative = path.relative(path.resolve(repoRoot), target);
-  if (targetRelative.startsWith('..') || path.isAbsolute(targetRelative)) {
+  if (
+    targetRelative === '..' ||
+    targetRelative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(targetRelative)
+  ) {
     throw new Error(`Component path escapes the repository root: ${componentPath}`);
   }
   let stats;
@@ -232,7 +230,7 @@ function fromExplicitPath(repoRoot, componentPath) {
   }
 
   assertReadable(target);
-  const readmeFile = readmeAt(path.dirname(target));
+  const readmeFile = readmeAt(path.dirname(target), repoRoot);
   if (readmeFile) assertWithinRepoRoot(repoRoot, readmeFile);
   if (path.basename(target) === 'style.css') {
     if (isThemeHeader(target)) {

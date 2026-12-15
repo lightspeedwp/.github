@@ -162,6 +162,32 @@ describe('wordpressComponents', () => {
       );
     });
 
+    it('selects a component under a directory whose name starts with two dots', () => {
+      const dir = fixture('wp-plugin-no-version');
+      fs.mkdirSync(path.join(dir, '..hidden'));
+      fs.copyFileSync(
+        path.join(dir, 'my-plugin.php'),
+        path.join(dir, '..hidden', 'hidden-plugin.php')
+      );
+
+      const component = components.detectComponent(dir, {
+        componentPath: path.join('..hidden', 'hidden-plugin.php'),
+      });
+
+      assert.match(component.mainFile, /hidden-plugin\.php$/);
+    });
+
+    it('keeps a symlinked component selectable when it resolves inside the repository root', () => {
+      const dir = fixture('wp-plugin-no-version');
+      fs.mkdirSync(path.join(dir, 'real'));
+      fs.renameSync(path.join(dir, 'my-plugin.php'), path.join(dir, 'real', 'my-plugin.php'));
+      fs.symlinkSync(path.join(dir, 'real', 'my-plugin.php'), path.join(dir, 'linked.php'));
+
+      const component = components.detectComponent(dir, { componentPath: 'linked.php' });
+
+      assert.match(component.mainFile, /linked\.php$/);
+    });
+
     it('stops on an unreadable header file', { skip: process.getuid?.() === 0 }, () => {
       const dir = fixture('wp-plugin-no-version');
       const file = path.join(dir, 'my-plugin.php');

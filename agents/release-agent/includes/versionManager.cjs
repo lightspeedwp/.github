@@ -13,6 +13,7 @@ const phpEngine = new parser.Engine({
 });
 
 const { HEADER_SCAN_BYTES, headerFieldRe, readHeaderBytes } = require('./headerPatterns.cjs');
+const { assertWithinRepoRoot } = require('./repoRootContainment.cjs');
 
 // Anchored to the start of a line so only the real header field matches, and the
 // prefix (comment markers, indentation, WordPress's `@`) is captured so it is preserved on write.
@@ -37,6 +38,8 @@ function readCoupledVersionFiles(repoRoot) {
   const declared = new Set();
   const configFile = path.join(repoRoot, '.release-agent.json');
   if (fs.existsSync(configFile)) {
+    // The declaration is read from the repository's own files, never through a symlink.
+    assertWithinRepoRoot(repoRoot, configFile);
     let config;
     try {
       config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
@@ -48,6 +51,7 @@ function readCoupledVersionFiles(repoRoot) {
   for (const name of ['AGENTS.md', 'CLAUDE.md']) {
     const file = path.join(repoRoot, name);
     if (!fs.existsSync(file)) continue;
+    assertWithinRepoRoot(repoRoot, file);
     const match = fs.readFileSync(file, 'utf8').match(COUPLED_DECLARATION_RE);
     if (!match) continue;
     for (const entry of match[1].split(/[,;]/)) {
@@ -56,22 +60,6 @@ function readCoupledVersionFiles(repoRoot) {
     }
   }
   return declared;
-}
-
-/**
- * Refuse a path whose canonical location leaves the repository root.
- * A symlink inside the repository otherwise lets a read or write reach an external file.
- * @param {string} root - Repository root
- * @param {string} filePath - Existing file or directory to check
- * @throws {Error} When the resolved path is outside the resolved root
- */
-function assertWithinRepoRoot(root, filePath) {
-  const realRoot = fs.realpathSync(root);
-  const realTarget = fs.realpathSync(filePath);
-  const relative = path.relative(realRoot, realTarget);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new Error(`${filePath} resolves outside the repository root: ${realTarget}`);
-  }
 }
 
 /**
@@ -449,9 +437,7 @@ function applyVersionBump(versionMap, newVersion) {
     if (!versionMap.plugin || versionMap.plugin.current === null) return true;
     let target;
     try {
-      target = findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current, {
-        includeStaleOwned: true,
-      });
+      target = findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current);
     } catch {
       // The preflight below reports an unusable constant.
       return false;
@@ -493,9 +479,7 @@ function applyVersionBump(versionMap, newVersion) {
   // so a refusal never leaves a half-bumped working tree.
   if (versionMap.plugin) {
     try {
-      findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current, {
-        includeStaleOwned: true,
-      });
+      findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current);
     } catch (error) {
       return { updated: [], failed: [error.message], success: false };
     }
@@ -507,9 +491,7 @@ function applyVersionBump(versionMap, newVersion) {
       // Compose every edit this file will receive, so the header check sees the final bytes.
       let content = fs.readFileSync(info.fullPath, 'utf8');
       if (key === 'plugin') {
-        const target = findPluginVersionConstant(info.fullPath, info.current, {
-          includeStaleOwned: true,
-        });
+        const target = findPluginVersionConstant(info.fullPath, info.current);
         if (target) {
           const matches = versionConstantMatches(content)
             .filter((m) => m.identity === target)
@@ -976,9 +958,8 @@ function versionConstantMatches(content) {
  * @returns {string|null} Constant name, or null when the plugin declares none
  * @throws {Error} If the owner cannot be determined
  */
-function findPluginVersionConstant(filePath, previousVersion, options = {}) {
+function findPluginVersionConstant(filePath, previousVersion) {
   if (!previousVersion) return null;
-  const { includeStaleOwned = false } = options;
   const content = fs.readFileSync(filePath, 'utf8');
   const slugParts = path
     .basename(filePath, '.php')
@@ -1018,18 +999,27 @@ function findPluginVersionConstant(filePath, previousVersion, options = {}) {
     );
   }
 
-  // Stale detection: resolve the plugin's own constant by name, before looking at its value,
-  // so a constant left behind at an older version is repaired instead of treated as absent.
-  if (includeStaleOwned) {
-    const ownedByName = [...new Set(all.filter((m) => isOwnedName(m.name)).map((m) => m.identity))];
-    if (ownedByName.length === 1) return ownedByName[0];
-    if (ownedByName.length > 1) {
-      const expected = `${slugParts.join('_')}_VERSION`;
-      throw new Error(
-        `${path.basename(filePath)}: cannot tell which of ${ownedByName.join(', ')} is the plugin version ` +
-          `(it should be named after the plugin file, e.g. ${expected}). Rename the others and re-run`
-      );
-    }
+  // Resolve the plugin's own constant by name before looking at its value, so one left at
+  // another version is repaired instead of treated as absent. A name that is only a prefix
+  // match still respects the requirement exclusions (minimum-php.php -> MIN_PHP_VERSION).
+  const ownedByName = [
+    ...new Set(
+      all
+        .filter(
+          (m) =>
+            isOwnedName(m.name, true) ||
+            (!NON_PLUGIN_CONSTANT_RE.test(m.name) && isOwnedName(m.name))
+        )
+        .map((m) => m.identity)
+    ),
+  ];
+  if (ownedByName.length === 1) return ownedByName[0];
+  if (ownedByName.length > 1) {
+    const expected = `${slugParts.join('_')}_VERSION`;
+    throw new Error(
+      `${path.basename(filePath)}: cannot tell which of ${ownedByName.join(', ')} is the plugin version ` +
+        `(it should be named after the plugin file, e.g. ${expected}). Rename the others and re-run`
+    );
   }
 
   const candidates = [
@@ -1069,7 +1059,7 @@ function findPluginVersionConstant(filePath, previousVersion, options = {}) {
  * @returns {number} Number of constants updated (0 or 1)
  */
 function writeVersionConstantsInFile(filePath, version, previousVersion) {
-  const target = findPluginVersionConstant(filePath, previousVersion, { includeStaleOwned: true });
+  const target = findPluginVersionConstant(filePath, previousVersion);
   if (!target) return 0;
   const content = fs.readFileSync(filePath, 'utf8');
   // Replace from the end so earlier offsets stay valid.

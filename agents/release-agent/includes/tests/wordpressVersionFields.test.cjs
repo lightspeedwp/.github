@@ -339,6 +339,65 @@ describe('WordPress version fields', () => {
     assert.deepEqual(result.updated, []);
   });
 
+  it('records a missing coupled file declared in AGENTS.md', () => {
+    const dir = fixture('wp-plugin-no-version');
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# Rules\n\nVersion files: VERSION\n');
+
+    const map = detect(dir);
+
+    assert.match(map.VERSION.problem, /declared as coupled, but the file is missing/);
+    assert.equal(versionManager.applyVersionBump(map, '1.1.0').success, false);
+  });
+
+  it('refuses two owned constants when their values differ', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-fields-constant-'));
+    dirs.push(dir);
+    const mainFile = path.join(dir, 'my-plugin.php');
+    fs.writeFileSync(
+      mainFile,
+      "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\ndefine( 'MYPLUGIN_VERSION', '2.0.0' );\n"
+    );
+    const map = versionManager.detectAllVersionFiles({
+      root: dir,
+      type: 'plugin',
+      mainFile,
+      readmeFile: null,
+    });
+    const before = fs.readFileSync(mainFile, 'utf8');
+
+    const result = versionManager.applyVersionBump(map, '1.0.1');
+
+    assert.equal(result.success, false);
+    assert.match(
+      result.failed.join(' '),
+      /cannot tell which of MY_PLUGIN_VERSION, MYPLUGIN_VERSION is the plugin version/
+    );
+    assert.equal(fs.readFileSync(mainFile, 'utf8'), before, 'no file was changed');
+  });
+
+  it('leaves a requirement constant alone when the plugin has no owned constant', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-fields-constant-'));
+    dirs.push(dir);
+    const mainFile = path.join(dir, 'minimum-php.php');
+    fs.writeFileSync(
+      mainFile,
+      "<?php\n/**\n * Plugin Name: Minimum PHP\n * Version: 1.0.0\n */\ndefine( 'MIN_PHP_VERSION', '1.0.0' );\n"
+    );
+    const map = versionManager.detectAllVersionFiles({
+      root: dir,
+      type: 'plugin',
+      mainFile,
+      readmeFile: null,
+    });
+
+    const result = versionManager.applyVersionBump(map, '1.0.1');
+
+    assert.equal(result.success, true, result.failed.join('; '));
+    const raw = fs.readFileSync(mainFile, 'utf8');
+    assert.match(raw, /Version: 1\.0\.1/);
+    assert.match(raw, /'MIN_PHP_VERSION', '1\.0\.0'/);
+  });
+
   it('fails on a malformed coupling declaration', () => {
     const dir = fixture('wp-plugin-no-version');
     fs.writeFileSync(path.join(dir, '.release-agent.json'), '{not json');
