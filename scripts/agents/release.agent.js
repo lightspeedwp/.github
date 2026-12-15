@@ -39,6 +39,7 @@ const validateVersionPath = path.join(
 
 const {
   parseChangelog,
+  parseChangelogContent,
   validateChangelog,
   hasUnreleasedChanges,
 } = require(changelogUtilsPath);
@@ -239,6 +240,7 @@ function formatReleaseNotes(options = {}) {
   const {
     version,
     changelogPath = "CHANGELOG.md",
+    changelogContent,
     includeContributors = true,
     includeBreakingChanges = true,
     includeHighlights = true,
@@ -248,7 +250,11 @@ function formatReleaseNotes(options = {}) {
     throw new Error("Version is required to format release notes");
   }
 
-  const changelogData = parseChangelog(changelogPath);
+  // A dry run passes the rolled changelog it built in memory.
+  const changelogData =
+    changelogContent === undefined
+      ? parseChangelog(changelogPath)
+      : parseChangelogContent(changelogContent);
   const release = changelogData.releases.find((r) => r.version === version);
   if (!release) {
     throw new Error(`Version ${version} not found in CHANGELOG`);
@@ -359,11 +365,7 @@ function formatReleaseNotes(options = {}) {
  * @returns {Promise<Object>} Validation results
  */
 async function validateRelease(options = {}) {
-  const {
-    versionPath = "VERSION",
-    changelogPath = "CHANGELOG.md",
-    dryRun = false,
-  } = options;
+  const { versionPath = "VERSION", changelogPath = "CHANGELOG.md" } = options;
 
   console.log("=== Release Validation ===");
   const errors = [];
@@ -416,8 +418,9 @@ async function validateRelease(options = {}) {
   // 3. Check git status
   console.log("\n3. Checking git status...");
   try {
-    const status = exec("git status --porcelain", dryRun);
-    if (status && !dryRun) {
+    // Read-only: a dry run checks the real tree too.
+    const status = exec("git status --porcelain");
+    if (status) {
       warnings.push("Working directory has uncommitted changes");
       console.log("   ⚠ Uncommitted changes detected");
     } else {
@@ -456,12 +459,30 @@ function bumpVersion(newVersion, options = {}) {
   console.log(`\n=== Bumping Version to ${newVersion} ===`);
 
   if (dryRun) {
-    console.log(`[DRY-RUN] Would write "${newVersion}" to ${versionPath}`);
+    const current = fs.existsSync(versionPath)
+      ? fs.readFileSync(versionPath, "utf8").trim()
+      : "missing";
+    console.log(`[DRY-RUN] Would write ${versionPath}: ${current} -> ${newVersion}`);
     return;
   }
 
   fs.writeFileSync(versionPath, `${newVersion}\n`, "utf8");
   console.log(`✓ Version bumped to ${newVersion}`);
+}
+
+/**
+ * Roll the [Unreleased] section to a version, in memory
+ * @param {string} content - Changelog text
+ * @param {string} newVersion - Version being released
+ * @param {string} [today] - YYYY-MM-DD date
+ * @returns {string} Rolled changelog text
+ */
+function rollUnreleased(content, newVersion, today = new Date().toISOString().split("T")[0]) {
+  // Replace [Unreleased] - DD-MM-YYYY with [newVersion] - YYYY-MM-DD
+  return content.replace(
+    /^## \[Unreleased\] - (?:DD-MM-YYYY|YYYY-MM-DD|\d{4}-\d{2}-\d{2})$/m,
+    `## [${newVersion}] - ${today}`,
+  );
 }
 
 /**
@@ -481,11 +502,7 @@ function updateChangelog(newVersion, options = {}) {
   const content = fs.readFileSync(changelogPath, "utf8");
   const today = new Date().toISOString().split("T")[0];
 
-  // Replace [Unreleased] - DD-MM-YYYY with [newVersion] - YYYY-MM-DD
-  const updatedContent = content.replace(
-    /^## \[Unreleased\] - (?:DD-MM-YYYY|YYYY-MM-DD|\d{4}-\d{2}-\d{2})$/m,
-    `## [${newVersion}] - ${today}`,
-  );
+  const updatedContent = rollUnreleased(content, newVersion, today);
 
   if (dryRun) {
     console.log(
@@ -538,8 +555,13 @@ function createRelease(version, options = {}) {
 
   console.log(`\n=== Creating GitHub Release for v${version} ===`);
 
-  // Extract release notes from changelog
-  const releaseNotes = formatReleaseNotes({ version, changelogPath });
+  // Extract release notes from changelog. A dry run has not rolled the file yet,
+  // so it rolls the content in memory instead of writing it.
+  const changelogContent =
+    dryRun && fs.existsSync(changelogPath)
+      ? rollUnreleased(fs.readFileSync(changelogPath, "utf8"), version)
+      : undefined;
+  const releaseNotes = formatReleaseNotes({ version, changelogPath, changelogContent });
 
   // TODO (c): Harden GitHub release/tag creation with retries, templated notes, and PR gating before publishing.
 
@@ -1043,6 +1065,7 @@ export {
   validateRelease,
   bumpVersion,
   updateChangelog,
+  rollUnreleased,
   createTag,
   pushChanges,
   createRelease,

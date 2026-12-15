@@ -537,3 +537,79 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.deepEqual(lastCommitDiff(root, 'VERSION'), ['-1.0.0', '+1.0.1']);
   });
 });
+
+describe('releaseWorkflow dry-run parity (#4442)', () => {
+  const themeFiles = {
+    'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
+    'readme.txt': '=== T ===\nStable tag: 1.0.0\n',
+  };
+
+  it('refuses a dirty working tree in a dry run, like a live run', async () => {
+    const { root } = makeRepo('dry-dirty', themeFiles);
+    fs.appendFileSync(path.join(root, 'style.css'), '\n/* local edit */\n');
+
+    const result = await agent.releaseWorkflow({ scope: 'patch', dryRun: true, repoRoot: root });
+
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /Working tree has uncommitted changes/);
+  });
+
+  it('refuses the base branch in a dry run', async () => {
+    const { root } = makeRepo('dry-base', themeFiles, 'master', null);
+
+    const result = await agent.releaseWorkflow({
+      scope: 'patch',
+      dryRun: true,
+      repoRoot: root,
+      baseBranch: 'master',
+    });
+
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /Refusing to release from the base branch 'master'/);
+  });
+
+  it('refuses a detached HEAD in a dry run', async () => {
+    const { root } = makeRepo('dry-detached', themeFiles);
+    sh('git checkout -q --detach', root);
+
+    const result = await agent.releaseWorkflow({
+      scope: 'patch',
+      dryRun: true,
+      repoRoot: root,
+      baseBranch: 'master',
+    });
+
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /detached HEAD/);
+  });
+
+  it('reports each file with its old and new value and writes nothing', async () => {
+    const { root } = makeRepo('dry-clean', themeFiles);
+    const before = Object.fromEntries(
+      Object.keys(themeFiles).map((file) => [file, fs.readFileSync(path.join(root, file), 'utf8')])
+    );
+
+    const logs = [];
+    const original = console.log;
+    console.log = (...args) => logs.push(args.join(' '));
+    let result;
+    try {
+      result = await agent.releaseWorkflow({
+        scope: 'patch',
+        dryRun: true,
+        repoRoot: root,
+        baseBranch: 'master',
+      });
+    } finally {
+      console.log = original;
+    }
+
+    assert.equal(result.status, 'success', result.message);
+    const output = logs.join('\n');
+    assert.match(output, /style\.css: 1\.0\.0 → 1\.0\.1/);
+    assert.match(output, /readme\.txt: 1\.0\.0 → 1\.0\.1/);
+    for (const [file, content] of Object.entries(before)) {
+      assert.equal(fs.readFileSync(path.join(root, file), 'utf8'), content, `${file} unchanged`);
+    }
+  });
+});

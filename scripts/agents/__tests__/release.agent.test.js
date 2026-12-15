@@ -441,4 +441,82 @@ describe("CLI options and release commit", () => {
       'git commit -m "chore(release): bump version to 1.2.3" -- VERSION CHANGELOG.md',
     ]);
   });
+
+  test("dry-run reads the real working tree", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { execFileSync } from 'node:child_process';
+      import { validateRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-tree-'));
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\\n');
+      fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '# Changelog\\n\\n## [Unreleased]\\n\\n### Added\\n\\n- Entry.\\n');
+      fs.writeFileSync(path.join(dir, 'dirty.txt'), 'x');
+      process.chdir(dir);
+      const result = await validateRelease({ dryRun: true });
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify(result));
+    `);
+    expect(result.warnings.join(" ")).toMatch(/uncommitted changes/i);
+  });
+
+  test("dry-run builds release notes from the rolled changelog in memory", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { createRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-notes-'));
+      const changelog = path.join(dir, 'CHANGELOG.md');
+      fs.writeFileSync(changelog, [
+        '# Changelog', '', '## [Unreleased] - YYYY-MM-DD', '', '### Added', '', '- New thing.', '',
+        '## [0.9.0] - 2026-01-01', '', '### Fixed', '', '- Old thing.', ''
+      ].join('\\n'));
+      const logs = [];
+      const original = console.log;
+      const realWrite = fs.writeFileSync;
+      let writes = 0;
+      fs.writeFileSync = (...args) => { writes += 1; return realWrite(...args); };
+      console.log = (...args) => logs.push(args.join(' '));
+      createRelease('1.0.0', { changelogPath: changelog, dryRun: true });
+      console.log = original;
+      fs.writeFileSync = realWrite;
+      const changelogAfter = fs.readFileSync(changelog, 'utf8');
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs, changelogAfter, writes }));
+    `);
+    expect(result.logs.join("\n")).toMatch(/# Release 1\.0\.0/);
+    expect(result.logs.join("\n")).toMatch(/New thing\./);
+    expect(result.changelogAfter).toContain("## [Unreleased] - YYYY-MM-DD");
+    expect(result.writes).toBe(0);
+  });
+
+  test("dry-run bump reports old and new values and writes nothing", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { bumpVersion } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-bump-'));
+      fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\\n');
+      process.chdir(dir);
+      const logs = [];
+      const original = console.log;
+      const realWrite = fs.writeFileSync;
+      let writes = 0;
+      fs.writeFileSync = (...args) => { writes += 1; return realWrite(...args); };
+      console.log = (...args) => logs.push(args.join(' '));
+      bumpVersion('1.1.0', { dryRun: true });
+      console.log = original;
+      fs.writeFileSync = realWrite;
+      const written = fs.readFileSync(path.join(dir, 'VERSION'), 'utf8');
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs, written, writes }));
+    `);
+    expect(result.written).toBe("1.0.0\n");
+    expect(result.writes).toBe(0);
+    expect(result.logs.join("\n")).toMatch(/VERSION: 1\.0\.0 -> 1\.1\.0/);
+  });
 });

@@ -107,23 +107,6 @@ async function releaseWorkflow(options = {}) {
       status: 'complete',
     });
 
-    if (dryRun) {
-      // Report the same constant-ownership refusal a real run would hit.
-      if (versionMap.plugin) {
-        try {
-          versionManager.findPluginVersionConstant(
-            versionMap.plugin.fullPath,
-            versionMap.plugin.current
-          );
-        } catch (error) {
-          throw new Error(`Dry run would fail: ${error.message}`, { cause: error });
-        }
-      }
-      result.message = 'Dry run: No commits or PRs created';
-      result.status = 'success';
-      return result;
-    }
-
     // Step 5: Check working tree is clean
     result.steps.push({ step: 'Check working tree', status: 'in-progress' });
     if (!gitOps.isWorkingTreeClean(repoRoot)) {
@@ -146,6 +129,29 @@ async function releaseWorkflow(options = {}) {
       );
     }
     completeLastStep(result.steps);
+
+    if (dryRun) {
+      // Report the same constant-ownership refusal a real run would hit.
+      if (versionMap.plugin) {
+        try {
+          versionManager.findPluginVersionConstant(
+            versionMap.plugin.fullPath,
+            versionMap.plugin.current
+          );
+        } catch (error) {
+          throw new Error(`Dry run would fail: ${error.message}`, { cause: error });
+        }
+      }
+      // Print each file with its old and new value.
+      for (const info of Object.values(versionMap)) {
+        console.log(
+          `${info.path}: ${info.current ?? info.raw ?? 'no version'} → ${result.newVersion}`
+        );
+      }
+      result.message = 'Dry run: No commits or PRs created';
+      result.status = 'success';
+      return result;
+    }
 
     // Step 6: Apply version bump
     result.steps.push({
