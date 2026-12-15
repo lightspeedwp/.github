@@ -1,0 +1,228 @@
+/**
+ * Tests for WordPress version fields in the release agent (#4441).
+ * Covers detection fields, coupling declarations, strict values, content
+ * preservation, repeat runs and restore after a late write failure.
+ */
+const { describe, it, afterEach } = require('node:test');
+const { strict: assert } = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const repoDetector = require('../repoDetector.cjs');
+const versionManager = require('../versionManager.cjs');
+
+const FIXTURES = path.join(__dirname, 'fixtures');
+
+/** Copy a checked-in fixture repo into a throwaway directory. */
+function copyFixture(name) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-fields-'));
+  fs.cpSync(path.join(FIXTURES, name), dir, { recursive: true });
+  return dir;
+}
+
+describe('WordPress version fields', () => {
+  let dirs = [];
+  const fixture = (name) => {
+    const dir = copyFixture(name);
+    dirs.push(dir);
+    return dir;
+  };
+  const detect = (dir) => versionManager.detectAllVersionFiles(repoDetector.detectRepoType(dir));
+
+  afterEach(() => {
+    for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+    dirs = [];
+  });
+
+  it('declares only the plugin header and readme for a plugin with .github and no VERSION', () => {
+    const map = detect(fixture('wp-plugin-no-version'));
+    assert.deepEqual(Object.keys(map).sort(), ['plugin', 'readme']);
+    assert.equal(map.plugin.current, '1.0.0');
+    assert.equal(map.readme.current, '1.0.0');
+  });
+
+  it('declares the theme style.css and readme for a theme', () => {
+    const map = detect(fixture('wp-theme-no-version'));
+    assert.deepEqual(Object.keys(map).sort(), ['readme', 'theme']);
+    assert.equal(map.theme.current, '1.0.0');
+  });
+
+  it('bumps every declared field together', () => {
+    const dir = fixture('wp-plugin-no-version');
+    const map = detect(dir);
+    const result = versionManager.applyVersionBump(map, '1.1.0');
+
+    assert.equal(result.success, true, result.failed.join('; '));
+    assert.match(fs.readFileSync(path.join(dir, 'my-plugin.php'), 'utf8'), /Version: 1\.1\.0/);
+    assert.match(fs.readFileSync(path.join(dir, 'readme.txt'), 'utf8'), /Stable tag: 1\.1\.0/);
+  });
+
+  it('ignores an independent package.json', () => {
+    const dir = fixture('wp-plugin-independent-package');
+    const map = detect(dir);
+    assert.equal(map.packageJson, undefined);
+
+    const result = versionManager.applyVersionBump(map, '1.1.0');
+    assert.equal(result.success, true, result.failed.join('; '));
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version,
+      '9.9.9'
+    );
+  });
+
+  it('includes VERSION and package.json when .release-agent.json declares them coupled', () => {
+    const dir = fixture('wp-plugin-coupled');
+    const map = detect(dir);
+    assert.deepEqual(Object.keys(map).sort(), ['VERSION', 'packageJson', 'plugin', 'readme']);
+
+    const result = versionManager.applyVersionBump(map, '1.1.0');
+    assert.equal(result.success, true, result.failed.join('; '));
+    assert.equal(fs.readFileSync(path.join(dir, 'VERSION'), 'utf8'), '1.1.0\n');
+    assert.equal(
+      fs.readFileSync(path.join(dir, 'package.json'), 'utf8'),
+      '{\n  "name": "my-plugin",\n  "version": "1.1.0"\n}\n',
+      'package.json formatting is preserved'
+    );
+  });
+
+  it('reads the coupling declaration from AGENTS.md', () => {
+    const dir = fixture('wp-plugin-no-version');
+    fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\n');
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# Rules\n\nVersion files: VERSION\n');
+
+    const map = detect(dir);
+    assert.ok(map.VERSION, 'VERSION is declared coupled in AGENTS.md');
+  });
+
+  it('fails on Stable tag trunk', () => {
+    const dir = fixture('wp-theme-readme-trunk');
+    const map = detect(dir);
+    const consistency = versionManager.validateVersionConsistency(map);
+
+    assert.equal(consistency.isConsistent, false);
+    assert.match(consistency.mismatches.join(' '), /trunk/);
+
+    const result = versionManager.applyVersionBump(map, '1.1.0');
+    assert.equal(result.success, false);
+    assert.match(result.failed.join(' '), /trunk/);
+  });
+
+  it('fails on a malformed Version and Stable tag', () => {
+    const dir = fixture('wp-plugin-malformed');
+    const map = detect(dir);
+    const consistency = versionManager.validateVersionConsistency(map);
+
+    assert.equal(consistency.isConsistent, false);
+    assert.match(consistency.mismatches.join(' '), /"1\.0" is not valid SemVer/);
+
+    const result = versionManager.applyVersionBump(map, '1.1.0');
+    assert.equal(result.success, false);
+  });
+
+  it('fails on duplicate Version headers', () => {
+    const dir = fixture('wp-plugin-duplicate-version');
+    const map = detect(dir);
+    const consistency = versionManager.validateVersionConsistency(map);
+
+    assert.equal(consistency.isConsistent, false);
+    assert.match(consistency.mismatches.join(' '), /2 Version headers/);
+    assert.equal(versionManager.applyVersionBump(map, '1.1.0').success, false);
+  });
+
+  it('fails on a Version header after the 8 KB window', () => {
+    const dir = fixture('wp-plugin-late-version');
+    const map = detect(dir);
+    const consistency = versionManager.validateVersionConsistency(map);
+
+    assert.equal(consistency.isConsistent, false);
+    assert.match(consistency.mismatches.join(' '), /8192-byte window/);
+  });
+
+  it('accepts a prerelease in every field', () => {
+    const dir = fixture('wp-plugin-prerelease');
+    const map = detect(dir);
+    assert.equal(versionManager.validateVersionConsistency(map).isConsistent, true);
+
+    const result = versionManager.applyVersionBump(map, '1.0.0');
+    assert.equal(result.success, true, result.failed.join('; '));
+    assert.match(fs.readFileSync(path.join(dir, 'my-plugin.php'), 'utf8'), /Version: 1\.0\.0\n/);
+  });
+
+  it('ignores build metadata when comparing fields', () => {
+    const map = {
+      plugin: { path: 'p.php', fullPath: 'p.php', current: '1.0.0+build.5' },
+      readme: { path: 'readme.txt', fullPath: 'readme.txt', current: '1.0.0' },
+    };
+    const consistency = versionManager.validateVersionConsistency(map);
+
+    assert.equal(consistency.isConsistent, true);
+  });
+
+  it('preserves CRLF line endings, Unicode text and every other byte', () => {
+    const dir = fixture('wp-plugin-crlf-unicode');
+    const files = ['my-plugin.php', 'readme.txt'];
+    const before = Object.fromEntries(
+      files.map((file) => [file, fs.readFileSync(path.join(dir, file), 'utf8')])
+    );
+
+    const result = versionManager.applyVersionBump(detect(dir), '1.1.0');
+    assert.equal(result.success, true, result.failed.join('; '));
+
+    for (const file of files) {
+      const after = fs.readFileSync(path.join(dir, file), 'utf8');
+      assert.equal(after.replace(/\r\n/g, '').includes('\n'), false, `${file} keeps CRLF`);
+      assert.equal(after.replace(/1\.1\.0/g, '1.0.0'), before[file], `${file} keeps its bytes`);
+    }
+    assert.match(fs.readFileSync(path.join(dir, 'my-plugin.php'), 'utf8'), /Café Éditeur/);
+  });
+
+  it('changes nothing on a repeat run', () => {
+    const dir = fixture('wp-plugin-coupled');
+    const map = detect(dir);
+    assert.equal(versionManager.applyVersionBump(map, '1.1.0').success, true);
+    const afterFirst = Object.fromEntries(
+      ['VERSION', 'package.json', 'my-plugin.php', 'readme.txt'].map((file) => [
+        file,
+        fs.readFileSync(path.join(dir, file), 'utf8'),
+      ])
+    );
+
+    const second = versionManager.applyVersionBump(map, '1.1.0');
+    assert.equal(second.success, true);
+    assert.deepEqual(second.updated, []);
+    for (const [file, content] of Object.entries(afterFirst)) {
+      assert.equal(fs.readFileSync(path.join(dir, file), 'utf8'), content, file);
+    }
+  });
+
+  it('restores every written file when a later write fails', () => {
+    const dir = fixture('wp-plugin-coupled');
+    const map = detect(dir);
+    const before = Object.fromEntries(
+      ['VERSION', 'package.json', 'my-plugin.php'].map((file) => [
+        file,
+        fs.readFileSync(path.join(dir, file)),
+      ])
+    );
+
+    const realWrite = fs.writeFileSync;
+    fs.writeFileSync = (file, ...args) => {
+      if (String(file).endsWith('readme.txt')) throw new Error('disk full');
+      return realWrite.call(fs, file, ...args);
+    };
+    let result;
+    try {
+      result = versionManager.applyVersionBump(map, '1.1.0');
+    } finally {
+      fs.writeFileSync = realWrite;
+    }
+
+    assert.equal(result.success, false);
+    assert.match(result.failed.join(' '), /readme\.txt.*disk full/);
+    assert.deepEqual(result.updated, []);
+    assert.deepEqual(result.restored.sort(), ['VERSION', 'my-plugin.php', 'package.json']);
+    for (const [file, bytes] of Object.entries(before)) {
+      assert.deepEqual(fs.readFileSync(path.join(dir, file)), bytes, `${file} restored`);
+    }
+  });
+});

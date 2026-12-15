@@ -107,6 +107,7 @@ describe('GIT-3060 reproduction on the KWV layouts', () => {
   it('bumps every theme target and keeps package.json tabs (kwv-theme-2026)', async () => {
     const { root } = makeRepo('kwv-theme-2026', {
       '.github/.keep': '',
+      '.release-agent.json': '{\n  "versionFiles": ["VERSION", "package.json"]\n}\n',
       VERSION: '1.0.0\n',
       'style.css': '/*\nTheme Name: KWV 2026\nVersion: 1.0.0\n*/\n',
       'readme.txt': '=== KWV ===\nStable tag: 1.0.0\n',
@@ -143,6 +144,7 @@ describe('GIT-3060 reproduction on the KWV layouts', () => {
   it('names package.json and the expected format for an invalid version', async () => {
     const { root } = makeRepo('bad-version', {
       '.github/.keep': '',
+      '.release-agent.json': '{\n  "versionFiles": ["package.json"]\n}\n',
       'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
       'package.json': '{\n  "version": "1.0"\n}\n',
     });
@@ -155,6 +157,7 @@ describe('GIT-3060 reproduction on the KWV layouts', () => {
   it('names package.json when the version field is missing', async () => {
     const { root } = makeRepo('missing-version', {
       '.github/.keep': '',
+      '.release-agent.json': '{\n  "versionFiles": ["package.json"]\n}\n',
       'kwv-enhancements.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\n',
       'package.json': '{\n  "name": "p"\n}\n',
     });

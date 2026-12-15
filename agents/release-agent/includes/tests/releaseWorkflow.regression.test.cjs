@@ -125,6 +125,7 @@ const lastCommitDiff = (root, file) =>
 describe('release agent regressions (GIT-3060)', () => {
   it('releases a theme with no VERSION file and bumps style.css, readme.txt and package.json', async () => {
     const { root } = makeRepo('theme', {
+      '.release-agent.json': '{\n  "versionFiles": ["package.json"]\n}\n',
       'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
       'readme.txt': '=== T ===\nStable tag: 1.0.0\n',
       'package.json': '{\n\t"name": "t",\n\t"version": "1.0.0"\n}\n',
@@ -184,6 +185,7 @@ describe('release agent regressions (GIT-3060)', () => {
 
   it('names the file, the value found and the expected format for bad versions', async () => {
     const bad = makeRepo('bad', {
+      '.release-agent.json': '{\n  "versionFiles": ["package.json"]\n}\n',
       'style.css': '/*\nTheme Name: T\nVersion: 1.0\n*/\n',
       'package.json': '{\n\t"version": "1.0"\n}\n',
     });
@@ -196,6 +198,7 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.match(r1.message, /style\.css: "1\.0" is not valid SemVer/);
 
     const missing = makeRepo('missing', {
+      '.release-agent.json': '{\n  "versionFiles": ["package.json"]\n}\n',
       'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.2.0\n */\n',
       'package.json': '{\n\t"name": "p"\n}\n',
     });
@@ -484,27 +487,26 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.ok(fs.readFileSync(path.join(root, 'p.php'), 'utf8').includes('** Version: 1.0.1 */'));
   });
 
-  it('does not block a release when readme.txt has no usable Stable tag (theme readme, "trunk")', async () => {
+  it('blocks a release when readme.txt has no usable Stable tag (theme readme, "trunk")', async () => {
     const theme = makeRepo('theme-readme-no-tag', {
       'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
       'readme.txt': '=== T ===\nContributors: x\n',
     });
     const r1 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: theme.root });
-    assert.equal(r1.status, 'success', r1.message);
-    assert.equal(
-      fs.readFileSync(path.join(theme.root, 'readme.txt'), 'utf8'),
-      '=== T ===\nContributors: x\n'
-    );
+    assert.equal(r1.status, 'failed');
+    assert.match(r1.message, /readme\.txt: no version found/);
 
     const plugin = makeRepo('plugin-trunk', {
       'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\n',
       'readme.txt': '=== P ===\nStable tag: trunk\n',
     });
     const r2 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: plugin.root });
-    assert.equal(r2.status, 'success', r2.message);
+    assert.equal(r2.status, 'failed');
+    assert.match(r2.message, /readme\.txt: "trunk" is not valid SemVer/);
     assert.match(
       fs.readFileSync(path.join(plugin.root, 'readme.txt'), 'utf8'),
-      /Stable tag: trunk/
+      /Stable tag: trunk/,
+      'nothing was truncated silently'
     );
   });
 

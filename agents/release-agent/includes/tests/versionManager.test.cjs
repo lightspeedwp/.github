@@ -42,6 +42,7 @@ describe('versionManager', () => {
     it('should detect version files in plugin repo', () => {
       const dir = path.join(testDir, 'plugin-versions');
       fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, '.release-agent.json'), '{"versionFiles":["VERSION"]}');
       fs.writeFileSync(path.join(dir, 'VERSION'), '2.0.0');
       fs.writeFileSync(
         path.join(dir, 'plugin.php'),
@@ -66,6 +67,7 @@ describe('versionManager', () => {
     it('should detect version files in theme repo', () => {
       const dir = path.join(testDir, 'theme-versions');
       fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, '.release-agent.json'), '{"versionFiles":["VERSION"]}');
       fs.writeFileSync(path.join(dir, 'VERSION'), '3.0.0');
       fs.writeFileSync(
         path.join(dir, 'style.css'),
