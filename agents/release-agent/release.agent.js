@@ -264,7 +264,7 @@ async function releaseWorkflow(options = {}) {
  * @returns {Object} Validation result
  */
 async function validateRelease(options = {}) {
-  const { repoRoot = process.cwd() } = options;
+  const { repoRoot = process.cwd(), expectedVersion } = options;
 
   const validation = {
     isValid: true,
@@ -294,6 +294,20 @@ async function validateRelease(options = {}) {
     if (!consistency.isConsistent) {
       validation.isValid = false;
       validation.errors.push(`Version check failed: ${consistency.mismatches.join('; ')}`);
+    }
+
+    // Phase 2 readiness: every detected field must equal the release version.
+    if (expectedVersion) {
+      // Build metadata does not affect comparison.
+      const identity = (version) => String(version).split('+')[0];
+      for (const info of Object.values(versionMap)) {
+        if (info.current && identity(info.current) !== identity(expectedVersion)) {
+          validation.isValid = false;
+          validation.errors.push(
+            `${info.path}: ${info.current} (expected release version ${expectedVersion})`
+          );
+        }
+      }
     }
 
     // Check working tree
