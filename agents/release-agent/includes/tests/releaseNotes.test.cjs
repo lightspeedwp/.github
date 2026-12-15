@@ -1859,6 +1859,14 @@ describe('absolutiseLinks', () => {
     assert.match(out, /\(https:\/\/github\.com\/o\/r\/blob\/v1\.2\.3\/docs\/GUIDE\.md\)$/);
   });
 
+  it('keeps a link inside a code span that crosses a line break literal', () => {
+    // A code span can cross a line break in the same paragraph: the link-shaped
+    // text inside it is literal and must not be rewritten.
+    const markdown = 'A span `starts here\n[Guide](docs/GUIDE.md) and ends` after.';
+    const out = notes.absolutiseLinks(markdown, { repo: 'o/r', ref: 'v1.0.0' });
+    assert.equal(out, markdown);
+  });
+
   it('rewrites a link with a title and preserves the title', () => {
     assert.equal(
       notes.absolutiseLinks('[guide](docs/GUIDE.md "Upgrade guide")', options),
@@ -2745,6 +2753,33 @@ describe('compileReleaseNotes', () => {
       compareLink: '',
     });
     assert.match(out, /\[guide\]\(<https:\/\/example\.com\/guide\(v2>\)/);
+  });
+
+  it('keeps a titled angle-delimited destination with a parenthesis whole', () => {
+    // A title after the angle-delimited destination: the angle branch must
+    // accept it before the balanced-parenthesis branch gives up on the `(`.
+    const link = `[guide](<https://example.com/guide(v2> "Upgrade")`;
+    const item = `- ${'a'.repeat(150)} ${link} ${'b'.repeat(50)}`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 100000,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.ok(out.includes(link), out);
+  });
+
+  it('drops the image marker when a standalone image falls back to alt text', () => {
+    const image = `![Diagram](https://example.com/${'i'.repeat(300)})`;
+    const item = `- ${'a'.repeat(150)} ${image} trailing`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 400,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    // The fallback keeps the readable alt text, not a dangling `!`.
+    assert.match(out, / Diagram…/);
+    assert.doesNotMatch(out, /!Diagram/);
+    assert.ok(out.length <= 400, `${out.length} <= 400`);
   });
 
   it('keeps the readable label when a link cannot fit the remaining budget', () => {
