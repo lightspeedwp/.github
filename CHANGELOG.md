@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Release Agent CLI and Commit Safety** - A misspelled scope now stops the run instead of releasing a patch, the release commit stages only changed files, and a missing gates module stops the release instead of skipping the gates. (#3882)
+- **Release Agent Command and Commit Safety** - Stopped a misspelled scope from shipping a smaller version, staged only changed files in the release commit, and stopped the release when the gates file was missing instead of skipping the gates. (#3882)
 - **Docs Automation** — the Auto-regenerate Documentation job now skips local git hooks for its bot commit, so a runner without semgrep no longer fails after regenerating files. (#4431)
 - **Release Agent Rulesets Unavailable** — Phase 2 now treats a repository without rulesets or branch protection (HTTP 403, plan limit) as having none, instead of failing the merge gate. ([#4195](https://github.com/lightspeedwp/.github/issues/4195))
 - **Release Agent Repository Binding** — Phase 2 now runs every GitHub call against the release remote's repository and refuses a conflicting repository override, replacing six separate host checks. (#4195)
