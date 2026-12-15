@@ -1,0 +1,170 @@
+/**
+ * Tests for WordPress component detection in the release agent.
+ * Covers wordpressComponents.cjs: header evidence, ambiguity, explicit paths,
+ * nested components and readme discovery.
+ */
+const { describe, it, beforeEach, afterEach } = require('node:test');
+const { strict: assert } = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const components = require('../wordpressComponents.cjs');
+
+const FIXTURES = path.join(__dirname, 'fixtures');
+
+/** Copy a checked-in fixture repo into a throwaway directory. */
+function copyFixture(name) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-components-'));
+  fs.cpSync(path.join(FIXTURES, name), dir, { recursive: true });
+  return dir;
+}
+
+describe('wordpressComponents', () => {
+  let dirs = [];
+  const fixture = (name) => {
+    const dir = copyFixture(name);
+    dirs.push(dir);
+    return dir;
+  };
+
+  afterEach(() => {
+    for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+    dirs = [];
+  });
+
+  describe('listRootComponents()', () => {
+    it('finds a plugin at the root without a VERSION file', () => {
+      const dir = fixture('wp-plugin-no-version');
+      const result = components.listRootComponents(dir);
+
+      assert.equal(result.plugins.length, 1);
+      assert.equal(result.themes.length, 0);
+      assert.match(result.plugins[0].mainFile, /my-plugin\.php$/);
+      assert.match(result.plugins[0].readmeFile, /readme\.txt$/);
+    });
+
+    it('finds a theme at the root without a VERSION file', () => {
+      const dir = fixture('wp-theme-no-version');
+      const result = components.listRootComponents(dir);
+
+      assert.equal(result.plugins.length, 0);
+      assert.equal(result.themes.length, 1);
+      assert.match(result.themes[0].mainFile, /style\.css$/);
+    });
+
+    it('reports every root file that declares a plugin header', () => {
+      const dir = fixture('wp-plugin-two-headers');
+      const result = components.listRootComponents(dir);
+
+      assert.equal(result.plugins.length, 2);
+      const names = result.plugins.map((p) => path.basename(p.mainFile)).sort();
+      assert.deepEqual(names, ['a-plugin.php', 'b-plugin.php']);
+    });
+
+    it('does not treat a prose mention of Plugin Name as a header', () => {
+      const dir = fixture('wp-plugin-no-version');
+      fs.writeFileSync(path.join(dir, 'notes.php'), '<?php\n// this is not Plugin Name: Fake\n');
+      const result = components.listRootComponents(dir);
+
+      assert.equal(result.plugins.length, 1);
+    });
+  });
+
+  describe('detectComponent()', () => {
+    it('detects a plugin when .github and no VERSION exist', () => {
+      const dir = fixture('wp-plugin-no-version');
+      const component = components.detectComponent(dir);
+
+      assert.equal(component.type, 'plugin');
+      assert.match(component.mainFile, /my-plugin\.php$/);
+    });
+
+    it('detects a theme when .github and no VERSION exist', () => {
+      const dir = fixture('wp-theme-no-version');
+      const component = components.detectComponent(dir);
+
+      assert.equal(component.type, 'theme');
+      assert.match(component.mainFile, /style\.css$/);
+    });
+
+    it('returns null when nothing is declared at the root', () => {
+      const dir = fixture('wp-nested');
+      assert.equal(components.detectComponent(dir), null);
+    });
+
+    it('stops when a plugin and a theme are both declared', () => {
+      const dir = fixture('wp-plugin-no-version');
+      fs.writeFileSync(path.join(dir, 'style.css'), '/*\nTheme Name: Mixed\nVersion: 1.0.0\n*/\n');
+
+      assert.throws(() => components.detectComponent(dir), /Multiple release components/);
+    });
+
+    it('stops when two plugin headers are declared', () => {
+      const dir = fixture('wp-plugin-two-headers');
+      assert.throws(() => components.detectComponent(dir), /Multiple release components/);
+    });
+
+    it('selects one component from an explicit file path', () => {
+      const dir = fixture('wp-plugin-two-headers');
+      const component = components.detectComponent(dir, { componentPath: 'b-plugin.php' });
+
+      assert.equal(component.type, 'plugin');
+      assert.match(component.mainFile, /b-plugin\.php$/);
+    });
+
+    it('selects one component from an explicit directory path', () => {
+      const dir = fixture('wp-nested');
+      const component = components.detectComponent(dir, {
+        componentPath: path.join('plugins', 'inner-plugin'),
+      });
+
+      assert.equal(component.type, 'plugin');
+      assert.match(component.mainFile, /inner-plugin\.php$/);
+    });
+
+    it('fails when the explicit path does not exist', () => {
+      const dir = fixture('wp-plugin-no-version');
+      assert.throws(() => components.detectComponent(dir, { componentPath: 'missing' }), /missing/);
+    });
+
+    it('fails when the explicit path holds several components', () => {
+      const dir = fixture('wp-plugin-two-headers');
+      assert.throws(
+        () => components.detectComponent(dir, { componentPath: '.' }),
+        /Multiple release components/
+      );
+    });
+  });
+
+  describe('findNestedComponents()', () => {
+    it('reports a component below the root', () => {
+      const dir = fixture('wp-nested');
+      const found = components.findNestedComponents(dir);
+
+      assert.equal(found.length, 1);
+      assert.match(found[0], /inner-plugin\.php$/);
+    });
+
+    it('does not report anything when the component is at the root', () => {
+      const dir = fixture('wp-plugin-no-version');
+      assert.deepEqual(components.findNestedComponents(dir), []);
+    });
+  });
+
+  describe('toRepoConfig()', () => {
+    it('keeps the git root and lists the declared files', () => {
+      const dir = fixture('wp-plugin-no-version');
+      const component = components.detectComponent(dir);
+      const config = components.toRepoConfig(component, dir);
+
+      assert.equal(config.type, 'plugin');
+      assert.equal(config.root, dir);
+      assert.equal(config.workspace, null);
+      assert.deepEqual(
+        config.versionFiles.sort(),
+        ['my-plugin.php', 'readme.txt'].sort()
+      );
+      assert.equal(config.readmeFile, path.join(dir, 'readme.txt'));
+    });
+  });
+});
