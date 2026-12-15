@@ -62,8 +62,8 @@ Provide enterprise-grade, portable changelog management using Keep a Changelog 1
 
 ## Used by
 
-- [Release Manager](../release-agent/AGENT.md) — calls this agent for changelog validation and the
-  `[Unreleased]` → version roll during release preparation and execution.
+- [Release Manager](../release-agent/AGENT.md) — shares the Keep a Changelog rules for release
+  changelog validation and the `[Unreleased]` → version roll.
 
 ## Implementation Reference
 
