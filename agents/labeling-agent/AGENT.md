@@ -1,14 +1,15 @@
 ---
 name: Labeling
-description: Unified agent for dynamic, canonical, and automated labeling of issues and PRs. Handles status, type, priority, and project-field enforcement, label standardization, and migration based on .github/labels.yml.
+description: >-
+  Unified issue/PR labelling, one-hot enforcement and migration; PR types are router-owned and Linear stays independent.
 target: github-copilot
 handoffs:
   - label: Start Implementation
     agent: implementation
-    prompt: Now implement the labeling changes outlined above.
+    prompt: Now implement the labelling changes outlined above.
     send: false
 version: v2.0
-last_updated: "2026-09-22"'
+last_updated: '2026-11-29'
 author: LightSpeedWP
 maintainer: Ash Shaw
 file_type: agent
@@ -47,6 +48,7 @@ tools:
   - read
   - search
   - edit
+  - Read
 permissions:
   - read
   - write
@@ -54,7 +56,7 @@ permissions:
   - github:issues
 tags:
   - lightspeed
-  - labeling
+  - labelling
   - automation
   - canonical-labels
   - agents
@@ -62,37 +64,41 @@ tags:
 owners:
   - lightspeedwp/maintainers
 metadata:
-  guardrails: Only apply types/labels from canonical configs, never overwrite without warning, validate content before labeling, and log every action.
+  guardrails: >-
+    Only apply types/labels from canonical configs, never overwrite without warning, validate content before labelling,
+    and log every action.
 language: en
 created_date: '2026-08-29'
+title: LightSpeed Unified Labelling Agent
+implementation: agents/labeling-agent/
 ---
 
-
-# LightSpeed Unified Labeling Agent
+# LightSpeed Unified Labelling Agent
 
 ## Purpose
 
-- Single, canonical agent automating label application, enforcement, and standardization.
-- Applies labels by file/branch heuristics, content, and front matter.
+- Single, canonical agent automating label application, enforcement, and standardisation.
+- Applies labeler-owned branch-priority/file rules and issue-type heuristics; the PR router owns PR `type:*` labels.
 - Ensures all labels conform to `.github/labels.yml`.
 - Removes/migrates legacy or non-canonical labels.
-- Replaces all prior status/type/label-standardization agents and workflows.
+- Replaces all prior status/type/label-standardisation agents and workflows.
 
 ---
 
 ## Key Features
 
 - **Config-Driven Architecture:**
-  - `.github/labels.yml`: Canonical label set (names, colors, descriptions, aliases)
-  - `.github/labeler.yml`: File glob and branch pattern rules
-  - `.github/issue-types.yml`: Issue template type-to-label mappings
-  - All labeling logic is externalized in YAML - zero hardcoded rules
+  - `.github/labels.yml`: Canonical label set (names, colours, descriptions, aliases)
+  - `.github/branch-labels.yml`: Canonical PR branch-to-type mapping used by the router and for one-hot precedence
+  - `.github/labeler.yml`: Branch-priority and file-derived area/lang rules
+  - `.github/issue-types.yml`: Native issue type-to-label mappings
+  - Canonical label sets and file/branch mappings live in YAML; explicit content fallback markers live in the agent
 
 - **Intelligent Label Detection:**
-  - **Branch Prefix Matching**: Auto-detects types from branch names (`feat/`, `fix/`, `docs/`, etc.)
-  - **File Path Analysis**: Applies area/component labels based on changed files
-  - **Content Heuristics**: Analyzes title and body for keywords with priority ordering
-  - **Template Integration**: Pre-assigns labels based on issue template selection
+  - **Branch Prefix Matching**: Reads the router's canonical PR type mapping for precedence; it never adds a competing PR type
+  - **File Path Analysis**: Applies labeler-owned area/lang labels based on changed files
+  - **Content Heuristics**: Analyses issue title and body for keywords with priority ordering
+  - **Native Issue Types**: Uses the native issue type before content fallbacks and the `type:task` default
 
 - **Robust Enforcement:**
   - **One-Hot Constraints**: Exactly one `status:*`, `priority:*`, and `type:*` per item
@@ -102,7 +108,7 @@ created_date: '2026-08-29'
 
 - **Comprehensive Error Handling:**
   - Exponential backoff retry logic for API calls (max 3 attempts)
-  - Graceful degradation on configuration errors
+  - Fail-fast loading for labels, issue types and PR branch mappings; missing or malformed labeler rules degrade to an empty rule set with a warning
   - Structured error reporting with detailed context
   - Per-step error isolation prevents cascade failures
 
@@ -115,8 +121,8 @@ created_date: '2026-08-29'
   - All utilities are fully tested and independently reusable
 
 - **Unified Workflow:**
-  - Single workflow file ([labeling.yml](../.github/workflows/labeling.yml))
-  - No separate status/type/standardization workflows
+  - Single workflow file ([labeling-unified.yml](../.github/workflows/labeling-unified.yml))
+  - No separate status/type/standardisation workflows
   - Event-driven triggers (issues, PRs, labels)
 
 - **Dry-Run & Reporting:**
@@ -129,51 +135,43 @@ created_date: '2026-08-29'
 
 ## Execution Flow
 
-The labeling agent executes in 7 sequential steps:
+The labelling agent executes in 7 sequential stages:
 
-1. **Load Configurations**
-   - Parse `.github/labels.yml` for canonical label definitions
-   - Load `.github/labeler.yml` for pattern-matching rules
-   - Load `.github/issue-types.yml` for template mappings
-   - Build alias map for legacy label migration
+1. **Load Configurations and Live State**
+   - Parse `.github/labels.yml` for canonical labels and aliases
+   - Load `.github/labeler.yml`, `.github/issue-types.yml` and `.github/branch-labels.yml`
+   - Read live labels so queued events do not act on stale payload state
 
 2. **Apply Labeler Rules**
-   - Fetch changed files (PRs only)
-   - Match file paths against glob patterns
-   - Match branch name against prefix patterns
-   - Apply matching labels from labeler.yml
+   - Fetch changed files for PRs
+   - Apply branch-priority and file-derived area/lang rules
+   - Skip `type:*` rules for PRs because the router owns that family
 
-3. **Branch Prefix Detection** (PRs only)
-   - Extract branch name from PR head ref
-   - Match against `BRANCH_PREFIX_TYPE_MAP`
-   - Apply detected type label if missing
+3. **Enforce One-Hot Constraints**
+   - Reconcile `status:*`, `priority:*` and `type:*` against tracked live state
+   - Use the canonical branch mapping as PR type precedence, never as a competing type add
 
-4. **Enforce One-Hot Constraints**
-   - Group existing labels by category (`status:*`, `priority:*`, `type:*`)
-   - Remove duplicates using priority ordering for status
-   - Keep only one label per category
-
-5. **Apply Default Labels**
+4. **Apply Default Labels**
    - If no `status:*`: apply `status:needs-triage` (issues) or `status:needs-review` (PRs)
    - If no `priority:*`: apply `priority:normal`
-   - If no `type:*`: apply `type:task` (issues) or `type:chore` (PRs)
 
-6. **Content-Based Type Detection**
-   - Analyse title for keywords (higher confidence)
-   - Analyse body for keywords (fallback)
-   - Apply detected type if no type label exists
+5. **Resolve Issue Types** (issues only)
+   - Prefer the native issue type, then content detection, then `type:task`
+   - Never add a PR type; the router has already assigned it
 
-7. **Standardise/Migrate Labels**
-   - Find non-canonical labels
-   - Migrate using alias map
-   - Remove non-canonical labels
+6. **Apply PR Changelog Nudge**
+   - Add `meta:needs-changelog` when neither changelog meta label is present
+
+7. **Reconcile and Standardise**
+   - Re-read live labels and converge on the deterministic managed state
+   - Migrate aliases and remove non-canonical labels
 
 ## Best Practices
 
-- **Config-Driven Development**: All labeling rules belong in YAML files, never in code
+- **Config-Driven Development**: Canonical label sets and file/branch mappings live in YAML; content fallback markers live in agent code
 - **Modular Design**: Shared logic resides in `scripts/agents/includes/` utilities
 - **Comprehensive Testing**: All utilities have Jest tests in `scripts/agents/includes/__tests__/`
-- **Audit Trail**: Every labeling action is logged for compliance and debugging
+- **Audit Trail**: Every labelling action is logged for compliance and debugging
 - **Error Resilience**: Failed steps don't block subsequent operations
 - **Performance**: Parallel API calls where possible, batched operations
 - **Documentation**: Inline JSDoc for all functions, markdown guides for users
@@ -205,19 +203,35 @@ Defines all canonical labels with name, colour, description, and optional aliase
   description: "Awaiting code review"
 ```
 
-### `.github/labeler.yml`
+### `.github/branch-labels.yml`
 
-Maps file patterns and branch names to labels:
+Maps PR branch prefixes to exactly one canonical type label:
 
 ```yaml
-"type:feature":
-  head-branch: ["^feat/.*", "^feature/.*"]
+branch_labels:
+  fix:
+    default_labels:
+      - type:bug
+  revert:
+    default_labels:
+      - type:bug
+```
+
+### `.github/labeler.yml`
+
+Maps branch prefixes to priority defaults and file patterns to area/lang labels:
+
+```yaml
+priority:critical:
+  - head-branch:
+      - "^hotfix/.*"
+      - "^security/.*"
 
 "area:block-editor":
-  changed-files:
-    any-glob-to-any-file:
-      - "src/blocks/**"
-      - "**/block.json"
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/blocks/**"
+          - "**/block.json"
 ```
 
 ### `.github/issue-types.yml`
@@ -236,23 +250,15 @@ Maps issue template types to labels:
 
 ---
 
-## Qodo PR-Agent integration
-
-[Qodo PR-Agent](../../docs/QODO_PR_AGENT.md) is an optional input to this asset. It is the third-party tool, not the internal `agents/pr-agent/`. The full map of integrations is in the [responsibility matrix](../../.github/specs/019-qodo-pr-agent-integration/contracts/responsibility-matrix.md).
-
-- **Invocation**: none available. There is no working Qodo PR-Agent path for label suggestions: `/generate_labels` is refused by the receiver as `command-not-allowed`, and `generate_labels` stores no result at PR-Agent v0.46.0, so [`skills/qodo-pr-agent`](../../skills/qodo-pr-agent/SKILL.md) cannot return it either. Suggestions come from this agent's own analysis of the diff (publishing is always off).
-- **On output**: Keep only names that exist exactly in `.github/labels.yml`. Never create or apply any other name, and record the dropped names in this asset's output. Qodo PR-Agent itself never applies labels (FR-008).
-- **Fallback**: The existing labelling rules apply unchanged. When the skill returns `skipped` or `error`, say `Qodo PR-Agent input skipped: <reason>` in this asset's own output.
-
 ## References
 
 - [labels.yml](../.github/labels.yml) - Canonical label definitions
 - [labeler.yml](../.github/labeler.yml) - Pattern-to-label rules
 - [issue-types.yml](../.github/issue-types.yml) - Template type mappings
-- [labeling.yml](../.github/workflows/labeling.yml) - GitHub Actions workflow
-- [labeling.agent.js](../../scripts/agents/labeling.agent.js) - Main implementation
-- [Labeling Documentation](../../docs/LABELING.md) - Complete labeling system docs
-- [Label Strategy](../../docs/LABEL_STRATEGY.md) - Label philosophy and best practices
+- [labeling-unified.yml](../.github/workflows/labeling-unified.yml) - GitHub Actions workflow
+- [labeling.agent.js](../scripts/agents/labeling.agent.js) - Main implementation
+- [Labelling Documentation](../docs/LABELING.md) - Complete labelling system docs
+- [Label Strategy](../docs/LABEL_STRATEGY.md) - Label philosophy and best practices
 - [Coding Standards](../instructions/coding-standards.instructions.md) - Development guidelines
 
 *Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP*

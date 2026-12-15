@@ -1,11 +1,12 @@
 ---
-file_type: documentation
-title: "AGENT"
+file_type: agent
+title: "AI Readiness Estimator"
 description: "Comprehensive AI capability assessment and readiness evaluation tool"
 created_date: '2026-07-22'
 last_updated: "2026-08-25"
 status: active
-tags:- ai-assessment
+tags:
+  - ai-assessment
   - ai-readiness
   - capability-assessment
   - infrastructure

@@ -7,7 +7,6 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REGISTRY_DIR="${SCRIPT_DIR}/agents"
 VALIDATION_SCRIPT="${SCRIPT_DIR}/scripts/validation/validate-registries.js"
 
 # Color output
@@ -29,7 +28,8 @@ log_error() {
 }
 
 # Check if registry files exist in staging area
-if git diff --cached --name-only | grep -qE '(agents/registry\.json|skills/registry\.json|agents/.*/registry\.json)'; then
+staged_files=$(git diff --cached --name-only)
+if grep -Ex '(agents/registry\.json|skills/registry\.json|agents/.*/registry\.json)' <<< "$staged_files" >/dev/null; then
   log_info "Registry files detected in staged changes. Validating freshness..."
 
   # Run validation (will be implemented in Phase 2)
@@ -42,7 +42,9 @@ if git diff --cached --name-only | grep -qE '(agents/registry\.json|skills/regis
       exit 1
     fi
   else
-    log_warn "Registry validation script not yet implemented (Phase 2 work)"
+    log_error "Registry validation script is missing: $VALIDATION_SCRIPT"
+    log_warn "Registry files cannot be committed until freshness validation is available."
+    exit 1
   fi
 fi
 

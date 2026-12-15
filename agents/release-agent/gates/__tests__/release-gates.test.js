@@ -492,23 +492,23 @@ describe('All Gates Integration', () => {
 describe('Security', () => {
   test('Should redact secrets in logs', () => {
     const gates = new ReleaseGates();
-    const text = 'token=secret123 password=mypass api-key=xxx';
+    const text = 'token=your-token password=your-password api-key=your-api-key';
     const redacted = gates.redactSecrets(text);
     expect(redacted).toMatch(/\[REDACTED\]/);
-    expect(redacted).not.toMatch(/secret123/);
-    expect(redacted).not.toMatch(/mypass/);
+    expect(redacted).not.toMatch(/your-token/);
+    expect(redacted).not.toMatch(/your-password/);
   });
 
   test('Should not expose tokens', () => {
     const gates = new ReleaseGates();
-    const text = 'GITHUB_TOKEN=FAKE_TOKEN_1234567890abcdef';
+    const text = 'GITHUB_TOKEN=your-token';
     const redacted = gates.redactSecrets(text);
     expect(redacted).toMatch(/\[REDACTED\]/);
   });
 
   test('Should not expose API keys', () => {
     const gates = new ReleaseGates();
-    const text = 'api_key=secret-key-123';
+    const text = 'api_key=your-api-key';
     const redacted = gates.redactSecrets(text);
     expect(redacted).toMatch(/\[REDACTED\]/);
   });

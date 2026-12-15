@@ -227,7 +227,7 @@ Hooks are registered in agent or plugin configuration:
 ### In Agents
 
 ```yaml
-# In agent.md
+# In agents/<name>.agent.md
 hooks:
   - validation
   - preprocessing
@@ -491,6 +491,14 @@ See all hooks: [`hooks/`](../../hooks/)
 ## Related Documentation
 
 - [Hooks Standards](./HOOKS_STANDARDS.md) — Event-driven handlers
+
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- hooks shape `{"hooks":{...}}`, events/handlers, agent `hooks` — `npm run validate:agent-hooks` (`validate-agent-hooks.cjs`)
+- frontmatter schema; links; markdownlint
+
 
 ---
 

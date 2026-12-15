@@ -34,6 +34,8 @@
 
 ## Executive Summary
 
+Review priority tiers are guidance for reviewers, not GitHub `priority:*` labels. For PRs targeting `develop`, the labeler assigns `priority:critical` to `hotfix/` and `security/`, and `priority:important` to `a11y/`; the agent supplies `priority:normal` otherwise when it runs. The `labeling-unified.yml` pull-request trigger does not target other base branches, and scheduled or manual runs without an issue/PR payload do not reconcile those PRs. For configured branch types, the router assigns PR types from `.github/branch-labels.yml` for every base branch; unknown types require manual classification; templates come from `.github/branch-types.yml`. PRs targeting other bases require manual labels, including `priority:critical` for `hotfix/` and `security/`.
+
 This document maps each of the top 15-20 branch types to:
 
 1. **Usage frequency** (estimated % of organizational branch usage)
@@ -60,7 +62,7 @@ These branch types require **highest priority review** due to production impact 
   - Security implications assessed
 - **Related Docs**: [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md#3-hotfix--critical-production-fix)
 - **PR Template**: `pr_hotfix.md`
-- **Labels Applied**: `priority:critical`, `type:bug`
+- **Labels Applied**: `priority:critical`, `type:release`
 
 #### 🔴 security/* — Security Fix
 
@@ -86,7 +88,7 @@ These branch types require **highest priority review** due to production impact 
   - No breaking changes without major version bump
 - **Related Docs**: [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md#4-release--release-management)
 - **PR Template**: `pr_release.md`
-- **Labels Applied**: `priority:high`, `type:release`
+- **Labels Applied**: `priority:normal`, `type:release`
 
 ---
 
@@ -140,7 +142,7 @@ These branch types are **common, with significant code impact**.
   - No functionality compromised
 - **Related Docs**: [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md#10-perf--performance-optimization)
 - **PR Template**: `pr_feature.md`
-- **Labels Applied**: `type:performance`, `priority:normal`
+- **Labels Applied**: `type:feature`, `priority:normal`
 
 #### 🟡 ci/* — CI/CD & Automation
 
@@ -169,7 +171,7 @@ These branch types are **important but often less frequently reviewed**.
   - Acceptance criteria met
   - Dependencies documented
 - **Related Docs**: [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md#7-task--scoped-unit-of-work)
-- **PR Template**: `pr_feature.md`
+- **PR Template**: `pr_task.md`
 - **Labels Applied**: `type:task`, `priority:normal`
 
 #### 🟢 design/* — Design System & UI
@@ -194,7 +196,7 @@ These branch types are **important but often less frequently reviewed**.
   - Screen reader compatibility
 - **Related Docs**: [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md#14-a11y--accessibility-improvements)
 - **PR Template**: `pr_a11y.md`
-- **Labels Applied**: `type:a11y`, `priority:normal`
+- **Labels Applied**: `type:a11y`, `priority:important`
 
 #### 🟢 docs/* — Documentation
 
@@ -229,8 +231,8 @@ These branch types are **important but often less frequently reviewed**.
   - Deployment documented
   - Monitoring configured
 - **Related Docs**: [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md#15-ops--operations--infrastructure)
-- **PR Template**: `pr_ops.md`
-- **Labels Applied**: `area:ops`, `priority:normal`
+- **PR Template**: `pr_ci.md`
+- **Labels Applied**: `type:ci`, `priority:normal`
 
 ---
 
@@ -259,8 +261,8 @@ These branch types are **important but less frequent**.
   - Artifacts are consistent
   - Performance not degraded
 - **Related Docs**: [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md#16-build--build-system)
-- **PR Template**: `pr_build.md`
-- **Labels Applied**: `type:build`, `priority:normal`
+- **PR Template**: `pr_ci.md`
+- **Labels Applied**: `type:ci`, `priority:normal`
 
 #### 🔵 deps/* — Dependency Updates
 
@@ -283,8 +285,8 @@ These branch types are **important but less frequent**.
   - Backwards compatibility maintained
   - Versioning strategy clear
 - **Related Docs**: [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md#18-api--api-changes)
-- **PR Template**: `pr_api.md`
-- **Labels Applied**: `area:api`, `priority:normal`
+- **PR Template**: `pr_feature.md`
+- **Labels Applied**: `type:feature`, `priority:normal`
 
 #### 🔵 schema/* — Data Schema Changes
 
@@ -295,8 +297,8 @@ These branch types are **important but less frequent**.
   - Rollback procedure exists
   - Constraint validation correct
 - **Related Docs**: [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md#19-schema--data-schema)
-- **PR Template**: `pr_schema.md`
-- **Labels Applied**: `area:schema`, `priority:high`
+- **PR Template**: `pr_refactor.md`
+- **Labels Applied**: `type:refactor`, `priority:normal`
 
 #### 🔵 migrate/* — Data Migrations
 
@@ -307,8 +309,8 @@ These branch types are **important but less frequent**.
   - Data integrity maintained
   - Rollback is possible
 - **Related Docs**: [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md#20-migrate--data-migrations)
-- **PR Template**: `pr_migrate.md`
-- **Labels Applied**: `area:migrate`, `priority:high`
+- **PR Template**: `pr_refactor.md`
+- **Labels Applied**: `type:refactor`, `priority:normal`
 
 ---
 
@@ -353,12 +355,12 @@ Branch type automatically selects corresponding PR template:
 
 ### Label Automation
 
-Branch type triggers automatic labels:
+Label ownership is split by signal:
 
-- `feat/*` → `type:feature`
-- `fix/*` → `type:bug`
-- `security/*` → `priority:critical`
-- etc. (see mapping above)
+- For configured branch types, the PR router assigns one `type:*` through `.github/branch-labels.yml`; unknown types use the fallback template without an automatic type.
+- The labeler maps `hotfix/` and `security/` to `priority:critical`, and `a11y/` to `priority:important`.
+- The labelling agent supplies `priority:normal` when no branch priority matches, plus status and one-hot reconciliation.
+- File-derived `area:*` and `lang:*` labels come from `.github/labeler.yml`; template frontmatter does not apply labels.
 
 ---
 
@@ -366,7 +368,7 @@ Branch type triggers automatic labels:
 
 - [BRANCH_CONTEXT_MAPPING.md](./BRANCH_CONTEXT_MAPPING.md) — Detailed review guidance for each type
 - [BRANCHING_STRATEGY.md](./BRANCHING_STRATEGY.md) — Complete branch naming rules (30+ types)
-- [.coderabbit.yml](./.coderabbit.yml) — CodeRabbit configuration
+- [.coderabbit.yml](../.coderabbit.yml) — CodeRabbit configuration
 
 ---
 

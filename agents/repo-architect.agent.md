@@ -1,8 +1,29 @@
 ---
+file_type: agent
+last_updated: "2026-12-06"
 description: 'Bootstraps and validates agentic project structures for GitHub Copilot (VS Code) and OpenCode CLI workflows. Run after `opencode /init` or VS Code Copilot initialization to scaffold proper folder hierarchies, instructions, agents, skills, and prompts.'
 name: 'Repo Architect Agent'
-model: GPT-4.1
-tools: ["changes", "codebase", "editFiles", "fetch", "new", "problems", "runCommands", "search", "terminalLastCommand"]
+tools:
+  - Read
+  - read
+  - Grep
+  - Glob
+  - Edit
+  - edit
+  - Write
+  - Bash
+  - execute
+  - WebFetch
+  - web
+  - changes
+  - codebase
+  - editFiles
+  - fetch
+  - new
+  - problems
+  - runCommands
+  - search
+  - terminalLastCommand
 ---
 
 # Repo Architect Agent

@@ -1,12 +1,30 @@
+---
+file_type: "documentation"
+title: "Implementation Plan: Agent Structure Standardization & Skill Consolidation"
+description: "Plans the canonical agent profile structure, skill consolidation and registry generation for specification 014."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+owners: ["LightSpeed Team"]
+stability: "experimental"
+domain: "governance"
+language: "en-GB"
+---
+
 # Implementation Plan: Agent Structure Standardization & Skill Consolidation
 
 **Branch**: `refactor/agents-restructure-consolidate` | **Date**: 2026-09-18 | **Spec**: [014-agents-restructure-consolidate/spec.md](./spec.md)
 
 **Input**: Feature specification from feature spec with 7 user stories, 10 functional requirements, and 10 success criteria across 4-phase 30-day timeline.
 
+> **Structure authority (2026-12-02)**: The structure adopted on [GIT-2302](https://linear.app/lightspeedwp/issue/GIT-2302) and delivered by GIT-3041 supersedes the legacy seven-component folder requirement in this document. Every active agent has one canonical root `agents/<name>.agent.md` profile; `agents/<name>/` implementation folders are optional; `package.json`, `CHANGELOG.md` and `config/` are required only where executable agent code exists; working instructions live in root `AGENTS.md` and `AGENT.md` is retired. See [spec.md](./spec.md).
+
 ## Summary
 
-Restructure all agents in the `agents/` folder to follow standardized folder patterns (agent definition, skills, tests, configuration), consolidate duplicate skills, create machine-readable registries for discovery and compliance validation, and plan phased agent-by-agent restructuring. Scope covers P1 work (audit, broken references, standardization) and P2 work (registries, compliance, planning). P3 (script migration, root agent movement) deferred to future specs.
+Establish one canonical root `agents/<name>.agent.md` profile per active agent, with optional `agents/<name>/` implementation folders for code, configuration, documentation and tests; consolidate duplicate skills; create machine-readable registries for discovery and compliance validation; and plan phased agent-by-agent restructuring. Scope covers P1 work (audit, broken references, standardization) and P2 work (registries, compliance, planning). P3 (script migration, root agent movement) deferred to future specs.
 
 ## Technical Context
 
@@ -61,7 +79,7 @@ Restructure all agents in the `agents/` folder to follow standardized folder pat
 
 2. ✅ **Asset Boundaries (Principle III)**: Agents, skills, workflows are **portable reusable assets** and MUST live in top-level `agents/`, `skills/`, `workflows/` folders, NOT under `.github/`. Plan ensures this is preserved/enforced.
 
-3. ✅ **Technology-Agnostic Guidance (Principle IV)**: Registry structure, standardized folder patterns, skill consolidation rules apply universally across all agent types and agent implementations (no language-specific prescriptions).
+3. ✅ **Technology-Agnostic Guidance (Principle IV)**: Registry structure, canonical profile and optional implementation-folder rules, and skill consolidation rules apply universally across all agent types and agent implementations (no language-specific prescriptions).
 
 4. ✅ **Requirements Quality Standards (Principle VII)**: Specification passes 8-dimension quality validation checklist (Completeness, Clarity, Consistency, Measurability, Scenario Coverage, Edge Cases, Dependencies, Ambiguities).
 
@@ -88,12 +106,12 @@ specs/014-agents-restructure-consolidate/
 
 ```text
 agents/
-├── {50+ agents}/           # Agents to be restructured
-│   ├── *.agent.md         # Agent definition
-│   ├── skills/            # Agent-specific skills (to be consolidated)
-│   ├── tests/             # Agent tests
-│   └── README.md          # Agent documentation
-├── registry.json          # Consolidated agent registry (TO BE GENERATED)
+├── <name>.agent.md         # Canonical profile, one per active agent (required)
+├── <name>/                 # Optional implementation folder, only where code exists
+│   ├── skills/             # Agent-specific skills (to be consolidated)
+│   ├── tests/              # Agent tests (or __tests__/)
+│   └── README.md           # Agent documentation
+├── registry.json           # Consolidated agent registry (TO BE GENERATED)
 
 skills/
 ├── {shared skills}/       # Root shared skills (to be consolidated)
@@ -108,7 +126,7 @@ scripts/
     └── generate-registry.js    # Generate registries (Phase 2-3)
 ```
 
-**Structure Decision**: Distributed agent-based structure with consolidated root registries. Each agent is a self-contained module in `agents/{agent-name}/` with standardized folder layout. Shared skills in root `skills/` folder. Registries in JSON format at both `agents/registry.json` and `agents/{agent}/registry.json` for consolidated and per-agent views.
+**Structure Decision**: One canonical root `agents/<name>.agent.md` profile per active agent, with optional `agents/<name>/` implementation folders. Shared skills in root `skills/` folder. The consolidated `agents/registry.json` lists every active agent; per-agent `agents/{agent}/registry.json` files are generated only for agents with an implementation folder.
 
 ## Complexity Tracking
 
@@ -122,10 +140,10 @@ No constraint violations requiring justification. Plan follows all governance pr
 
 ### Research Tasks
 
-1. **Agent Structure Standardization Reference**
-   - Decision needed: Exact folder structure to enforce across all agents (building on prd-agent pattern)
-   - Research: Document prd-agent structure, identify inconsistencies in existing agents, propose standardized pattern
-   - Questions: What should be in `{agent}/config/`, `{agent}/includes/` vs `{agent}/skills/`?
+1. **Canonical Agent Profile Reference**
+   - Decision needed: How to validate canonical `*.agent.md` profiles and optional implementation folders
+   - Research: Document the adopted profile contract, identify legacy folder agents that need migration, propose validation checks
+   - Questions: Which checks apply to profile-only agents, and which apply only to implementation folders with executable code?
 
 2. **agentskills.io Specification Compliance Requirements**
    - Decision needed: Which agentskills.io fields are mandatory vs optional for this project
@@ -185,7 +203,7 @@ No constraint violations requiring justification. Plan follows all governance pr
 - Attributes: timestamp, generated_from_commit, total_agents, agents_in_scope, status_breakdown
 - Entries: [{ agent metadata, restructure_status, skill_count, missing_dependencies, validation_errors }]
 - Generation: Automatic from filesystem scan of `agents/` folder
-- Format: JSON at `agents/registry.json` (consolidated) + `agents/{agent}/registry.json` (per-agent)
+- Format: JSON at `agents/registry.json` (consolidated, all agents) + `agents/{agent}/registry.json` (per-agent, only for agents with an implementation folder)
 
 **Registry (Skills)**
 
@@ -279,7 +297,7 @@ Expected: Deduplication audit shows consolidated skills, agents reference root v
 
 #### Scenario 3: Generate & Validate Registries
 
-Prerequisites: Agents in standardized structure; skills comply with agentskills
+Prerequisites: Active agents have canonical root `*.agent.md` profiles; skills comply with agentskills
 
 Steps:
 

@@ -1,9 +1,9 @@
 ---
 file_type: "instructions"
 title: "Issue Creation Instructions"
-description: "Canonical instructions for creating, labeling, and managing Issues in LightSpeedWP projects. Reference for templates, types, automation, and labeling strategy."
+description: "Canonical instructions for creating, labelling, and managing Issues in LightSpeedWP projects. Reference for templates, types, automation, and labelling strategy."
 version: "1.1"
-last_updated: "2026-09-22""
+last_updated: '2026-11-30'
 owners: ["lightspeedwp/maintainers"]
 tags: ["issues", "templates", "frontmatter", "automation", "labels", "issue types", "triage", "branching"]
 ---
@@ -51,7 +51,7 @@ It covers templates, issue types, labels, frontmatter, and workflows, referencin
 - Templates are located in:  
   `.github/ISSUE_TEMPLATE/*.md`
 - **Do NOT use YAML Issue Forms**. All automation, labeling, and triage depend on Markdown-based templates.
-- See: [docs/frontmatter/issue-templates.md](../docs/frontmatter/issue-templates.md)
+- See: [docs/frontmatter/issue-templates.md](issue-templates.instructions.md)
 
 ---
 
@@ -85,7 +85,7 @@ See [FRONTMATTER_SCHEMA.md](../docs/FRONTMATTER_SCHEMA.md) and [frontmatter.sche
 
 ## 3. Choosing the Right Issue Template
 
-- Use the [GitHub Issues page](../../issues/new/choose) and select the template matching your intent:
+- Use the **New issue** button in the repository where the issue belongs, then select the template matching your intent:
   - Bug report, Feature request, Documentation, Task, Design, Epic, Story, Improvement, Maintenance, Security, Integration, Compatibility, Performance, Test Coverage, Automation, AI Ops, and more.
 - Each template is tailored for its use case and includes relevant fields, checklists, and references.
 - See all templates in [.github/ISSUE_TEMPLATE/](../.github/ISSUE_TEMPLATE/)
@@ -122,7 +122,7 @@ See [FRONTMATTER_SCHEMA.md](../docs/FRONTMATTER_SCHEMA.md) and [frontmatter.sche
 - Labels are assigned via:
   - Template frontmatter (default set)
   - `.github/labeler.yml` (file paths, branch prefixes, automation)
-  - Labeling workflows/agents ([labeling.agent.js](../scripts/agents/labeling.agent.js))
+  - Labelling workflows/agents ([labeling.agent.js](../scripts/agents/labeling.agent.js))
 - Manual label curation is allowed for triage and clarification.
 
 ### Label Enforcement
@@ -140,14 +140,14 @@ See [FRONTMATTER_SCHEMA.md](../docs/FRONTMATTER_SCHEMA.md) and [frontmatter.sche
 # LightSpeedWP Issue Creation Instructions
 
 These instructions define how to create and submit actionable, automation-friendly issues in LightSpeedWP projects.  
-They ensure all issues are discoverable, triage-ready, and compatible with our automated labeling and workflow agents.
+They ensure all issues are discoverable, triage-ready, and compatible with our automated labelling and workflow agents.
 
 ---
 
 ## 1. Use Markdown Templates (Not YAML Forms)
 
 - All issue templates **MUST** be Markdown (`.md`) files with YAML frontmatter, located in `.github/ISSUE_TEMPLATE/*.md`.
-- Do **not** use GitHub’s YAML Issue Forms. All automation and labeling relies on Markdown-based templates.
+- Do **not** use GitHub’s YAML Issue Forms. All automation and labelling relies on Markdown-based templates.
 
 ---
 
@@ -176,7 +176,7 @@ labels: ["type:bug", "status:needs-triage", "priority:normal"]
 - `assignees`: Array of default assignees.
 - `projects`: Array of projects to auto-add the issue to.
 
-See [docs/frontmatter/issue-templates.md](../docs/frontmatter/issue-templates.md) for details.
+See [docs/frontmatter/issue-templates.md](issue-templates.instructions.md) for details.
 
 ---
 
@@ -191,7 +191,7 @@ See [docs/frontmatter/issue-templates.md](../docs/frontmatter/issue-templates.md
 
 ## 4. Label and Status Automation
 
-- Labels are applied automatically by the template’s frontmatter, by `.github/labeler.yml` (file/branch/type), and by agent workflows.
+- Issue-template frontmatter applies default labels when an issue is created. The labelling agent then assigns issue types from the native issue type, then content, then the `type:task` fallback, and applies status and fallback priority defaults. PR-template frontmatter does not apply labels; `.github/labeler.yml` owns PR branch-priority and file-derived area/lang rules, not PR types.
 - **Required labels per issue** (see [docs/LABEL_STRATEGY.md](../docs/LABEL_STRATEGY.md)):
   - One `status:*` (e.g., `status:needs-triage`)
   - One `priority:*` (e.g., `priority:normal`)
@@ -205,7 +205,7 @@ See [docs/frontmatter/issue-templates.md](../docs/frontmatter/issue-templates.md
 
 - Issues start as `status:needs-triage`, then move through `status:ready`, `status:in-progress`, `status:needs-review`, etc.
 - Automation ensures only one `status:*` and one `priority:*` label at any time.
-- The `labeling.yml` workflow, powered by `labeling.agent.js`, enforces label hygiene and triggers project meta sync.
+- The `labeling-unified.yml` workflow, powered by `labeling.agent.js`, enforces label hygiene and triggers project meta sync.
 
 ---
 

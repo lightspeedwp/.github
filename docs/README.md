@@ -11,4 +11,4 @@ description: "Index and overview of all documentation in the docs/ folder"
 
 Central index for all documentation in the LightSpeed .github repository.
 
-_Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_
+Need help? Say hi—work with us.

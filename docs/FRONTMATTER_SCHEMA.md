@@ -2,8 +2,8 @@
 document_type: "Specification"
 file_type: "documentation"
 title: "Frontmatter Schema Documentation"
-version: "v2.1"
-last_updated: "2026-08-27"
+version: "v2.2"
+last_updated: "2026-11-30"
 author: "LightSpeedWP"
 maintainer: "Ash Shaw"
 description: "Comprehensive documentation for the LightSpeedWP Markdown/JSON frontmatter schema, including GitHub templates, AI configurations, and validation guidelines."
@@ -763,7 +763,6 @@ npm run validate:frontmatter
 | `domain`       | enum          | Primary classification                           |
 | `extraDomains` | array[string] | Secondary classifications                        |
 | `license`      | string        | License identifier (e.g., "GPL-3.0", "MIT")      |
-| `references`   | array[object] | AI-focused references with path and description  |
 
 ### Domain Taxonomy
 
@@ -811,7 +810,7 @@ npm run validate:frontmatter
 3. **Add governance fields** — Include `version`, `last_updated`, `author` for docs
 4. **Select domain** — Choose primary domain from approved taxonomy
 5. **Limit tags** — Reduce to 8 or fewer, use kebab-case
-6. **Add references** — Include AI-focused cross-links in frontmatter
+6. **Add cross-references** — Include related links in the document body, not frontmatter
 
 ### Common Migration Issues
 

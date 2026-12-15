@@ -2,8 +2,8 @@
 file_type: documentation
 title: LightSpeed .github Documentation Index
 description: Comprehensive index and quick-access guide for all documentation, configuration, and governance resources in the LightSpeed .github repository
-version: '1.2'
-last_updated: '2026-08-21'
+version: '1.3'
+last_updated: '2026-12-07'
 owners:
   - LightSpeed Team
 tags:
@@ -99,8 +99,21 @@ Welcome to the comprehensive documentation hub for the LightSpeed `.github` repo
 | **[AUTOMATION.md](./AUTOMATION.md)** | GitHub Actions workflows, agent specifications, and automation governance framework |
 | **[AGENT_CREATION.md](./AGENT_CREATION.md)** | Creating new agents, bots, and automation workflows using canonical patterns |
 | **[CROSS_PLATFORM_SKILL_YAML_SPEC.md](./CROSS_PLATFORM_SKILL_YAML_SPEC.md)** | YAML specification for skills, manifests, and cross-platform agent definitions |
-| **[QODO_PR_AGENT.md](./QODO_PR_AGENT.md)** | Qodo PR-Agent pilot: automatic PR summaries and suggestions alongside CodeRabbit, maintainer commands, operations and opt-in |
 | **[WORKFLOW_COORDINATION.md](./WORKFLOW_COORDINATION.md)** | Coordinating workflows across repos, avoiding conflicts, and sharing patterns |
+
+### 📐 Agent & Skill Standards
+
+| Document | Purpose |
+|----------|---------|
+| **[AGENT_STANDARDS.md](./AGENT_STANDARDS.md)** | Canonical agent layout (`agents/<name>.agent.md`), platform and governance fields, write scope and merge controls |
+| **[SKILLS_STANDARDS.md](./SKILLS_STANDARDS.md)** | Two-layer skill frontmatter, naming and size limits, platform routing and distribution |
+| **[INSTRUCTIONS_STANDARDS.md](./INSTRUCTIONS_STANDARDS.md)** | Instruction files and which formats Claude Code loads |
+| **[PROMPTS_STANDARDS.md](./PROMPTS_STANDARDS.md)** | Reusable prompts and which formats Claude Code loads |
+| **[PLUGINS_STANDARDS.md](./PLUGINS_STANDARDS.md)** | Plugin manifests, marketplace entries and validation |
+| **[HOOKS_STANDARDS.md](./HOOKS_STANDARDS.md)** | Hook configuration and safety |
+| **[WORKFLOWS_STANDARDS.md](./WORKFLOWS_STANDARDS.md)** | Workflow authoring and automation |
+| **[COOKBOOKS_STANDARDS.md](./COOKBOOKS_STANDARDS.md)** | Cookbook structure and content |
+| **[AI_REFERENCES_STANDARDS.md](./AI_REFERENCES_STANDARDS.md)** | AI reference material and provenance |
 
 ### 📊 Monitoring, Metrics & Reporting
 

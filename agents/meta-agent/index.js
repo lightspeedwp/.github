@@ -4,11 +4,11 @@
  */
 
 const skills = {
-  "repo-type-detection": require("./skills/repo-type-detection"),
-  "frontmatter-validation": require("./skills/frontmatter-validation"),
-  "metadata-extraction": require("./skills/metadata-extraction"),
-  "apply-standards": require("./skills/apply-standards"),
-  "generate-badges": require("./skills/generate-badges"),
+  "repo-type-detection": require("./skills/repo-type-detection/repo-type-detection"),
+  "frontmatter-validation": require("./skills/frontmatter-validation/frontmatter-validation"),
+  "metadata-extraction": require("./skills/metadata-extraction/metadata-extraction"),
+  "apply-standards": require("./skills/apply-standards/apply-standards"),
+  "generate-badges": require("./skills/generate-badges/generate-badges"),
 };
 
 /**
@@ -66,8 +66,12 @@ function parseArgs(args) {
  * Main CLI entry point.
  */
 async function main(args) {
-  const skillName = args[0];
-  const options = parseArgs(args.slice(1));
+  const [command, ...skillArgs] = args;
+  const skillName = command === "validate" ? "frontmatter-validation" : command;
+  const options = parseArgs(skillArgs);
+  if (command === "validate" && !options.filePath && !skillArgs[0]?.startsWith("--")) {
+    options.filePath = skillArgs[0];
+  }
 
   // Show help
   if (options.help || !skillName) {
@@ -92,7 +96,7 @@ async function main(args) {
     }
 
     // Exit with appropriate code
-    process.exit(result.success === false || result.error ? 1 : 0);
+    process.exit(result.success === false || result.valid === false || result.error ? 1 : 0);
   } catch (error) {
     console.error(`Error running skill '${skillName}':`, error.message);
     if (options.json) {

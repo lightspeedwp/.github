@@ -2,7 +2,7 @@
 description: "Guidelines for writing Copilot instruction files in the LightSpeed .github community health repository"
 applyTo: "**/.github/instructions/*.instructions.md"
 version: 1.0
-lastUpdated: 2025-12-11
+lastUpdated: 2026-12-06
 ---
 
 # LightSpeed Organisation GitHub Instruction Authoring
@@ -39,7 +39,7 @@ applyTo: "glob pattern for the target files (for example, **/*.php, src/**/*.ts)
 ---
 ```
 
-You may add extra metadata such as `version`, `lastUpdated`, or `owner` when useful.
+You may add extra metadata such as `version`, `last_updated`, or `owners` when useful.
 
 ### Role Declaration Pattern
 
@@ -115,10 +115,15 @@ Use this pattern when creating a new instruction file in `.github/instructions`:
 
 ```md
 ---
+file_type: "instructions"
+title: "PHP Coding Standards"
 description: "Organisation-wide PHP coding standards for LightSpeed WordPress projects"
 applyTo: "**/*.php"
-version: 1.0
-lastUpdated: 2025-12-11
+version: "1.0"
+last_updated: "2026-12-06"
+status: "active"
+owners: ["lightspeedwp/maintainers"]
+tags: ["php", "coding-standards"]
 ---
 
 # PHP Coding Standards
@@ -155,7 +160,7 @@ Explain when these standards apply and how they interact with project-specific r
 
 ## References
 
-- [MIGRATION_GUIDE.md](../MIGRATION_GUIDE.md)
+- [MIGRATION_GUIDE.md](../docs/MIGRATION_GUIDE.md)
 - [file-organisation.instructions.md](file-organisation.instructions.md)
 - [instructions.instructions.md](instructions.instructions.md)
 

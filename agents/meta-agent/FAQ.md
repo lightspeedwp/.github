@@ -199,8 +199,8 @@ A pre-commit hook automatically validates files before you commit them. If valid
 ### How do I set up the pre-commit hook?
 
 ```bash
-chmod +x scripts/hooks/meta-agent-validate.sh
-cp scripts/hooks/meta-agent-validate.sh .git/hooks/pre-commit
+chmod +x hooks/meta-agent-validate.sh
+cp hooks/meta-agent-validate.sh .git/hooks/pre-commit
 ```
 
 Then test it:
@@ -221,7 +221,7 @@ git commit --no-verify -m "Skip validation"
 ### How do I reinstall the hook if it gets deleted?
 
 ```bash
-cp scripts/hooks/meta-agent-validate.sh .git/hooks/pre-commit
+cp hooks/meta-agent-validate.sh .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 ```
 

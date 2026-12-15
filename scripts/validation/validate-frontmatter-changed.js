@@ -14,7 +14,7 @@ const Ajv = require('ajv');
 const addFormats = require('ajv-formats');
 
 const CONFIG = {
-  schemaPath: path.join(__dirname, '../../schemas/frontmatter.schema.json'),
+  schemaPath: path.join(__dirname, '../../.schemas/frontmatter.schema.json'),
   rootDir: path.join(__dirname, '../..'),
 };
 
@@ -22,9 +22,15 @@ const CONFIG = {
  * Get changed files from git diff
  */
 function getChangedFiles(baseSha, headSha) {
-  const { execSync } = require('child_process');
+  const { execFileSync } = require('child_process');
   try {
-    const output = execSync(`git diff --name-only ${baseSha} ${headSha}`, {
+    // Refs go to git as arguments, never through a shell, and cannot be read as options.
+    for (const ref of [baseSha, headSha]) {
+      if (typeof ref !== 'string' || ref === '' || ref.startsWith('-')) {
+        throw new Error(`Invalid git ref: ${JSON.stringify(ref)}`);
+      }
+    }
+    const output = execFileSync('git', ['diff', '--name-only', baseSha, headSha], {
       encoding: 'utf-8',
     });
     return output

@@ -241,7 +241,7 @@ language: en
 ls -la .git/hooks/pre-commit
 
 # If missing, create it
-cp scripts/hooks/meta-agent-validate.sh .git/hooks/pre-commit
+cp hooks/meta-agent-validate.sh .git/hooks/pre-commit
 
 # Make executable
 chmod +x .git/hooks/pre-commit
@@ -292,7 +292,7 @@ exit 0
 ```bash
 # Manually resolve the merge
 rm .git/hooks/pre-commit
-cp scripts/hooks/meta-agent-validate.sh .git/hooks/pre-commit
+cp hooks/meta-agent-validate.sh .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 
 # Continue merging

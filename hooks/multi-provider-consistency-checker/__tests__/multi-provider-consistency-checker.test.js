@@ -23,6 +23,40 @@ function tmpAgent(providers, { corePrompt = true, providerDirs = [] } = {}) {
   return dir;
 }
 
+describe("multi-provider-consistency-checker frontmatter encodings", () => {
+  test.each([
+    ["BOM", (text) => `\uFEFF${text}`],
+    ["CRLF", (text) => text.replace(/\n/g, "\r\n")],
+    ["BOM + CRLF + opening whitespace", (text) =>
+      `\uFEFF${text.replace(/^---/, "--- \t").replace(/\n/g, "\r\n")}`],
+  ])("reads providers from %s AGENT.md", (_label, transform) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mpcc-encoding-"));
+    try {
+      const frontmatter = [
+        "name: Test",
+        "description: test",
+        "providers:\n  - claude\n  - openai",
+        "capabilities:\n  - x",
+      ].join("\n");
+      fs.writeFileSync(
+        path.join(dir, "AGENT.md"),
+        transform(`---\n${frontmatter}\n---\n`)
+      );
+      fs.mkdirSync(path.join(dir, "shared"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "shared", "core-prompt.md"), "# core\n");
+      for (const p of ["claude", "openai"]) {
+        fs.mkdirSync(path.join(dir, p), { recursive: true });
+        fs.writeFileSync(path.join(dir, p, "agent.md"), `# ${p}\n`);
+      }
+      const result = hook.validate(dir);
+      expect(result.errors.join(" ")).not.toContain("declares no providers");
+      expect(result.valid).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("multi-provider-consistency-checker", () => {
   test("consistent agent passes", () => {
     const dir = tmpAgent(["claude", "openai"], {
@@ -328,5 +362,27 @@ describe("declared paths cannot escape the agent directory", () => {
       }),
     );
     expect(hook.checkSharedPhrases(dir).errors).toEqual([]);
+  });
+});
+
+describe("non-string providers", () => {
+  test("reports an unsupported non-string provider without throwing", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mpcc-nonstring-"));
+    try {
+      fs.writeFileSync(
+        path.join(dir, "AGENT.md"),
+        "---\nname: Test\ndescription: test\nproviders:\n  - toString: null\ncapabilities:\n  - x\n---\n",
+      );
+      fs.mkdirSync(path.join(dir, "shared"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "shared", "core-prompt.md"), "# core\n");
+      let result;
+      expect(() => {
+        result = hook.validate(dir);
+      }).not.toThrow();
+      expect(result.valid).toBe(false);
+      expect(result.errors.join(" ")).toContain("Unsupported provider");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

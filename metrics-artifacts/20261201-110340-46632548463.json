@@ -1,0 +1,10 @@
+{
+  "timestamp": "2026-12-01T11:03:40Z",
+  "branch_name": "release/v2.0-studio-cli",
+  "valid": false,
+  "errors": "malformed_scope_invalid_characters",
+  "actor": "lightspeed-docs-bot[bot]",
+  "event": "push",
+  "ref": "refs/heads/release/v2.0-studio-cli",
+  "sha": "8d7b8658868a6f1a9df839c808af8aa71c756d17"
+}

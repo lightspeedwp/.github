@@ -166,7 +166,7 @@ In a new session, ask Claude to run:
 
 ```bash
 git branch --show-current                     # chore/session-<hash>, not claude/...
-node -v                                       # v24.x (from .nvmrc)
+node -v                                       # v26.x (from .nvmrc)
 command -v shellcheck actionlint gh           # all present
 gh auth status                                # logged in (through the GitHub proxy in the cloud)
 echo "$LS_BASE_BRANCH"                        # develop

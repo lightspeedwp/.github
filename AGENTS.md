@@ -1,8 +1,8 @@
 ---
 title: "LightSpeed Global AI Rules"
 description: "Organisation-wide AI agent rules, coding standards, and contribution guidelines for all LightSpeed WordPress projects."
-version: "v1.1"
-last_updated: "2026-09-22""
+version: "v1.2"
+last_updated: "2026-11-30"
 file_type: "agents-index"
 maintainer: "LightSpeed Team"
 authors: ["LightSpeed Team"]
@@ -10,13 +10,6 @@ license: "GPL-3.0"
 tags: ["agents", "ai", "coding-standards", "governance", "wordpress"]
 domain: "governance"
 stability: "stable"
-references:
-  - path: "agents/agent.md"
-    description: "Main agent implementations index"
-  - path: ".github/custom-instructions.md"
-    description: "Repo-local Copilot and agent instructions"
-  - path: ".github/prompts/prompts.md"
-    description: "Prompts index"
 ---
 
 # LightSpeed – Global AI Rules (AGENTS.md)
@@ -26,7 +19,7 @@ references:
 - Follow WordPress Coding Standards (CSS, HTML, JavaScript, PHP) and inline‑documentation standards at all times.
 - All code changes must include lint fixes, relevant tests and a short rationale summarising the change.
 - Before creating or pushing branch changes, verify the target branch already exists and matches the PR branch; never create a new remote branch when the work is intended for an existing pull request.
-- Any new scripts, modules, or utilities must have related tests in a matching `__tests__/` subtree with the smallest focused coverage that exercises the changed behaviour.
+- Any new scripts, modules, or utilities must have related tests in a `tests/` or `__tests__/` folder next to the code they cover. By default `testMatch` in `.jest.config.cjs` runs `*.test.js`, `*.test.ts`, `*.test.mjs` and `*.test.cjs` files in either folder, except the suites listed in `testPathIgnorePatterns`. A CommonJS suite written for `node:test` is listed there and runs through `npm run test:cjs-node` instead; a suite that only tests mocks is excluded until it is rewritten, and runs nowhere. Keep the smallest focused coverage that exercises the changed behaviour.
 - Never output secrets. Treat production and customer data as sensitive. Follow the OWASP top 10 for web security.
 - Accessibility and performance are non‑negotiable; highlight potential issues during reviews.
 - Prefer `theme.json` and block components over bespoke code when feasible to avoid vendor lock‑in.
@@ -36,7 +29,7 @@ references:
 ## Agent Directory
 
 - See [Main Agent Index](agents/agent.md) for all agent implementations and specs.
-- Each agent must have both a code file (`.js`, `.py`, etc.) and a spec (`.md`) following the template.
+- Agent specifications may be root `*.agent.md` profiles; implementation folders are optional. Keep executable code, tests and supporting assets in the implementation folder when present.
 - All contributors must follow the org [Coding Standards](instructions/coding-standards.instructions.md).
 
 ## Agent Test Status

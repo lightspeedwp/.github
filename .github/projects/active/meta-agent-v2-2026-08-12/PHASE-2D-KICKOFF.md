@@ -51,7 +51,7 @@ Phase 2D focuses on preparing Meta Agent v2.0 for production release as v1.0.0. 
    - Expected output
 
 2. **Setup & Configuration** (15 min)
-   - Hook installation (`scripts/hooks/meta-agent-validate.sh`)
+   - Hook installation (`hooks/meta-agent-validate.sh`)
    - GitHub Actions workflow setup
    - CI/CD integration
    - Configuration options

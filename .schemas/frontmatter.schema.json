@@ -182,16 +182,18 @@
       ],
       "properties": {
         "file_type": {
-          "type": "string",
-          "enum": ["agent", "chatmode"],
-          "description": "File type identifier. 'chatmode' is deprecated and will be migrated to 'agent'."
+          "const": "agent"
         },
         "name": {
           "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
           "description": "Human-readable agent name (VS Code required field)"
         },
         "description": {
           "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
           "description": "Brief description of agent purpose (VS Code required field)"
         },
         "tools": {
@@ -301,6 +303,7 @@
               "description": "Safety constraints"
             }
           },
+          "additionalProperties": { "type": "string" },
           "description": "Additional agent metadata"
         },
         "id": {
@@ -326,7 +329,7 @@
           "description": "Response length limitations (legacy chatmode field)"
         }
       },
-      "required": ["description"],
+      "required": ["file_type", "name", "description", "last_updated"],
       "additionalProperties": true
     },
     {

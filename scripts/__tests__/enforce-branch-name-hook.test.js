@@ -2919,7 +2919,11 @@ describe('the guard launcher (CodeRabbit #3524)', () => {
   const READ = bashCall('ls');
 
   test('is what settings.json invokes, not a bare node call', () => {
-    const commands = preToolUse.map((hook) => hook.command);
+    // Other hooks (the subagent write-scope hook) are registered beside the
+    // branch guard; this test is about how the branch guard itself is invoked.
+    const commands = preToolUse
+      .map((hook) => hook.command)
+      .filter((command) => /run-guard\.sh|enforce-branch-name/.test(command));
     expect(commands).toHaveLength(1);
     expect(commands[0]).toContain('.claude/hooks/run-guard.sh');
     expect(commands[0]).not.toBe(
@@ -3125,8 +3129,16 @@ describe('the guard launcher (CodeRabbit #3524)', () => {
 
     // Only the command is judged: another field that mentions a write is not one.
     test.each([
-      ['a description that mentions a push', { command: 'ls', description: 'git push origin main' }, 0],
-      ['a description before the command', { description: 'ls', command: 'git push origin main' }, 2],
+      [
+        'a description that mentions a push',
+        { command: 'ls', description: 'git push origin main' },
+        0,
+      ],
+      [
+        'a description before the command',
+        { description: 'ls', command: 'git push origin main' },
+        2,
+      ],
       ['a quoted push inside a read', { command: 'echo "git push"' }, 2],
     ])('%s -> exit %i', (_name, toolInput, expected) => {
       const { dir, env } = withoutNode();

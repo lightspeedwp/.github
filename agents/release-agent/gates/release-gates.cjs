@@ -17,7 +17,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { execSync } = require("child_process");
+const { execFileSync } = require("child_process");
 const { validateBranchName } = require("../../../scripts/validation/validate-branch-name.cjs");
 
 class ReleaseGates {
@@ -69,9 +69,15 @@ class ReleaseGates {
     return result;
   }
 
-  execSync(cmd, options = {}) {
+  /**
+   * Run a program with an argument array (no shell, so no interpolation or injection).
+   * @param {string} file - Executable name
+   * @param {string[]} args - Arguments
+   * @param {Object} options - execFileSync options plus { allowError }
+   */
+  run(file, args = [], options = {}) {
     try {
-      return execSync(cmd, {
+      return execFileSync(file, args, {
         encoding: "utf-8",
         stdio: options.stdio || "pipe",
         ...options,
@@ -117,7 +123,7 @@ class ReleaseGates {
     const details = [];
 
     try {
-      const branch = this.execSync("git rev-parse --abbrev-ref HEAD").trim();
+      const branch = this.run("git", ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
       if (branch !== "develop") {
         details.push(`❌ Not on develop branch (current: ${branch})`);
         this.results.gate1_preflight.passed = false;
@@ -126,7 +132,7 @@ class ReleaseGates {
       }
       details.push("✓ On develop branch");
 
-      const status = this.execSync("git status --porcelain").trim();
+      const status = this.run("git", ["status", "--porcelain"]).trim();
       if (status) {
         details.push(`❌ Uncommitted changes detected`);
         this.results.gate1_preflight.passed = false;
@@ -297,7 +303,7 @@ class ReleaseGates {
       const tag = `v${currentVersion}`;
 
       try {
-        this.execSync(`git rev-parse ${tag}`, { stdio: "pipe" });
+        this.run("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}`], { stdio: "pipe" });
         details.push(`❌ Tag ${tag} already exists`);
         this.results.gate4_tag_unique.passed = false;
         return;
@@ -342,7 +348,7 @@ class ReleaseGates {
 
     try {
       try {
-        this.execSync("which gitleaks", { stdio: "pipe" });
+        this.run("gitleaks", ["version"], { stdio: "pipe" });
       } catch {
         details.push("⚠ Gitleaks not available (skipping)");
         this.results.gate6_integrity.passed = true;
@@ -352,7 +358,7 @@ class ReleaseGates {
       }
 
       try {
-        this.execSync("gitleaks detect --source git --exit-code 0", {
+        this.run("gitleaks", ["detect", "--source", "git", "--exit-code", "0"], {
           stdio: "pipe",
           allowError: true,
         });

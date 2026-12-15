@@ -32,3 +32,9 @@ tmp
 .next
 public
 docs/mustache-repo-templates
+
+# These two pre-existing hook files use double quotes and predate the repo's
+# single-quote Prettier config. Reformatting them would add ~450 unrelated
+# lines to this revert PR, so keep them out of whole-file formatting checks.
+hooks/multi-provider-consistency-checker/index.js
+hooks/multi-provider-consistency-checker/__tests__/multi-provider-consistency-checker.test.js

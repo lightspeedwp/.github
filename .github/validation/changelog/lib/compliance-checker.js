@@ -35,7 +35,7 @@ class ComplianceChecker {
     );
   }
 
-  async checkMaxLength(entry, context = {}) {
+  async checkMaxLength(entry, _context = {}) {
     const rule = this.ruleEngine.getRuleById('CHK_MAX_LENGTH');
     const maxLength = rule.max_length || 250;
     const contentLength = entry.content.length;
@@ -55,7 +55,7 @@ class ComplianceChecker {
     };
   }
 
-  async checkNoImplDetails(entry, context = {}) {
+  async checkNoImplDetails(entry, _context = {}) {
     const rule = this.ruleEngine.getRuleById('CHK_NO_IMPL_DETAILS');
     const bannedKeywords = rule.banned_keywords || [];
     const architecturalVerbs = rule.architectural_verbs || [];
@@ -91,7 +91,7 @@ class ComplianceChecker {
     };
   }
 
-  async checkHasPRLink(entry, context = {}) {
+  async checkHasPRLink(entry, _context = {}) {
     const prRegex = /#(\d+)/;
     const issueRegex = /issues\/#(\d+)/;
 
@@ -111,7 +111,7 @@ class ComplianceChecker {
     };
   }
 
-  async checkFormatMarkdown(entry, context = {}) {
+  async checkFormatMarkdown(entry, _context = {}) {
     const violations = [];
 
     if (/<[^>]+>/.test(entry.content)) {
@@ -160,7 +160,7 @@ class ComplianceChecker {
     };
   }
 
-  async checkConsistentTense(entry, context = {}) {
+  async checkConsistentTense(entry, _context = {}) {
     const pastTenseVerbs = [
       'fixed',
       'added',
@@ -211,7 +211,7 @@ class ComplianceChecker {
     };
   }
 
-  async checkNoAbbreviations(entry, context = {}) {
+  async checkNoAbbreviations(entry, _context = {}) {
     const rule = this.ruleEngine.getRuleById('CHK_NO_ABBREVIATIONS');
     const knownAcronyms = rule.known_acronyms || [];
 
