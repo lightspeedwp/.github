@@ -888,6 +888,30 @@ function parseJsonPages(output, select = (page) => page) {
  */
 function getCommitChecks(sha, options = {}) {
   const opts = options.cwd ? { cwd: options.cwd } : {};
+  // A rerequested check suite is queued while its previous run keeps its old
+  // conclusion: the run alone would still read as a success. The suite state
+  // is the pending evidence, but the runs and the suites are separate
+  // requests: a rerun requested between them can finish before the suites are
+  // read, leaving a stale success. Read the suites on both sides of the runs
+  // and keep a run pending when either read saw its suite queued.
+  const readSuites = () =>
+    parseJsonPages(
+      executeGhSafe(
+        withHost(
+          [
+            'api',
+            `repos/{owner}/{repo}/commits/${sha}/check-suites`,
+            '--paginate',
+            '--jq',
+            '{check_suites: [.check_suites[] | {id, status}]}',
+          ],
+          options.cwd
+        ),
+        opts
+      ) || '',
+      (page) => page.check_suites || []
+    ).flat();
+  const suitesBefore = readSuites();
   // Keep only the fields needed, page by page, instead of buffering whole API pages:
   // long check summaries would overflow the subprocess buffer before they are dropped.
   const runs = parseJsonPages(
@@ -906,30 +930,13 @@ function getCommitChecks(sha, options = {}) {
     ) || '',
     (page) => page.check_runs || []
   ).flat();
-  // A rerequested check suite is queued while its previous run keeps its old
-  // conclusion: the run alone would still read as a success. The suite state
-  // is the pending evidence, so a run whose suite is not completed is pending.
-  const suites = parseJsonPages(
-    executeGhSafe(
-      withHost(
-        [
-          'api',
-          `repos/{owner}/{repo}/commits/${sha}/check-suites`,
-          '--paginate',
-          '--jq',
-          '{check_suites: [.check_suites[] | {id, status}]}',
-        ],
-        options.cwd
-      ),
-      opts
-    ) || '',
-    (page) => page.check_suites || []
-  ).flat();
-  const queuedSuites = new Map(
-    suites
-      .filter((suite) => suite.status && String(suite.status).toUpperCase() !== 'COMPLETED')
-      .map((suite) => [String(suite.id), String(suite.status).toUpperCase()])
-  );
+  const suitesAfter = readSuites();
+  const queuedSuites = new Map();
+  for (const suite of [...suitesBefore, ...suitesAfter]) {
+    if (suite.status && String(suite.status).toUpperCase() !== 'COMPLETED') {
+      queuedSuites.set(String(suite.id), String(suite.status).toUpperCase());
+    }
+  }
   const statuses = parseJsonPages(
     executeGhSafe(
       withHost(
