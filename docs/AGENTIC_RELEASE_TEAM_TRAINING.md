@@ -70,7 +70,7 @@ This training equips the maintainers team with hands-on experience for the **age
 
 ```bash
 
-node scripts/agents/release.agent.js --scope=patch --dry-run
+INPUT_SCOPE=patch INPUT_DRY_RUN=true node scripts/workflows/release/run-release-with-gates.cjs
 
 ```
 
@@ -97,7 +97,7 @@ node scripts/agents/release.agent.js --scope=patch --dry-run
 ✅ Approval: AUTO_APPROVED (score: 0.92)
 ✅ No mutations made (dry-run mode)
 
-Ready for live release? Use: node scripts/agents/release.agent.js --scope=patch
+Ready for live release? Use: INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/workflows/release/run-release-with-gates.cjs
 
 ```
 
@@ -146,7 +146,7 @@ Ready for live release? Use: node scripts/agents/release.agent.js --scope=patch
 
 ```bash
 
-node scripts/agents/release.agent.js --scope=patch
+INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/workflows/release/run-release-with-gates.cjs
 
 ```
 

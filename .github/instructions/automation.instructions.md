@@ -109,7 +109,7 @@ accDescr: Shows how GitHub events trigger workflows, which invoke agents and pro
 
     A --> D --> H --> L
     B --> E --> I --> M
-    C --> J --> N
+    C -->|manual| J -->|publishes| N
     D --> G --> K --> O
 ```
 

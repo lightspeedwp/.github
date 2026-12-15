@@ -29,7 +29,10 @@ const { validateBranchName } = require("../../../scripts/validation/validate-bra
  * @throws {Error} When RELEASE_AGENT_LOG_DIR is relative
  */
 function defaultLogDir() {
-  const stateHome = process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state");
+  // A relative XDG_STATE_HOME would resolve inside the checkout.
+  const stateHome = path.isAbsolute(process.env.XDG_STATE_HOME || "")
+    ? process.env.XDG_STATE_HOME
+    : path.join(os.homedir(), ".local", "state");
   const override = process.env.RELEASE_AGENT_LOG_DIR;
   if (override) {
     if (!path.isAbsolute(override)) {
@@ -138,6 +141,8 @@ class ReleaseGates {
     };
     const log = redact({
       timestamp: new Date().toISOString(),
+      // The default directory is shared, so each record names its repository.
+      repository: process.env.GITHUB_REPOSITORY || path.basename(process.cwd()),
       actor: process.env.GITHUB_ACTOR || "unknown",
       scope: process.env.INPUT_SCOPE || "patch",
       dry_run: process.env.INPUT_DRY_RUN === "true",

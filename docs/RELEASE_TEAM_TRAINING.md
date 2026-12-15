@@ -239,7 +239,7 @@ INPUT_SCOPE=patch INPUT_DRY_RUN=true node scripts/workflows/release/run-release-
 1. The safety gates run first and print each gate's result.
 2. Look for:
    - Each gate's result (a pending gate means a human approval is needed)
-   - The reported agentic score (context only)
+   - The reported agentic score
    - "Dry-run mode: Exiting without calling Phase 4" when everything passed
 
 **Review Dry-Run Report**
@@ -255,7 +255,7 @@ Running safety gates validation...
 ✅ GATE 4 PASSED: Tag uniqueness
 ✅ GATE 5 PASSED: Authorization
 ✅ GATE 6 PASSED: Integrity filter
-ℹ GATE 2: agentic score reported (context only)
+ℹ GATE 2: agentic score reported
 ✅ GATE 7 PASSED: Auto-approved (patch)
 ✅ All safety gates passed!
 ℹ️  Dry-run mode: Exiting without calling Phase 4
@@ -857,9 +857,9 @@ gh release --help
 **Level 2: Review Workflow Logs**
 
 ```bash
-# Read the latest audit log
+# Read the latest audit log for this repository
 LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
-jq '{outcome, failedAt}' "$LOG_DIR/$(ls "$LOG_DIR" | tail -1)"
+jq -s 'map(select(.repository=="lightspeedwp/.github")) | last | {outcome, failedAt}' "$LOG_DIR"/release-*.json
 ```
 
 **Level 3: Ask Team**

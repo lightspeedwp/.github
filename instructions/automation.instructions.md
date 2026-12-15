@@ -99,7 +99,7 @@ graph TB
 
     A --> D --> H --> L
     B --> E --> I --> M
-    C --> J --> N
+    C -->|manual| J -->|publishes| N
     D --> G --> K --> O
 ```
 

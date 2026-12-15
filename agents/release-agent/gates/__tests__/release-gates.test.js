@@ -457,6 +457,15 @@ describe('Audit logs', () => {
     expect(gates.config.logDir).toBe(logDir);
   });
 
+  test('Should ignore a relative XDG_STATE_HOME', () => {
+    delete process.env.RELEASE_AGENT_LOG_DIR;
+    process.env.XDG_STATE_HOME = 'state';
+    const gates = new ReleaseGates();
+    expect(gates.config.logDir).toBe(
+      path.join(os.homedir(), '.local', 'state', 'lightspeedwp', 'release-agent')
+    );
+  });
+
   test('Should refuse a relative RELEASE_AGENT_LOG_DIR', () => {
     process.env.RELEASE_AGENT_LOG_DIR = 'logs';
     expect(() => new ReleaseGates()).toThrow(/must be an absolute path/);
@@ -483,6 +492,7 @@ describe('Audit logs', () => {
     const logPath = gates.saveAuditLog();
     expect(path.dirname(logPath)).toBe(logDir);
     expect(logPath.startsWith(process.cwd())).toBe(false);
+    expect(JSON.parse(fs.readFileSync(logPath, 'utf8')).repository).toBeTruthy();
   });
 
   test('Should redact secrets in the audit log', () => {

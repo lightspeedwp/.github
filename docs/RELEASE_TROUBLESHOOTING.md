@@ -1049,7 +1049,7 @@ If issue unclear, review workflow implementation:
 
 ```bash
 # View release workflow
-cat scripts/agents/release.agent.js
+cat scripts/agents/release.agent.js agents/release-agent/release.agent.js agents/release-agent/gates/release-gates.cjs
 # Look for the failing step
 # Check what commands it runs
 ```
@@ -1104,7 +1104,7 @@ To avoid common issues:
 
 **For complex issues:**
 
-- Review the release code in `scripts/agents/release.agent.js`
+- Review the release code in `scripts/agents/release.agent.js`, `agents/release-agent/release.agent.js` (Phase 2) and `agents/release-agent/gates/release-gates.cjs` (gates)
 - Check git history for related changes
 - Consult Release Engineering team
 
