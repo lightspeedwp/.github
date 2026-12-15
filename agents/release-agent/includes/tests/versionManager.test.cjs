@@ -322,6 +322,60 @@ describe('versionManager', () => {
       assert.doesNotMatch(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
       assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.0'/);
     });
+
+    it('refuses to write through a main-file symlink that leaves the repository root', () => {
+      const repo = path.join(testDir, 'symlink-main-repo');
+      const outside = path.join(testDir, 'symlink-main-outside');
+      for (const dir of [repo, outside]) fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(repo, { recursive: true });
+      fs.mkdirSync(outside, { recursive: true });
+      const outsideFile = path.join(outside, 'my-plugin.php');
+      fs.writeFileSync(
+        outsideFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+      const mainFile = path.join(repo, 'my-plugin.php');
+      fs.symlinkSync(outsideFile, mainFile);
+
+      assert.throws(() => {
+        const detected = versionManager.detectAllVersionFiles({
+          root: repo,
+          type: 'plugin',
+          mainFile,
+          readmeFile: null,
+        });
+        versionManager.applyVersionBump(detected, '1.0.1');
+      }, /outside the repository root/);
+      assert.match(fs.readFileSync(outsideFile, 'utf8'), /Version: 1\.0\.0/);
+    });
+
+    it('refuses a coupled VERSION file that is a symlink outside the repository root', () => {
+      const repo = path.join(testDir, 'symlink-coupled-repo');
+      const outside = path.join(testDir, 'symlink-coupled-outside');
+      for (const dir of [repo, outside]) fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(repo, { recursive: true });
+      fs.mkdirSync(outside, { recursive: true });
+      const outsideVersion = path.join(outside, 'VERSION');
+      fs.writeFileSync(outsideVersion, '1.0.0\n');
+      fs.writeFileSync(path.join(repo, '.release-agent.json'), '{"versionFiles":["VERSION"]}');
+      fs.writeFileSync(
+        path.join(repo, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\n'
+      );
+      fs.symlinkSync(outsideVersion, path.join(repo, 'VERSION'));
+
+      assert.throws(
+        () =>
+          versionManager.detectAllVersionFiles({
+            root: repo,
+            type: 'plugin',
+            mainFile: path.join(repo, 'my-plugin.php'),
+            readmeFile: null,
+          }),
+        /outside the repository root/
+      );
+      assert.equal(fs.readFileSync(outsideVersion, 'utf8'), '1.0.0\n');
+    });
   });
 
   describe('validateVersionConsistency()', () => {

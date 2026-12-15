@@ -256,6 +256,89 @@ describe('WordPress version fields', () => {
     assert.equal(fs.readFileSync(path.join(dir, 'VERSION'), 'utf8'), '1.0.0\n');
   });
 
+  it('records a problem for each declared coupled file that is missing', () => {
+    const dir = fixture('wp-plugin-no-version');
+    fs.writeFileSync(
+      path.join(dir, '.release-agent.json'),
+      JSON.stringify({ versionFiles: ['VERSION', 'package.json'] })
+    );
+
+    const map = detect(dir);
+
+    assert.match(map.VERSION.problem, /declared as coupled, but the file is missing/);
+    assert.match(map.packageJson.problem, /declared as coupled, but the file is missing/);
+    const consistency = versionManager.validateVersionConsistency(map);
+    assert.equal(consistency.isConsistent, false);
+    assert.match(
+      consistency.mismatches.join(' '),
+      /VERSION: declared as coupled, but the file is missing/
+    );
+    assert.equal(versionManager.applyVersionBump(map, '1.1.0').success, false);
+  });
+
+  it('repairs a stale owned version constant on a repeat request', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-fields-constant-'));
+    dirs.push(dir);
+    const mainFile = path.join(dir, 'my-plugin.php');
+    fs.writeFileSync(
+      mainFile,
+      "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.1.0\n */\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+    );
+    fs.writeFileSync(path.join(dir, 'readme.txt'), 'Stable tag: 1.1.0\n');
+    const map = versionManager.detectAllVersionFiles({
+      root: dir,
+      type: 'plugin',
+      mainFile,
+      readmeFile: path.join(dir, 'readme.txt'),
+    });
+
+    const result = versionManager.applyVersionBump(map, '1.1.0');
+
+    assert.equal(result.success, true, result.failed.join('; '));
+    assert.match(fs.readFileSync(mainFile, 'utf8'), /'MY_PLUGIN_VERSION', '1\.1\.0'/);
+  });
+
+  it('repairs a stale owned version constant when bumping to a new version', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-fields-constant-'));
+    dirs.push(dir);
+    const mainFile = path.join(dir, 'my-plugin.php');
+    fs.writeFileSync(
+      mainFile,
+      "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.1.0\n */\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+    );
+    const map = versionManager.detectAllVersionFiles({
+      root: dir,
+      type: 'plugin',
+      mainFile,
+      readmeFile: null,
+    });
+
+    const result = versionManager.applyVersionBump(map, '1.2.0');
+
+    assert.equal(result.success, true, result.failed.join('; '));
+    const raw = fs.readFileSync(mainFile, 'utf8');
+    assert.match(raw, /Version: 1\.2\.0/);
+    assert.match(raw, /'MY_PLUGIN_VERSION', '1\.2\.0'/);
+  });
+
+  it('treats an absent optional version constant as complete', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-fields-constant-'));
+    dirs.push(dir);
+    const mainFile = path.join(dir, 'my-plugin.php');
+    fs.writeFileSync(mainFile, '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.1.0\n */\n');
+    const map = versionManager.detectAllVersionFiles({
+      root: dir,
+      type: 'plugin',
+      mainFile,
+      readmeFile: null,
+    });
+
+    const result = versionManager.applyVersionBump(map, '1.1.0');
+
+    assert.equal(result.success, true);
+    assert.deepEqual(result.updated, []);
+  });
+
   it('fails on a malformed coupling declaration', () => {
     const dir = fixture('wp-plugin-no-version');
     fs.writeFileSync(path.join(dir, '.release-agent.json'), '{not json');

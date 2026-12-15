@@ -59,6 +59,22 @@ function readCoupledVersionFiles(repoRoot) {
 }
 
 /**
+ * Refuse a path whose canonical location leaves the repository root.
+ * A symlink inside the repository otherwise lets a read or write reach an external file.
+ * @param {string} root - Repository root
+ * @param {string} filePath - Existing file or directory to check
+ * @throws {Error} When the resolved path is outside the resolved root
+ */
+function assertWithinRepoRoot(root, filePath) {
+  const realRoot = fs.realpathSync(root);
+  const realTarget = fs.realpathSync(filePath);
+  const relative = path.relative(realRoot, realTarget);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error(`${filePath} resolves outside the repository root: ${realTarget}`);
+  }
+}
+
+/**
  * Return the value when it is valid SemVer, otherwise null
  * @param {string|null} value
  * @returns {string|null}
@@ -159,6 +175,7 @@ function detectAllVersionFiles(repoConfig) {
   // Check VERSION file (control plane always; WordPress only when declared)
   const versionFile = path.join(versionRoot, 'VERSION');
   if (fs.existsSync(versionFile) && (!isWordPress || coupled.has('VERSION'))) {
+    assertWithinRepoRoot(root, versionFile);
     detected.VERSION = withRaw(
       {
         path: 'VERSION',
@@ -167,20 +184,43 @@ function detectAllVersionFiles(repoConfig) {
       },
       readVersionFile(versionFile)
     );
+  } else if (isWordPress && coupled.has('VERSION')) {
+    // A file the target declares coupled must exist: skipping it would release without it.
+    detected.VERSION = withRaw(
+      {
+        path: 'VERSION',
+        fullPath: versionFile,
+        current: null,
+        problem: 'declared as coupled, but the file is missing',
+      },
+      null
+    );
   }
 
   // Check package.json (control plane always; WordPress only when declared)
   const packageJsonFile = path.join(versionRoot, 'package.json');
   if (fs.existsSync(packageJsonFile) && (!isWordPress || coupled.has('package.json'))) {
+    assertWithinRepoRoot(root, packageJsonFile);
     const rawPkg = readRawPackageJsonVersion(packageJsonFile);
     detected.packageJson = withRaw(
       { path: 'package.json', fullPath: packageJsonFile, current: readValidOrNull(rawPkg) },
       rawPkg
     );
+  } else if (isWordPress && coupled.has('package.json')) {
+    detected.packageJson = withRaw(
+      {
+        path: 'package.json',
+        fullPath: packageJsonFile,
+        current: null,
+        problem: 'declared as coupled, but the file is missing',
+      },
+      null
+    );
   }
 
   // Check plugin file (for plugins)
   if (repoConfig.type === 'plugin' && repoConfig.mainFile) {
+    assertWithinRepoRoot(root, repoConfig.mainFile);
     const pluginName = path.basename(repoConfig.mainFile);
     const problem = diagnoseHeaderVersion(repoConfig.mainFile);
     const rawPlugin = problem ? null : readRawHeaderVersion(repoConfig.mainFile, HEADER_SCAN_BYTES);
@@ -197,6 +237,7 @@ function detectAllVersionFiles(repoConfig) {
 
   // Check theme style.css (for themes)
   if (repoConfig.type === 'theme' && repoConfig.mainFile) {
+    assertWithinRepoRoot(root, repoConfig.mainFile);
     const problem = diagnoseHeaderVersion(repoConfig.mainFile);
     const rawTheme = problem ? null : readRawHeaderVersion(repoConfig.mainFile, HEADER_SCAN_BYTES);
     detected.theme = withRaw(
@@ -213,6 +254,7 @@ function detectAllVersionFiles(repoConfig) {
   // readme.txt is a declared field when it exists: its Stable tag must be a version.
   // A readme without one, or with a non-version tag such as "trunk", is a blocker.
   if (repoConfig.readmeFile && fs.existsSync(repoConfig.readmeFile)) {
+    assertWithinRepoRoot(root, repoConfig.readmeFile);
     const rawReadme = readRawReadmeStableTag(repoConfig.readmeFile);
     detected.readme = withRaw(
       { path: 'readme.txt', fullPath: repoConfig.readmeFile, current: readValidOrNull(rawReadme) },
@@ -407,16 +449,17 @@ function applyVersionBump(versionMap, newVersion) {
     if (!versionMap.plugin || versionMap.plugin.current === null) return true;
     let target;
     try {
-      target = findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current);
+      target = findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current, {
+        includeStaleOwned: true,
+      });
     } catch {
       // The preflight below reports an unusable constant.
       return false;
     }
     if (!target) return true;
     const content = fs.readFileSync(versionMap.plugin.fullPath, 'utf8');
-    return versionConstantMatches(content).some(
-      (m) => m.identity === target && m.value === newVersion
-    );
+    const matches = versionConstantMatches(content).filter((m) => m.identity === target);
+    return matches.length > 0 && matches.every((m) => m.value === newVersion);
   };
 
   // Repeating the same request changes nothing.
@@ -450,7 +493,9 @@ function applyVersionBump(versionMap, newVersion) {
   // so a refusal never leaves a half-bumped working tree.
   if (versionMap.plugin) {
     try {
-      findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current);
+      findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current, {
+        includeStaleOwned: true,
+      });
     } catch (error) {
       return { updated: [], failed: [error.message], success: false };
     }
@@ -462,10 +507,12 @@ function applyVersionBump(versionMap, newVersion) {
       // Compose every edit this file will receive, so the header check sees the final bytes.
       let content = fs.readFileSync(info.fullPath, 'utf8');
       if (key === 'plugin') {
-        const target = findPluginVersionConstant(info.fullPath, info.current);
+        const target = findPluginVersionConstant(info.fullPath, info.current, {
+          includeStaleOwned: true,
+        });
         if (target) {
           const matches = versionConstantMatches(content)
-            .filter((m) => m.identity === target && m.value === info.current)
+            .filter((m) => m.identity === target)
             .sort((a, b) => b.start - a.start);
           for (const m of matches) {
             content = `${content.slice(0, m.start)}${newVersion}${content.slice(m.end)}`;
@@ -929,8 +976,9 @@ function versionConstantMatches(content) {
  * @returns {string|null} Constant name, or null when the plugin declares none
  * @throws {Error} If the owner cannot be determined
  */
-function findPluginVersionConstant(filePath, previousVersion) {
+function findPluginVersionConstant(filePath, previousVersion, options = {}) {
   if (!previousVersion) return null;
+  const { includeStaleOwned = false } = options;
   const content = fs.readFileSync(filePath, 'utf8');
   const slugParts = path
     .basename(filePath, '.php')
@@ -970,6 +1018,20 @@ function findPluginVersionConstant(filePath, previousVersion) {
     );
   }
 
+  // Stale detection: resolve the plugin's own constant by name, before looking at its value,
+  // so a constant left behind at an older version is repaired instead of treated as absent.
+  if (includeStaleOwned) {
+    const ownedByName = [...new Set(all.filter((m) => isOwnedName(m.name)).map((m) => m.identity))];
+    if (ownedByName.length === 1) return ownedByName[0];
+    if (ownedByName.length > 1) {
+      const expected = `${slugParts.join('_')}_VERSION`;
+      throw new Error(
+        `${path.basename(filePath)}: cannot tell which of ${ownedByName.join(', ')} is the plugin version ` +
+          `(it should be named after the plugin file, e.g. ${expected}). Rename the others and re-run`
+      );
+    }
+  }
+
   const candidates = [
     ...new Set(
       all
@@ -1007,12 +1069,12 @@ function findPluginVersionConstant(filePath, previousVersion) {
  * @returns {number} Number of constants updated (0 or 1)
  */
 function writeVersionConstantsInFile(filePath, version, previousVersion) {
-  const target = findPluginVersionConstant(filePath, previousVersion);
+  const target = findPluginVersionConstant(filePath, previousVersion, { includeStaleOwned: true });
   if (!target) return 0;
   const content = fs.readFileSync(filePath, 'utf8');
   // Replace from the end so earlier offsets stay valid.
   const matches = versionConstantMatches(content)
-    .filter((m) => m.identity === target && m.value === previousVersion)
+    .filter((m) => m.identity === target)
     .sort((a, b) => b.start - a.start);
   let updated = content;
   for (const m of matches) {

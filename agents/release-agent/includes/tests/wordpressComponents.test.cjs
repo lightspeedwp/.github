@@ -132,6 +132,36 @@ describe('wordpressComponents', () => {
       );
     });
 
+    it('refuses an explicit component file that is a symlink outside the repository root', () => {
+      const dir = fixture('wp-plugin-no-version');
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-components-outside-'));
+      dirs.push(outside);
+      fs.writeFileSync(
+        path.join(outside, 'outside.php'),
+        '<?php\n/**\n * Plugin Name: Outside\n * Version: 1.0.0\n */\n'
+      );
+      fs.symlinkSync(path.join(outside, 'outside.php'), path.join(dir, 'linked.php'));
+
+      assert.throws(
+        () => components.detectComponent(dir, { componentPath: 'linked.php' }),
+        /resolves outside the repository root/
+      );
+    });
+
+    it('refuses a readme that is a symlink outside the repository root', () => {
+      const dir = fixture('wp-plugin-no-version');
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-components-outside-'));
+      dirs.push(outside);
+      fs.writeFileSync(path.join(outside, 'readme.txt'), 'Stable tag: 1.0.0\n');
+      fs.rmSync(path.join(dir, 'readme.txt'));
+      fs.symlinkSync(path.join(outside, 'readme.txt'), path.join(dir, 'readme.txt'));
+
+      assert.throws(
+        () => components.detectComponent(dir, { componentPath: 'my-plugin.php' }),
+        /resolves outside the repository root/
+      );
+    });
+
     it('stops on an unreadable header file', { skip: process.getuid?.() === 0 }, () => {
       const dir = fixture('wp-plugin-no-version');
       const file = path.join(dir, 'my-plugin.php');
