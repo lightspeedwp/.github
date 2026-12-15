@@ -216,3 +216,37 @@ describe("release workflow JS scripts", () => {
     ).toThrow(); // Expected to fail in test environment without CHANGELOG
   });
 });
+
+describe("release gates wrapper", () => {
+  const wrapper = path.join(repoRoot, "scripts/workflows/release/run-release-with-gates.cjs");
+
+  test("resolves the gates module from the wrapper's own directory", () => {
+    const source = fs.readFileSync(wrapper, "utf8");
+    const specifier = source.match(/require\(["']([^"']*release-gates[^"']*)["']\)/);
+    expect(specifier).not.toBeNull();
+    expect(fs.existsSync(path.resolve(path.dirname(wrapper), specifier[1]))).toBe(true);
+  });
+
+  test("fails closed without calling Phase 4 when the gates module cannot load", () => {
+    // A copy outside the repo cannot resolve the relative gates path: the
+    // wrapper must stop, not fall through to an ungated release.
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gates-wrapper-"));
+    const copy = path.join(tempDir, "run-release-with-gates.cjs");
+    fs.copyFileSync(wrapper, copy);
+    let error;
+    try {
+      execFileSync(process.execPath, [copy], {
+        encoding: "utf8",
+        env: { ...process.env, INPUT_DRY_RUN: "true" },
+      });
+    } catch (thrown) {
+      error = thrown;
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+    expect(error).toBeDefined();
+    expect(error.status).toBe(1);
+    expect(String(error.stderr)).toMatch(/ReleaseGates module could not be loaded/);
+    expect(String(error.stdout)).not.toMatch(/Calling Phase 4/);
+  });
+});
