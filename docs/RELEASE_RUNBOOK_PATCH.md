@@ -71,7 +71,7 @@ Navigate to GitHub Actions and trigger the release workflow:
 5. Set **Dry Run** to `true` (preview mode)
 6. Click **Run workflow**
 
-**URL shortcut:** `https://github.com/lightspeedwp/.github/actions/workflows/release.yml`
+**Command:** `node scripts/agents/release.agent.js --scope=patch --dry-run`
 
 ### Step 2: Review Dry-Run Report
 

@@ -15,6 +15,11 @@ tags:
 
 # Release Agent
 
+> **Library and compatibility export.** The documented command is
+> `node scripts/agents/release.agent.js --scope=<patch|minor|major> [--dry-run]`.
+> This module is kept for `releaseWorkflow()` and `releasePhase2()` and is
+> deprecated for CLI use.
+
 Portable, production-grade agent for managing releases across multiple repository types (control plane, WordPress plugins, WordPress themes).
 
 ## Overview

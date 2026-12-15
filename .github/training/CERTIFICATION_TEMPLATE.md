@@ -101,11 +101,11 @@ All practice releases must be completed successfully on test repository.
 - [ ] Used test repository: `https://github.com/lightspeedwp/test-releases.git`
 - [ ] Completed pre-release checklist
 - [ ] Executed dry-run successfully
-  - Dry-run command: `gh workflow run release.yml -f scope=patch -f dry_run=true`
+  - Dry-run command: `node scripts/agents/release.agent.js --scope=patch --dry-run`
   - All gates ✅ PASSED
   - Agentic score ≥ 0.80: YES / NO
 - [ ] Executed live release successfully
-  - Live command: `gh workflow run release.yml -f scope=patch -f dry_run=false`
+  - Live command: `node scripts/agents/release.agent.js --scope=patch`
   - Workflow completed without errors: YES / NO
   - GitHub Release published: YES / NO
 - [ ] Verified release completion

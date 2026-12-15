@@ -230,19 +230,16 @@ cat VERSION  # Should show current version (e.g., 1.0.0)
 # 4. Verify no uncommitted changes
 git status  # Should show "working tree clean"
 
-# 5. Trigger dry-run via GitHub Actions
-gh workflow run release.yml \
-  -f scope=patch \
-  -f dry_run=true
+# 5. Run a dry-run
+node scripts/agents/release.agent.js --scope=patch --dry-run
 ```
 
-**Wait for Dry-Run (1–2 minutes)**
+**Read the Dry-Run Output**
 
-1. Go to Actions tab: `https://github.com/lightspeedwp/.github/actions/workflows/release.yml`
-2. Click the running workflow
-3. Expand logs and look for:
+1. The dry-run prints every version file with its old and new value.
+2. Look for:
    - ✅ All gates showing pass (or ⏳ for auto-approve)
-   - ✅ Agentic score ≥ 0.80
+   - ℹ️ Agentic score reported (information only, never a gate)
    - ✅ "Approval Required: NO (auto-approved)"
 
 **Review Dry-Run Report**
@@ -270,13 +267,10 @@ Approval Required: NO
 **Live Execution (If Dry-Run Passed)**
 
 ```bash
-# 1. Trigger live release
-gh workflow run release.yml \
-  -f scope=patch \
-  -f dry_run=false
+# 1. Run the live release
+node scripts/agents/release.agent.js --scope=patch
 
-# 2. Monitor workflow
-# Go to Actions tab and watch progress (5–10 minutes)
+# 2. Watch the command output (5–10 minutes)
 
 # 3. Verify GitHub Release was published
 gh release view v1.0.1  # Should show published release
@@ -400,12 +394,10 @@ grep -A 15 "## \[Unreleased\]" CHANGELOG.md
 **Dry-Run**
 
 ```bash
-# 1. Trigger dry-run (same as patch)
-gh workflow run release.yml \
-  -f scope=minor \
-  -f dry_run=true
+# 1. Run the dry-run (same as patch)
+node scripts/agents/release.agent.js --scope=minor --dry-run
 
-# 2. Wait for dry-run to complete (1–2 minutes)
+# 2. Wait for the dry-run to complete (1–2 minutes)
 
 # 3. Review output - look for:
 #    - ✅ All gates passing
@@ -564,10 +556,8 @@ cat VERSION  # Current: 1.x.x, Next: 2.0.0
 **Dry-Run**
 
 ```bash
-# 1. Trigger dry-run
-gh workflow run release.yml \
-  -f scope=major \
-  -f dry_run=true
+# 1. Run the dry-run
+node scripts/agents/release.agent.js --scope=major --dry-run
 
 # 2. Review output - look for:
 #    - ✅ All gates passing
@@ -848,14 +838,8 @@ gh api /orgs/lightspeedwp/teams/maintainers/members/$(git config user.name)
 # Verify develop is ready
 git checkout develop && git pull origin develop && git status
 
-# View available workflows
-gh workflow list --repo lightspeedwp/.github | grep release
-
-# Trigger dry-run (patch example)
-gh workflow run release.yml -f scope=patch -f dry_run=true
-
-# Check workflow status
-gh run list --workflow release.yml --limit 5
+# Run a dry-run (patch example)
+node scripts/agents/release.agent.js --scope=patch --dry-run
 
 # View latest release
 gh release view --repo lightspeedwp/.github
@@ -876,11 +860,8 @@ gh release --help
 **Level 2: Review Workflow Logs**
 
 ```bash
-# Get latest release run
-gh run list --workflow release.yml --limit 1
-
-# View full logs
-gh run view <run-id> --log
+# Read the latest audit log
+ls "${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent"
 # Look for error messages or failed gates
 ```
 

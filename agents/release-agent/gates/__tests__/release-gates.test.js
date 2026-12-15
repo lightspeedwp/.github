@@ -419,6 +419,62 @@ describe('GATE 7: Approval Enforcement', () => {
 });
 
 // ============================================================================
+// Audit Logs
+// ============================================================================
+
+describe('Audit logs', () => {
+  let logDir;
+  let savedStateHome;
+  let savedLogDir;
+
+  beforeEach(() => {
+    setupTestRepo();
+    logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-log-'));
+    savedStateHome = process.env.XDG_STATE_HOME;
+    savedLogDir = process.env.RELEASE_AGENT_LOG_DIR;
+  });
+
+  afterEach(() => {
+    process.chdir(ORIGINAL_CWD);
+    if (savedStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = savedStateHome;
+    if (savedLogDir === undefined) delete process.env.RELEASE_AGENT_LOG_DIR;
+    else process.env.RELEASE_AGENT_LOG_DIR = savedLogDir;
+    fs.rmSync(logDir, { recursive: true, force: true });
+  });
+
+  test('Should write outside the repository by default', () => {
+    process.env.XDG_STATE_HOME = logDir;
+    const gates = new ReleaseGates();
+    expect(gates.config.logDir).toBe(path.join(logDir, 'lightspeedwp', 'release-agent'));
+  });
+
+  test('Should honour RELEASE_AGENT_LOG_DIR', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    expect(gates.config.logDir).toBe(logDir);
+  });
+
+  test('Should write the audit log outside the repository', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    gates.gate1Preflight();
+    const logPath = gates.saveAuditLog();
+    expect(path.dirname(logPath)).toBe(logDir);
+    expect(logPath.startsWith(process.cwd())).toBe(false);
+  });
+
+  test('Should redact secrets in the audit log', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    gates.results.gate1_preflight.details = ['token=abc123secret'];
+    const log = JSON.parse(fs.readFileSync(gates.saveAuditLog(), 'utf8'));
+    expect(JSON.stringify(log)).not.toMatch(/abc123secret/);
+    expect(JSON.stringify(log)).toMatch(/\[REDACTED\]/);
+  });
+});
+
+// ============================================================================
 // All Gates Integration Tests
 // ============================================================================
 

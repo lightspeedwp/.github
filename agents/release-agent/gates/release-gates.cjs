@@ -16,15 +16,27 @@
  */
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const { validateBranchName } = require("../../../scripts/validation/validate-branch-name.cjs");
+
+/**
+ * Directory audit logs are written to, outside the target repository.
+ * RELEASE_AGENT_LOG_DIR overrides ${XDG_STATE_HOME:-~/.local/state}/lightspeedwp/release-agent.
+ * @returns {string}
+ */
+function defaultLogDir() {
+  if (process.env.RELEASE_AGENT_LOG_DIR) return process.env.RELEASE_AGENT_LOG_DIR;
+  const stateHome = process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state");
+  return path.join(stateHome, "lightspeedwp", "release-agent");
+}
 
 class ReleaseGates {
   constructor(options = {}) {
     this.config = {
       agenticScoreThreshold: options.agenticScoreThreshold || 0.8,
-      logDir: options.logDir || "./.agentic-logs",
+      logDir: options.logDir || defaultLogDir(),
       verbose: options.verbose || process.env.VERBOSE === "true",
       maintainers: options.maintainers || ["ash", "lightspeed-bot"],
       ...options,
@@ -98,7 +110,16 @@ class ReleaseGates {
 
   saveAuditLog() {
     this.ensureLogDir();
-    const log = {
+    // Redact secrets in every string before anything is written.
+    const redact = (value) => {
+      if (typeof value === "string") return this.redactSecrets(value);
+      if (Array.isArray(value)) return value.map(redact);
+      if (value && typeof value === "object") {
+        return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, redact(entry)]));
+      }
+      return value;
+    };
+    const log = redact({
       timestamp: new Date().toISOString(),
       actor: process.env.GITHUB_ACTOR || "unknown",
       scope: process.env.INPUT_SCOPE || "patch",
@@ -108,7 +129,7 @@ class ReleaseGates {
       outcome: Object.values(this.results).every((g) => g.passed)
         ? "SUCCESS"
         : "FAILED",
-    };
+    });
 
     const logPath = path.join(this.config.logDir, `release-${Date.now()}.json`);
     fs.writeFileSync(logPath, JSON.stringify(log, null, 2));

@@ -90,7 +90,6 @@ accDescr: Shows how GitHub events trigger workflows, which invoke agents and pro
     subgraph "Workflows"
         D[labeling.yml]
         E[reviewer.yml]
-        F[release.yml]
         G[metrics.yml]
     end
 
@@ -110,7 +109,7 @@ accDescr: Shows how GitHub events trigger workflows, which invoke agents and pro
 
     A --> D --> H --> L
     B --> E --> I --> M
-    C --> F --> J --> N
+    C --> J --> N
     D --> G --> K --> O
 ```
 

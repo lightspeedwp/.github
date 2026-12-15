@@ -362,7 +362,7 @@ The workflow generates **comprehensive audit logs** in JSON format. All logs are
 
 Logs are stored in:
 
-- **GitHub Actions workflow logs** (`.github/workflows/release.yml`)
+- **Release audit logs** (`${XDG_STATE_HOME:-~/.local/state}/lightspeedwp/release-agent/`)
 - **GitHub Release notes** (structured in release body)
 - **Audit trail file** (`.github/reports/releases/`)
 
@@ -370,14 +370,14 @@ Logs are stored in:
 
 ```bash
 # View logs from CLI
-gh workflow view release.yml
+ls "${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent"
 
 # View release notes
 gh release list --limit 10
 
-# Search logs
-gh api repos/{owner}/{repo}/actions/workflows/release.yml/runs \
-  --jq '.workflow_runs[] | select(.conclusion=="success")'
+# Search successful runs
+jq -s '[.[] | select(.outcome=="SUCCESS")]' \
+  "${XDG_STATE_HOME:-$HOME/.local/state}"/lightspeedwp/release-agent/release-*.json
 ```
 
 ### Log Retention
@@ -538,12 +538,12 @@ Track these metrics to monitor agentic release health:
 
 ```bash
 # Generate metrics report
-gh api repos/{owner}/{repo}/actions/workflows/release.yml/runs \
-  --jq '.workflow_runs[] | {name, conclusion, created_at, updated_at}' \
+jq -s '.' \
+  "${XDG_STATE_HOME:-$HOME/.local/state}"/lightspeedwp/release-agent/release-*.json \
   > /tmp/releases.json
 
 # Analysis
-jq '[.[] | select(.conclusion=="success")] | length' /tmp/releases.json
+jq '[.[] | select(.outcome=="SUCCESS")] | length' /tmp/releases.json
 # Output: Number of successful releases
 ```
 

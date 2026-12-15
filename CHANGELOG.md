@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Release Agent Logs and Entry Point** - Audit logs are written outside the repository and untracked, the documented command is the scripts entry point, the older entry point stays a library, and the release docs state one version source. (#4444)
 - **Release Agent Command and Commit Safety** - Stopped a misspelled scope from shipping a smaller version, committed only the version and changelog files, and stopped the release when the gates file was missing instead of skipping the gates. (#3882)
 - **Release Agent Check Snapshot and Link Edges** — Check suites are read on both sides of the run list, so a rerequested suite cannot read as a stale success, and three link-scanner edge cases are handled in release-note link handling. (#4430)
 - **Docs Automation** — the Auto-regenerate Documentation job now skips local git hooks for its bot commit, so a runner without semgrep no longer fails after regenerating files. (#4431)
