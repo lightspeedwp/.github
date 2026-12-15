@@ -1256,6 +1256,14 @@ function withoutCodeSpans(line) {
 }
 
 /**
+ * Grammar of one inline Markdown link, `[label](destination "title")`.
+ * The rewriting pass (global) and the line scanner (sticky) must agree on what
+ * a link is, so both are built from this one pattern instead of two copies.
+ */
+const INLINE_LINK =
+  /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/;
+
+/**
  * Rewrite relative file links and images in Markdown to absolute URLs at a ref.
  * Anchors (`#x`), existing absolute URLs and other schemes are left unchanged.
  * Paths resolve from the repository root (the changelog's directory), not from
@@ -1357,7 +1365,7 @@ function absolutiseLinks(markdown, options = {}) {
     const rewritten = text.replace(
       // A label may nest one bracket pair (a linked image); an
       // angle-delimited destination may contain spaces, so it is tried first.
-      /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/g,
+      new RegExp(INLINE_LINK.source, 'g'),
       (whole, bang, label, dest, title, offset) => {
         // An opener escaped by an odd backslash run is literal text: the parity
         // makes `\\[` a backslash and a live link, `\[` a literal bracket. The
@@ -1387,11 +1395,43 @@ function absolutiseLinks(markdown, options = {}) {
   // Inline code spans are literal: their link-shaped text is not a link, but a
   // link label may contain one. A complete link is therefore rewritten whole
   // before the scan splits at its code span.
-  const linkPattern =
-    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^>]*>|(?:[^()\s\\]|\([^()]*\)|\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])+?)((?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*)\)/y;
-  const rewriteLine = (line) => {
+  const linkPattern = new RegExp(INLINE_LINK.source, 'y');
+  // A code span can cross a line break inside a paragraph (CommonMark): find
+  // its closing run on a later line before treating an unmatched run as an
+  // opener. The paragraph ends at a blank line or a new block - heading, list
+  // item, quote, thematic break, comment block or literal block - so the
+  // search stops there. The opener's own line was already searched.
+  const startsBlock = (line, item) =>
+    !line.trim() ||
+    Boolean(item) ||
+    /^ {0,3}(?:#{1,6}(?:\s|$)|>|<!--)/.test(line) ||
+    /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line);
+  const findSpanClose = (fromIndex, length) => {
+    // A heading's inline content ends with its line: an opener inside one
+    // (ATX, or the text above a Setext underline) never pairs with a later
+    // paragraph's backtick.
+    if (/^ {0,3}#{1,6}(?:\s|$)/.test(scanned[fromIndex].line)) return false;
+    for (let index = fromIndex + 1; index < scanned.length; index++) {
+      const { line, fenced, code, html, item } = scanned[index];
+      // A Setext underline turns the paragraph above it into a heading, so the
+      // span ends there too.
+      if (/^ {0,3}(?:=+|-+)[ \t]*$/.test(line)) return false;
+      if (fenced || code || html || startsBlock(line, item)) return false;
+      if (findClosingRun(line, 0, length) !== -1) return true;
+    }
+    return false;
+  };
+  // openSpan carries a backtick run opened on an earlier line of the paragraph.
+  const rewriteLine = (line, index, openSpan = 0) => {
     let out = '';
     let cursor = 0;
+    if (openSpan) {
+      const close = findClosingRun(line, 0, openSpan);
+      if (close === -1) return { text: line, openSpan };
+      // Everything through the closer is literal code.
+      out += line.slice(0, close + openSpan);
+      cursor = close + openSpan;
+    }
     while (cursor < line.length) {
       const tick = nextSpanOpener(line, cursor);
       const open = line.indexOf('[', cursor);
@@ -1438,6 +1478,14 @@ function absolutiseLinks(markdown, options = {}) {
       while (line[tick + run] === '`') run++;
       const closing = findClosingRun(line, tick + run, run);
       if (closing === -1) {
+        if (findSpanClose(index, run)) {
+          // The span closes on a later line of the paragraph: the rest of this
+          // line is literal code, and so is everything up to the closer.
+          return {
+            text: out + rewriteText(line.slice(cursor, tick)) + line.slice(tick),
+            openSpan: run,
+          };
+        }
         // The run is literal text; a later run may still open a real span.
         out += rewriteText(line.slice(cursor, tick + run));
         cursor = tick + run;
@@ -1446,7 +1494,7 @@ function absolutiseLinks(markdown, options = {}) {
       out += rewriteText(line.slice(cursor, tick)) + line.slice(tick, closing + run);
       cursor = closing + run;
     }
-    return out;
+    return { text: out, openSpan: 0 };
   };
 
   // Fenced examples and indented code are literal: their links are not
@@ -1459,9 +1507,21 @@ function absolutiseLinks(markdown, options = {}) {
   const definitionStarts = new Set(referenceDefinitionSpans(markdown).map((span) => span.index));
   const out = [];
   let pending = -1; // index of a definition line with no destination
+  // A backtick run opened on an earlier line of the paragraph, if any.
+  let openSpan = 0;
   for (let index = 0; index < scanned.length; index++) {
     const { line, fenced, code, comment, html } = scanned[index];
-    if (fenced || code || comment || html) {
+    if (fenced || code || html || !line.trim()) {
+      openSpan = 0;
+      pending = -1;
+      out.push(line);
+      continue;
+    }
+    if (comment) {
+      // A comment line stays literal. Inside a carried code span the `<!--` is
+      // literal too, so the span survives until its closer.
+      const close = openSpan ? findClosingRun(line, 0, openSpan) : -1;
+      if (openSpan && close !== -1) openSpan = 0;
       pending = -1;
       out.push(line);
       continue;
@@ -1491,7 +1551,9 @@ function absolutiseLinks(markdown, options = {}) {
       continue;
     }
     definitionLine = definitionStarts.has(index);
-    out.push(rewriteLine(line));
+    const written = rewriteLine(line, index, openSpan);
+    openSpan = written.openSpan;
+    out.push(written.text);
   }
   return out.join('\n');
 }
@@ -1549,15 +1611,23 @@ function cutMarkdown(text, max, hardMax = max, shortcutLabels = null) {
   if (value.length <= max) return value;
   const cut = safeCut(value, max);
   const links = [];
-  // Inline [label](destination) and reference [label][ref] links. A label may
-  // nest one bracket pair, so a linked image is one unit.
+  // Inline [label](destination "title") and reference [label][ref] links. A
+  // label may nest one bracket pair, so a linked image is one unit. The image
+  // marker is part of the match: a fallback to alt text must drop it too.
+  // An angle-delimited destination can contain an unbalanced parenthesis and
+  // can be followed by a title, so it is matched as a whole before the
+  // balanced-parenthesis form.
   const pattern =
-    /\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:<[^>\n]*>|(?:[^()]|\([^()]*\))*)\)|\[((?:[^[\]]|\[[^\]]*\])*)\]\[[^\]]*\]/g;
+    /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:<[^>\n]*>|(?:[^()]|\([^()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)|(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\[[^\]]*\]/g;
   for (const match of value.matchAll(pattern)) {
+    // An escaped marker (`\![Alt](url)`) is literal text before an ordinary
+    // link: keep it in the prefix so the alt-text fallback does not drop it.
+    const image = match[1] === '!' || match[3] === '!';
+    const escaped = image && isEscaped(value, match.index);
     links.push({
-      start: match.index,
+      start: match.index + (escaped ? 1 : 0),
       end: match.index + match[0].length,
-      label: match[1] !== undefined ? match[1] : match[2],
+      label: match[2] !== undefined ? match[2] : match[4],
     });
   }
   if (shortcutLabels && shortcutLabels.size) {
