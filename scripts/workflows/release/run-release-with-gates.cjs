@@ -17,11 +17,12 @@ const { execSync } = require('child_process');
 
 let ReleaseGates;
 try {
-  ReleaseGates = require('../../../gates/release-gates.js');
+  ReleaseGates = require('../../../agents/release-agent/gates/release-gates.cjs');
 } catch (err) {
-  console.warn('⚠️  ReleaseGates module not found, using fallback');
-  callPhase4();
-  process.exit(0);
+  // Never fall through to Phase 4 without the gates: a missing module is a
+  // configuration error, so the release stops instead of running unprotected.
+  console.error(`❌ ReleaseGates module could not be loaded: ${err.message}`);
+  process.exit(1);
 }
 
 function log(message, level = 'INFO') {
@@ -108,7 +109,7 @@ async function runWithGates() {
   try {
     callPhase4();
     process.exit(0);
-  } catch (err) {
+  } catch {
     process.exit(1);
   }
 }
