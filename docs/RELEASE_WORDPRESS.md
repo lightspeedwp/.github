@@ -286,8 +286,8 @@ gh pr merge <pr-number> --squash
 
 # Phase 2 automatic (gates + approvals)
 
-# Review & merge PR #2
-gh pr merge <new-pr-number> --squash
+# Review & merge PR #2 with a merge commit (never squash the promotion)
+gh pr merge <new-pr-number> --merge
 
 # Merge post-sync PR
 gh pr merge <sync-pr-number> --merge
@@ -730,10 +730,10 @@ Then create a new release with patch bump when ready.
 
 ```bash
 # Preview release without making changes
-node scripts/agents/release.agent.js --scope=minor -f dry_run=true
+node scripts/agents/release.agent.js --scope=minor --dry-run
 
-# Check workflow output for what would happen
-# Then run with dry_run=false when confident
+# Check the printed plan for what would happen
+# Then run without --dry-run when confident
 ```
 
 ### Q: What SemVer rules apply?

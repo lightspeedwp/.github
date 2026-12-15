@@ -98,19 +98,19 @@ Dry-run expectation:
 - If release execution fails after partial mutation, run:
 
 ```bash
-node .github/scripts/workflows/release/rollback.cjs --version=X.Y.Z
+node scripts/workflows/release/rollback.cjs --version=X.Y.Z
 ```
 
 - For best-effort cleanup when one step fails:
 
 ```bash
-node .github/scripts/workflows/release/rollback.cjs --version=X.Y.Z --force
+node scripts/workflows/release/rollback.cjs --version=X.Y.Z --force
 ```
 
 - Optional preview mode:
 
 ```bash
-node .github/scripts/workflows/release/rollback.cjs --version=X.Y.Z --dry-run
+node scripts/workflows/release/rollback.cjs --version=X.Y.Z --dry-run
 ```
 
 ## Validation Checklist

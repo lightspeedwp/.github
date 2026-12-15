@@ -84,7 +84,7 @@ accDescr: Shows how GitHub events trigger workflows, which invoke agents and pro
     subgraph "GitHub Events"
         A[Issue Created]
         B[PR Opened]
-        C[Push to Main]
+        C[Manual release]
     end
 
     subgraph "Workflows"

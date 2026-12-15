@@ -60,18 +60,16 @@ grep -A 10 "## \[Unreleased\]" CHANGELOG.md
 
 ## Phase 1: Version Bump & Changelog (Agent-Automated)
 
-### Step 1: Trigger Release Workflow
+### Step 1: Run the Dry Run
 
-Navigate to GitHub Actions and trigger the release workflow:
+From the repository root on a checked-out release branch:
 
-1. Go to **Actions** tab in the repository
-2. Select **Release Automation** workflow
-3. Click **Run workflow**
-4. Set **Release Scope** to `patch`
-5. Set **Dry Run** to `true` (preview mode)
-6. Click **Run workflow**
+```bash
+INPUT_SCOPE=patch INPUT_DRY_RUN=true node scripts/workflows/release/run-release-with-gates.cjs
+```
 
-**Command:** `node scripts/agents/release.agent.js --scope=patch --dry-run`
+The safety gates run first. The direct agent command, without the gates, is
+`node scripts/agents/release.agent.js --scope=patch --dry-run`.
 
 ### Step 2: Review Dry-Run Report
 
@@ -126,13 +124,11 @@ If all gates show ✅:
 
 ### Step 4: Execute Live Release
 
-Re-run the workflow with **Dry Run: false**:
+Re-run the gated command with the dry run off:
 
-1. Go to **Release Automation** workflow again
-2. Click **Run workflow**
-3. Set **Release Scope** to `patch`
-4. Set **Dry Run** to `false`
-5. Click **Run workflow**
+```bash
+INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/workflows/release/run-release-with-gates.cjs
+```
 
 ---
 

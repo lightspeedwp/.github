@@ -74,7 +74,7 @@ graph TB
     subgraph "GitHub Events"
         A[Issue Created]
         B[PR Opened]
-        C[Push to Main]
+        C[Manual release]
     end
 
     subgraph "Workflows"

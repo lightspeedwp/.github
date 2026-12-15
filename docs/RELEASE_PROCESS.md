@@ -108,7 +108,7 @@ Plain-text alternative: on production drift it stops, unless the production merg
 
 - `VERSION` is the authoritative version for this repository.
 - `package.json` `version` is an independent npm package stream and is not kept in step with `VERSION`.
-- The tag history holds releases from other agents: Phase 2 compares only the tag for the version being released.
+- The tag history holds releases from other agents: Phase 2 checks readiness only against the tag for the version being released, and the release notes use the next lower tag as their comparison base.
 - Scope values: `patch` (default), `minor`, `major`.
 - Agent invocation examples:
 

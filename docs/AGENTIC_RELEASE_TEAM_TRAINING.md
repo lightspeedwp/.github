@@ -81,9 +81,9 @@ node scripts/agents/release.agent.js --scope=patch --dry-run
 
 1. Read the command output in your terminal
 2. **Gate 1: Changelog validation** — Checks CHANGELOG.md has entries for the new version
-3. **Gate 2: Version match** — Confirms package.json matches the next SemVer bump
-4. **Gate 3: Authorization** — Validates user is in `maintainers` team
-5. **Gate 4: Approval rules** — Determines auto-approve (patch ≥0.8 score) vs. manual review
+3. **Gate 2: Version match** — Confirms the version fields agree with the next SemVer bump
+4. **Gate 3: Authorization** — Validates the user is listed in `CODEOWNERS`
+5. **Gate 4: Approval rules** — Determines auto-approve (patch) vs. manual review
 6. **Gates 5–7:** Agentic scoring, telemetry, dry-run exit (no mutations)
 
 ### Expected Output
@@ -357,7 +357,7 @@ Please rate your confidence (1–5) on each topic:
 
 ## Resources & References
 
-- **Release Command:** [scripts/agents/release.agent.js](./scripts/agents/release.agent.js)
+- **Release Command:** [scripts/agents/release.agent.js](../scripts/agents/release.agent.js)
 - **Safety Gates Documentation:** [docs/AGENTIC_RELEASE_USER_GUIDE.md](./AGENTIC_RELEASE_USER_GUIDE.md)
 - **Admin Guide:** [docs/AGENTIC_RELEASE_ADMIN_GUIDE.md](./AGENTIC_RELEASE_ADMIN_GUIDE.md)
 - **Release Process:** [docs/RELEASE_PROCESS.md](./RELEASE_PROCESS.md)

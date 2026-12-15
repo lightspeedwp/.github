@@ -444,6 +444,8 @@ describe('Audit logs', () => {
   });
 
   test('Should write outside the repository by default', () => {
+    // The override wins over XDG_STATE_HOME, so clear an inherited one.
+    delete process.env.RELEASE_AGENT_LOG_DIR;
     process.env.XDG_STATE_HOME = logDir;
     const gates = new ReleaseGates();
     expect(gates.config.logDir).toBe(path.join(logDir, 'lightspeedwp', 'release-agent'));
@@ -453,6 +455,25 @@ describe('Audit logs', () => {
     process.env.RELEASE_AGENT_LOG_DIR = logDir;
     const gates = new ReleaseGates();
     expect(gates.config.logDir).toBe(logDir);
+  });
+
+  test('Should refuse a relative RELEASE_AGENT_LOG_DIR', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = 'logs';
+    expect(() => new ReleaseGates()).toThrow(/must be an absolute path/);
+  });
+
+  test('Should keep concurrent audit records', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    gates.saveAuditLog();
+    gates.saveAuditLog();
+    expect(fs.readdirSync(logDir).length).toBe(2);
+  });
+
+  test('Should redact a bare GitHub token', () => {
+    const gates = new ReleaseGates();
+    const token = `ghp_${'a'.repeat(36)}`;
+    expect(gates.redactSecrets(`value ${token}`)).not.toContain(token);
   });
 
   test('Should write the audit log outside the repository', () => {

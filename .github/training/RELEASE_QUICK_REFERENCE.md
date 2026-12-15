@@ -160,13 +160,12 @@ Verify:
 ## Monitoring Workflow
 
 ```bash
-# Get latest release workflow run
-ls "${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent" | tail -1
+# Get the latest release audit log
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
+ls "$LOG_DIR" | tail -1
 
-# View full logs in real-time
-gh run view <run-id> --log
-
-# Or go to GitHub UI
+# Read it
+jq . "$LOG_DIR/$(ls "$LOG_DIR" | tail -1)"
 ```
 
 **Look for these gates to pass:**
@@ -227,8 +226,8 @@ git push origin main
 # Release workflow
 node scripts/agents/release.agent.js --scope=patch --dry-run
 node scripts/agents/release.agent.js --scope=patch
-ls "${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent" | tail -5
-gh run view <run-id> --log
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
+ls "$LOG_DIR" | tail -5
 
 # Verify release
 gh release view v1.0.1

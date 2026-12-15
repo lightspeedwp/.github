@@ -23,12 +23,23 @@ const { validateBranchName } = require("../../../scripts/validation/validate-bra
 
 /**
  * Directory audit logs are written to, outside the target repository.
- * RELEASE_AGENT_LOG_DIR overrides ${XDG_STATE_HOME:-~/.local/state}/lightspeedwp/release-agent.
+ * RELEASE_AGENT_LOG_DIR overrides ${XDG_STATE_HOME:-~/.local/state}/lightspeedwp/release-agent
+ * and must be absolute, so a relative value cannot resolve inside the repository.
  * @returns {string}
+ * @throws {Error} When RELEASE_AGENT_LOG_DIR is relative
  */
 function defaultLogDir() {
-  if (process.env.RELEASE_AGENT_LOG_DIR) return process.env.RELEASE_AGENT_LOG_DIR;
   const stateHome = process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state");
+  const override = process.env.RELEASE_AGENT_LOG_DIR;
+  if (override) {
+    if (!path.isAbsolute(override)) {
+      throw new Error(
+        `RELEASE_AGENT_LOG_DIR must be an absolute path (got "${override}"); ` +
+          "a relative path would write inside the target repository"
+      );
+    }
+    return override;
+  }
   return path.join(stateHome, "lightspeedwp", "release-agent");
 }
 
@@ -73,6 +84,12 @@ class ReleaseGates {
       /password["\s:=]+[^\s"]+/gi,
       /key["\s:=]+[^\s"]+/gi,
       /api[_-]?key["\s:=]+[^\s"]+/gi,
+      // Bare credential shapes, with no key name in front.
+      /gh[pousr]_[A-Za-z0-9]{20,}/g,
+      /github_pat_[A-Za-z0-9_]{20,}/g,
+      /AKIA[0-9A-Z]{16}/g,
+      /bearer\s+[A-Za-z0-9._~+/=-]+/gi,
+      /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
     ];
     let result = text;
     patterns.forEach((pattern) => {
@@ -131,8 +148,11 @@ class ReleaseGates {
         : "FAILED",
     });
 
-    const logPath = path.join(this.config.logDir, `release-${Date.now()}.json`);
-    fs.writeFileSync(logPath, JSON.stringify(log, null, 2));
+    // Several repositories share one default directory: a run-unique name and
+    // exclusive creation keep concurrent audit records from replacing each other.
+    const unique = `${Date.now()}-${process.pid}-${require("crypto").randomBytes(4).toString("hex")}`;
+    const logPath = path.join(this.config.logDir, `release-${unique}.json`);
+    fs.writeFileSync(logPath, JSON.stringify(log, null, 2), { flag: "wx" });
     this.logDebug(`Audit log saved to ${logPath}`);
 
     return logPath;

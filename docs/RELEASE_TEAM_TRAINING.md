@@ -113,8 +113,8 @@ gh --version
 # Verify you're in maintainers team
 gh api /orgs/lightspeedwp/teams/maintainers/members/$(git config user.name)
 
-# List available workflows
-gh workflow list --repo lightspeedwp/.github | grep release
+# Check the release command is present
+ls scripts/agents/release.agent.js
 ```
 
 ---
@@ -230,38 +230,35 @@ cat VERSION  # Should show current version (e.g., 1.0.0)
 # 4. Verify no uncommitted changes
 git status  # Should show "working tree clean"
 
-# 5. Run a dry-run
-node scripts/agents/release.agent.js --scope=patch --dry-run
+# 5. Run a dry-run through the safety gates
+INPUT_SCOPE=patch INPUT_DRY_RUN=true node scripts/workflows/release/run-release-with-gates.cjs
 ```
 
 **Read the Dry-Run Output**
 
-1. The dry-run prints every version file with its old and new value.
+1. The safety gates run first and print each gate's result.
 2. Look for:
-   - ✅ All gates showing pass (or ⏳ for auto-approve)
-   - ℹ️ Agentic score reported (information only, never a gate)
-   - ✅ "Approval Required: NO (auto-approved)"
+   - Each gate's result (a pending gate means a human approval is needed)
+   - The reported agentic score (context only)
+   - "Dry-run mode: Exiting without calling Phase 4" when everything passed
 
 **Review Dry-Run Report**
 
 ```
 Expected output (example):
 ═════════════════════════════════
-Scope: patch
-Current Version: 1.0.0
-New Version: 1.0.1
-
-✅ Repository type detected: control-plane
-✅ GATE 1: Pre-flight Checks
-✅ GATE 2: Agentic Score (0.92/1.0)
-✅ GATE 3: Version Consistency
-✅ GATE 4: Tag Uniqueness
-✅ GATE 5: Authorization
-✅ GATE 6: Integrity Filter
-✅ GATE 7: Approval Enforcement (patch auto-approved)
-
-Estimated Timeline: ~5-10 minutes
-Approval Required: NO
+Starting Phase 5A Release Agent with Safety Gates
+   Scope: patch, Dry-run: true
+Running safety gates validation...
+✅ GATE 1 PASSED: Pre-flight checks
+✅ GATE 3 PASSED: Version consistency
+✅ GATE 4 PASSED: Tag uniqueness
+✅ GATE 5 PASSED: Authorization
+✅ GATE 6 PASSED: Integrity filter
+ℹ GATE 2: agentic score reported (context only)
+✅ GATE 7 PASSED: Auto-approved (patch)
+✅ All safety gates passed!
+ℹ️  Dry-run mode: Exiting without calling Phase 4
 ```
 
 **Live Execution (If Dry-Run Passed)**
@@ -861,8 +858,8 @@ gh release --help
 
 ```bash
 # Read the latest audit log
-ls "${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent"
-# Look for error messages or failed gates
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
+jq '{outcome, failedAt}' "$LOG_DIR/$(ls "$LOG_DIR" | tail -1)"
 ```
 
 **Level 3: Ask Team**
@@ -875,7 +872,7 @@ ls "${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent"
 
 - Create GitHub issue in `.github` repo
 - Tag `@lightspeedwp/maintainers`
-- Include: workflow run ID, error message, steps taken
+- Include: audit log file name, error message, steps taken
 - Reference this training guide section attempted
 
 ---
