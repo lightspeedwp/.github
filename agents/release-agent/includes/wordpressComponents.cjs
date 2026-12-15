@@ -126,8 +126,7 @@ function isThemeHeader(filePath) {
 function listRootComponents(repoRoot, boundaryRoot = repoRoot) {
   const plugins = [];
   const themes = [];
-  const readmeFile = readmeAt(repoRoot);
-  if (readmeFile) assertWithinRepoRoot(boundaryRoot, readmeFile);
+  const readmeFile = readmeAt(repoRoot, boundaryRoot);
 
   let entries;
   try {

@@ -398,6 +398,26 @@ describe('WordPress version fields', () => {
     assert.match(raw, /'MIN_PHP_VERSION', '1\.0\.0'/);
   });
 
+  it('accepts a coupling declaration symlink that stays inside the repository', () => {
+    const dir = fixture('wp-plugin-no-version');
+    const componentDir = path.join(dir, 'nested');
+    fs.mkdirSync(componentDir);
+    fs.copyFileSync(path.join(dir, 'my-plugin.php'), path.join(componentDir, 'my-plugin.php'));
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), 'Version files: VERSION\n');
+    fs.writeFileSync(path.join(componentDir, 'VERSION'), '1.0.0\n');
+    fs.symlinkSync(path.join('..', 'AGENTS.md'), path.join(componentDir, 'AGENTS.md'));
+
+    const map = versionManager.detectAllVersionFiles({
+      root: dir,
+      componentRoot: componentDir,
+      type: 'plugin',
+      mainFile: path.join(componentDir, 'my-plugin.php'),
+      readmeFile: null,
+    });
+
+    assert.equal(map.VERSION.current, '1.0.0');
+  });
+
   it('fails on a malformed coupling declaration', () => {
     const dir = fixture('wp-plugin-no-version');
     fs.writeFileSync(path.join(dir, '.release-agent.json'), '{not json');

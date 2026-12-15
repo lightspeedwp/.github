@@ -31,15 +31,16 @@ const COUPLED_DECLARATION_RE = /^[ \t>*#-]*Version files?[ \t]*:[ \t]*(.+)$/im;
  * Read the version files a target declares coupled to its WordPress version.
  * `.release-agent.json` (`versionFiles`) and a `Version files:` line in
  * AGENTS.md or CLAUDE.md are the instructions.
- * @param {string} repoRoot
+ * @param {string} repoRoot - Directory holding the declarations
+ * @param {string} [boundaryRoot] - Repository root every declaration must stay inside
  * @returns {Set<string>} Declared file names
  */
-function readCoupledVersionFiles(repoRoot) {
+function readCoupledVersionFiles(repoRoot, boundaryRoot = repoRoot) {
   const declared = new Set();
   const configFile = path.join(repoRoot, '.release-agent.json');
   if (fs.existsSync(configFile)) {
     // The declaration is read from the repository's own files, never through a symlink.
-    assertWithinRepoRoot(repoRoot, configFile);
+    assertWithinRepoRoot(boundaryRoot, configFile);
     let config;
     try {
       config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
@@ -51,7 +52,7 @@ function readCoupledVersionFiles(repoRoot) {
   for (const name of ['AGENTS.md', 'CLAUDE.md']) {
     const file = path.join(repoRoot, name);
     if (!fs.existsSync(file)) continue;
-    assertWithinRepoRoot(repoRoot, file);
+    assertWithinRepoRoot(boundaryRoot, file);
     const match = fs.readFileSync(file, 'utf8').match(COUPLED_DECLARATION_RE);
     if (!match) continue;
     for (const entry of match[1].split(/[,;]/)) {
@@ -158,7 +159,7 @@ function detectAllVersionFiles(repoConfig) {
   const withRaw = (entry, raw) => ({ ...entry, raw });
   const isWordPress = repoConfig.type === 'plugin' || repoConfig.type === 'theme';
   // VERSION and package.json take part only when the target declares them coupled.
-  const coupled = isWordPress ? readCoupledVersionFiles(versionRoot) : null;
+  const coupled = isWordPress ? readCoupledVersionFiles(versionRoot, root) : null;
 
   // Check VERSION file (control plane always; WordPress only when declared)
   const versionFile = path.join(versionRoot, 'VERSION');

@@ -188,6 +188,18 @@ describe('wordpressComponents', () => {
       assert.match(component.mainFile, /linked\.php$/);
     });
 
+    it('accepts a readme symlink that stays inside the repository when selecting a directory', () => {
+      const dir = fixture('wp-plugin-no-version');
+      const componentDir = path.join(dir, 'plugin-dir');
+      fs.mkdirSync(componentDir);
+      fs.copyFileSync(path.join(dir, 'my-plugin.php'), path.join(componentDir, 'my-plugin.php'));
+      fs.symlinkSync(path.join('..', 'readme.txt'), path.join(componentDir, 'readme.txt'));
+
+      const component = components.detectComponent(dir, { componentPath: 'plugin-dir' });
+
+      assert.match(component.readmeFile, /readme\.txt$/);
+    });
+
     it('stops on an unreadable header file', { skip: process.getuid?.() === 0 }, () => {
       const dir = fixture('wp-plugin-no-version');
       const file = path.join(dir, 'my-plugin.php');
