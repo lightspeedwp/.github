@@ -385,8 +385,8 @@ function applyVersionBump(versionMap, newVersion) {
 
   // A field whose value cannot be used is reported before anything is written.
   const problems = Object.values(versionMap)
-    .filter((info) => info.problem)
-    .map((info) => `${info.path}: ${info.problem}`);
+    .filter((info) => info.problem || !info.current)
+    .map(describeVersionProblem);
   if (problems.length > 0) {
     return { updated: [], failed: problems, success: false };
   }
@@ -402,8 +402,29 @@ function applyVersionBump(versionMap, newVersion) {
   const entries = Object.entries(versionMap).filter(([key]) => readers[key]);
   const currentValues = new Map(entries.map(([key, info]) => [key, readers[key](info.fullPath)]));
 
+  // A completed bump also has the owned plugin version constant at newVersion.
+  const pluginConstantComplete = () => {
+    if (!versionMap.plugin || versionMap.plugin.current === null) return true;
+    let target;
+    try {
+      target = findPluginVersionConstant(versionMap.plugin.fullPath, versionMap.plugin.current);
+    } catch {
+      // The preflight below reports an unusable constant.
+      return false;
+    }
+    if (!target) return true;
+    const content = fs.readFileSync(versionMap.plugin.fullPath, 'utf8');
+    return versionConstantMatches(content).some(
+      (m) => m.identity === target && m.value === newVersion
+    );
+  };
+
   // Repeating the same request changes nothing.
-  if (entries.length > 0 && entries.every(([key]) => currentValues.get(key) === newVersion)) {
+  if (
+    entries.length > 0 &&
+    entries.every(([key]) => currentValues.get(key) === newVersion) &&
+    pluginConstantComplete()
+  ) {
     return {
       updated: [],
       unchanged: entries.map(([, info]) => info.path),

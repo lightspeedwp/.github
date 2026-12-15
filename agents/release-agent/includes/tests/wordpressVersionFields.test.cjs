@@ -2,6 +2,10 @@
  * Tests for WordPress version fields in the release agent (#4441).
  * Covers detection fields, coupling declarations, strict values, content
  * preservation, repeat runs and restore after a late write failure.
+ * Author: LightSpeed Team
+ * Date: 2026-12-15
+ * Related: agents/release-agent/includes/versionManager.cjs,
+ *          agents/release-agent/includes/repoDetector.cjs
  */
 const { describe, it, afterEach } = require('node:test');
 const { strict: assert } = require('node:assert');
@@ -203,15 +207,21 @@ describe('WordPress version fields', () => {
     const dir = fixture('wp-plugin-coupled');
     const map = detect(dir);
     const before = Object.fromEntries(
-      ['VERSION', 'package.json', 'my-plugin.php'].map((file) => [
+      ['VERSION', 'package.json', 'my-plugin.php', 'readme.txt'].map((file) => [
         file,
         fs.readFileSync(path.join(dir, file)),
       ])
     );
 
     const realWrite = fs.writeFileSync;
+    let failedOnce = false;
     fs.writeFileSync = (file, ...args) => {
-      if (String(file).endsWith('readme.txt')) throw new Error('disk full');
+      if (!failedOnce && String(file).endsWith('readme.txt')) {
+        failedOnce = true;
+        // A real failed write can leave partial content behind.
+        realWrite.call(fs, file, 'partial');
+        throw new Error('disk full');
+      }
       return realWrite.call(fs, file, ...args);
     };
     let result;
@@ -224,7 +234,12 @@ describe('WordPress version fields', () => {
     assert.equal(result.success, false);
     assert.match(result.failed.join(' '), /readme\.txt.*disk full/);
     assert.deepEqual(result.updated, []);
-    assert.deepEqual(result.restored.sort(), ['VERSION', 'my-plugin.php', 'package.json']);
+    assert.deepEqual(result.restored.sort(), [
+      'VERSION',
+      'my-plugin.php',
+      'package.json',
+      'readme.txt',
+    ]);
     for (const [file, bytes] of Object.entries(before)) {
       assert.deepEqual(fs.readFileSync(path.join(dir, file)), bytes, `${file} restored`);
     }

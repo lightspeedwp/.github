@@ -2,6 +2,10 @@
  * Tests for WordPress component detection in the release agent.
  * Covers wordpressComponents.cjs: header evidence, ambiguity, explicit paths,
  * nested components and readme discovery.
+ * Author: LightSpeed Team
+ * Date: 2026-12-15
+ * Related: agents/release-agent/includes/wordpressComponents.cjs,
+ *          agents/release-agent/includes/repoDetector.cjs
  */
 const { describe, it, afterEach } = require('node:test');
 const { strict: assert } = require('node:assert');

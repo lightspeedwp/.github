@@ -1,5 +1,9 @@
 /**
  * Phase 2 readiness: the detected WordPress fields must equal the release version.
+ * Author: LightSpeed Team
+ * Date: 2026-12-15
+ * Related: agents/release-agent/release.agent.js,
+ *          agents/release-agent/includes/versionManager.cjs
  */
 const { describe, it, afterEach } = require('node:test');
 const { strict: assert } = require('node:assert');

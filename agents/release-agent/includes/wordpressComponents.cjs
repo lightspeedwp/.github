@@ -207,15 +207,14 @@ function fromExplicitPath(repoRoot, componentPath) {
     return all[0];
   }
 
+  assertReadable(target);
   const readmeFile = readmeAt(path.dirname(target));
   if (path.basename(target) === 'style.css') {
-    const metadata = themeCss.readMetadata(target);
-    if (metadata && metadata.name) {
+    if (isThemeHeader(target)) {
       return { type: 'theme', mainFile: target, readmeFile };
     }
   } else if (target.endsWith('.php')) {
-    const metadata = pluginHeader.readMetadata(target);
-    if (metadata && metadata.name) {
+    if (isPluginHeader(target)) {
       return { type: 'plugin', mainFile: target, readmeFile };
     }
   }

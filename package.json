@@ -61,6 +61,7 @@
     "CODEOWNERS",
     "docs/",
     "scripts/",
+    "agents/release-agent/includes/",
     ".github/"
   ],
   "scripts": {

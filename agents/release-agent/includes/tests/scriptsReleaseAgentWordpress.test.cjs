@@ -1,6 +1,10 @@
 /**
  * Tests for the WordPress version fields of scripts/agents/release.agent.js (#4441).
  * Runs the real ESM entry point in plain Node, against throwaway fixture repositories.
+ * Author: LightSpeed Team
+ * Date: 2026-12-15
+ * Related: scripts/agents/release.agent.js,
+ *          agents/release-agent/includes/versionManager.cjs
  */
 const { describe, it, beforeEach, afterEach } = require('node:test');
 const { strict: assert } = require('node:assert');

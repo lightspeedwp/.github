@@ -57,6 +57,7 @@ async function releaseWorkflow(options = {}) {
     message = '',
     repoRoot = process.cwd(),
     baseBranch: requestedBase = '',
+    componentPath,
   } = options;
 
   const result = {
@@ -74,7 +75,7 @@ async function releaseWorkflow(options = {}) {
   try {
     // Step 1: Detect repository type
     result.steps.push({ step: 'Detect repo type', status: 'in-progress' });
-    const repoConfig = repoDetector.detectRepoType(repoRoot);
+    const repoConfig = repoDetector.detectRepoType(repoRoot, { componentPath });
     completeLastStep(result.steps);
     result.steps.push({
       step: `Detected: ${repoConfig.type}`,
@@ -264,7 +265,7 @@ async function releaseWorkflow(options = {}) {
  * @returns {Object} Validation result
  */
 async function validateRelease(options = {}) {
-  const { repoRoot = process.cwd(), expectedVersion } = options;
+  const { repoRoot = process.cwd(), expectedVersion, componentPath } = options;
 
   const validation = {
     isValid: true,
@@ -276,7 +277,7 @@ async function validateRelease(options = {}) {
 
   try {
     // Detect repo
-    validation.repo = repoDetector.detectRepoType(repoRoot);
+    validation.repo = repoDetector.detectRepoType(repoRoot, { componentPath });
 
     // Check structure
     if (!repoDetector.isValidRepoStructure(validation.repo)) {

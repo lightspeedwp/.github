@@ -461,13 +461,18 @@ async function validateRelease(options = {}) {
   // 0. WordPress version fields (header, readme and declared files)
   console.log("\n0. Validating WordPress version fields...");
   let wpTarget = null;
+  let wpVersionMap = null;
   try {
     wpTarget = detectWordPressTarget(repoRoot, componentPath);
   } catch (error) {
     errors.push(error.message);
   }
   if (wpTarget) {
-    const { errors: fieldErrors } = validateWordPressFields(wpTarget, expectedVersion);
+    const { errors: fieldErrors, versionMap } = validateWordPressFields(
+      wpTarget,
+      expectedVersion,
+    );
+    wpVersionMap = versionMap;
     errors.push(...fieldErrors);
     if (fieldErrors.length === 0) {
       console.log(`   ✓ ${wpTarget.type} version fields agree`);
@@ -478,6 +483,7 @@ async function validateRelease(options = {}) {
 
   // 1. Validate VERSION file exists and is valid
   console.log("\n1. Validating VERSION file...");
+  const versionIsDeclared = !wpTarget || Boolean(wpVersionMap && wpVersionMap.VERSION);
   if (!fs.existsSync(resolvedVersionPath)) {
     if (wpTarget) {
       // A WordPress target reads its version from the header, not from VERSION.
@@ -485,6 +491,9 @@ async function validateRelease(options = {}) {
     } else {
       errors.push(`VERSION file not found: ${versionPath}`);
     }
+  } else if (!versionIsDeclared) {
+    // A WordPress target validates VERSION only when it is declared coupled.
+    console.log("   ✓ VERSION is not declared coupled; ignored");
   } else {
     const versionContent = fs.readFileSync(resolvedVersionPath, "utf8").trim();
     const versionResult = validateVersion(versionContent);
@@ -578,6 +587,19 @@ function bumpVersion(newVersion, options = {}) {
   if (target) {
     const versionMap = versionManager.detectAllVersionFiles(target);
     if (dryRun) {
+      // Report the refusals a live run raises instead of a false success.
+      const problems = Object.values(versionMap)
+        .filter((info) => info.problem || !info.current)
+        .map(versionManager.describeVersionProblem);
+      if (problems.length > 0) {
+        throw new Error(`Failed to bump WordPress versions: ${problems.join("; ")}`);
+      }
+      if (versionMap.plugin) {
+        versionManager.findPluginVersionConstant(
+          versionMap.plugin.fullPath,
+          versionMap.plugin.current,
+        );
+      }
       for (const info of Object.values(versionMap)) {
         console.log(`[DRY-RUN] Would write "${newVersion}" to ${info.path}`);
       }
@@ -814,7 +836,10 @@ function parseArgs(argv = []) {
  */
 function commitReleaseChanges(nextVersion, options = {}) {
   const { execCommand = exec, paths = ["VERSION", "CHANGELOG.md"] } = options;
-  const fileList = [...new Set(paths)].join(" ");
+  // Paths reach a shell: quote anything that is not a plain path.
+  const shellQuote = (value) =>
+    /^[\w./-]+$/.test(value) ? value : `'${String(value).replace(/'/g, `'\\''`)}'`;
+  const fileList = [...new Set(paths)].map(shellQuote).join(" ");
   execCommand(`git add ${fileList}`);
   // The pathspec makes the commit --only: anything else already staged in the
   // index stays out of the release commit.
