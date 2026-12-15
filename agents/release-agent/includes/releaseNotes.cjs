@@ -1398,13 +1398,19 @@ function absolutiseLinks(markdown, options = {}) {
   const linkPattern = new RegExp(INLINE_LINK.source, 'y');
   // A code span can cross a line break inside a paragraph (CommonMark): find
   // its closing run on a later line before treating an unmatched run as an
-  // opener. A blank line or a block boundary ends the paragraph.
-  const findSpanClose = (fromIndex, fromOffset, length) => {
-    for (let index = fromIndex; index < scanned.length; index++) {
-      const { line, fenced, code, html } = scanned[index];
-      if (index > fromIndex && (!line.trim() || fenced || code || html)) return false;
-      const from = index === fromIndex ? fromOffset : 0;
-      if (findClosingRun(line, from, length) !== -1) return true;
+  // opener. The paragraph ends at a blank line or a new block - heading, list
+  // item, quote, thematic break, comment block or literal block - so the
+  // search stops there. The opener's own line was already searched.
+  const startsBlock = (line, item) =>
+    !line.trim() ||
+    Boolean(item) ||
+    /^ {0,3}(?:#{1,6}(?:\s|$)|>|<!--)/.test(line) ||
+    /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line);
+  const findSpanClose = (fromIndex, length) => {
+    for (let index = fromIndex + 1; index < scanned.length; index++) {
+      const { line, fenced, code, html, item } = scanned[index];
+      if (fenced || code || html || startsBlock(line, item)) return false;
+      if (findClosingRun(line, 0, length) !== -1) return true;
     }
     return false;
   };
@@ -1465,7 +1471,7 @@ function absolutiseLinks(markdown, options = {}) {
       while (line[tick + run] === '`') run++;
       const closing = findClosingRun(line, tick + run, run);
       if (closing === -1) {
-        if (findSpanClose(index, tick + run, run)) {
+        if (findSpanClose(index, run)) {
           // The span closes on a later line of the paragraph: the rest of this
           // line is literal code, and so is everything up to the closer.
           return {
@@ -1607,8 +1613,12 @@ function cutMarkdown(text, max, hardMax = max, shortcutLabels = null) {
   const pattern =
     /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:<[^>\n]*>|(?:[^()]|\([^()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)|(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\[[^\]]*\]/g;
   for (const match of value.matchAll(pattern)) {
+    // An escaped marker (`\![Alt](url)`) is literal text before an ordinary
+    // link: keep it in the prefix so the alt-text fallback does not drop it.
+    const image = match[1] === '!' || match[3] === '!';
+    const escaped = image && isEscaped(value, match.index);
     links.push({
-      start: match.index,
+      start: match.index + (escaped ? 1 : 0),
       end: match.index + match[0].length,
       label: match[2] !== undefined ? match[2] : match[4],
     });

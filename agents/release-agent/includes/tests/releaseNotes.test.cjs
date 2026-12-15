@@ -1867,6 +1867,26 @@ describe('absolutiseLinks', () => {
     assert.equal(out, markdown);
   });
 
+  it('rewrites a link after a code span that closes on the same line', () => {
+    const markdown = 'A span `starts here\nends` and [Guide](docs/GUIDE.md) after.';
+    const out = notes.absolutiseLinks(markdown, { repo: 'o/r', ref: 'v1.0.0' });
+    assert.match(out, /\[Guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.0\.0\/docs\/GUIDE\.md\)/);
+  });
+
+  it('does not carry a code span across a paragraph-interrupting block', () => {
+    // A heading, a list item and a quote start a new block: the unmatched
+    // backtick cannot reach the closing run on their line.
+    for (const block of ['# Heading', '- item', '> quote']) {
+      const markdown = `A \`lonely tick\n${block} [Guide](docs/GUIDE.md) \`closes`;
+      const out = notes.absolutiseLinks(markdown, { repo: 'o/r', ref: 'v1.0.0' });
+      assert.match(
+        out,
+        /\[Guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.0\.0\/docs\/GUIDE\.md\)/,
+        `${block}: ${out}`
+      );
+    }
+  });
+
   it('rewrites a link with a title and preserves the title', () => {
     assert.equal(
       notes.absolutiseLinks('[guide](docs/GUIDE.md "Upgrade guide")', options),
@@ -2766,6 +2786,17 @@ describe('compileReleaseNotes', () => {
       compareLink: '',
     });
     assert.ok(out.includes(link), out);
+  });
+
+  it('keeps an escaped image marker in the shortened label', () => {
+    // `\!` is a literal bang before an ordinary link: the fallback must keep it.
+    const item = `- ${'a'.repeat(150)} \\![Alt](https://example.com/${'x'.repeat(300)}) trailing`;
+    const out = notes.condenseReleaseNotes(`## v2.0.0\n\n${item}`, {
+      maxLength: 400,
+      fullChangelogUrl: '',
+      compareLink: '',
+    });
+    assert.match(out, /\\!Alt…/);
   });
 
   it('drops the image marker when a standalone image falls back to alt text', () => {
