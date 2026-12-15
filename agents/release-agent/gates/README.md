@@ -1,7 +1,7 @@
 ---
-file_type: "documentation"
-title: "Release Safety Gates"
-description: "Phase 5A Release Agent — 7-layer safety gates validation system for secure, auditable release orchestration"
+file_type: 'documentation'
+title: 'Release Safety Gates'
+description: 'Phase 5A Release Agent — target-driven safety gates validation system for secure, auditable release orchestration'
 version: '1.0.0'
 last_updated: '2026-08-21'
 owners:
@@ -16,7 +16,7 @@ tags:
 
 # Release Safety Gates
 
-**Phase 5A Release Agent** implements a **7-layer safety gates system** that validates release safety before calling Phase 4 release scripts. Each gate is independent, can fail fast, and provides clear error messages.
+**Phase 5A Release Agent** implements a **target-driven safety gates system** that validates release safety before calling Phase 4 release scripts. Each gate is independent, can fail fast, and provides clear error messages.
 
 ## Overview
 
@@ -24,14 +24,14 @@ The safety gates system ensures that every release:
 
 - ✅ Has valid changelog documentation
 - ✅ Has consistent version numbers
-- ✅ Is authorized by team maintainers
+- ✅ Is authorized by the target's CODEOWNERS
 - ✅ Contains no secrets or integrity issues
 - ✅ Follows approval tier requirements
-- ✅ Passes agentic reasoning validation
+- ℹ️ Reports an agentic reasoning score (information only)
 
-**Key Principle:** Gates AUGMENT Phase 4 scripts without changing them. If gates are unavailable, the system gracefully falls back to Phase 4.
+**Key Principle:** Gates AUGMENT Phase 4 scripts without changing them. A gate that cannot run blocks the release; there is no fallback.
 
-## The 7 Safety Gates
+## The Safety Gates
 
 ### GATE 1: Pre-flight Checks ✅
 
@@ -57,9 +57,9 @@ The safety gates system ensures that every release:
 
 ---
 
-### GATE 2: Agentic Reasoning Score ✅
+### GATE 2: Agentic Reasoning Score ℹ️
 
-**Purpose:** AI-powered safety evaluation of release readiness
+**Purpose:** Information-only evaluation of release readiness. The score is reported and never used as a pass or fail input.
 
 **Evaluates:**
 
@@ -69,13 +69,9 @@ The safety gates system ensures that every release:
 - ✅ Release message is clear and professional
 - ✅ No conflicting change types (e.g., security + minor)
 
-**Threshold:** Score ≥ 0.80 (80% confidence required)
+**Threshold:** None. The configured threshold is printed for context only.
 
-**Behavior:**
-
-- Score ≥ 0.80: Auto-approve for patch releases
-- Score 0.60–0.80: Escalate to human review (minor/major)
-- Score < 0.60: Reject with detailed reasoning
+**Behavior:** The score is recorded in the results with status `not-applicable`. It never blocks a release.
 
 **Example Feedback:**
 
@@ -153,20 +149,17 @@ The safety gates system ensures that every release:
 
 ### GATE 5: Authorization ✅
 
-**Purpose:** Enforce team-based release approval
+**Purpose:** Enforce release approval by the target's owners
 
 **Validates:**
 
-- ✅ Release actor is in `maintainers` GitHub team
-- ✅ Actor has not exceeded release frequency limits
-- ✅ Actor credentials are valid
-- ✅ Release is not being triggered by automation (CI/CD)
+- ✅ The release actor is listed as an owner in the target's `CODEOWNERS`
+  (`.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNERS`)
 
-**Configuration:**
-
-```yaml
-maintainers: ["ash", "lightspeed-bot", "release-bot"]
-```
+There is no built-in owner list. A missing `CODEOWNERS`, or one with no owners,
+reports `missing-evidence` and blocks the release. A team handle such as
+`@lightspeedwp/maintainers` is listed but does not authorize an individual login
+without a membership lookup.
 
 **Failure Impact:** ❌ HARD FAIL — Unauthorized users blocked
 
@@ -175,9 +168,7 @@ maintainers: ["ash", "lightspeed-bot", "release-bot"]
 ```
 ❌ GATE 5 FAILED: User not authorized for releases
    Actor: random-contributor
-   Required: Member of @lightspeedwp/maintainers team
-   
-   Fix: Request maintainer to execute release, or join team
+   Required: one of @ash, @lightspeed-bot from CODEOWNERS
 ```
 
 ---
@@ -197,10 +188,10 @@ maintainers: ["ash", "lightspeed-bot", "release-bot"]
 **Tools Used:**
 
 - Gitleaks (secret scanning)
-- TruffleHog (credential detection)
-- Custom regex patterns
 
-**Failure Impact:** ❌ HARD FAIL — Secrets block release
+**Failure Impact:** ❌ HARD FAIL — Secrets block release, and a missing
+gitleaks binary blocks it too with status `missing` and detail `missing-tool`.
+A non-zero gitleaks exit is a failure; the exit code is never ignored.
 
 **Example Error:**
 
@@ -245,8 +236,28 @@ Required: 1 maintainer approval
 Current: 0/1 approved
 
 Action: Post comment "approved" to proceed
-        (Maintainers: @ash, @lightspeed-bot)
 ```
+
+---
+
+### GATE 8: Required Checks ✅
+
+**Purpose:** Make sure the target names the CI checks a release must satisfy
+
+**Reads:**
+
+- `INPUT_REQUIRED_CHECKS` (comma-separated check names)
+- A `Required checks:` line in the target's `AGENTS.md` or `CLAUDE.md`
+- Reported check runs when the caller supplies them (`reportedChecks`)
+
+**Behaviour:**
+
+- No check named anywhere: status `missing`, detail `missing-check`, release blocked.
+- Each named check is listed as `passed`, `failed`, `skipped` or `missing` from the
+  reported check runs; with no run data each is `not-applicable`.
+- A failed or missing required check blocks the release.
+
+**Failure Impact:** ❌ HARD FAIL
 
 ---
 
@@ -337,7 +348,6 @@ Wraps Phase 4 release agent with safety gates:
 2. Run all gates
 3. Save audit log
 4. Call Phase 4 if all pass
-5. Provide fallback to Phase 4 if gates unavailable
 
 ---
 

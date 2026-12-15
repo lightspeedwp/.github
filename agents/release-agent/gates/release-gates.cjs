@@ -7,12 +7,15 @@
  *
  * Gates:
  *   1. Pre-flight checks (branch, uncommitted changes, VERSION, CHANGELOG)
- *   2. Agentic reasoning score (AI safety evaluation, ≥0.80 threshold)
+ *   2. Agentic reasoning score (information only, never a pass or fail input)
  *   3. Version consistency (semver format, logical bump)
- *   4. Tag uniqueness (no duplicate vX.Y.Z tags)
- *   5. Authorization (actor in maintainers team)
- *   6. Integrity filter (Gitleaks secret detection)
+ *   4. Tag uniqueness (the vX.Y.Z tag about to be created)
+ *   5. Authorization (actor listed in the target's CODEOWNERS)
+ *   6. Integrity filter (Gitleaks secret detection, fail closed)
  *   7. Approval enforcement (tiered by scope)
+ *   8. Required checks (named by the target's CI or instructions)
+ *
+ * Every gate reports a status: passed, failed, missing, skipped or not-applicable.
  */
 
 const fs = require("fs");
@@ -24,20 +27,26 @@ class ReleaseGates {
   constructor(options = {}) {
     this.config = {
       agenticScoreThreshold: options.agenticScoreThreshold || 0.8,
-      logDir: options.logDir || "./.agentic-logs",
-      verbose: options.verbose || process.env.VERBOSE === "true",
-      maintainers: options.maintainers || ["ash", "lightspeed-bot"],
+      logDir: options.logDir || './.agentic-logs',
+      verbose: options.verbose || process.env.VERBOSE === 'true',
       ...options,
     };
 
     this.results = {
-      gate1_preflight: { passed: false, details: [] },
-      gate2_agentic: { passed: false, score: 0, details: [] },
-      gate3_version: { passed: false, details: [] },
-      gate4_tag_unique: { passed: false, details: [] },
-      gate5_authorization: { passed: false, details: [] },
-      gate6_integrity: { passed: false, details: [] },
-      gate7_approval: { passed: false, details: [] },
+      gate1_preflight: { passed: false, status: 'failed', details: [] },
+      gate2_agentic: {
+        passed: true,
+        status: 'not-applicable',
+        advisory: true,
+        score: 0,
+        details: [],
+      },
+      gate3_version: { passed: false, status: 'failed', details: [] },
+      gate4_tag_unique: { passed: false, status: 'failed', details: [] },
+      gate5_authorization: { passed: false, status: 'failed', details: [] },
+      gate6_integrity: { passed: false, status: 'failed', details: [] },
+      gate7_approval: { passed: false, status: 'failed', details: [] },
+      gate8_required_checks: { passed: false, status: 'failed', details: [] },
     };
 
     this.failedAt = null;
@@ -52,6 +61,40 @@ class ReleaseGates {
     if (this.config.verbose) {
       this.log(message, "DEBUG");
     }
+  }
+
+  /**
+   * Version being released: the current VERSION bumped by the scope.
+   * @returns {string}
+   */
+  nextVersion() {
+    const current = fs.readFileSync('VERSION', 'utf-8').trim();
+    const match = current.match(/^(\d+)\.(\d+)\.(\d+)$/);
+    if (!match) throw new Error(`Invalid semver format: ${current}`);
+    const [major, minor, patch] = match.slice(1).map(Number);
+    const scope = process.env.INPUT_SCOPE || 'patch';
+    if (scope === 'major') return `${major + 1}.0.0`;
+    if (scope === 'minor') return `${major}.${minor + 1}.0`;
+    if (scope === 'patch') return `${major}.${minor}.${patch + 1}`;
+    throw new Error(`Invalid scope: ${scope}`);
+  }
+
+  /**
+   * Release branch for a version, in the agent's branch flow.
+   * @param {string} version
+   * @returns {string}
+   */
+  releaseBranchName(version) {
+    return `release/v${version}`;
+  }
+
+  /**
+   * Release tag for a version.
+   * @param {string} version
+   * @returns {string}
+   */
+  releaseTagName(version) {
+    return `v${version}`;
   }
 
   redactSecrets(text) {
@@ -158,7 +201,9 @@ class ReleaseGates {
       const version = fs.readFileSync("VERSION", "utf-8").trim();
       details.push(`✓ VERSION file found: ${version}`);
 
-      const releaseBranch = `release/v${version.replace(/\./g, "-")}`;
+      const nextVersion = this.nextVersion();
+      details.push(`✓ Next version: ${nextVersion} (${process.env.INPUT_SCOPE || 'patch'})`);
+      const releaseBranch = this.releaseBranchName(nextVersion);
       const branchValidation = validateBranchName(releaseBranch);
       if (!branchValidation.valid) {
         details.push(
@@ -230,23 +275,20 @@ class ReleaseGates {
 
       this.results.gate2_agentic.score = score;
       this.results.gate2_agentic.details = details;
-
-      if (score >= this.config.agenticScoreThreshold) {
-        this.results.gate2_agentic.passed = true;
-        this.log(
-          `✅ GATE 2 PASSED: Agentic score ${(score * 100).toFixed(0)}%`,
-        );
-      } else {
-        this.results.gate2_agentic.passed = false;
-        details.push(
-          `❌ Score ${(score * 100).toFixed(0)}% < threshold ${(this.config.agenticScoreThreshold * 100).toFixed(0)}%`,
-        );
-      }
-    } catch (err) {
-      this.results.gate2_agentic.passed = false;
-      this.results.gate2_agentic.details.push(
-        `❌ Agentic check failed: ${err.message}`,
+      // Information only: the score is never a pass or fail input.
+      this.results.gate2_agentic.passed = true;
+      this.results.gate2_agentic.status = 'not-applicable';
+      this.results.gate2_agentic.advisory = true;
+      details.push(
+        `ℹ Information only: score ${(score * 100).toFixed(0)}% (threshold ${(this.config.agenticScoreThreshold * 100).toFixed(0)}% is not a gate)`
       );
+      this.log(`ℹ GATE 2: agentic score ${(score * 100).toFixed(0)}% (information only)`);
+    } catch (err) {
+      // Even an error is information only.
+      this.results.gate2_agentic.passed = true;
+      this.results.gate2_agentic.status = 'not-applicable';
+      this.results.gate2_agentic.advisory = true;
+      this.results.gate2_agentic.details.push(`ℹ Agentic check could not run: ${err.message}`);
     }
   }
 
@@ -299,15 +341,14 @@ class ReleaseGates {
     const details = [];
 
     try {
-      const currentVersion = fs.readFileSync("VERSION", "utf-8").trim();
-      const tag = `v${currentVersion}`;
+      const tag = this.releaseTagName(this.nextVersion());
 
       try {
         this.run("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}`], { stdio: "pipe" });
         details.push(`❌ Tag ${tag} already exists`);
         this.results.gate4_tag_unique.passed = false;
         return;
-      } catch (err) {
+      } catch {
         // Expected: tag doesn't exist
       }
 
@@ -324,18 +365,52 @@ class ReleaseGates {
   }
 
   // Gate 5: Authorization
+  /**
+   * Owner handles listed in the target's CODEOWNERS.
+   * @returns {string[]|null} Handles without "@", or null when no file exists
+   */
+  readCodeowners() {
+    const file = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS']
+      .map((candidate) => path.resolve(candidate))
+      .find((candidate) => fs.existsSync(candidate));
+    if (!file) return null;
+
+    const owners = [];
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+      const content = line.replace(/#.*$/, '').trim();
+      if (!content) continue;
+      for (const token of content.split(/\s+/)) {
+        if (token.startsWith('@')) owners.push(token.slice(1));
+      }
+    }
+    return [...new Set(owners)];
+  }
+
   gate5Authorization() {
     this.logDebug("GATE 5: Authorization...");
     const details = [];
-    const actor = process.env.GITHUB_ACTOR || "unknown";
+    const actor = process.env.GITHUB_ACTOR || 'unknown';
+    const owners = this.readCodeowners();
 
-    if (this.config.maintainers.includes(actor)) {
-      details.push(`✓ Actor ${actor} is authorized`);
-      this.results.gate5_authorization.passed = true;
-      this.log("✅ GATE 5 PASSED: Authorization");
-    } else {
-      details.push(`❌ Actor ${actor} is not authorized`);
+    if (owners === null) {
+      details.push('❌ missing-evidence: no CODEOWNERS file at the target root');
       this.results.gate5_authorization.passed = false;
+      this.results.gate5_authorization.status = 'missing';
+    } else if (owners.length === 0) {
+      details.push('❌ missing-evidence: CODEOWNERS lists no owners');
+      this.results.gate5_authorization.passed = false;
+      this.results.gate5_authorization.status = 'missing';
+    } else if (owners.includes(actor)) {
+      details.push(`✓ Actor ${actor} is listed in CODEOWNERS`);
+      this.results.gate5_authorization.passed = true;
+      this.results.gate5_authorization.status = 'passed';
+      this.log('✅ GATE 5 PASSED: Authorization');
+    } else {
+      details.push(
+        `❌ Actor ${actor} is not listed in CODEOWNERS (${owners.map((owner) => `@${owner}`).join(', ')})`
+      );
+      this.results.gate5_authorization.passed = false;
+      this.results.gate5_authorization.status = 'failed';
     }
 
     this.results.gate5_authorization.details = details;
@@ -346,36 +421,33 @@ class ReleaseGates {
     this.logDebug("GATE 6: Integrity filter...");
     const details = [];
 
+    // The binary path is configurable so a target can pin its own gitleaks.
+    const gitleaks = this.config.gitleaksPath || 'gitleaks';
     try {
-      try {
-        this.run("gitleaks", ["version"], { stdio: "pipe" });
-      } catch {
-        details.push("⚠ Gitleaks not available (skipping)");
-        this.results.gate6_integrity.passed = true;
-        this.results.gate6_integrity.details = details;
-        this.log("⚠️ GATE 6 SKIPPED: Gitleaks not available");
-        return;
-      }
-
-      try {
-        this.run("gitleaks", ["detect", "--source", "git", "--exit-code", "0"], {
-          stdio: "pipe",
-          allowError: true,
-        });
-        details.push("✓ No secrets detected");
-      } catch (err) {
-        details.push("⚠ Potential secrets detected (may be false positive)");
-      }
-
-      this.results.gate6_integrity.passed = true;
-      this.results.gate6_integrity.details = details;
-      this.log("✅ GATE 6 PASSED: Integrity filter");
-    } catch (err) {
+      this.run(gitleaks, ['version'], { stdio: 'pipe' });
+    } catch {
+      details.push('❌ missing-tool: gitleaks is not installed; the integrity check cannot run');
       this.results.gate6_integrity.passed = false;
-      this.results.gate6_integrity.details.push(
-        `❌ Integrity check failed: ${err.message}`,
-      );
+      this.results.gate6_integrity.status = 'missing';
+      this.results.gate6_integrity.details = details;
+      this.log('❌ GATE 6 FAILED: gitleaks is missing', 'ERROR');
+      return;
     }
+
+    try {
+      this.run(gitleaks, ['detect', '--source', 'git'], { stdio: 'pipe' });
+      details.push('✓ No secrets detected');
+      this.results.gate6_integrity.passed = true;
+      this.results.gate6_integrity.status = 'passed';
+      this.log('✅ GATE 6 PASSED: Integrity filter');
+    } catch {
+      details.push('❌ Gitleaks reported findings (non-zero exit)');
+      this.results.gate6_integrity.passed = false;
+      this.results.gate6_integrity.status = 'failed';
+      this.log('❌ GATE 6 FAILED: potential secrets detected', 'ERROR');
+    }
+
+    this.results.gate6_integrity.details = details;
   }
 
   // Gate 7: Approval Enforcement
@@ -387,23 +459,99 @@ class ReleaseGates {
     if (scope === "patch") {
       details.push("✓ Patch release: auto-approved");
       this.results.gate7_approval.passed = true;
-      this.log("✅ GATE 7 PASSED: Auto-approved (patch)");
-    } else if (scope === "minor") {
-      details.push("⚠ Minor release: requires 1 human approval");
+      this.results.gate7_approval.status = 'passed';
+      this.log('✅ GATE 7 PASSED: Auto-approved (patch)');
+    } else if (scope === 'minor') {
+      details.push('⚠ Minor release: requires 1 human approval');
       this.results.gate7_approval.passed = false;
-      this.log("⏳ GATE 7 PENDING: Requires 1 human approval (minor)");
-    } else if (scope === "major") {
-      details.push("⚠ Major release: requires 2+ human approvals");
+      this.results.gate7_approval.status = 'failed';
+      this.log('⏳ GATE 7 PENDING: Requires 1 human approval (minor)');
+    } else if (scope === 'major') {
+      details.push('⚠ Major release: requires 2+ human approvals');
       this.results.gate7_approval.passed = false;
-      this.log("⏳ GATE 7 PENDING: Requires 2+ human approvals (major)");
+      this.results.gate7_approval.status = 'failed';
+      this.log('⏳ GATE 7 PENDING: Requires 2+ human approvals (major)');
     }
 
     this.results.gate7_approval.details = details;
   }
 
+  // Gate 8: Required checks
+  /**
+   * Required check names from the environment and the target's instructions.
+   * @returns {string[]}
+   */
+  readRequiredChecks() {
+    const names = new Set();
+    for (const value of (process.env.INPUT_REQUIRED_CHECKS || '').split(/[,;]/)) {
+      const name = value.trim();
+      if (name) names.add(name);
+    }
+    for (const file of ['AGENTS.md', 'CLAUDE.md']) {
+      if (!fs.existsSync(file)) continue;
+      const match = fs
+        .readFileSync(file, 'utf8')
+        .match(/^[ \t>*#-]*Required checks?[ \t]*:[ \t]*(.+)$/im);
+      if (!match) continue;
+      for (const value of match[1].split(/[,;]/)) {
+        const name = value.trim();
+        if (name) names.add(name);
+      }
+    }
+    return [...names];
+  }
+
+  gate8RequiredChecks() {
+    this.logDebug('GATE 8: Required checks...');
+    const details = [];
+    const required = this.readRequiredChecks();
+
+    if (required.length === 0) {
+      details.push(
+        '❌ missing-check: no required checks are named in the target CI or instructions'
+      );
+      this.results.gate8_required_checks.passed = false;
+      this.results.gate8_required_checks.status = 'missing';
+      this.results.gate8_required_checks.details = details;
+      return;
+    }
+
+    const reported = new Map(
+      (this.config.reportedChecks || []).map((check) => [
+        check.name,
+        String(check.conclusion || check.state || '').toUpperCase(),
+      ])
+    );
+    const hasReport = reported.size > 0;
+    let passed = true;
+
+    for (const name of required) {
+      if (!hasReport) {
+        details.push(`- ${name}: not-applicable (no check run data)`);
+        continue;
+      }
+      const conclusion = reported.get(name);
+      if (!conclusion) {
+        details.push(`- ${name}: missing`);
+        passed = false;
+      } else if (conclusion === 'SUCCESS') {
+        details.push(`- ${name}: passed`);
+      } else if (['SKIPPED', 'NEUTRAL'].includes(conclusion)) {
+        details.push(`- ${name}: skipped`);
+      } else {
+        details.push(`- ${name}: failed (${conclusion})`);
+        passed = false;
+      }
+    }
+
+    this.results.gate8_required_checks.passed = passed;
+    this.results.gate8_required_checks.status = passed ? 'passed' : 'failed';
+    this.results.gate8_required_checks.details = details;
+  }
+
   // Main API
   runAllGates() {
-    this.logDebug("Running all 7 safety gates...");
+    this.logDebug('Running all safety gates...');
 
     this.gate1Preflight();
     if (!this.results.gate1_preflight.passed) {
@@ -440,14 +588,17 @@ class ReleaseGates {
       return false;
     }
 
-    this.gate2AgenticScore();
-    if (!this.results.gate2_agentic.passed) {
-      this.failedAt = "gate2";
-      this.log("❌ Agentic score below threshold", "ERROR");
+    this.gate8RequiredChecks();
+    if (!this.results.gate8_required_checks.passed) {
+      this.failedAt = 'gate8';
+      this.log('❌ Required checks failed', 'ERROR');
       return false;
     }
 
-    const scope = process.env.INPUT_SCOPE || "patch";
+    // Information only: never fails the run.
+    this.gate2AgenticScore();
+
+    const scope = process.env.INPUT_SCOPE || 'patch';
     this.gate7ApprovalEnforcement();
     if (scope === "patch" && !this.results.gate7_approval.passed) {
       this.failedAt = "gate7";
@@ -458,11 +609,27 @@ class ReleaseGates {
     return true;
   }
 
+  /**
+   * Every gate with its status.
+   * @returns {Array<{gate: string, status: string, advisory: boolean, details: string[]}>}
+   */
+  summary() {
+    return Object.entries(this.results).map(([gate, result]) => ({
+      gate,
+      status: result.status || (result.passed ? 'passed' : 'failed'),
+      advisory: Boolean(result.advisory),
+      details: result.details || [],
+    }));
+  }
+
   getResults() {
+    // Advisory gates report information and never block.
+    const blocking = Object.entries(this.results).filter(([, gate]) => !gate.advisory);
     return {
-      passed: Object.values(this.results).every((g) => g.passed),
+      passed: blocking.every(([, gate]) => gate.passed),
       gates: this.results,
       failedAt: this.failedAt,
+      summary: this.summary(),
     };
   }
 }

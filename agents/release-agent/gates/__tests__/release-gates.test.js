@@ -128,6 +128,15 @@ describe('GATE 1: Pre-flight Checks', () => {
     const details = gates.results.gate1_preflight.details.join('\n');
     expect(details).toMatch(/1\.0\.0/);
   });
+
+  test('Should validate the release branch of the version being released', () => {
+    process.env.INPUT_SCOPE = 'patch';
+    const gates = new ReleaseGates();
+    gates.gate1Preflight();
+    const details = gates.results.gate1_preflight.details.join('\n');
+    expect(details).toMatch(/release\/v1\.0\.1/);
+    expect(details).not.toMatch(/release\/v1-0-0/);
+  });
 });
 
 // ============================================================================
@@ -151,11 +160,14 @@ describe('GATE 2: Agentic Reasoning Score', () => {
     expect(gates.results.gate2_agentic.score).toBeGreaterThanOrEqual(0.8);
   });
 
-  test('Should fail when changelog is empty (score < 0.80)', () => {
+  test('Should report a low score without failing the gate', () => {
     fs.writeFileSync('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n', 'utf-8');
     const gates = new ReleaseGates();
     gates.gate2AgenticScore();
-    expect(gates.results.gate2_agentic.passed).toBe(false);
+    // Information only: the score is reported, never a pass or fail input.
+    expect(gates.results.gate2_agentic.passed).toBe(true);
+    expect(gates.results.gate2_agentic.status).toBe('not-applicable');
+    expect(gates.results.gate2_agentic.score).toBeLessThan(0.8);
   });
 
   test('Should have proper score for patch release', () => {
@@ -200,11 +212,10 @@ describe('GATE 2: Agentic Reasoning Score', () => {
     expect(details).toMatch(/breaking/i);
   });
 
-  test('Should set custom threshold', () => {
-    const gates = new ReleaseGates({ agenticScoreThreshold: 0.9 });
+  test('Should never use the threshold as a pass or fail input', () => {
+    const gates = new ReleaseGates({ agenticScoreThreshold: 0.99 });
     gates.gate2AgenticScore();
-    // With high threshold, should fail
-    expect(gates.results.gate2_agentic.score).toBeLessThan(0.95);
+    expect(gates.results.gate2_agentic.passed).toBe(true);
   });
 });
 
@@ -294,7 +305,8 @@ describe('GATE 4: Tag Uniqueness', () => {
     expect(gates.results.gate4_tag_unique.passed).toBe(true);
   });
 
-  test('Should fail when tag already exists', () => {
+  test('Should fail when the next tag already exists', () => {
+    process.env.INPUT_SCOPE = 'patch';
     // Explicit -m avoids depending on the invoking environment's global
     // git config: with tag.gpgsign=true (common on developer machines,
     // e.g. for commit/tag signing), a bare `git tag <name>` creates an
@@ -302,10 +314,19 @@ describe('GATE 4: Tag Uniqueness', () => {
     // under a non-interactive test runner. -m alone doesn't override
     // tag.gpgsign, though -- an annotated tag can still be signed and
     // fail if no signing key is configured, so --no-sign is required too.
-    execSync('git tag -m "test tag" --no-sign v1.0.0');
+    execSync('git tag -m "test tag" --no-sign v1.0.1');
     const gates = new ReleaseGates();
     gates.gate4TagUniqueness();
     expect(gates.results.gate4_tag_unique.passed).toBe(false);
+  });
+
+  test('Should check the tag of the version being released, not the current one', () => {
+    process.env.INPUT_SCOPE = 'patch';
+    execSync('git tag -m "current" --no-sign v1.0.0');
+    const gates = new ReleaseGates();
+    gates.gate4TagUniqueness();
+    expect(gates.results.gate4_tag_unique.passed).toBe(true);
+    expect(gates.results.gate4_tag_unique.details.join(' ')).toMatch(/v1\.0\.1/);
   });
 
   test('Should format tag as vX.Y.Z', () => {
@@ -323,20 +344,22 @@ describe('GATE 4: Tag Uniqueness', () => {
 describe('GATE 5: Authorization', () => {
   beforeEach(() => {
     setupTestRepo();
+    fs.mkdirSync('.github', { recursive: true });
+    fs.writeFileSync('.github/CODEOWNERS', '* @ash @lightspeed-bot\n');
   });
 
   afterEach(() => {
     process.chdir(ORIGINAL_CWD);
   });
 
-  test('Should pass for authorized actors', () => {
+  test('Should pass for actors listed in CODEOWNERS', () => {
     process.env.GITHUB_ACTOR = 'ash';
     const gates = new ReleaseGates();
     gates.gate5Authorization();
     expect(gates.results.gate5_authorization.passed).toBe(true);
   });
 
-  test('Should pass for lightspeed-bot', () => {
+  test('Should pass for every configured owner', () => {
     process.env.GITHUB_ACTOR = 'lightspeed-bot';
     const gates = new ReleaseGates();
     gates.gate5Authorization();
@@ -350,13 +373,23 @@ describe('GATE 5: Authorization', () => {
     expect(gates.results.gate5_authorization.passed).toBe(false);
   });
 
-  test('Should accept custom maintainer list', () => {
-    process.env.GITHUB_ACTOR = 'custom-maintainer';
-    const gates = new ReleaseGates({
-      maintainers: ['custom-maintainer'],
-    });
+  test('Should block with missing evidence when CODEOWNERS is absent', () => {
+    fs.unlinkSync('.github/CODEOWNERS');
+    process.env.GITHUB_ACTOR = 'ash';
+    const gates = new ReleaseGates();
     gates.gate5Authorization();
-    expect(gates.results.gate5_authorization.passed).toBe(true);
+    expect(gates.results.gate5_authorization.passed).toBe(false);
+    expect(gates.results.gate5_authorization.status).toBe('missing');
+    expect(gates.results.gate5_authorization.details.join(' ')).toMatch(/missing-evidence/);
+  });
+
+  test('Should block when CODEOWNERS lists no owners', () => {
+    fs.writeFileSync('.github/CODEOWNERS', '# nobody\n');
+    process.env.GITHUB_ACTOR = 'ash';
+    const gates = new ReleaseGates();
+    gates.gate5Authorization();
+    expect(gates.results.gate5_authorization.passed).toBe(false);
+    expect(gates.results.gate5_authorization.details.join(' ')).toMatch(/missing-evidence/);
   });
 });
 
@@ -365,6 +398,112 @@ describe('GATE 5: Authorization', () => {
 // ============================================================================
 
 describe('GATE 6: Integrity Filter', () => {
+  let binDir;
+
+  beforeEach(() => {
+    setupTestRepo();
+    binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitleaks-bin-'));
+  });
+
+  afterEach(() => {
+    process.chdir(ORIGINAL_CWD);
+    fs.rmSync(binDir, { recursive: true, force: true });
+  });
+
+  const stubGitleaks = (detectExitCode) => {
+    const file = path.join(binDir, 'gitleaks');
+    // `version` must succeed; only the detect run carries the tested exit code.
+    fs.writeFileSync(
+      file,
+      `#!/bin/sh\nif [ "$1" = "version" ]; then exit 0; fi\nexit ${detectExitCode}\n`
+    );
+    fs.chmodSync(file, 0o755);
+    return file;
+  };
+
+  test('Should block with missing-tool when gitleaks is absent', () => {
+    const gates = new ReleaseGates({ gitleaksPath: path.join(binDir, 'gitleaks') });
+    gates.gate6IntegrityFilter();
+    expect(gates.results.gate6_integrity.passed).toBe(false);
+    expect(gates.results.gate6_integrity.status).toBe('missing');
+    expect(gates.results.gate6_integrity.details.join(' ')).toMatch(/missing-tool/);
+  });
+
+  test('Should pass when gitleaks reports no secrets', () => {
+    const gates = new ReleaseGates({ gitleaksPath: stubGitleaks(0) });
+    gates.gate6IntegrityFilter();
+    expect(gates.results.gate6_integrity.passed).toBe(true);
+  });
+
+  test('Should block when gitleaks exits non-zero', () => {
+    const gates = new ReleaseGates({ gitleaksPath: stubGitleaks(1) });
+    gates.gate6IntegrityFilter();
+    expect(gates.results.gate6_integrity.passed).toBe(false);
+    expect(gates.results.gate6_integrity.status).toBe('failed');
+  });
+});
+
+// ============================================================================
+// GATE 8: Required Checks Tests
+// ============================================================================
+
+describe('GATE 8: Required checks', () => {
+  beforeEach(() => {
+    setupTestRepo();
+  });
+
+  afterEach(() => {
+    process.chdir(ORIGINAL_CWD);
+    delete process.env.INPUT_REQUIRED_CHECKS;
+  });
+
+  test('Should block with missing-check when none are named', () => {
+    const gates = new ReleaseGates();
+    gates.gate8RequiredChecks();
+    expect(gates.results.gate8_required_checks.passed).toBe(false);
+    expect(gates.results.gate8_required_checks.status).toBe('missing');
+    expect(gates.results.gate8_required_checks.details.join(' ')).toMatch(/missing-check/);
+  });
+
+  test('Should read required checks from the target instructions', () => {
+    fs.writeFileSync('AGENTS.md', '# Rules\n\nRequired checks: Lint, Jest\n');
+    const gates = new ReleaseGates();
+    gates.gate8RequiredChecks();
+    expect(gates.results.gate8_required_checks.passed).toBe(true);
+    expect(gates.results.gate8_required_checks.details.join(' ')).toMatch(/Lint/);
+  });
+
+  test('Should read required checks from the environment', () => {
+    process.env.INPUT_REQUIRED_CHECKS = 'Typecheck';
+    const gates = new ReleaseGates();
+    gates.gate8RequiredChecks();
+    expect(gates.results.gate8_required_checks.passed).toBe(true);
+  });
+
+  test('Should report each check as passed, failed, skipped or missing', () => {
+    process.env.INPUT_REQUIRED_CHECKS = 'Lint,Jest,CodeQL,Skipped';
+    const gates = new ReleaseGates({
+      reportedChecks: [
+        { name: 'Lint', conclusion: 'SUCCESS' },
+        { name: 'Jest', conclusion: 'FAILURE' },
+        { name: 'Skipped', conclusion: 'SKIPPED' },
+      ],
+    });
+    gates.gate8RequiredChecks();
+    const details = gates.results.gate8_required_checks.details.join('\n');
+    expect(details).toMatch(/Lint: passed/);
+    expect(details).toMatch(/Jest: failed/);
+    expect(details).toMatch(/CodeQL: missing/);
+    expect(details).toMatch(/Skipped: skipped/);
+    expect(gates.results.gate8_required_checks.passed).toBe(false);
+  });
+});
+
+// ============================================================================
+// SUMMARY
+// ============================================================================
+
+describe('Gate summary', () => {
   beforeEach(() => {
     setupTestRepo();
   });
@@ -373,11 +512,14 @@ describe('GATE 6: Integrity Filter', () => {
     process.chdir(ORIGINAL_CWD);
   });
 
-  test('Should pass when gitleaks not available', () => {
+  test('Should list every gate with one of the five states', () => {
     const gates = new ReleaseGates();
-    gates.gate6IntegrityFilter();
-    // Either passes or skips (both acceptable)
-    expect(gates.results.gate6_integrity.details.length).toBeGreaterThan(0);
+    gates.gate2AgenticScore();
+    const summary = gates.summary();
+    expect(summary.length).toBeGreaterThanOrEqual(7);
+    for (const line of summary) {
+      expect(line.status).toMatch(/^(passed|failed|missing|skipped|not-applicable)$/);
+    }
   });
 });
 
@@ -423,18 +565,30 @@ describe('GATE 7: Approval Enforcement', () => {
 // ============================================================================
 
 describe('All Gates Integration', () => {
+  let binDir;
+
   beforeEach(() => {
     setupTestRepo();
+    binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'all-gates-bin-'));
     process.env.GITHUB_ACTOR = 'ash';
     process.env.INPUT_SCOPE = 'patch';
+    process.env.INPUT_REQUIRED_CHECKS = 'Lint';
+    fs.mkdirSync('.github', { recursive: true });
+    fs.writeFileSync('.github/CODEOWNERS', '* @ash\n');
+    execSync('git add .github/CODEOWNERS && git commit -qm "codeowners"');
   });
 
   afterEach(() => {
     process.chdir(ORIGINAL_CWD);
+    delete process.env.INPUT_REQUIRED_CHECKS;
+    fs.rmSync(binDir, { recursive: true, force: true });
   });
 
   test('Should pass all gates for valid patch release', () => {
-    const gates = new ReleaseGates();
+    const gitleaks = path.join(binDir, 'gitleaks');
+    fs.writeFileSync(gitleaks, '#!/bin/sh\nexit 0\n');
+    fs.chmodSync(gitleaks, 0o755);
+    const gates = new ReleaseGates({ gitleaksPath: gitleaks });
     const result = gates.runAllGates();
     expect(result).toBe(true);
     expect(gates.getResults().passed).toBe(true);
