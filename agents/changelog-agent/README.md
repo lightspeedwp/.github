@@ -580,7 +580,7 @@ entry: {
 ## See Also
 
 - **Changelog Spec Agent** — [`agents/changelog-agent/AGENT.md`](./AGENT.md)
-- **Release Agent README** — `agents/release/README.md`
+- **Release Agent README** — [`agents/release-agent/README.md`](../release-agent/README.md)
 - **Release Process Guide** — `docs/RELEASE_PROCESS.md`
 - **Keep a Changelog Standard** — <https://keepachangelog.com/en/1.1.0/>
 - **Semantic Versioning** — <https://semver.org/>

@@ -129,9 +129,12 @@ function collectAgentSpecs() {
       visitedDirectories.add(canonicalDir);
       const entries = fs.readdirSync(dir, { withFileTypes: true });
       // A consolidated agent folder keeps its spec in AGENT.md alone (GIT-2623).
-      // Index AGENT.md only when no *.agent.md sits beside it, so folders that
-      // still carry both files are not listed twice.
-      const hasAgentSpec = entries.some((entry) => entry.name.endsWith('.agent.md'));
+      // Index AGENT.md only when no real *.agent.md sits beside it, so folders
+      // that still carry both files are not listed twice - and a symlinked or
+      // directory entry the walk skips does not hide the AGENT.md.
+      const hasAgentSpec = entries.some(
+        (entry) => entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.agent.md')
+      );
 
       for (const entry of entries) {
         const entryPath = path.join(dir, entry.name);
@@ -191,11 +194,16 @@ function collectAgentSpecs() {
  * @returns {Array} Specs without the duplicate fallbacks
  */
 function dedupeFallbackSpecs(specs) {
+  // Names are compared like reference labels: trimmed and case-insensitive.
+  const key = (name) =>
+    String(name || '')
+      .trim()
+      .toLowerCase();
   const explicitNames = new Set(
-    specs.filter((spec) => path.basename(spec.path) !== 'AGENT.md').map((spec) => spec.name)
+    specs.filter((spec) => path.basename(spec.path) !== 'AGENT.md').map((spec) => key(spec.name))
   );
   return specs.filter(
-    (spec) => path.basename(spec.path) !== 'AGENT.md' || !explicitNames.has(spec.name)
+    (spec) => path.basename(spec.path) !== 'AGENT.md' || !explicitNames.has(key(spec.name))
   );
 }
 

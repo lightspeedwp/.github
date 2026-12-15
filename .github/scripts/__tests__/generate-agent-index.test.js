@@ -373,6 +373,54 @@ testCase('Directory symlink loops do not duplicate agent specs');
   }
 }
 
+testCase('Consolidated AGENT.md specs are indexed once in a real tree');
+{
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'index-consolidated-'));
+  try {
+    const scriptDir = path.join(tree, '.github', 'scripts');
+    const script = path.join(scriptDir, 'generate-agent-index.js');
+    fs.mkdirSync(scriptDir, { recursive: true });
+    fs.mkdirSync(path.join(tree, 'agents', 'adr-generator'), { recursive: true });
+    fs.mkdirSync(path.join(tree, 'agents', 'adr-generator-agent'), { recursive: true });
+    fs.mkdirSync(path.join(tree, 'agents', 'dual-agent'), { recursive: true });
+    fs.writeFileSync(path.join(tree, 'package.json'), '{"type":"module"}');
+    fs.copyFileSync('.github/scripts/generate-agent-index.js', script);
+    fs.copyFileSync(
+      '.github/scripts/implementation-path.js',
+      path.join(scriptDir, 'implementation-path.js')
+    );
+    fs.symlinkSync(path.resolve('node_modules'), path.join(tree, 'node_modules'), 'dir');
+    const spec = (name) =>
+      `---\nname: ${name}\ndescription: ${name} spec\nfile_type: agent\nlast_updated: "2026-07-22"\n---\n\n# ${name}\n`;
+    fs.writeFileSync(
+      path.join(tree, 'agents', 'adr-generator', 'adr.agent.md'),
+      spec('ADR Generator')
+    );
+    fs.writeFileSync(
+      path.join(tree, 'agents', 'adr-generator-agent', 'AGENT.md'),
+      spec('ADR Generator')
+    );
+    fs.writeFileSync(path.join(tree, 'agents', 'dual-agent', 'dual.agent.md'), spec('Dual Agent'));
+    fs.writeFileSync(path.join(tree, 'agents', 'dual-agent', 'AGENT.md'), spec('Dual Agent'));
+
+    const result = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+    assertEqual(result.status, 0, 'Index generation succeeds');
+    const markdown = fs.readFileSync(path.join(tree, 'docs', 'AGENT-INDEX.md'), 'utf8');
+    assertTrue(markdown.includes('adr-generator/adr.agent.md'), 'the explicit ADR spec is indexed');
+    assertTrue(
+      !markdown.includes('adr-generator-agent/AGENT.md'),
+      'the fallback duplicating an explicit spec is not indexed'
+    );
+    assertTrue(markdown.includes('dual-agent/dual.agent.md'), 'the explicit dual spec is indexed');
+    assertTrue(
+      !markdown.includes('dual-agent/AGENT.md'),
+      'AGENT.md beside an explicit spec in the same folder is not indexed'
+    );
+  } finally {
+    fs.rmSync(tree, { recursive: true, force: true });
+  }
+}
+
 testCase('Parser accepts BOM and CRLF frontmatter');
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'index-encoding-'));
@@ -507,6 +555,7 @@ testCase('a folder AGENT.md is not indexed twice when its agent has an explicit 
   const deduped = dedupeFallbackSpecs([
     { name: 'ADR Generator', path: 'agents/adr-generator/adr.agent.md' },
     { name: 'ADR Generator', path: 'agents/adr-generator-agent/AGENT.md' },
+    { name: 'adr generator', path: 'agents/other/AGENT.md' },
     { name: 'PR Agent', path: 'agents/pr-agent/AGENT.md' },
   ]);
   assertEqual(deduped.length, 2, 'keeps the explicit spec and the unique fallback');
