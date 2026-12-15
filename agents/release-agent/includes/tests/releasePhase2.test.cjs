@@ -61,6 +61,7 @@ const STUB_ENV = [
   'GH_LATEST_RELEASE',
   'GH_CHECK_RUNS_JSON',
   'GH_SUITE_PENDING',
+  'GH_SUITE_AFTER_RUNS',
   'GH_STATUS_JSON',
   'GH_DEFAULT_BRANCH',
   'BARE',
@@ -119,6 +120,7 @@ const resetGhLog = () => {
   fs.rmSync(`${ghLog}.merge-sha`, { force: true });
   fs.rmSync(`${ghLog}.release-reads`, { force: true });
   fs.rmSync(`${ghLog}.prerelease`, { force: true });
+  fs.rmSync(`${ghLog}.runs-read`, { force: true });
 };
 
 /**
@@ -394,8 +396,8 @@ describe('releasePhase2', () => {
       printf '%s\n' "\${GH_RELEASES_JSON:-[]}" ;;
     "api repos/x/y/commits/"* | "api repos/{owner}/{repo}/commits/"*)
       case "$*" in
-        *check-runs*) log "$*"; if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
-        *check-suites*) if [ -n "$GH_SUITE_PENDING" ]; then echo '{"check_suites":[{"id":'"$GH_SUITE_PENDING"' ,"status":"QUEUED"}]}'; else echo '{"check_suites":[]}'; fi ;;
+        *check-runs*) log "$*"; if [ -n "$GH_SUITE_AFTER_RUNS" ]; then touch "$GH_LOG.runs-read"; fi; if [ -n "$GH_RED_CI_SHA" ] && echo "$*" | grep -q "$GH_RED_CI_SHA"; then echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"FAILURE"}]}'; elif [ -n "$GH_CHECK_RUNS_JSON" ]; then printf '%s\\n' "$GH_CHECK_RUNS_JSON"; else echo '{"check_runs":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"}]}'; fi ;;
+        *check-suites*) if [ -n "$GH_SUITE_PENDING" ]; then echo '{"check_suites":[{"id":'"$GH_SUITE_PENDING"' ,"status":"QUEUED"}]}'; elif [ -n "$GH_SUITE_AFTER_RUNS" ]; then if [ -f "$GH_LOG.runs-read" ]; then echo '{"check_suites":[{"id":11,"status":"COMPLETED"}]}'; else echo '{"check_suites":[{"id":11,"status":"QUEUED"}]}'; fi; else echo '{"check_suites":[]}'; fi ;;
         *status*) if [ -n "$GH_STATUS_JSON" ]; then printf '%s\\n' "$GH_STATUS_JSON"; else echo '{"statuses":[]}'; fi ;;
       esac ;;
   esac
@@ -679,6 +681,31 @@ describe('releasePhase2', () => {
       ],
     });
     await withEnv({ GH_CHECK_RUNS_JSON: runs, GH_SUITE_PENDING: '11' }, async () => {
+      const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
+      assert.equal(result.status, 'failed');
+      assert.match(result.message, /CI is still running on the integration head: tests/);
+    });
+  });
+
+  it('blocks when a rerequested suite was queued before the check runs were read', async () => {
+    resetGhLog();
+    const { root } = makeReleaseRepo('suite-rerequested-during-read');
+    // A rerun is requested before the run list is read; the suite finishes
+    // before the (later) suite read. The run list still carries the previous
+    // success, so only the earlier suite state proves the check is pending.
+    const runs = JSON.stringify({
+      check_runs: [
+        {
+          id: 2,
+          name: 'tests',
+          status: 'COMPLETED',
+          conclusion: 'SUCCESS',
+          app: 'github-actions',
+          suite: 11,
+        },
+      ],
+    });
+    await withEnv({ GH_CHECK_RUNS_JSON: runs, GH_SUITE_AFTER_RUNS: '1' }, async () => {
       const result = await agent.releasePhase2({ repoRoot: root, prNumber: 10 });
       assert.equal(result.status, 'failed');
       assert.match(result.message, /CI is still running on the integration head: tests/);
