@@ -350,3 +350,95 @@ describe("Release Agent", () => {
     });
   });
 });
+
+describe("CLI options and release commit", () => {
+  const { execFileSync } = require("node:child_process");
+  const path = require("node:path");
+  const { pathToFileURL } = require("node:url");
+  const moduleUrl = pathToFileURL(path.resolve(__dirname, "../release.agent.js")).href;
+
+  // The agent is an ES module in a "type": "module" package: evaluate it in a
+  // child process, as the MCP suite does, and read one JSON line back.
+  const runInAgent = (code) => {
+    const raw = execFileSync(process.execPath, ["--input-type=module", "-e", code], {
+      cwd: path.resolve(__dirname, "../../.."),
+      encoding: "utf8",
+    });
+    const lines = raw.split("\n").filter(Boolean);
+    return JSON.parse(lines[lines.length - 1]);
+  };
+
+  test("accepts --scope=value and --scope value, defaulting to patch", () => {
+    const parsed = runInAgent(`
+      import { parseArgs } from ${JSON.stringify(moduleUrl)};
+      console.log(JSON.stringify([
+        parseArgs([]),
+        parseArgs(["--scope=major"]),
+        parseArgs(["--scope", "minor", "--dry-run"]),
+      ]));
+    `);
+    expect(parsed).toEqual([
+      { dryRun: false, scope: "patch", provider: "shell", version: "", notesFrom: "" },
+      { dryRun: false, scope: "major", provider: "shell", version: "", notesFrom: "" },
+      { dryRun: true, scope: "minor", provider: "shell", version: "", notesFrom: "" },
+    ]);
+  });
+
+  test("accepts the workflow wrapper's arguments", () => {
+    // run-release-agent.cjs emits --version and --notes-from; strict parsing
+    // must not break that documented path.
+    const parsed = runInAgent(`
+      import { parseArgs } from ${JSON.stringify(moduleUrl)};
+      console.log(JSON.stringify(parseArgs([
+        "--scope=minor", "--provider=shell", "--version=1.2.3", "--notes-from=v1.2.2", "--dry-run",
+      ])));
+    `);
+    expect(parsed).toEqual({
+      dryRun: true,
+      scope: "minor",
+      provider: "shell",
+      version: "1.2.3",
+      notesFrom: "v1.2.2",
+    });
+  });
+
+  test("reports a missing value instead of consuming the next option", () => {
+    expect(() =>
+      runInAgent(`
+        import { parseArgs } from ${JSON.stringify(moduleUrl)};
+        parseArgs(["--scope", "--dry-run"]);
+      `)
+    ).toThrow(/Missing value for --scope/);
+  });
+
+  test("rejects an invalid scope instead of silently releasing a patch", () => {
+    expect(() =>
+      runInAgent(`
+        import { parseArgs } from ${JSON.stringify(moduleUrl)};
+        parseArgs(["--scope", "mayor"]);
+      `)
+    ).toThrow(/Invalid scope 'mayor'/);
+  });
+
+  test("rejects an unknown option", () => {
+    expect(() =>
+      runInAgent(`
+        import { parseArgs } from ${JSON.stringify(moduleUrl)};
+        parseArgs(["--force"]);
+      `)
+    ).toThrow(/Unknown option '--force'/);
+  });
+
+  test("stages only the release files and lets git commit run the hooks", () => {
+    const calls = runInAgent(`
+      import { commitReleaseChanges } from ${JSON.stringify(moduleUrl)};
+      const calls = [];
+      commitReleaseChanges("1.2.3", { execCommand: (command) => calls.push(command) });
+      console.log(JSON.stringify(calls));
+    `);
+    expect(calls).toEqual([
+      "git add VERSION CHANGELOG.md",
+      'git commit -m "chore(release): bump version to 1.2.3" -- VERSION CHANGELOG.md',
+    ]);
+  });
+});
