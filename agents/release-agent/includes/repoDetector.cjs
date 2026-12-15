@@ -8,15 +8,6 @@ const path = require('path');
 const { headerFieldRe, readHeaderBytes } = require('./headerPatterns.cjs');
 const wordpressComponents = require('./wordpressComponents.cjs');
 
-/** True when the path exists and is a regular file. */
-const isFile = (filePath) => {
-  try {
-    return fs.statSync(filePath).isFile();
-  } catch {
-    return false;
-  }
-};
-
 /**
  * Value of a WordPress header field, or null when it is empty or only a comment marker.
  * @param {string} content

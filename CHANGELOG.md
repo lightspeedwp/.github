@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Release Agent WordPress Versions** - Plugins and themes are detected from their root header even with a shared .github folder or no VERSION file, and every declared field is bumped together, with a restore when a write fails. (#4441)
 - **Release Agent Command and Commit Safety** - Stopped a misspelled scope from shipping a smaller version, committed only the version and changelog files, and stopped the release when the gates file was missing instead of skipping the gates. (#3882)
 - **Release Agent Check Snapshot and Link Edges** — Check suites are read on both sides of the run list, so a rerequested suite cannot read as a stale success, and three link-scanner edge cases are handled in release-note link handling. (#4430)
 - **Docs Automation** — the Auto-regenerate Documentation job now skips local git hooks for its bot commit, so a runner without semgrep no longer fails after regenerating files. (#4431)

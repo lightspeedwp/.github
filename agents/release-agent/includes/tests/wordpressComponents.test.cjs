@@ -3,7 +3,7 @@
  * Covers wordpressComponents.cjs: header evidence, ambiguity, explicit paths,
  * nested components and readme discovery.
  */
-const { describe, it, beforeEach, afterEach } = require('node:test');
+const { describe, it, afterEach } = require('node:test');
 const { strict: assert } = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -160,10 +160,7 @@ describe('wordpressComponents', () => {
       assert.equal(config.type, 'plugin');
       assert.equal(config.root, dir);
       assert.equal(config.workspace, null);
-      assert.deepEqual(
-        config.versionFiles.sort(),
-        ['my-plugin.php', 'readme.txt'].sort()
-      );
+      assert.deepEqual(config.versionFiles.sort(), ['my-plugin.php', 'readme.txt'].sort());
       assert.equal(config.readmeFile, path.join(dir, 'readme.txt'));
     });
   });

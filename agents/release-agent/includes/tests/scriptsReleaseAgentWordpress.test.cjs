@@ -38,10 +38,7 @@ describe('scripts/agents/release.agent.js WordPress fields', () => {
     write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- Entry.\n');
   const writePlugin = (headerVersion, readmeVersion) => {
     write('.github/workflows/ci.yml', 'name: CI\n');
-    write(
-      'my-plugin.php',
-      `<?php\n/**\n * Plugin Name: P\n * Version: ${headerVersion}\n */\n`
-    );
+    write('my-plugin.php', `<?php\n/**\n * Plugin Name: P\n * Version: ${headerVersion}\n */\n`);
     write('readme.txt', `=== P ===\nStable tag: ${readmeVersion}\n`);
   };
 

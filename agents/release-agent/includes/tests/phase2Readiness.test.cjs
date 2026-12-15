@@ -43,6 +43,9 @@ describe('Phase 2 readiness', () => {
       result.errors.join(' '),
       /my-plugin\.php: 1\.0\.0 \(expected release version 1\.1\.0\)/
     );
-    assert.match(result.errors.join(' '), /readme\.txt: 1\.0\.0 \(expected release version 1\.1\.0\)/);
+    assert.match(
+      result.errors.join(' '),
+      /readme\.txt: 1\.0\.0 \(expected release version 1\.1\.0\)/
+    );
   });
 });

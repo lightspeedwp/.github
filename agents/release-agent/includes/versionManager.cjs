@@ -41,7 +41,7 @@ function readCoupledVersionFiles(repoRoot) {
     try {
       config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
     } catch (error) {
-      throw new Error(`${configFile}: ${error.message}`);
+      throw new Error(`${configFile}: ${error.message}`, { cause: error });
     }
     for (const file of config.versionFiles ?? []) declared.add(String(file));
   }
@@ -181,11 +181,14 @@ function detectAllVersionFiles(repoConfig) {
   if (repoConfig.type === 'plugin' && repoConfig.mainFile) {
     const pluginName = path.basename(repoConfig.mainFile);
     const problem = diagnoseHeaderVersion(repoConfig.mainFile);
-    const rawPlugin = problem
-      ? null
-      : readRawHeaderVersion(repoConfig.mainFile, HEADER_SCAN_BYTES);
+    const rawPlugin = problem ? null : readRawHeaderVersion(repoConfig.mainFile, HEADER_SCAN_BYTES);
     detected.plugin = withRaw(
-      { path: pluginName, fullPath: repoConfig.mainFile, current: readValidOrNull(rawPlugin), problem },
+      {
+        path: pluginName,
+        fullPath: repoConfig.mainFile,
+        current: readValidOrNull(rawPlugin),
+        problem,
+      },
       rawPlugin
     );
   }
@@ -195,7 +198,12 @@ function detectAllVersionFiles(repoConfig) {
     const problem = diagnoseHeaderVersion(repoConfig.mainFile);
     const rawTheme = problem ? null : readRawHeaderVersion(repoConfig.mainFile, HEADER_SCAN_BYTES);
     detected.theme = withRaw(
-      { path: 'style.css', fullPath: repoConfig.mainFile, current: readValidOrNull(rawTheme), problem },
+      {
+        path: 'style.css',
+        fullPath: repoConfig.mainFile,
+        current: readValidOrNull(rawTheme),
+        problem,
+      },
       rawTheme
     );
   }
@@ -382,9 +390,7 @@ function applyVersionBump(versionMap, newVersion) {
     readme: readVersionFromReadme,
   };
   const entries = Object.entries(versionMap).filter(([key]) => readers[key]);
-  const currentValues = new Map(
-    entries.map(([key, info]) => [key, readers[key](info.fullPath)])
-  );
+  const currentValues = new Map(entries.map(([key, info]) => [key, readers[key](info.fullPath)]));
 
   // Repeating the same request changes nothing.
   if (entries.length > 0 && entries.every(([key]) => currentValues.get(key) === newVersion)) {
