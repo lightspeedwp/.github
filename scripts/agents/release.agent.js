@@ -595,19 +595,96 @@ function createReleasePR(version, branch, options = {}) {
   }
 }
 
+/** Accepted release scopes. */
+const RELEASE_SCOPES = ["patch", "minor", "major"];
+/** Accepted release providers. */
+const RELEASE_PROVIDERS = ["shell", "mcp"];
+
+/**
+ * Parse the CLI arguments strictly.
+ *
+ * `--scope` and `--provider` accept both `--name=value` and `--name value`.
+ * An unknown option, a missing value or an unsupported value is an error:
+ * a release must never fall back to a patch because a flag was misspelled.
+ *
+ * @param {string[]} argv - process.argv.slice(2)
+ * @returns {{dryRun: boolean, scope: string, provider: string}}
+ * @throws {Error} On an unknown option, a missing value or an invalid value
+ */
+function parseArgs(argv = []) {
+  const options = {
+    dryRun: false,
+    scope: "patch",
+    provider: "shell",
+    version: "",
+    notesFrom: "",
+  };
+  for (let index = 0; index < argv.length; index++) {
+    const arg = String(argv[index]);
+    if (arg === "--dry-run" || arg === "--dry-run=true") {
+      options.dryRun = true;
+      continue;
+    }
+    // version and notes-from are part of the workflow wrapper's contract
+    // (run-release-agent.cjs); the version this run releases still comes from
+    // VERSION and the scope, so they are accepted and reported, not applied.
+    const match = arg.match(/^--(scope|provider|version|notes-from)(?:=(.*))?$/);
+    if (!match) {
+      throw new Error(
+        `Unknown option '${arg}': use --scope, --provider, --version, --notes-from or --dry-run`,
+      );
+    }
+    const value = match[2] !== undefined ? match[2] : argv[++index];
+    // A following option is a missing value, not a value.
+    if (value === undefined || value === "" || String(value).startsWith("--")) {
+      throw new Error(`Missing value for --${match[1]}`);
+    }
+    if (match[1] === "version") {
+      options.version = value;
+    } else if (match[1] === "notes-from") {
+      options.notesFrom = value;
+    } else if (match[1] === "scope") {
+      if (!RELEASE_SCOPES.includes(value)) {
+        throw new Error(`Invalid scope '${value}': use ${RELEASE_SCOPES.join(", ")}`);
+      }
+      options.scope = value;
+    } else {
+      if (!RELEASE_PROVIDERS.includes(value)) {
+        throw new Error(`Invalid provider '${value}': use ${RELEASE_PROVIDERS.join(", ")}`);
+      }
+      options.provider = value;
+    }
+  }
+  return options;
+}
+
+/**
+ * Stage the files the release changed and commit them.
+ *
+ * Only the named files are staged, so stray local files never enter the
+ * release commit, and `git commit` runs the repository's hooks itself
+ * (`husky run` no longer exists in Husky v9).
+ *
+ * @param {string} nextVersion
+ * @param {Object} [options] - { execCommand } for tests
+ */
+function commitReleaseChanges(nextVersion, options = {}) {
+  const execCommand = options.execCommand || exec;
+  execCommand("git add VERSION CHANGELOG.md");
+  // The pathspec makes the commit --only: anything else already staged in the
+  // index stays out of the release commit.
+  execCommand(
+    `git commit -m "chore(release): bump version to ${nextVersion}" -- VERSION CHANGELOG.md`,
+  );
+}
+
 /**
  * Main release orchestrator
  */
 async function run() {
   try {
     // Parse command-line arguments
-    const args = process.argv.slice(2);
-    const dryRun =
-      args.includes("--dry-run") || args.includes("--dry-run=true");
-    const scopeArg = args.find((arg) => arg.startsWith("--scope="));
-    const scope = scopeArg ? scopeArg.split("=")[1] : "patch";
-    const providerArg = args.find((arg) => arg.startsWith("--provider="));
-    const provider = providerArg ? providerArg.split("=")[1] : "shell";
+    const { dryRun, scope, provider } = parseArgs(process.argv.slice(2));
 
     console.log("╔════════════════════════════════════════╗");
     console.log("║     LightSpeed Release Agent           ║");
@@ -677,14 +754,12 @@ async function run() {
     // Step 4: Update changelog
     updateChangelog(nextVersion, { dryRun });
 
-    // Step 5: Stage all changes and run Husky pre-commit hooks, then commit
+    // Step 5: Stage the release files and commit (git runs the hooks itself)
     if (!dryRun) {
-      exec("git add .");
-      exec("npx husky run pre-commit");
-      exec(`git commit -m "chore(release): bump version to ${nextVersion}"`);
+      commitReleaseChanges(nextVersion);
     } else {
       console.log(
-        `\n[DRY-RUN] Would stage all changes, run Husky pre-commit hooks, and commit with message: "chore(release): bump version to ${nextVersion}"`,
+        `\n[DRY-RUN] Would stage VERSION and CHANGELOG.md and commit with message: "chore(release): bump version to ${nextVersion}"`,
       );
     }
 
@@ -963,6 +1038,8 @@ function createShellReleaseProvider() {
 
 export {
   run,
+  parseArgs,
+  commitReleaseChanges,
   validateRelease,
   bumpVersion,
   updateChangelog,
