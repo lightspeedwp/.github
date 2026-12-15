@@ -33,7 +33,7 @@ class ReleaseGates {
     };
 
     this.results = {
-      gate1_preflight: { passed: false, status: 'failed', details: [] },
+      gate1_preflight: { passed: false, status: 'skipped', details: [] },
       gate2_agentic: {
         passed: true,
         status: 'not-applicable',
@@ -41,12 +41,12 @@ class ReleaseGates {
         score: 0,
         details: [],
       },
-      gate3_version: { passed: false, status: 'failed', details: [] },
-      gate4_tag_unique: { passed: false, status: 'failed', details: [] },
-      gate5_authorization: { passed: false, status: 'failed', details: [] },
-      gate6_integrity: { passed: false, status: 'failed', details: [] },
-      gate7_approval: { passed: false, status: 'failed', details: [] },
-      gate8_required_checks: { passed: false, status: 'failed', details: [] },
+      gate3_version: { passed: false, status: 'skipped', details: [] },
+      gate4_tag_unique: { passed: false, status: 'skipped', details: [] },
+      gate5_authorization: { passed: false, status: 'skipped', details: [] },
+      gate6_integrity: { passed: false, status: 'skipped', details: [] },
+      gate7_approval: { passed: false, status: 'skipped', details: [] },
+      gate8_required_checks: { passed: false, status: 'skipped', details: [] },
     };
 
     this.failedAt = null;
@@ -164,6 +164,7 @@ class ReleaseGates {
   gate1Preflight() {
     this.logDebug("GATE 1: Pre-flight checks...");
     const details = [];
+    this.results.gate1_preflight.status = "failed";
 
     try {
       const branch = this.run("git", ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
@@ -216,6 +217,7 @@ class ReleaseGates {
       details.push(`✓ Release branch name valid: ${releaseBranch}`);
 
       this.results.gate1_preflight.passed = true;
+      this.results.gate1_preflight.status = "passed";
       this.results.gate1_preflight.details = details;
       this.log("✅ GATE 1 PASSED: Pre-flight checks");
     } catch (err) {
@@ -296,6 +298,7 @@ class ReleaseGates {
   gate3VersionConsistency() {
     this.logDebug("GATE 3: Version consistency...");
     const details = [];
+    this.results.gate3_version.status = "failed";
 
     try {
       const scope = process.env.INPUT_SCOPE || "patch";
@@ -309,22 +312,12 @@ class ReleaseGates {
         return;
       }
 
-      const [, major, minor, patch] = match.map(Number);
       details.push(`✓ Current version valid: ${currentVersion}`);
-
-      let nextVersion;
-      if (scope === "patch") {
-        nextVersion = `${major}.${minor}.${patch + 1}`;
-      } else if (scope === "minor") {
-        nextVersion = `${major}.${minor + 1}.0`;
-      } else if (scope === "major") {
-        nextVersion = `${major + 1}.0.0`;
-      } else {
-        throw new Error(`Invalid scope: ${scope}`);
-      }
+      const nextVersion = this.nextVersion();
 
       details.push(`✓ Next version would be: ${nextVersion} (${scope})`);
       this.results.gate3_version.passed = true;
+      this.results.gate3_version.status = "passed";
       this.results.gate3_version.details = details;
       this.log("✅ GATE 3 PASSED: Version consistency");
     } catch (err) {
@@ -339,6 +332,7 @@ class ReleaseGates {
   gate4TagUniqueness() {
     this.logDebug("GATE 4: Tag uniqueness...");
     const details = [];
+    this.results.gate4_tag_unique.status = "failed";
 
     try {
       const tag = this.releaseTagName(this.nextVersion());
@@ -347,6 +341,7 @@ class ReleaseGates {
         this.run("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}`], { stdio: "pipe" });
         details.push(`❌ Tag ${tag} already exists`);
         this.results.gate4_tag_unique.passed = false;
+        this.results.gate4_tag_unique.details = details;
         return;
       } catch {
         // Expected: tag doesn't exist
@@ -354,6 +349,7 @@ class ReleaseGates {
 
       details.push(`✓ Tag ${tag} is unique`);
       this.results.gate4_tag_unique.passed = true;
+      this.results.gate4_tag_unique.status = "passed";
       this.results.gate4_tag_unique.details = details;
       this.log("✅ GATE 4 PASSED: Tag uniqueness");
     } catch (err) {
@@ -379,11 +375,12 @@ class ReleaseGates {
     for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
       const content = line.replace(/#.*$/, '').trim();
       if (!content) continue;
-      for (const token of content.split(/\s+/)) {
+      // The first token is the file pattern, not an owner.
+      for (const token of content.split(/\s+/).slice(1)) {
         if (token.startsWith('@')) owners.push(token.slice(1));
       }
     }
-    return [...new Set(owners)];
+    return [...new Set(owners.map((owner) => owner.toLowerCase()))];
   }
 
   gate5Authorization() {
@@ -435,13 +432,13 @@ class ReleaseGates {
     }
 
     try {
-      this.run(gitleaks, ['detect', '--source', 'git'], { stdio: 'pipe' });
+      this.run(gitleaks, ['detect', '--source', '.'], { stdio: 'pipe' });
       details.push('✓ No secrets detected');
       this.results.gate6_integrity.passed = true;
       this.results.gate6_integrity.status = 'passed';
       this.log('✅ GATE 6 PASSED: Integrity filter');
-    } catch {
-      details.push('❌ Gitleaks reported findings (non-zero exit)');
+    } catch (err) {
+      details.push(`❌ Gitleaks failed (non-zero exit): ${this.redactSecrets(String(err.message || '').split('\n')[0])}`);
       this.results.gate6_integrity.passed = false;
       this.results.gate6_integrity.status = 'failed';
       this.log('❌ GATE 6 FAILED: potential secrets detected', 'ERROR');

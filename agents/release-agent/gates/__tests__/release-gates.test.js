@@ -19,6 +19,18 @@ const os = require('os');
 const { execSync } = require('child_process');
 const ReleaseGates = require('../release-gates.cjs');
 
+// Tests set environment variables freely; restore them so order cannot matter.
+let savedEnv;
+beforeEach(() => {
+  savedEnv = { ...process.env };
+});
+afterEach(() => {
+  for (const key of Object.keys(process.env)) {
+    if (!(key in savedEnv)) delete process.env[key];
+  }
+  Object.assign(process.env, savedEnv);
+});
+
 // Test fixtures and utilities
 const TMP_DIR = path.join(os.tmpdir(), 'release-gates-test');
 // Jest reuses one worker process across multiple test files. Resetting to
@@ -373,6 +385,21 @@ describe('GATE 5: Authorization', () => {
     expect(gates.results.gate5_authorization.passed).toBe(false);
   });
 
+  test('Should not accept a caller-supplied owner list', () => {
+    process.env.GITHUB_ACTOR = 'custom-maintainer';
+    const gates = new ReleaseGates({ maintainers: ['custom-maintainer'] });
+    gates.gate5Authorization();
+    expect(gates.results.gate5_authorization.passed).toBe(false);
+  });
+
+  test('Should not treat a pattern that starts with @ as an owner', () => {
+    fs.writeFileSync('.github/CODEOWNERS', '@mallory @ash\n');
+    process.env.GITHUB_ACTOR = 'mallory';
+    const gates = new ReleaseGates();
+    gates.gate5Authorization();
+    expect(gates.results.gate5_authorization.passed).toBe(false);
+  });
+
   test('Should block with missing evidence when CODEOWNERS is absent', () => {
     fs.unlinkSync('.github/CODEOWNERS');
     process.env.GITHUB_ACTOR = 'ash';
@@ -415,7 +442,7 @@ describe('GATE 6: Integrity Filter', () => {
     // `version` must succeed; only the detect run carries the tested exit code.
     fs.writeFileSync(
       file,
-      `#!/bin/sh\nif [ "$1" = "version" ]; then exit 0; fi\nexit ${detectExitCode}\n`
+      `#!/bin/sh\necho "$@" >> "$(dirname "$0")/args.log"\nif [ "$1" = "version" ]; then exit 0; fi\nexit ${detectExitCode}\n`
     );
     fs.chmodSync(file, 0o755);
     return file;
@@ -433,6 +460,8 @@ describe('GATE 6: Integrity Filter', () => {
     const gates = new ReleaseGates({ gitleaksPath: stubGitleaks(0) });
     gates.gate6IntegrityFilter();
     expect(gates.results.gate6_integrity.passed).toBe(true);
+    const args = fs.readFileSync(path.join(binDir, 'args.log'), 'utf8');
+    expect(args).toMatch(/detect --source \./);
   });
 
   test('Should block when gitleaks exits non-zero', () => {
@@ -521,6 +550,17 @@ describe('Gate summary', () => {
       expect(line.status).toMatch(/^(passed|failed|missing|skipped|not-applicable)$/);
     }
   });
+
+  test('Should report a successful gate as passed', () => {
+    const gates = new ReleaseGates();
+    gates.gate1Preflight();
+    gates.gate3VersionConsistency();
+    gates.gate4TagUniqueness();
+    const byGate = Object.fromEntries(gates.summary().map((line) => [line.gate, line.status]));
+    expect(byGate.gate1_preflight).toBe('passed');
+    expect(byGate.gate3_version).toBe('passed');
+    expect(byGate.gate4_tag_unique).toBe('passed');
+  });
 });
 
 // ============================================================================
@@ -600,6 +640,21 @@ describe('All Gates Integration', () => {
     const result = gates.runAllGates();
     expect(result).toBe(false);
     expect(gates.failedAt).toBe('gate1');
+    // Gates after the failure never ran, so they are skipped, not failed.
+    const statuses = Object.fromEntries(gates.summary().map((line) => [line.gate, line.status]));
+    expect(statuses.gate3_version).toBe('skipped');
+    expect(statuses.gate8_required_checks).toBe('skipped');
+  });
+
+  test('Should block when no required checks are named', () => {
+    delete process.env.INPUT_REQUIRED_CHECKS;
+    const gitleaks = path.join(binDir, 'gitleaks');
+    fs.writeFileSync(gitleaks, '#!/bin/sh\nexit 0\n');
+    fs.chmodSync(gitleaks, 0o755);
+    const gates = new ReleaseGates({ gitleaksPath: gitleaks });
+    const result = gates.runAllGates();
+    expect(result).toBe(false);
+    expect(gates.failedAt).toBe('gate8');
   });
 
   test('Should fail fast on authorization failure', () => {

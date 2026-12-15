@@ -24,14 +24,14 @@ The safety gates system ensures that every release:
 
 - ✅ Has valid changelog documentation
 - ✅ Has consistent version numbers
-- ✅ Is authorized by the target's CODEOWNERS
+- ✅ Is authorised by the target's CODEOWNERS
 - ✅ Contains no secrets or integrity issues
 - ✅ Follows approval tier requirements
 - ℹ️ Reports an agentic reasoning score (information only)
 
 **Key Principle:** Gates AUGMENT Phase 4 scripts without changing them. A gate that cannot run blocks the release; there is no fallback.
 
-## The Safety Gates
+## The safety gates
 
 ### GATE 1: Pre-flight Checks ✅
 
@@ -57,7 +57,7 @@ The safety gates system ensures that every release:
 
 ---
 
-### GATE 2: Agentic Reasoning Score ℹ️
+### Gate 2: Agentic reasoning score ℹ️
 
 **Purpose:** Information-only evaluation of release readiness. The score is reported and never used as a pass or fail input.
 
@@ -71,7 +71,7 @@ The safety gates system ensures that every release:
 
 **Threshold:** None. The configured threshold is printed for context only.
 
-**Behavior:** The score is recorded in the results with status `not-applicable`. It never blocks a release.
+**Behaviour:** The score is recorded in the results with status `not-applicable`. It never blocks a release.
 
 **Example Feedback:**
 
@@ -158,7 +158,7 @@ The safety gates system ensures that every release:
 
 There is no built-in owner list. A missing `CODEOWNERS`, or one with no owners,
 reports `missing-evidence` and blocks the release. A team handle such as
-`@lightspeedwp/maintainers` is listed but does not authorize an individual login
+`@lightspeedwp/maintainers` is listed but does not authorise an individual login
 without a membership lookup.
 
 **Failure Impact:** ❌ HARD FAIL — Unauthorized users blocked
@@ -214,7 +214,7 @@ A non-zero gitleaks exit is a failure; the exit code is never ignored.
 
 | Scope | Auto-Approve | Manual Approval | Timeline |
 |-------|--------------|-----------------|----------|
-| **Patch** | If agentic score ≥ 0.8 | Not needed | < 5 min |
+| **Patch** | Yes | Not needed | < 5 min |
 | **Minor** | No | 1 maintainer | 10–30 min |
 | **Major** | No | 2 maintainers + ADR | 1–4 hours |
 
@@ -240,7 +240,7 @@ Action: Post comment "approved" to proceed
 
 ---
 
-### GATE 8: Required Checks ✅
+### Gate 8: Required checks ✅
 
 **Purpose:** Make sure the target names the CI checks a release must satisfy
 
@@ -268,40 +268,38 @@ flowchart TD
   accTitle: Gate Flow Diagram
   accDescr: Flowchart diagram showing gate flow diagram
     A["Release triggered<br/>on develop branch"] --> B["GATE 1<br/>Pre-flight Checks"]
-    B -->|"PASS"| C["GATE 2<br/>Agentic Score"]
+    B -->|"PASS"| D["GATE 3<br/>Version Consistency"]
     B -->|"FAIL"| Z1["❌ RELEASE BLOCKED"]
-    
-    C -->|"Score ≥ 0.8"| D["GATE 3<br/>Version Consistency"]
-    C -->|"Score < 0.8"| E["Escalate to<br/>Manual Review"]
-    
+
     D -->|"PASS"| F["GATE 4<br/>Tag Uniqueness"]
     D -->|"FAIL"| Z2["❌ RELEASE BLOCKED"]
-    
+
     F -->|"PASS"| G["GATE 5<br/>Authorization"]
     F -->|"FAIL"| Z3["❌ RELEASE BLOCKED"]
-    
+
     G -->|"PASS"| H["GATE 6<br/>Integrity Filter"]
     G -->|"FAIL"| Z4["❌ RELEASE BLOCKED"]
-    
-    H -->|"PASS"| I["GATE 7<br/>Approval"]
+
+    H -->|"PASS"| H8["GATE 8<br/>Required Checks"]
     H -->|"FAIL"| Z5["❌ RELEASE BLOCKED"]
-    
+
+    H8 -->|"PASS"| I["GATE 7<br/>Approval"]
+    H8 -->|"FAIL"| Z8["❌ RELEASE BLOCKED"]
+
     I -->|"Approved"| J["✅ All Gates Passed<br/>Call Phase 4"]
     I -->|"Pending"| K["⏳ Awaiting Approval"]
-    
-    E -->|"Approved"| D
-    E -->|"Rejected"| Z6["❌ RELEASE BLOCKED"]
+
     K -->|"Approved"| J
     K -->|"Timeout"| Z7["❌ RELEASE TIMEOUT"]
-    
+
     J --> L["Phase 4 Release Agent<br/>Version → Tag → Release"]
-    
+
     style B fill:#1b5e20,color:#fff
-    style C fill:#1b5e20,color:#fff
     style D fill:#1b5e20,color:#fff
     style F fill:#1b5e20,color:#fff
     style G fill:#1b5e20,color:#fff
     style H fill:#1b5e20,color:#fff
+    style H8 fill:#1b5e20,color:#fff
     style I fill:#1b5e20,color:#fff
     style J fill:#2e7d32,color:#fff
     style Z1 fill:#b71c1c,color:#fff
@@ -309,7 +307,7 @@ flowchart TD
     style Z3 fill:#b71c1c,color:#fff
     style Z4 fill:#b71c1c,color:#fff
     style Z5 fill:#b71c1c,color:#fff
-    style Z6 fill:#b71c1c,color:#fff
+    style Z8 fill:#b71c1c,color:#fff
     style Z7 fill:#b71c1c,color:#fff
 ```
 
@@ -319,22 +317,29 @@ flowchart TD
 
 ### Core Module
 
-**File:** `scripts/gates/release-gates.cjs` (445 LOC)
+**File:** `agents/release-agent/gates/release-gates.cjs`
 
 **Key Class:** `ReleaseGates`
 
 ```javascript
 class ReleaseGates {
   constructor(options = {})
-  runAllGates()                      // Run all 7 gates sequentially
-  gate1Preflight()                   // Pre-flight checks
-  gate2AgenticScore()                // AI reasoning score
-  gate3VersionConsistency()          // Version file validation
-  gate4TagUniqueness()               // Duplicate tag detection
-  gate5Authorization()               // Team membership check
-  gate6IntegrityFilter()             // Secret detection
-  gate7Approval()                    // Approval tier enforcement
-  saveAuditLog()                     // Persistent audit trail
+  nextVersion()                     // Version being released (VERSION + scope)
+  releaseBranchName(version)        // release/vX.Y.Z
+  releaseTagName(version)           // vX.Y.Z
+  runAllGates()                     // Run the gates in order
+  gate1Preflight()                  // Pre-flight checks
+  gate2AgenticScore()               // Information only
+  gate3VersionConsistency()         // Version file validation
+  gate4TagUniqueness()              // Next tag duplicate detection
+  gate5Authorization()              // CODEOWNERS authorization
+  gate6IntegrityFilter()            // Secret detection, fail closed
+  gate7ApprovalEnforcement()        // Approval tier enforcement
+  gate8RequiredChecks()             // Required CI checks are named
+  readCodeowners()                  // Owners from CODEOWNERS
+  readRequiredChecks()              // Check names from env and instructions
+  summary()                         // Every gate with its status
+  saveAuditLog()                    // Persistent audit trail
 }
 ```
 
@@ -357,11 +362,11 @@ Wraps Phase 4 release agent with safety gates:
 
 ```javascript
 const config = {
-  agenticScoreThreshold: 0.80,      // Gate 2 threshold
-  maintainers: ['ash', 'lightspeed-bot'],  // Gate 5
-  gitleaksEnabled: true,             // Gate 6
-  approvalTierMinor: 1,              // Gate 7
-  approvalTierMajor: 2,              // Gate 7
+  agenticScoreThreshold: 0.80, // Gate 2: printed, never a gate
+  gitleaksPath: 'gitleaks',     // Gate 6 binary
+  reportedChecks: [],          // Gate 8 check runs: [{ name, conclusion }]
+  approvalTierMinor: 1,        // Gate 7
+  approvalTierMajor: 2,        // Gate 7
 };
 ```
 
@@ -371,6 +376,7 @@ const config = {
 VERBOSE=true           # Enable debug logging
 INPUT_SCOPE=patch      # Release scope (patch/minor/major)
 INPUT_DRY_RUN=true     # Dry-run mode (no mutations)
+INPUT_REQUIRED_CHECKS=Lint,Jest  # Gate 8 check names
 GITHUB_ACTOR=ash       # Current user
 ```
 
@@ -381,21 +387,21 @@ GITHUB_ACTOR=ash       # Current user
 ### Run Gate Tests
 
 ```bash
-cd /Users/ash/Studio/.github
+cd .github
 
 # Run all gate tests
-npm test -- scripts/gates/__tests__/release-gates.test.js
+npx jest agents/release-agent/gates/__tests__/release-gates.test.js
 
 # Run specific gate test
-npm test -- scripts/gates/__tests__/release-gates.test.js -t "GATE 1"
+npx jest agents/release-agent/gates/__tests__/release-gates.test.js -t "GATE 1"
 ```
 
 ### Test Coverage
 
-**File:** `scripts/gates/__tests__/release-gates.test.js`
+**File:** `agents/release-agent/gates/__tests__/release-gates.test.js`
 
-- **Tests:** 41/41 passing ✅
-- **Coverage:** All 7 gates tested, edge cases covered
+- **Tests:** all passing
+- **Coverage:** All gates tested, edge cases covered
 - **Test Types:** Unit + integration tests
 
 ### Example Test
