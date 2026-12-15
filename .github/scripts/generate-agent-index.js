@@ -128,6 +128,13 @@ function collectAgentSpecs() {
       if (visitedDirectories.has(canonicalDir)) return;
       visitedDirectories.add(canonicalDir);
       const entries = fs.readdirSync(dir, { withFileTypes: true });
+      // A consolidated agent folder keeps its spec in AGENT.md alone (GIT-2623).
+      // Index AGENT.md only when no real *.agent.md sits beside it, so folders
+      // that still carry both files are not listed twice - and a symlinked or
+      // directory entry the walk skips does not hide the AGENT.md.
+      const hasAgentSpec = entries.some(
+        (entry) => entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.agent.md')
+      );
 
       for (const entry of entries) {
         const entryPath = path.join(dir, entry.name);
@@ -142,7 +149,10 @@ function collectAgentSpecs() {
 
         if (entry.isDirectory()) {
           walkDir(entryPath);
-        } else if (entry.isFile() && entry.name.endsWith('.agent.md')) {
+        } else if (
+          entry.isFile() &&
+          (entry.name.endsWith('.agent.md') || (entry.name === 'AGENT.md' && !hasAgentSpec))
+        ) {
           const spec = parseAgentSpec(entryPath, REPO_ROOT);
           if (spec) {
             specs.push(spec);
@@ -170,7 +180,31 @@ function collectAgentSpecs() {
     }
   }
 
-  return specs.sort((a, b) => a.name.localeCompare(b.name));
+  return dedupeFallbackSpecs(specs).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Drop a folder's fallback AGENT.md when another folder already publishes a
+ * spec for the same agent name (ADR Generator).
+ *
+ * The AGENT.md fallback exists for consolidated agents that have no
+ * *.agent.md beside them; it must not list an agent a second time.
+ *
+ * @param {Array<{name: string, path: string}>} specs
+ * @returns {Array} Specs without the duplicate fallbacks
+ */
+function dedupeFallbackSpecs(specs) {
+  // Names are compared like reference labels: trimmed and case-insensitive.
+  const key = (name) =>
+    String(name || '')
+      .trim()
+      .toLowerCase();
+  const explicitNames = new Set(
+    specs.filter((spec) => path.basename(spec.path) !== 'AGENT.md').map((spec) => key(spec.name))
+  );
+  return specs.filter(
+    (spec) => path.basename(spec.path) !== 'AGENT.md' || !explicitNames.has(key(spec.name))
+  );
 }
 
 // Build the implementation link for the Discovery section.
@@ -446,4 +480,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.exit(main());
 }
 
-export { buildImplementationLink, parseAgentSpec, generateIndex, toPosixPath, countCategories };
+export {
+  buildImplementationLink,
+  parseAgentSpec,
+  generateIndex,
+  toPosixPath,
+  countCategories,
+  dedupeFallbackSpecs,
+};
