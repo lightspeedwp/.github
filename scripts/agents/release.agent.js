@@ -72,6 +72,19 @@ function exec(cmd, dryRun = false, allowError = false) {
 }
 
 /**
+ * Compare two version strings by their numeric core, ignoring a leading v.
+ * @param {string} a
+ * @param {string} b
+ * @returns {number} negative when a is older, 0 when equal, positive when newer
+ */
+function compareVersions(a, b) {
+  const pa = parseVersion(String(a).replace(/^v/, ""));
+  const pb = parseVersion(String(b).replace(/^v/, ""));
+  if (!pa || !pb) return 0;
+  return pa.major - pb.major || pa.minor - pb.minor || pa.patch - pb.patch;
+}
+
+/**
  * Determine next version based on labels
  * @param {string} currentVersion - Current version
  * @param {string} scope - Release scope (major, minor, patch)
@@ -266,9 +279,13 @@ function formatReleaseNotes(options = {}) {
   const currentTag = `v${version}`;
   const currentIndex = tags.indexOf(currentTag);
   // A dry run previews a release whose tag does not exist yet: the range is the
-  // latest tag to HEAD, as it will be after the release commit.
+  // latest older tag to HEAD. A newer tag would make the compare link run backwards.
   const previousTag =
-    currentIndex >= 0 ? (tags[currentIndex + 1] ?? null) : (tags[0] ?? null);
+    currentIndex >= 0
+      ? (tags[currentIndex + 1] ?? null)
+      : tags[0] && compareVersions(tags[0], version) < 0
+        ? tags[0]
+        : null;
   const toTag = currentIndex >= 0 ? currentTag : "HEAD";
 
   const prs = getMergedPRs(previousTag, toTag);
@@ -479,9 +496,9 @@ function bumpVersion(newVersion, options = {}) {
  * @returns {string} Rolled changelog text
  */
 function rollUnreleased(content, newVersion, today = new Date().toISOString().split("T")[0]) {
-  // Replace [Unreleased] - DD-MM-YYYY with [newVersion] - YYYY-MM-DD
+  // The date is optional: the canonical header is `## [Unreleased]`.
   return content.replace(
-    /^## \[Unreleased\] - (?:DD-MM-YYYY|YYYY-MM-DD|\d{4}-\d{2}-\d{2})$/m,
+    /^## \[Unreleased\][ \t]*(?:- (?:DD-MM-YYYY|YYYY-MM-DD|\d{4}-\d{2}-\d{2}))?$/m,
     `## [${newVersion}] - ${today}`,
   );
 }
@@ -539,7 +556,20 @@ function createTag(version, options = {}) {
   const tagName = `v${version}`;
   console.log(`\n=== Creating Git Tag: ${tagName} ===`);
 
-  exec(`git tag -a ${tagName} -m "Release ${tagName}"`, dryRun);
+  if (dryRun) {
+    // A live `git tag -a` fails when the tag exists; the dry run checks the same thing.
+    try {
+      exec(`git rev-parse --verify --quiet refs/tags/${tagName}`);
+      throw new Error(`Tag ${tagName} already exists; a live run would fail`);
+    } catch (error) {
+      if (/already exists/.test(error.message)) throw error;
+      // Expected: the tag does not exist.
+    }
+    console.log(`[DRY-RUN] Would create tag ${tagName}`);
+    return;
+  }
+
+  exec(`git tag -a ${tagName} -m "Release ${tagName}"`);
   console.log(`✓ Tag ${tagName} created`);
 }
 
