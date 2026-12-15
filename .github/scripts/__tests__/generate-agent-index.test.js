@@ -66,6 +66,7 @@ function assertTrue(condition, message) {
 import {
   buildImplementationLink,
   countCategories,
+  dedupeFallbackSpecs,
   generateIndex,
   parseAgentSpec,
 } from '../generate-agent-index.js';
@@ -499,6 +500,24 @@ testCase('Agent names are escaped in both Markdown tables');
   assertEqual(markdown.split('[Build \\| Deploy]').length - 1, 2, 'Pipe is escaped in both tables');
   assertEqual(markdown.split('[Line Break]').length - 1, 2, 'Newline is flattened in both tables');
   assertTrue(!markdown.includes('| [Build | Deploy] |'), 'Raw pipe does not create a table cell');
+}
+
+testCase('a folder AGENT.md is not indexed twice when its agent has an explicit spec');
+{
+  const deduped = dedupeFallbackSpecs([
+    { name: 'ADR Generator', path: 'agents/adr-generator/adr.agent.md' },
+    { name: 'ADR Generator', path: 'agents/adr-generator-agent/AGENT.md' },
+    { name: 'PR Agent', path: 'agents/pr-agent/AGENT.md' },
+  ]);
+  assertEqual(deduped.length, 2, 'keeps the explicit spec and the unique fallback');
+  assertTrue(
+    deduped.every((spec) => spec.path !== 'agents/adr-generator-agent/AGENT.md'),
+    'drops the fallback that duplicates an explicit spec'
+  );
+  assertTrue(
+    deduped.some((spec) => spec.path === 'agents/pr-agent/AGENT.md'),
+    'keeps a fallback with no explicit counterpart'
+  );
 }
 
 console.log('');

@@ -11,7 +11,7 @@ status: active
 
 # Agent Index
 
-Complete searchable index of all 88 agent specifications in the LightSpeed `.github` control plane.
+Complete searchable index of all 87 agent specifications in the LightSpeed `.github` control plane.
 
 **Generated**: 2026-12-15
 
@@ -19,8 +19,8 @@ Complete searchable index of all 88 agent specifications in the LightSpeed `.git
 
 | Metric | Count |
 | --- | --- |
-| Total Agents | 88 |
-| Active Agents | 85 |
+| Total Agents | 87 |
+| Active Agents | 84 |
 | Draft Agents | 3 |
 | Deprecated Agents | 0 |
 
@@ -34,7 +34,6 @@ infrastructure
 | Agent | Status | Version | Tags |
 | --- | --- | --- | --- |
 | [ADR Generator](../agents/adr-generator/adr.agent.md) | ✅ Active | v1.0 | `architecture`, `decisions`, `documentation`, `configuration`, `templates`, `validation` |
-| [ADR Generator](../agents/adr-generator-agent/AGENT.md) | ✅ Active | v1.0 | `architecture`, `decisions`, `documentation`, `configuration`, `templates`, `validation` |
 
 
 ### 📦 Unknown
@@ -320,7 +319,6 @@ support
 | Agent | Category | Status | Version | Updated |
 | --- | --- | --- | --- | --- |
 | [ADR Generator](../agents/adr-generator/adr.agent.md) | 📦 infrastructure | ✅ active | v1.0 | 2026-08-29 |
-| [ADR Generator](../agents/adr-generator-agent/AGENT.md) | 📦 infrastructure | ✅ active | v1.0 | 2026-08-29 |
 | [ADR Generator](../agents/ai-readiness-agent/adr-generator.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [AGENT](../agents/client-website-discovery-assistant-agent/client-website-discovery-assistant.agent.md) | 📋 governance | ✅ active | 1.0.0 |  |
 | [AGENT](../agents/discovery-agent/client-website-discovery-assistant.agent.md) | 📋 governance | ✅ active | 1.0.0 |  |
@@ -412,10 +410,9 @@ support
 
 ### By Implementation Status
 
-**With Implementation Directory** (38)
+**With Implementation Directory** (37)
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md) → [`agents/adr-generator/`](../agents/adr-generator/)
-- [ADR Generator](../agents/adr-generator-agent/AGENT.md) → [`agents/adr-generator/`](../agents/adr-generator/)
 - [AGENT](../agents/client-website-discovery-assistant-agent/client-website-discovery-assistant.agent.md) → [`agents/discovery-agent/`](../agents/discovery-agent/)
 - [AGENT](../agents/discovery-agent/client-website-discovery-assistant.agent.md) → [`agents/discovery-agent/`](../agents/discovery-agent/)
 - [AI Readiness Estimator](../agents/ai-readiness-agent/ai-readiness-estimator.agent.md) → [`agents/ai-readiness-estimator-agent/`](../agents/ai-readiness-estimator-agent/)
@@ -545,7 +542,6 @@ support
 ### `architecture`
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md)
-- [ADR Generator](../agents/adr-generator-agent/AGENT.md)
 - [Planner](../agents/task-planner-agent/task-planner.agent.md)
 
 ### `automation`
@@ -629,7 +625,6 @@ support
 ### `configuration`
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md)
-- [ADR Generator](../agents/adr-generator-agent/AGENT.md)
 - [Tour Operator Config Agent](../agents/tour-operator-config-agent/tour-operator-config.agent.md)
 - [WooCommerce Config Agent](../agents/woo-config-agent/woo-config.agent.md)
 - [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md)
@@ -677,7 +672,6 @@ support
 ### `decisions`
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md)
-- [ADR Generator](../agents/adr-generator-agent/AGENT.md)
 
 ### `design`
 
@@ -697,7 +691,6 @@ support
 ### `documentation`
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md)
-- [ADR Generator](../agents/adr-generator-agent/AGENT.md)
 - [Meta](../agents/meta-agent/meta.agent.md)
 - [Reporting](../agents/reporting-agent/reporting.agent.md)
 
@@ -1151,7 +1144,6 @@ support
 ### `templates`
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md)
-- [ADR Generator](../agents/adr-generator-agent/AGENT.md)
 - [Proposal Desk Agent](../agents/proposal-desk-agent/proposal-desk.agent.md)
 
 ### `testing`
@@ -1212,7 +1204,6 @@ support
 ### `validation`
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md)
-- [ADR Generator](../agents/adr-generator-agent/AGENT.md)
 - [Changelog Agent](../agents/changelog-agent/AGENT.md)
 - [Metadata Agent](../agents/metadata-agent/metadata.agent.md)
 - [Prompt Engineer](../agents/prompt-engineer-agent/prompt-engineer.agent.md)
@@ -1276,10 +1267,9 @@ support
 - [WooCommerce Config Agent](../agents/woo-config-agent/woo-config.agent.md) — Specialized configuration assistant for WooCommerce stores providing setup optimization, payment integration, and e-commerce best practices.
 - [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md) — Specialized configuration assistant for WordPress sites providing setup guidance, plugin management, performance optimization, and security hardening.
 
-### LightSpeed Team (28)
+### LightSpeed Team (27)
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md) — Generate architectural decision records with configuration-driven templates and validation.
-- [ADR Generator](../agents/adr-generator-agent/AGENT.md) — Generate architectural decision records with configuration-driven templates and validation.
 - [AI Readiness Estimator](../agents/ai-readiness-agent/ai-readiness-estimator.agent.md) — Comprehensive AI capability assessment and readiness evaluation tool that evaluates organizational readiness for AI implementation through infrastructure, data quality, team skills, and adoption roadmap analysis.
 - [AI Readiness Estimator](../agents/ai-readiness-estimator-agent/ai-readiness-estimator.agent.md) — Comprehensive AI capability assessment and readiness evaluation tool that evaluates organizational readiness for AI implementation through infrastructure, data quality, team skills, and adoption roadmap analysis.
 - [Client Website Discovery Assistant](../agents/client-website-discovery-assistant-agent/client-website-discovery.agent.md) — Comprehensive website assessment and analysis for competitive discovery, feature gap analysis, UX evaluation, and performance analysis.
@@ -1378,5 +1368,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-12-15T03:31:50.572Z
-**Total Agents**: 88
+**Generated**: 2026-12-15T06:06:19.290Z
+**Total Agents**: 87

@@ -177,7 +177,26 @@ function collectAgentSpecs() {
     }
   }
 
-  return specs.sort((a, b) => a.name.localeCompare(b.name));
+  return dedupeFallbackSpecs(specs).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Drop a folder's fallback AGENT.md when another folder already publishes a
+ * spec for the same agent name (ADR Generator).
+ *
+ * The AGENT.md fallback exists for consolidated agents that have no
+ * *.agent.md beside them; it must not list an agent a second time.
+ *
+ * @param {Array<{name: string, path: string}>} specs
+ * @returns {Array} Specs without the duplicate fallbacks
+ */
+function dedupeFallbackSpecs(specs) {
+  const explicitNames = new Set(
+    specs.filter((spec) => path.basename(spec.path) !== 'AGENT.md').map((spec) => spec.name)
+  );
+  return specs.filter(
+    (spec) => path.basename(spec.path) !== 'AGENT.md' || !explicitNames.has(spec.name)
+  );
 }
 
 // Build the implementation link for the Discovery section.
@@ -453,4 +472,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.exit(main());
 }
 
-export { buildImplementationLink, parseAgentSpec, generateIndex, toPosixPath, countCategories };
+export {
+  buildImplementationLink,
+  parseAgentSpec,
+  generateIndex,
+  toPosixPath,
+  countCategories,
+  dedupeFallbackSpecs,
+};
