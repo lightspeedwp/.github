@@ -1887,6 +1887,22 @@ describe('absolutiseLinks', () => {
     }
   });
 
+  it('does not carry a code span out of a heading', () => {
+    // A heading is its own leaf block: its unmatched backtick cannot pair with
+    // one in the paragraph below, or that paragraph's live link stays relative.
+    for (const markdown of [
+      '### Details `open\n[Guide](docs/GUIDE.md) closes`',
+      'Details `open\n===\n[Guide](docs/GUIDE.md) closes`',
+    ]) {
+      const out = notes.absolutiseLinks(markdown, { repo: 'o/r', ref: 'v1.0.0' });
+      assert.match(
+        out,
+        /\[Guide\]\(https:\/\/github\.com\/o\/r\/blob\/v1\.0\.0\/docs\/GUIDE\.md\)/,
+        out
+      );
+    }
+  });
+
   it('rewrites a link with a title and preserves the title', () => {
     assert.equal(
       notes.absolutiseLinks('[guide](docs/GUIDE.md "Upgrade guide")', options),

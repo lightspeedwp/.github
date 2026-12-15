@@ -1407,8 +1407,15 @@ function absolutiseLinks(markdown, options = {}) {
     /^ {0,3}(?:#{1,6}(?:\s|$)|>|<!--)/.test(line) ||
     /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line);
   const findSpanClose = (fromIndex, length) => {
+    // A heading's inline content ends with its line: an opener inside one
+    // (ATX, or the text above a Setext underline) never pairs with a later
+    // paragraph's backtick.
+    if (/^ {0,3}#{1,6}(?:\s|$)/.test(scanned[fromIndex].line)) return false;
     for (let index = fromIndex + 1; index < scanned.length; index++) {
       const { line, fenced, code, html, item } = scanned[index];
+      // A Setext underline turns the paragraph above it into a heading, so the
+      // span ends there too.
+      if (/^ {0,3}(?:=+|-+)[ \t]*$/.test(line)) return false;
       if (fenced || code || html || startsBlock(line, item)) return false;
       if (findClosingRun(line, 0, length) !== -1) return true;
     }
