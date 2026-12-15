@@ -893,7 +893,9 @@ function getCommitChecks(sha, options = {}) {
   // is the pending evidence, but the runs and the suites are separate
   // requests: a rerun requested between them can finish before the suites are
   // read, leaving a stale success. Read the suites on both sides of the runs
-  // and keep a run pending when either read saw its suite queued.
+  // and keep a run pending when either read saw its suite queued. A rerun that
+  // starts AND finishes between the two suite reads still blocks one attempt
+  // (conservative) and clears on the next read.
   const readSuites = () =>
     parseJsonPages(
       executeGhSafe(
