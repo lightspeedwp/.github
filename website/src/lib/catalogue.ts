@@ -982,7 +982,7 @@ export const ITEMS: CatalogueItem[] = [
     {
       type: "install",
       tags: ["release", "changelog", "git"],
-      path: "agents/release.agent.md",
+      path: "agents/release-agent/AGENT.md",
       body: MD["release"],
     },
   ),

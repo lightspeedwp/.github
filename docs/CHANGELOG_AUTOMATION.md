@@ -940,7 +940,7 @@ The changelog system integrates with LightSpeed's automation framework:
 - **Portable Agent:** [`agents/changelog-agent/`](../agents/changelog-agent/) — Portable multi-file agent implementation for cross-project reuse
 - **Schema:** [`schemas/changelog.schema.json`](../schemas/changelog.schema.json) — JSON schema for Keep a Changelog 1.1.0 validation
 - **Workflow:** [`.github/workflows/changelog-management.yml`](.github/workflows/changelog-management.yml) — GitHub Actions workflow for automated changelog processing
-- **Release Agent:** `.github/agentic-workflows/release.agent.md` — Integrates changelog validation as GATE 1 of release orchestration
+- **Release Agent:** [`.github/agentic-workflows/release.md`](../.github/agentic-workflows/release.md) — Integrates changelog validation as GATE 1 of release orchestration
 
 ### Contributor Resources
 

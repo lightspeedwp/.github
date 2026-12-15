@@ -38,7 +38,6 @@ node scripts/validation/validate-agent-frontmatter.js
 | manage-readmes.agent.md        | ✅ Valid |
 | metrics.agent.md               | ✅ Valid |
 | planner.agent.md               | ✅ Valid |
-| release.agent.md               | ✅ Valid |
 | reviewer.agent.md              | ✅ Valid |
 | template.agent.md              | ✅ Valid |
 

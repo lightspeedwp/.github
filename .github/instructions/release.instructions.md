@@ -7,7 +7,7 @@ version: "v2.0.2"
 last_updated: "2026-08-17"
 owners: ["LightSpeed Engineering"]
 tags: ["release", "semantic-versioning", "changelog", "automation", "github", "governance"]
-applyTo: ["../.github/agents/release.agent.md", "scripts/agents/release.agent.js", ".github/workflows/release.yml", ".github/workflows/changelog.yml", "docs/RELEASE_PROCESS.md"]
+applyTo: ["agents/release-agent/AGENT.md", "agents/release-agent/release.agent.js", ".github/workflows/release-agent-tests.yml", ".github/workflows/changelog-unified.yml", "docs/RELEASE_PROCESS.md"]
 status: "active"
 stability: "stable"
 domain: governance

@@ -21,7 +21,7 @@ language: 'en'
 
 Related files:
 
-- [Release agent specification](../agents/release-agent/release.agent.md)
+- [Release agent specification](../agents/release-agent/AGENT.md)
 - [Release agent implementation](../agents/release-agent/release.agent.js)
 - [Changelog validation workflow](../.github/workflows/changelog-unified.yml)
 - [Release agent tests](../.github/workflows/release-agent-tests.yml)
