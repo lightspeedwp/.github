@@ -5,7 +5,7 @@
  *
  * Flow:
  *   1. Import ReleaseGates class
- *   2. Run all 7 safety gates
+ *   2. Run all safety gates
  *   3. If gates pass, call Phase 4 run-release-agent.cjs
  *   4. If gates fail, provide actionable error message
  *
@@ -58,7 +58,7 @@ async function runWithGates() {
     verbose: process.env.VERBOSE === 'true',
   });
 
-  log('Running 7-layer safety gates validation...');
+  log('Running safety gates validation...');
   const allGatesPassed = gates.runAllGates();
 
   gates.saveAuditLog();
@@ -67,13 +67,11 @@ async function runWithGates() {
     log('❌ Release blocked: Safety gates failed', 'ERROR');
     log('');
     log('Gate Status Summary:', 'INFO');
-    Object.entries(gates.results).forEach(([gate, result]) => {
-      const status = result.passed ? '✅ PASS' : '❌ FAIL';
-      console.log(`  ${status} — ${gate}`);
-      if (result.details && result.details.length > 0) {
-        result.details.forEach(detail => console.log(`       ${detail}`));
-      }
-    });
+    for (const line of gates.summary()) {
+      const status = line.status.toUpperCase();
+      console.log(`  ${status}${line.advisory ? ' (advisory)' : ''} — ${line.gate}`);
+      line.details.forEach((detail) => console.log(`       ${detail}`));
+    }
 
     log('');
     log('Suggestions:', 'INFO');
