@@ -85,7 +85,6 @@ Agent-triggered workflows are invoked **on demand** via `workflow_dispatch` or c
 
 | Workflow | Primary Trigger | Agent/Caller | Purpose |
 | --- | --- | --- | --- |
-| `release.yml` | workflow_dispatch + workflow_call | Release Agent | Orchestrate semantic versioning, tag, publish |
 | `planner.yml` | workflow_dispatch | Planner Agent | Generate implementation plans |
 | `reporting.yml` | workflow_dispatch | Reporting Agent | Generate audit/metric reports |
 | `reviewer.yml` | workflow_dispatch (manual) | Reviewer Agent | Post PR review summaries |
@@ -125,7 +124,7 @@ Release Agent (Orchestrator)
   │  ├─ Invoke: validate.yml (schema + structure validation)
   │  └─ Validate: All checks pass
   ├─ Release Execution
-  │  ├─ Invoke: release.yml (with workflow_call)
+  │  ├─ Run: scripts/agents/release.agent.js
   │  │  └─ Creates tag, publishes release
   │  └─ Validate: Tag created, release published
   └─ Post-Release Tasks
@@ -289,15 +288,9 @@ reviewer.yml: trusts that checks passed, focuses on code review
 ```yaml
 # Release Agent (Copilot)
 release_agent.py:
-  → calls: release.yml via workflow_call
+  → runs: node scripts/agents/release.agent.js --scope=patch
   → validates output
   → proceeds to post-release tasks
-
-# release.yml
-uses: ./.github/workflows/release.yml
-with:
-  version: "1.2.3"
-  ...
 ```
 
 ### 4. Document Workflow Dependencies

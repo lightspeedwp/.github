@@ -128,20 +128,20 @@ git status
 grep -A 10 "## \[Unreleased\]" CHANGELOG.md
 ```
 
-### Step 4: Trigger Release Workflow
+### Step 4: Run the release agent
 
 ```bash
 # Patch release (1.0.0 → 1.0.1)
-gh workflow run release.yml -f scope=patch -f dry_run=false
+node scripts/agents/release.agent.js --scope=patch
 
 # Minor release (1.0.0 → 1.1.0)
-gh workflow run release.yml -f scope=minor -f dry_run=false
+node scripts/agents/release.agent.js --scope=minor
 
 # Major release (1.0.0 → 2.0.0)
-gh workflow run release.yml -f scope=major -f dry_run=false
+node scripts/agents/release.agent.js --scope=major
 
 # Preview first (recommended for major)
-gh workflow run release.yml -f scope=major -f dry_run=true
+node scripts/agents/release.agent.js --scope=major --dry-run
 ```
 
 ### Step 5: Review & Merge PR #1
@@ -279,15 +279,15 @@ git checkout develop
 git pull origin develop
 
 # Trigger release (patch/minor/major)
-gh workflow run release.yml -f scope=minor -f dry_run=false
+node scripts/agents/release.agent.js --scope=minor
 
 # Review & merge PR #1
 gh pr merge <pr-number> --squash
 
 # Phase 2 automatic (gates + approvals)
 
-# Review & merge PR #2
-gh pr merge <new-pr-number> --squash
+# Review & merge PR #2 with a merge commit (never squash the promotion)
+gh pr merge <new-pr-number> --merge
 
 # Merge post-sync PR
 gh pr merge <sync-pr-number> --merge
@@ -525,13 +525,13 @@ Use correct scope for your version bump:
 
 ```bash
 # From 1.0.0 to 1.0.1 (patch fix)
-gh workflow run release.yml -f scope=patch
+node scripts/agents/release.agent.js --scope=patch
 
 # From 1.0.0 to 1.1.0 (new features)
-gh workflow run release.yml -f scope=minor
+node scripts/agents/release.agent.js --scope=minor
 
 # From 1.0.0 to 2.0.0 (breaking changes)
-gh workflow run release.yml -f scope=major
+node scripts/agents/release.agent.js --scope=major
 ```
 
 ---
@@ -730,10 +730,10 @@ Then create a new release with patch bump when ready.
 
 ```bash
 # Preview release without making changes
-gh workflow run release.yml -f scope=minor -f dry_run=true
+node scripts/agents/release.agent.js --scope=minor --dry-run
 
-# Check workflow output for what would happen
-# Then run with dry_run=false when confident
+# Check the printed plan for what would happen
+# Then run without --dry-run when confident
 ```
 
 ### Q: What SemVer rules apply?

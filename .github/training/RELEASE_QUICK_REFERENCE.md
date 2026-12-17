@@ -56,9 +56,9 @@ git status  # Should show "working tree clean"
 | Step | Command | Time |
 |------|---------|------|
 | 1. Pre-checklist | See above | 2 min |
-| 2. Dry-run | `gh workflow run release.yml -f scope=patch -f dry_run=true` | 1–2 min |
+| 2. Dry-run | `node scripts/agents/release.agent.js --scope=patch --dry-run` | 1–2 min |
 | 3. Review output | Check all gates ✅, score ≥ 0.80 | 1 min |
-| 4. Live release | `gh workflow run release.yml -f scope=patch -f dry_run=false` | 5–10 min |
+| 4. Live release | `node scripts/agents/release.agent.js --scope=patch` | 5–10 min |
 | 5. Verify | `gh release view v1.0.1` | 1 min |
 | **TOTAL** | | **10–15 min** |
 
@@ -72,8 +72,8 @@ git status  # Should show "working tree clean"
 |------|---------|------|
 | 1. Pre-checklist | See above | 2 min |
 | 2. Notify approver | Send message with feature list | 1 min |
-| 3. Dry-run | `gh workflow run release.yml -f scope=minor -f dry_run=true` | 1–2 min |
-| 4. Live release | `gh workflow run release.yml -f scope=minor -f dry_run=false` | 5 min |
+| 3. Dry-run | `node scripts/agents/release.agent.js --scope=minor --dry-run` | 1–2 min |
+| 4. Live release | `node scripts/agents/release.agent.js --scope=minor` | 5 min |
 | 5. Approver reviews | Approver checks PR #2 | 5–20 min |
 | 6. Approver approves | Click "Approve" in review UI | 1 min |
 | 7. Workflow continues | Auto-merges, tags, publishes | 5 min |
@@ -104,8 +104,8 @@ Approve if changelog and version look correct.
 | 1. Pre-checklist | See above + ADR check | 5 min |
 | 2. Verify ADR | Check `docs/adr/NNNN.md` has "Accepted" status | 2 min |
 | 3. Notify approvers | Send message to both maintainers | 1 min |
-| 4. Dry-run | `gh workflow run release.yml -f scope=major -f dry_run=true` | 1–2 min |
-| 5. Live release | `gh workflow run release.yml -f scope=major -f dry_run=false` | 5 min |
+| 4. Dry-run | `node scripts/agents/release.agent.js --scope=major --dry-run` | 1–2 min |
+| 5. Live release | `node scripts/agents/release.agent.js --scope=major` | 5 min |
 | 6. Approver 1 reviews | Reviews PR #2, verifies ADR linked | 15–30 min |
 | 7. Approver 2 reviews | Reviews PR #2, verifies ADR linked | 15–30 min |
 | 8. Both approve | Both click "Approve" in review UI | 2 min |
@@ -160,14 +160,12 @@ Verify:
 ## Monitoring Workflow
 
 ```bash
-# Get latest release workflow run
-gh run list --workflow release.yml --limit 1
+# Get the latest release audit log
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
+ls "$LOG_DIR" | tail -1
 
-# View full logs in real-time
-gh run view <run-id> --log
-
-# Or go to GitHub UI
-https://github.com/lightspeedwp/.github/actions/workflows/release.yml
+# Read it
+jq . "$LOG_DIR/$(ls "$LOG_DIR" | tail -1)"
 ```
 
 **Look for these gates to pass:**
@@ -226,10 +224,10 @@ git push origin main
 
 ```bash
 # Release workflow
-gh workflow run release.yml -f scope=patch -f dry_run=true
-gh workflow run release.yml -f scope=patch -f dry_run=false
-gh run list --workflow release.yml --limit 5
-gh run view <run-id> --log
+node scripts/agents/release.agent.js --scope=patch --dry-run
+node scripts/agents/release.agent.js --scope=patch
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
+ls "$LOG_DIR" | tail -5
 
 # Verify release
 gh release view v1.0.1

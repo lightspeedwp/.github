@@ -419,6 +419,93 @@ describe('GATE 7: Approval Enforcement', () => {
 });
 
 // ============================================================================
+// Audit Logs
+// ============================================================================
+
+describe('Audit logs', () => {
+  let logDir;
+  let savedStateHome;
+  let savedLogDir;
+
+  beforeEach(() => {
+    setupTestRepo();
+    logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-log-'));
+    savedStateHome = process.env.XDG_STATE_HOME;
+    savedLogDir = process.env.RELEASE_AGENT_LOG_DIR;
+  });
+
+  afterEach(() => {
+    process.chdir(ORIGINAL_CWD);
+    if (savedStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = savedStateHome;
+    if (savedLogDir === undefined) delete process.env.RELEASE_AGENT_LOG_DIR;
+    else process.env.RELEASE_AGENT_LOG_DIR = savedLogDir;
+    fs.rmSync(logDir, { recursive: true, force: true });
+  });
+
+  test('Should write outside the repository by default', () => {
+    // The override wins over XDG_STATE_HOME, so clear an inherited one.
+    delete process.env.RELEASE_AGENT_LOG_DIR;
+    process.env.XDG_STATE_HOME = logDir;
+    const gates = new ReleaseGates();
+    expect(gates.config.logDir).toBe(path.join(logDir, 'lightspeedwp', 'release-agent'));
+  });
+
+  test('Should honour RELEASE_AGENT_LOG_DIR', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    expect(gates.config.logDir).toBe(logDir);
+  });
+
+  test('Should ignore a relative XDG_STATE_HOME', () => {
+    delete process.env.RELEASE_AGENT_LOG_DIR;
+    process.env.XDG_STATE_HOME = 'state';
+    const gates = new ReleaseGates();
+    expect(gates.config.logDir).toBe(
+      path.join(os.homedir(), '.local', 'state', 'lightspeedwp', 'release-agent')
+    );
+  });
+
+  test('Should refuse a relative RELEASE_AGENT_LOG_DIR', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = 'logs';
+    expect(() => new ReleaseGates()).toThrow(/must be an absolute path/);
+  });
+
+  test('Should keep concurrent audit records', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    gates.saveAuditLog();
+    gates.saveAuditLog();
+    expect(fs.readdirSync(logDir).length).toBe(2);
+  });
+
+  test('Should redact a bare GitHub token', () => {
+    const gates = new ReleaseGates();
+    const token = `ghp_${'a'.repeat(36)}`;
+    expect(gates.redactSecrets(`value ${token}`)).not.toContain(token);
+  });
+
+  test('Should write the audit log outside the repository', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    gates.gate1Preflight();
+    const logPath = gates.saveAuditLog();
+    expect(path.dirname(logPath)).toBe(logDir);
+    expect(logPath.startsWith(process.cwd())).toBe(false);
+    expect(JSON.parse(fs.readFileSync(logPath, 'utf8')).repository).toBeTruthy();
+  });
+
+  test('Should redact secrets in the audit log', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    gates.results.gate1_preflight.details = ['token=abc123secret'];
+    const log = JSON.parse(fs.readFileSync(gates.saveAuditLog(), 'utf8'));
+    expect(JSON.stringify(log)).not.toMatch(/abc123secret/);
+    expect(JSON.stringify(log)).toMatch(/\[REDACTED\]/);
+  });
+});
+
+// ============================================================================
 // All Gates Integration Tests
 // ============================================================================
 

@@ -852,12 +852,11 @@ npm run validate:changelog
 - `scripts/workflows/changelog/merge-entries.cjs` — Merge & deduplicate entries
 - `scripts/workflows/changelog/__tests__/merge-entries.integration.test.cjs` — Merge validation tests
 - `scripts/validation/validate-changelog.cjs` — Schema compliance
-- `.github/scripts/agents/release.agent.js` — Release automation
+- `scripts/agents/release.agent.js` — Release automation
 
 ### Workflow Files
 
 - `.github/workflows/changelog-management.yml` — CI validation and merge on PRs & develop
-- `.github/workflows/release.yml` — Release workflow (manual/scheduled)
 
 ---
 

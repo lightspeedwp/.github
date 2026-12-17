@@ -16,15 +16,41 @@
  */
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const { validateBranchName } = require("../../../scripts/validation/validate-branch-name.cjs");
+
+/**
+ * Directory audit logs are written to, outside the target repository.
+ * RELEASE_AGENT_LOG_DIR overrides ${XDG_STATE_HOME:-~/.local/state}/lightspeedwp/release-agent
+ * and must be absolute, so a relative value cannot resolve inside the repository.
+ * @returns {string}
+ * @throws {Error} When RELEASE_AGENT_LOG_DIR is relative
+ */
+function defaultLogDir() {
+  // A relative XDG_STATE_HOME would resolve inside the checkout.
+  const stateHome = path.isAbsolute(process.env.XDG_STATE_HOME || "")
+    ? process.env.XDG_STATE_HOME
+    : path.join(os.homedir(), ".local", "state");
+  const override = process.env.RELEASE_AGENT_LOG_DIR;
+  if (override) {
+    if (!path.isAbsolute(override)) {
+      throw new Error(
+        `RELEASE_AGENT_LOG_DIR must be an absolute path (got "${override}"); ` +
+          "a relative path would write inside the target repository"
+      );
+    }
+    return override;
+  }
+  return path.join(stateHome, "lightspeedwp", "release-agent");
+}
 
 class ReleaseGates {
   constructor(options = {}) {
     this.config = {
       agenticScoreThreshold: options.agenticScoreThreshold || 0.8,
-      logDir: options.logDir || "./.agentic-logs",
+      logDir: options.logDir || defaultLogDir(),
       verbose: options.verbose || process.env.VERBOSE === "true",
       maintainers: options.maintainers || ["ash", "lightspeed-bot"],
       ...options,
@@ -61,6 +87,12 @@ class ReleaseGates {
       /password["\s:=]+[^\s"]+/gi,
       /key["\s:=]+[^\s"]+/gi,
       /api[_-]?key["\s:=]+[^\s"]+/gi,
+      // Bare credential shapes, with no key name in front.
+      /gh[pousr]_[A-Za-z0-9]{20,}/g,
+      /github_pat_[A-Za-z0-9_]{20,}/g,
+      /AKIA[0-9A-Z]{16}/g,
+      /bearer\s+[A-Za-z0-9._~+/=-]+/gi,
+      /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
     ];
     let result = text;
     patterns.forEach((pattern) => {
@@ -98,8 +130,19 @@ class ReleaseGates {
 
   saveAuditLog() {
     this.ensureLogDir();
-    const log = {
+    // Redact secrets in every string before anything is written.
+    const redact = (value) => {
+      if (typeof value === "string") return this.redactSecrets(value);
+      if (Array.isArray(value)) return value.map(redact);
+      if (value && typeof value === "object") {
+        return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, redact(entry)]));
+      }
+      return value;
+    };
+    const log = redact({
       timestamp: new Date().toISOString(),
+      // The default directory is shared, so each record names its repository.
+      repository: process.env.GITHUB_REPOSITORY || path.basename(process.cwd()),
       actor: process.env.GITHUB_ACTOR || "unknown",
       scope: process.env.INPUT_SCOPE || "patch",
       dry_run: process.env.INPUT_DRY_RUN === "true",
@@ -108,10 +151,13 @@ class ReleaseGates {
       outcome: Object.values(this.results).every((g) => g.passed)
         ? "SUCCESS"
         : "FAILED",
-    };
+    });
 
-    const logPath = path.join(this.config.logDir, `release-${Date.now()}.json`);
-    fs.writeFileSync(logPath, JSON.stringify(log, null, 2));
+    // Several repositories share one default directory: a run-unique name and
+    // exclusive creation keep concurrent audit records from replacing each other.
+    const unique = `${Date.now()}-${process.pid}-${require("crypto").randomBytes(4).toString("hex")}`;
+    const logPath = path.join(this.config.logDir, `release-${unique}.json`);
+    fs.writeFileSync(logPath, JSON.stringify(log, null, 2), { flag: "wx" });
     this.logDebug(`Audit log saved to ${logPath}`);
 
     return logPath;
