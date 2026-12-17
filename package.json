@@ -222,7 +222,7 @@
     "jest": "30.5.2",
     "jest-environment-jsdom": "30.5.2",
     "js-yaml": "^5.4.2",
-    "lefthook": "2.3.2",
+    "lefthook": "2.3.3",
     "lint-staged": "^17.5.1",
     "markdownlint": "0.41.1",
     "markdownlint-cli2": "0.24.2",
