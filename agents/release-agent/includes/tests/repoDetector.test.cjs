@@ -50,7 +50,7 @@ describe('repoDetector', () => {
       assert.strictEqual(result.type, 'theme');
     });
 
-    it('should prefer theme when both a theme and a plugin header exist', () => {
+    it('should stop when a theme and a plugin header both exist', () => {
       const dualDir = path.join(testDir, 'dual-header');
       fs.mkdirSync(dualDir, { recursive: true });
       fs.writeFileSync(
@@ -62,9 +62,48 @@ describe('repoDetector', () => {
         '/*\nTheme Name: Dual\nVersion: 1.0.0\n*/\n'
       );
 
-      const result = repoDetector.detectRepoType(dualDir);
-      assert.strictEqual(result.type, 'theme');
-      assert.deepStrictEqual(result.versionFiles, ['style.css']);
+      assert.throws(() => repoDetector.detectRepoType(dualDir), /Multiple release components/);
+    });
+
+    it('should select one component from an explicit component path', () => {
+      const dualDir = path.join(testDir, 'dual-header-explicit');
+      fs.mkdirSync(dualDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dualDir, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\n'
+      );
+      fs.writeFileSync(
+        path.join(dualDir, 'style.css'),
+        '/*\nTheme Name: Dual\nVersion: 1.0.0\n*/\n'
+      );
+
+      const result = repoDetector.detectRepoType(dualDir, { componentPath: 'my-plugin.php' });
+      assert.strictEqual(result.type, 'plugin');
+      assert.match(result.mainFile, /my-plugin\.php$/);
+    });
+
+    it('should detect a plugin with .github and without VERSION', () => {
+      const pluginDir = path.join(testDir, 'plugin-with-github-no-version');
+      fs.mkdirSync(path.join(pluginDir, '.github'), { recursive: true });
+      fs.writeFileSync(
+        path.join(pluginDir, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 2.0.0\n */\n'
+      );
+
+      const result = repoDetector.detectRepoType(pluginDir);
+      assert.strictEqual(result.type, 'plugin');
+      assert.strictEqual(fs.existsSync(path.join(pluginDir, 'VERSION')), false);
+    });
+
+    it('should stop when only a nested component exists', () => {
+      const nestedDir = path.join(testDir, 'nested-only');
+      fs.mkdirSync(path.join(nestedDir, 'plugins', 'inner'), { recursive: true });
+      fs.writeFileSync(
+        path.join(nestedDir, 'plugins', 'inner', 'inner.php'),
+        '<?php\n/**\n * Plugin Name: Inner\n * Version: 1.0.0\n */\n'
+      );
+
+      assert.throws(() => repoDetector.detectRepoType(nestedDir), /nested components/i);
     });
 
     it('should detect WordPress plugin repositories', () => {
@@ -137,14 +176,16 @@ describe('repoDetector', () => {
       assert.strictEqual(result, null);
     });
 
-    it('should return null if VERSION file missing', () => {
+    it('should detect a control plane without VERSION', () => {
       const dir = path.join(testDir, 'no-version');
       fs.mkdirSync(dir, { recursive: true });
       fs.mkdirSync(path.join(dir, '.github'));
       fs.writeFileSync(path.join(dir, 'package.json'), '{}');
 
       const result = repoDetector.detectControlPlane(dir);
-      assert.strictEqual(result, null);
+      assert.notStrictEqual(result, null);
+      assert.strictEqual(result.type, 'control-plane');
+      assert.deepStrictEqual(result.versionFiles, ['package.json']);
     });
   });
 

@@ -57,6 +57,7 @@ async function releaseWorkflow(options = {}) {
     message = '',
     repoRoot = process.cwd(),
     baseBranch: requestedBase = '',
+    componentPath,
   } = options;
 
   const result = {
@@ -74,7 +75,7 @@ async function releaseWorkflow(options = {}) {
   try {
     // Step 1: Detect repository type
     result.steps.push({ step: 'Detect repo type', status: 'in-progress' });
-    const repoConfig = repoDetector.detectRepoType(repoRoot);
+    const repoConfig = repoDetector.detectRepoType(repoRoot, { componentPath });
     completeLastStep(result.steps);
     result.steps.push({
       step: `Detected: ${repoConfig.type}`,
@@ -168,7 +169,7 @@ async function releaseWorkflow(options = {}) {
       status: 'in-progress',
     });
 
-    const versionFiles = Object.values(versionMap).map((v) => v.path);
+    const versionFiles = Object.values(versionMap).map((v) => path.relative(repoRoot, v.fullPath));
     if (!gitOps.stageFiles(versionFiles, repoRoot)) {
       throw new Error(
         'Failed to stage every version file; no commit was made. The bumped files remain in the working tree: ' +
@@ -264,7 +265,7 @@ async function releaseWorkflow(options = {}) {
  * @returns {Object} Validation result
  */
 async function validateRelease(options = {}) {
-  const { repoRoot = process.cwd() } = options;
+  const { repoRoot = process.cwd(), expectedVersion, componentPath } = options;
 
   const validation = {
     isValid: true,
@@ -276,7 +277,7 @@ async function validateRelease(options = {}) {
 
   try {
     // Detect repo
-    validation.repo = repoDetector.detectRepoType(repoRoot);
+    validation.repo = repoDetector.detectRepoType(repoRoot, { componentPath });
 
     // Check structure
     if (!repoDetector.isValidRepoStructure(validation.repo)) {
@@ -294,6 +295,22 @@ async function validateRelease(options = {}) {
     if (!consistency.isConsistent) {
       validation.isValid = false;
       validation.errors.push(`Version check failed: ${consistency.mismatches.join('; ')}`);
+    }
+
+    // Phase 2 readiness: every detected field must equal the release version.
+    if (expectedVersion) {
+      for (const info of Object.values(versionMap)) {
+        if (
+          info.current &&
+          versionManager.versionIdentity(info.current) !==
+            versionManager.versionIdentity(expectedVersion)
+        ) {
+          validation.isValid = false;
+          validation.errors.push(
+            `${info.path}: ${info.current} (expected release version ${expectedVersion})`
+          );
+        }
+      }
     }
 
     // Check working tree
