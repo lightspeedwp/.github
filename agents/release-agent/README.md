@@ -788,4 +788,4 @@ _Maintained by the 🤖 LightSpeedWP Automation Team_
 
 Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
-_Have questions? Ping us on GitHub! 🐙 Made with 💚 by LightSpeedWP_
+Made with ❤️ by the LightSpeed team.
