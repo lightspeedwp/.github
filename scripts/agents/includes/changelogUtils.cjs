@@ -26,8 +26,15 @@ function parseChangelog(changelogPath) {
   if (!fs.existsSync(changelogPath)) {
     throw new Error(`Changelog file not found: ${changelogPath}`);
   }
+  return parseChangelogContent(fs.readFileSync(changelogPath, "utf8"));
+}
 
-  const content = fs.readFileSync(changelogPath, "utf8");
+/**
+ * Parse Keep a Changelog content that is already in memory
+ * @param {string} content - Changelog text
+ * @returns {Object} Parsed changelog data
+ */
+function parseChangelogContent(content) {
   const releases = [];
 
   // Match release headers: ## [version] - date, or the dateless
@@ -342,6 +349,7 @@ if (require.main === module) {
 // Export functions for use as module
 module.exports = {
   parseChangelog,
+  parseChangelogContent,
   validateChangelog,
   getLatestRelease,
   getUnreleasedChanges,

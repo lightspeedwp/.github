@@ -39,6 +39,7 @@ const validateVersionPath = path.join(
 
 const {
   parseChangelog,
+  parseChangelogContent,
   validateChangelog,
   hasUnreleasedChanges,
 } = require(changelogUtilsPath);
@@ -68,6 +69,19 @@ function exec(cmd, dryRun = false, allowError = false) {
       cause: error,
     });
   }
+}
+
+/**
+ * Compare two version strings by their numeric core, ignoring a leading v.
+ * @param {string} a
+ * @param {string} b
+ * @returns {number} negative when a is older, 0 when equal, positive when newer
+ */
+function compareVersions(a, b) {
+  const pa = parseVersion(String(a).replace(/^v/, ""));
+  const pb = parseVersion(String(b).replace(/^v/, ""));
+  if (!pa || !pb) return 0;
+  return pa.major - pb.major || pa.minor - pb.minor || pa.patch - pb.patch;
 }
 
 /**
@@ -239,6 +253,7 @@ function formatReleaseNotes(options = {}) {
   const {
     version,
     changelogPath = "CHANGELOG.md",
+    changelogContent,
     includeContributors = true,
     includeBreakingChanges = true,
     includeHighlights = true,
@@ -248,7 +263,11 @@ function formatReleaseNotes(options = {}) {
     throw new Error("Version is required to format release notes");
   }
 
-  const changelogData = parseChangelog(changelogPath);
+  // A dry run passes the rolled changelog it built in memory.
+  const changelogData =
+    changelogContent === undefined
+      ? parseChangelog(changelogPath)
+      : parseChangelogContent(changelogContent);
   const release = changelogData.releases.find((r) => r.version === version);
   if (!release) {
     throw new Error(`Version ${version} not found in CHANGELOG`);
@@ -259,12 +278,17 @@ function formatReleaseNotes(options = {}) {
   const tags = tagsOutput ? tagsOutput.split("\n").filter(Boolean) : [];
   const currentTag = `v${version}`;
   const currentIndex = tags.indexOf(currentTag);
+  // A dry run previews a release whose tag does not exist yet: the range is the
+  // latest older tag to HEAD. A newer tag would make the compare link run backwards.
   const previousTag =
-    currentIndex >= 0 && currentIndex < tags.length - 1
-      ? tags[currentIndex + 1]
-      : null;
+    currentIndex >= 0
+      ? (tags[currentIndex + 1] ?? null)
+      : tags[0] && compareVersions(tags[0], version) < 0
+        ? tags[0]
+        : null;
+  const toTag = currentIndex >= 0 ? currentTag : "HEAD";
 
-  const prs = getMergedPRs(previousTag, currentTag);
+  const prs = getMergedPRs(previousTag, toTag);
   const contributors = getContributors(prs);
   const breakingChanges = includeBreakingChanges
     ? detectBreakingChanges(changelogData, version)
@@ -359,11 +383,7 @@ function formatReleaseNotes(options = {}) {
  * @returns {Promise<Object>} Validation results
  */
 async function validateRelease(options = {}) {
-  const {
-    versionPath = "VERSION",
-    changelogPath = "CHANGELOG.md",
-    dryRun = false,
-  } = options;
+  const { versionPath = "VERSION", changelogPath = "CHANGELOG.md" } = options;
 
   console.log("=== Release Validation ===");
   const errors = [];
@@ -416,8 +436,9 @@ async function validateRelease(options = {}) {
   // 3. Check git status
   console.log("\n3. Checking git status...");
   try {
-    const status = exec("git status --porcelain", dryRun);
-    if (status && !dryRun) {
+    // Read-only: a dry run checks the real tree too.
+    const status = exec("git status --porcelain");
+    if (status) {
       warnings.push("Working directory has uncommitted changes");
       console.log("   ⚠ Uncommitted changes detected");
     } else {
@@ -456,12 +477,42 @@ function bumpVersion(newVersion, options = {}) {
   console.log(`\n=== Bumping Version to ${newVersion} ===`);
 
   if (dryRun) {
-    console.log(`[DRY-RUN] Would write "${newVersion}" to ${versionPath}`);
+    const current = fs.existsSync(versionPath)
+      ? fs.readFileSync(versionPath, "utf8").trim()
+      : "missing";
+    console.log(`[DRY-RUN] Would write ${versionPath}: ${current} -> ${newVersion}`);
     return;
   }
 
   fs.writeFileSync(versionPath, `${newVersion}\n`, "utf8");
   console.log(`✓ Version bumped to ${newVersion}`);
+}
+
+/**
+ * Roll the [Unreleased] section to a version, in memory
+ * @param {string} content - Changelog text
+ * @param {string} newVersion - Version being released
+ * @param {string} [today] - YYYY-MM-DD date
+ * @returns {string} Rolled changelog text
+ */
+function rollUnreleased(content, newVersion, today = new Date().toISOString().split("T")[0]) {
+  // The date is optional: the canonical header is `## [Unreleased]`.
+  return content.replace(
+    /^## \[Unreleased\][ \t]*(?:- (?:DD-MM-YYYY|YYYY-MM-DD|\d{4}-\d{2}-\d{2}))?$/m,
+    `## [${newVersion}] - ${today}`,
+  );
+}
+
+/**
+ * Changelog content a dry run would release: roll [Unreleased] only when the
+ * version section does not exist yet, so a preview of an old release keeps it.
+ * @param {string} content - Changelog text
+ * @param {string} version - Version being released
+ * @returns {string}
+ */
+function previewChangelog(content, version) {
+  const exists = parseChangelogContent(content).releases.some((r) => r.version === version);
+  return exists ? content : rollUnreleased(content, version);
 }
 
 /**
@@ -481,11 +532,7 @@ function updateChangelog(newVersion, options = {}) {
   const content = fs.readFileSync(changelogPath, "utf8");
   const today = new Date().toISOString().split("T")[0];
 
-  // Replace [Unreleased] - DD-MM-YYYY with [newVersion] - YYYY-MM-DD
-  const updatedContent = content.replace(
-    /^## \[Unreleased\] - (?:DD-MM-YYYY|YYYY-MM-DD|\d{4}-\d{2}-\d{2})$/m,
-    `## [${newVersion}] - ${today}`,
-  );
+  const updatedContent = rollUnreleased(content, newVersion, today);
 
   if (dryRun) {
     console.log(
@@ -509,7 +556,20 @@ function createTag(version, options = {}) {
   const tagName = `v${version}`;
   console.log(`\n=== Creating Git Tag: ${tagName} ===`);
 
-  exec(`git tag -a ${tagName} -m "Release ${tagName}"`, dryRun);
+  if (dryRun) {
+    // A live `git tag -a` fails when the tag exists; the dry run checks the same thing.
+    try {
+      exec(`git rev-parse --verify --quiet refs/tags/${tagName}`);
+      throw new Error(`Tag ${tagName} already exists; a live run would fail`);
+    } catch (error) {
+      if (/already exists/.test(error.message)) throw error;
+      // Expected: the tag does not exist.
+    }
+    console.log(`[DRY-RUN] Would create tag ${tagName}`);
+    return;
+  }
+
+  exec(`git tag -a ${tagName} -m "Release ${tagName}"`);
   console.log(`✓ Tag ${tagName} created`);
 }
 
@@ -538,8 +598,13 @@ function createRelease(version, options = {}) {
 
   console.log(`\n=== Creating GitHub Release for v${version} ===`);
 
-  // Extract release notes from changelog
-  const releaseNotes = formatReleaseNotes({ version, changelogPath });
+  // Extract release notes from changelog. A dry run has not rolled the file yet,
+  // so it rolls the content in memory instead of writing it.
+  const changelogContent =
+    dryRun && fs.existsSync(changelogPath)
+      ? previewChangelog(fs.readFileSync(changelogPath, "utf8"), version)
+      : undefined;
+  const releaseNotes = formatReleaseNotes({ version, changelogPath, changelogContent });
 
   // TODO (c): Harden GitHub release/tag creation with retries, templated notes, and PR gating before publishing.
 
@@ -1043,6 +1108,7 @@ export {
   validateRelease,
   bumpVersion,
   updateChangelog,
+  rollUnreleased,
   createTag,
   pushChanges,
   createRelease,

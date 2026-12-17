@@ -441,4 +441,258 @@ describe("CLI options and release commit", () => {
       'git commit -m "chore(release): bump version to 1.2.3" -- VERSION CHANGELOG.md',
     ]);
   });
+
+  test("dry-run reads the real working tree", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { execFileSync } from 'node:child_process';
+      import { validateRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-tree-'));
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\\n');
+      fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '# Changelog\\n\\n## [Unreleased]\\n\\n### Added\\n\\n- Entry.\\n');
+      fs.writeFileSync(path.join(dir, 'dirty.txt'), 'x');
+      process.chdir(dir);
+      const result = await validateRelease({ dryRun: true });
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify(result));
+    `);
+    expect(result.warnings.join(" ")).toMatch(/uncommitted changes/i);
+  });
+
+  test("dry-run builds release notes from the rolled changelog in memory", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { createRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-notes-'));
+      const changelog = path.join(dir, 'CHANGELOG.md');
+      fs.writeFileSync(changelog, [
+        '# Changelog', '', '## [Unreleased] - YYYY-MM-DD', '', '### Added', '', '- New thing.', '',
+        '## [0.9.0] - 2026-01-01', '', '### Fixed', '', '- Old thing.', ''
+      ].join('\\n'));
+      const logs = [];
+      const original = console.log;
+      const realWrite = fs.writeFileSync;
+      let writes = 0;
+      // Count only this fixture's writes: the child inherits CI instrumentation.
+      fs.writeFileSync = (file, ...args) => {
+        if (String(file).startsWith(dir)) writes += 1;
+        return realWrite(file, ...args);
+      };
+      console.log = (...args) => logs.push(args.join(' '));
+      createRelease('1.0.0', { changelogPath: changelog, dryRun: true });
+      console.log = original;
+      fs.writeFileSync = realWrite;
+      const changelogAfter = fs.readFileSync(changelog, 'utf8');
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs, changelogAfter, writes }));
+    `);
+    expect(result.logs.join("\n")).toMatch(/# Release 1\.0\.0/);
+    expect(result.logs.join("\n")).toMatch(/New thing\./);
+    expect(result.changelogAfter).toContain("## [Unreleased] - YYYY-MM-DD");
+    expect(result.writes).toBe(0);
+  });
+
+  test("dry-run bump reports old and new values and writes nothing", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { bumpVersion } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-bump-'));
+      fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\\n');
+      process.chdir(dir);
+      const logs = [];
+      const original = console.log;
+      const realWrite = fs.writeFileSync;
+      let writes = 0;
+      // Count only this fixture's writes: the child inherits CI instrumentation.
+      fs.writeFileSync = (file, ...args) => {
+        if (String(file).startsWith(dir)) writes += 1;
+        return realWrite(file, ...args);
+      };
+      console.log = (...args) => logs.push(args.join(' '));
+      bumpVersion('1.1.0', { dryRun: true });
+      console.log = original;
+      fs.writeFileSync = realWrite;
+      const written = fs.readFileSync(path.join(dir, 'VERSION'), 'utf8');
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs, written, writes }));
+    `);
+    expect(result.written).toBe("1.0.0\n");
+    expect(result.writes).toBe(0);
+    expect(result.logs.join("\n")).toMatch(/VERSION: 1\.0\.0 -> 1\.1\.0/);
+  });
+
+  test("dry-run previews an existing release without rolling Unreleased over it", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { createRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-existing-'));
+      const changelog = path.join(dir, 'CHANGELOG.md');
+      fs.writeFileSync(changelog, [
+        '# Changelog', '', '## [Unreleased] - YYYY-MM-DD', '', '### Added', '', '- Later thing.', '',
+        '## [1.0.0] - 2026-01-01', '', '### Added', '', '- Released thing.', ''
+      ].join('\\n'));
+      const logs = [];
+      const original = console.log;
+      console.log = (...args) => logs.push(args.join(' '));
+      createRelease('1.0.0', { changelogPath: changelog, dryRun: true });
+      console.log = original;
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs }));
+    `);
+    expect(result.logs.join("\n")).toMatch(/Released thing\./);
+    expect(result.logs.join("\n")).not.toMatch(/Later thing\./);
+  });
+
+  test("dry-run uses the latest tag as the range base for a new release", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { execFileSync } from 'node:child_process';
+      import { createRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-range-'));
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir });
+      execFileSync('git', ['tag', 'v0.9.0'], { cwd: dir });
+      const changelog = path.join(dir, 'CHANGELOG.md');
+      fs.writeFileSync(changelog, '# Changelog\\n\\n## [Unreleased] - YYYY-MM-DD\\n\\n### Added\\n\\n- New thing.\\n\\n## [0.9.0] - 2026-01-01\\n\\n### Fixed\\n\\n- Old thing.\\n');
+      process.chdir(dir);
+      const logs = [];
+      const original = console.log;
+      console.log = (...args) => logs.push(args.join(' '));
+      createRelease('1.0.0', { changelogPath: changelog, dryRun: true });
+      console.log = original;
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs }));
+    `);
+    expect(result.logs.join("\n")).toMatch(/v0\.9\.0\.\.\.v1\.0\.0/);
+  });
+
+  test("dry-run notes work with a dateless Unreleased header", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { createRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-dateless-'));
+      const changelog = path.join(dir, 'CHANGELOG.md');
+      fs.writeFileSync(changelog, '# Changelog\\n\\n## [Unreleased]\\n\\n### Added\\n\\n- Dateless thing.\\n');
+      const logs = [];
+      const original = console.log;
+      console.log = (...args) => logs.push(args.join(' '));
+      createRelease('1.0.0', { changelogPath: changelog, dryRun: true });
+      console.log = original;
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs }));
+    `);
+    expect(result.logs.join("\n")).toMatch(/Dateless thing\./);
+  });
+
+  test("dry-run does not build a backwards compare link", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { execFileSync } from 'node:child_process';
+      import { createRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-backwards-'));
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir });
+      execFileSync('git', ['tag', 'v2.0.0'], { cwd: dir });
+      const changelog = path.join(dir, 'CHANGELOG.md');
+      fs.writeFileSync(changelog, '# Changelog\\n\\n## [Unreleased]\\n\\n### Added\\n\\n- Old line.\\n');
+      process.chdir(dir);
+      const logs = [];
+      const original = console.log;
+      console.log = (...args) => logs.push(args.join(' '));
+      createRelease('1.0.0', { changelogPath: changelog, dryRun: true });
+      console.log = original;
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs }));
+    `);
+    expect(result.logs.join("\n")).not.toMatch(/v2\.0\.0\.\.\.v1\.0\.0/);
+  });
+
+  test("dry-run tag creation fails on an existing tag and claims nothing", () => {
+    const existing = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { execFileSync } from 'node:child_process';
+      import { createTag } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-tag-'));
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir });
+      execFileSync('git', ['tag', 'v1.0.0'], { cwd: dir });
+      process.chdir(dir);
+      let message = null;
+      try { createTag('1.0.0', { dryRun: true }); } catch (error) { message = error.message; }
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ message }));
+    `);
+    expect(existing.message).toMatch(/Tag v1\.0\.0 already exists/);
+
+    const fresh = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { execFileSync } from 'node:child_process';
+      import { createTag } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-tag-new-'));
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir });
+      process.chdir(dir);
+      const logs = [];
+      const original = console.log;
+      console.log = (...args) => logs.push(args.join(' '));
+      createTag('1.0.0', { dryRun: true });
+      console.log = original;
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify({ logs }));
+    `);
+    expect(fresh.logs.join("\n")).toMatch(/Would create tag v1\.0\.0/);
+    expect(fresh.logs.join("\n")).not.toMatch(/✓ Tag/);
+  });
+
+  test("run() in dry-run writes nothing", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { execFileSync } from 'node:child_process';
+      import { run } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-'));
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\\n');
+      fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '# Changelog\\n\\n## [Unreleased]\\n\\n### Added\\n\\n- Entry.\\n');
+      execFileSync('git', ['add', '-A'], { cwd: dir });
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'init'], { cwd: dir });
+      process.chdir(dir);
+      process.argv = ['node', 'release.agent.js', '--scope=patch', '--dry-run'];
+      await run();
+      const state = {
+        version: fs.readFileSync(path.join(dir, 'VERSION'), 'utf8'),
+        changelog: fs.readFileSync(path.join(dir, 'CHANGELOG.md'), 'utf8'),
+        tags: execFileSync('git', ['tag'], { cwd: dir, encoding: 'utf8' }).trim(),
+        branches: execFileSync('git', ['branch', '--format=%(refname:short)'], { cwd: dir, encoding: 'utf8' }).trim(),
+        status: execFileSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' }).trim(),
+      };
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify(state));
+    `);
+    expect(result.version).toBe("1.0.0\n");
+    expect(result.changelog).toContain("## [Unreleased]");
+    expect(result.tags).toBe("");
+    expect(result.branches).not.toContain("release/");
+    expect(result.status).toBe("");
+  });
 });
