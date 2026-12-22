@@ -42,6 +42,7 @@ describe('versionManager', () => {
     it('should detect version files in plugin repo', () => {
       const dir = path.join(testDir, 'plugin-versions');
       fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, '.release-agent.json'), '{"versionFiles":["VERSION"]}');
       fs.writeFileSync(path.join(dir, 'VERSION'), '2.0.0');
       fs.writeFileSync(
         path.join(dir, 'plugin.php'),
@@ -66,6 +67,7 @@ describe('versionManager', () => {
     it('should detect version files in theme repo', () => {
       const dir = path.join(testDir, 'theme-versions');
       fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, '.release-agent.json'), '{"versionFiles":["VERSION"]}');
       fs.writeFileSync(path.join(dir, 'VERSION'), '3.0.0');
       fs.writeFileSync(
         path.join(dir, 'style.css'),
@@ -319,6 +321,177 @@ describe('versionManager', () => {
       // The imported function is not define(): its argument is not the plugin version.
       assert.doesNotMatch(raw, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
       assert.match(raw, /'MY_PLUGIN_VERSION', '1\.0\.0'/);
+    });
+
+    it('refuses to write through a main-file symlink that leaves the repository root', () => {
+      const repo = path.join(testDir, 'symlink-main-repo');
+      const outside = path.join(testDir, 'symlink-main-outside');
+      for (const dir of [repo, outside]) fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(repo, { recursive: true });
+      fs.mkdirSync(outside, { recursive: true });
+      const outsideFile = path.join(outside, 'my-plugin.php');
+      fs.writeFileSync(
+        outsideFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+      const mainFile = path.join(repo, 'my-plugin.php');
+      fs.symlinkSync(outsideFile, mainFile);
+
+      assert.throws(() => {
+        const detected = versionManager.detectAllVersionFiles({
+          root: repo,
+          type: 'plugin',
+          mainFile,
+          readmeFile: null,
+        });
+        versionManager.applyVersionBump(detected, '1.0.1');
+      }, /outside the repository root/);
+      assert.match(fs.readFileSync(outsideFile, 'utf8'), /Version: 1\.0\.0/);
+    });
+
+    it('refuses a coupled VERSION file that is a symlink outside the repository root', () => {
+      const repo = path.join(testDir, 'symlink-coupled-repo');
+      const outside = path.join(testDir, 'symlink-coupled-outside');
+      for (const dir of [repo, outside]) fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(repo, { recursive: true });
+      fs.mkdirSync(outside, { recursive: true });
+      const outsideVersion = path.join(outside, 'VERSION');
+      fs.writeFileSync(outsideVersion, '1.0.0\n');
+      fs.writeFileSync(path.join(repo, '.release-agent.json'), '{"versionFiles":["VERSION"]}');
+      fs.writeFileSync(
+        path.join(repo, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\n'
+      );
+      fs.symlinkSync(outsideVersion, path.join(repo, 'VERSION'));
+
+      assert.throws(
+        () =>
+          versionManager.detectAllVersionFiles({
+            root: repo,
+            type: 'plugin',
+            mainFile: path.join(repo, 'my-plugin.php'),
+            readmeFile: null,
+          }),
+        /outside the repository root/
+      );
+      assert.equal(fs.readFileSync(outsideVersion, 'utf8'), '1.0.0\n');
+    });
+
+    it('reads every Version files declaration from AGENTS.md', () => {
+      const repo = path.join(testDir, 'coupled-multi-declaration');
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.mkdirSync(repo, { recursive: true });
+      fs.writeFileSync(
+        path.join(repo, 'AGENTS.md'),
+        'Version files: VERSION\n\nSome prose between the declarations.\n\nVersion files: package.json\n'
+      );
+      fs.writeFileSync(path.join(repo, 'VERSION'), '1.2.3\n');
+      fs.writeFileSync(path.join(repo, 'package.json'), '{"version":"1.2.3"}');
+      fs.writeFileSync(
+        path.join(repo, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.2.3\n */\n'
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: repo,
+        type: 'plugin',
+        mainFile: path.join(repo, 'my-plugin.php'),
+        readmeFile: null,
+      });
+
+      assert.strictEqual(detected.VERSION.current, '1.2.3');
+      assert.strictEqual(detected.packageJson.current, '1.2.3');
+    });
+
+    it('refuses a coupled declaration that is not an array', () => {
+      const repo = path.join(testDir, 'coupled-not-array');
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.mkdirSync(repo, { recursive: true });
+      fs.writeFileSync(path.join(repo, '.release-agent.json'), '{"versionFiles":"VERSION"}');
+      fs.writeFileSync(
+        path.join(repo, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\n'
+      );
+
+      const detect = () =>
+        versionManager.detectAllVersionFiles({
+          root: repo,
+          type: 'plugin',
+          mainFile: path.join(repo, 'my-plugin.php'),
+          readmeFile: null,
+        });
+      assert.throws(detect, /"versionFiles" must be an array/);
+
+      fs.writeFileSync(path.join(repo, '.release-agent.json'), 'null');
+      assert.throws(detect, /expected a JSON object/);
+
+      fs.writeFileSync(path.join(repo, '.release-agent.json'), '{"versionFiles":[0]}');
+      assert.throws(detect, /must be non-empty strings/);
+
+      // An explicit null is malformed, not "no coupled files".
+      fs.writeFileSync(path.join(repo, '.release-agent.json'), '{"versionFiles":null}');
+      assert.throws(detect, /must be an array/);
+    });
+
+    it('skips a readme.txt that declares no Stable tag', () => {
+      const repo = path.join(testDir, 'theme-plain-readme');
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.mkdirSync(repo, { recursive: true });
+      fs.writeFileSync(path.join(repo, 'style.css'), '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n');
+      fs.writeFileSync(path.join(repo, 'readme.txt'), '=== T ===\n\n== Description ==\nA theme.\n');
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: repo,
+        type: 'theme',
+        mainFile: path.join(repo, 'style.css'),
+        readmeFile: path.join(repo, 'readme.txt'),
+      });
+
+      assert.strictEqual(detected.readme, undefined);
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+    });
+
+    it('ignores a directory named readme.txt instead of crashing', () => {
+      const repo = path.join(testDir, 'readme-directory');
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.mkdirSync(path.join(repo, 'readme.txt'), { recursive: true });
+      fs.writeFileSync(
+        path.join(repo, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\n'
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: repo,
+        type: 'plugin',
+        mainFile: path.join(repo, 'my-plugin.php'),
+        readmeFile: path.join(repo, 'readme.txt'),
+      });
+
+      assert.strictEqual(detected.readme, undefined);
+    });
+
+    it('resolves a symlinked plugin main file to the same version constant', () => {
+      const repo = path.join(testDir, 'symlink-main-constant');
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.mkdirSync(path.join(repo, 'real'), { recursive: true });
+      const realFile = path.join(repo, 'real', 'my-plugin.php');
+      fs.writeFileSync(
+        realFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+      const linked = path.join(repo, 'linked.php');
+      fs.symlinkSync(realFile, linked);
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: repo,
+        type: 'plugin',
+        mainFile: linked,
+        readmeFile: null,
+      });
+      const result = versionManager.applyVersionBump(detected, '1.0.1');
+
+      assert.strictEqual(result.success, true, result.failed.join('; '));
+      assert.match(fs.readFileSync(realFile, 'utf8'), /'MY_PLUGIN_VERSION', '1\.0\.1'/);
     });
   });
 
