@@ -437,7 +437,7 @@ describe("CLI options and release commit", () => {
       console.log(JSON.stringify(calls));
     `);
     expect(calls).toEqual([
-      "git add VERSION CHANGELOG.md",
+      "git add -- VERSION CHANGELOG.md",
       'git commit -m "chore(release): bump version to 1.2.3" -- VERSION CHANGELOG.md',
     ]);
   });
@@ -448,13 +448,13 @@ describe("CLI options and release commit", () => {
       const calls = [];
       commitReleaseChanges("1.2.3", {
         execCommand: (command) => calls.push(command),
-        paths: ["my-plugin.php", "readme.txt", "CHANGELOG.md", "my-plugin.php"],
+        paths: ["my-plugin.php", "readme.txt", "CHANGELOG.md", "my-plugin.php", "-leading-dash.php"],
       });
       console.log(JSON.stringify(calls));
     `);
     expect(calls).toEqual([
-      "git add my-plugin.php readme.txt CHANGELOG.md",
-      'git commit -m "chore(release): bump version to 1.2.3" -- my-plugin.php readme.txt CHANGELOG.md',
+      "git add -- my-plugin.php readme.txt CHANGELOG.md -leading-dash.php",
+      'git commit -m "chore(release): bump version to 1.2.3" -- my-plugin.php readme.txt CHANGELOG.md -leading-dash.php',
     ]);
   });
 

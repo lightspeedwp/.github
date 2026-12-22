@@ -840,7 +840,8 @@ function commitReleaseChanges(nextVersion, options = {}) {
   const shellQuote = (value) =>
     /^[\w./-]+$/.test(value) ? value : `'${String(value).replace(/'/g, `'\\''`)}'`;
   const fileList = [...new Set(paths)].map(shellQuote).join(" ");
-  execCommand(`git add ${fileList}`);
+  // `--` keeps a path that starts with `-` a pathspec instead of an option.
+  execCommand(`git add -- ${fileList}`);
   // The pathspec makes the commit --only: anything else already staged in the
   // index stays out of the release commit.
   execCommand(
