@@ -29,10 +29,16 @@ afterEach(() => {
     if (!(key in savedEnv)) delete process.env[key];
   }
   Object.assign(process.env, savedEnv);
+  if (TMP_DIR) {
+    process.chdir(ORIGINAL_CWD);
+    fs.rmSync(TMP_DIR, { recursive: true, force: true });
+    TMP_DIR = undefined;
+  }
 });
 
 // Test fixtures and utilities
-const TMP_DIR = path.join(os.tmpdir(), 'release-gates-test');
+// Per-run unique directory: two concurrent runs must not delete each other's repo.
+let TMP_DIR;
 // Jest reuses one worker process across multiple test files. Resetting to
 // "/" (filesystem root) instead of the real starting directory leaves the
 // cwd there for whatever test file runs next in that worker, breaking any
@@ -40,10 +46,7 @@ const TMP_DIR = path.join(os.tmpdir(), 'release-gates-test');
 const ORIGINAL_CWD = process.cwd();
 
 function setupTestRepo() {
-  if (fs.existsSync(TMP_DIR)) {
-    fs.rmSync(TMP_DIR, { recursive: true, force: true });
-  }
-  fs.mkdirSync(TMP_DIR, { recursive: true });
+  TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'release-gates-test-'));
   process.chdir(TMP_DIR);
 
   // Initialize git repo
@@ -604,9 +607,18 @@ describe('Gate summary', () => {
     const gates = new ReleaseGates();
     gates.gate2AgenticScore();
     const summary = gates.summary();
-    expect(summary.length).toBeGreaterThanOrEqual(7);
+    expect(summary.map((line) => line.gate)).toEqual([
+      'gate1_preflight',
+      'gate2_agentic',
+      'gate3_version',
+      'gate4_tag_unique',
+      'gate5_authorization',
+      'gate6_integrity',
+      'gate7_approval',
+      'gate8_required_checks',
+    ]);
     for (const line of summary) {
-      expect(line.status).toMatch(/^(passed|failed|missing|skipped|not-applicable)$/);
+      expect(line.status).toMatch(/^(passed|failed|missing|skipped|pending|not-applicable)$/);
     }
   });
 
@@ -1002,5 +1014,131 @@ describe('Repository identifier', () => {
         remoteUrl: null,
       })
     ).toBe('my-plugin');
+  });
+});
+
+// ============================================================================
+// Hardened behaviours from review (fail-closed and authorization)
+// ============================================================================
+
+describe('Hardened gate behaviours', () => {
+  beforeEach(() => {
+    setupTestRepo();
+  });
+
+  afterEach(() => {
+    process.chdir(ORIGINAL_CWD);
+  });
+
+  test.each([
+    ['**/package.json', 'package.json', true],
+    ['**/package.json', 'deep/dir/package.json', true],
+    ['/scripts/**', 'scripts/workflows/release/run-release-with-gates.cjs', true],
+    ['/agents/**/gates/*.cjs', 'agents/release-agent/gates/release-gates.cjs', true],
+    ['*.md', 'docs/CHANGELOG.md', true],
+    ['/website/', 'website/src/index.js', true],
+    ['/website', 'CHANGELOG.md', false],
+  ])('CODEOWNERS pattern %s matches %s: %s', (pattern, target, expected) => {
+    expect(new ReleaseGates().codeownersPatternMatches(pattern, target)).toBe(expected);
+  });
+
+  test('Should fail when the release tag exists only on origin', () => {
+    const origin = fs.mkdtempSync(path.join(os.tmpdir(), 'release-gates-origin-'));
+    try {
+      execSync(`git init --bare -q "${origin}"`);
+      execSync(`git remote add origin "${origin}"`);
+      execSync('git tag -m "remote tag" v1.0.1');
+      execSync('git push -q origin v1.0.1');
+      execSync('git tag -d v1.0.1');
+      const gates = new ReleaseGates();
+      gates.gate4TagUniqueness();
+      expect(gates.results.gate4_tag_unique.passed).toBe(false);
+      expect(gates.results.gate4_tag_unique.details.join(' ')).toMatch(/already exists on origin/);
+    } finally {
+      fs.rmSync(origin, { recursive: true, force: true });
+    }
+  });
+
+  test('Should pass when origin exists but has no such tag', () => {
+    const origin = fs.mkdtempSync(path.join(os.tmpdir(), 'release-gates-origin-'));
+    try {
+      execSync(`git init --bare -q "${origin}"`);
+      execSync(`git remote add origin "${origin}"`);
+      const gates = new ReleaseGates();
+      gates.gate4TagUniqueness();
+      expect(gates.results.gate4_tag_unique.passed).toBe(true);
+      expect(gates.results.gate4_tag_unique.details.join(' ')).toMatch(
+        /absent locally and on origin/
+      );
+    } finally {
+      fs.rmSync(origin, { recursive: true, force: true });
+    }
+  });
+
+  test('Should parse INPUT_APPROVALS and count repeated approvals once', () => {
+    process.env.INPUT_SCOPE = 'minor';
+    process.env.INPUT_APPROVALS = 'Reviewer1, reviewer1;reviewer2';
+    const gates = new ReleaseGates();
+    gates.gate7ApprovalEnforcement();
+    expect(gates.results.gate7_approval.passed).toBe(true);
+    expect(gates.results.gate7_approval.details.join(' ')).toMatch(/2 approval/);
+  });
+
+  test('Should honour a requiredApprovals override', () => {
+    process.env.INPUT_SCOPE = 'patch';
+    const gates = new ReleaseGates({ requiredApprovals: { patch: 1, minor: 1, major: 2 } });
+    gates.gate7ApprovalEnforcement();
+    expect(gates.results.gate7_approval.passed).toBe(false);
+    expect(gates.results.gate7_approval.status).toBe('pending');
+  });
+
+  test('Should block a required check that is still pending', () => {
+    process.env.INPUT_REQUIRED_CHECKS = 'Lint';
+    const gates = new ReleaseGates({ reportedChecks: [{ name: 'Lint', state: 'pending' }] });
+    gates.gate8RequiredChecks();
+    expect(gates.results.gate8_required_checks.passed).toBe(false);
+  });
+
+  test('Should normalise lowercase conclusions and accept NEUTRAL', () => {
+    process.env.INPUT_REQUIRED_CHECKS = 'Lint,Neutral';
+    const gates = new ReleaseGates({
+      reportedChecks: [
+        { name: 'Lint', conclusion: 'success' },
+        { name: 'Neutral', conclusion: 'neutral' },
+      ],
+    });
+    gates.gate8RequiredChecks();
+    expect(gates.results.gate8_required_checks.passed).toBe(true);
+  });
+
+  test('Should not let a duplicate failure be masked by a later success', () => {
+    process.env.INPUT_REQUIRED_CHECKS = 'Lint';
+    const gates = new ReleaseGates({
+      reportedChecks: [
+        { name: 'Lint', conclusion: 'FAILURE' },
+        { name: 'Lint', conclusion: 'SUCCESS' },
+      ],
+    });
+    gates.gate8RequiredChecks();
+    expect(gates.results.gate8_required_checks.passed).toBe(false);
+  });
+
+  test('Should ignore an advisory gate failure in the shared outcome', () => {
+    const gates = new ReleaseGates();
+    for (const result of Object.values(gates.results)) result.passed = true;
+    gates.results.gate2_agentic.passed = false;
+    expect(gates.getResults().passed).toBe(true);
+    expect(gates.evaluateOutcome()).toEqual({ passed: true, failedAt: null, outcome: 'SUCCESS' });
+  });
+
+  test('Should record a throwing gate as failed and stop the run', () => {
+    const gates = new ReleaseGates();
+    jest.spyOn(gates, 'gate3VersionConsistency').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    expect(gates.runAllGates()).toBe(false);
+    expect(gates.results.gate3_version.status).toBe('failed');
+    expect(gates.results.gate3_version.details.join(' ')).toMatch(/boom/);
+    expect(gates.failedAt).toBe('gate3');
   });
 });

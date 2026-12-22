@@ -412,7 +412,7 @@ npx jest agents/release-agent/gates/__tests__/release-gates.test.js -t "GATE 1"
 
 **File:** `agents/release-agent/gates/__tests__/release-gates.test.js`
 
-- **Tests:** 76 passing (`npx jest agents/release-agent/gates/__tests__/release-gates.test.js`)
+- **Tests:** 92 passing (`npx jest agents/release-agent/gates/__tests__/release-gates.test.js`)
 - **Coverage:** All gates tested, edge cases covered
 - **Test Types:** Unit + integration tests
 

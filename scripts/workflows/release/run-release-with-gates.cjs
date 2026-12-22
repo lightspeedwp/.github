@@ -47,6 +47,42 @@ function callPhase4() {
   }
 }
 
+/**
+ * Check runs for this commit, so Gate 8 verifies real CI results instead of
+ * trusting names alone. INPUT_REPORTED_CHECKS (JSON) wins for local runs;
+ * otherwise GitHub Actions supplies the repository and SHA. Without data the
+ * gate fails closed with "unverified".
+ * @returns {Array<{name: string, conclusion: string|null, status: string}>}
+ */
+function fetchReportedChecks() {
+  if (process.env.INPUT_REPORTED_CHECKS) {
+    try {
+      return JSON.parse(process.env.INPUT_REPORTED_CHECKS);
+    } catch (err) {
+      log(`INPUT_REPORTED_CHECKS is not valid JSON: ${err.message}`, 'WARN');
+      return [];
+    }
+  }
+  const repo = process.env.GITHUB_REPOSITORY;
+  const sha = process.env.GITHUB_SHA;
+  if (!repo || !sha) return [];
+  try {
+    const raw = execFileSync(
+      'gh',
+      ['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100`],
+      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    return (JSON.parse(raw).check_runs || []).map((check) => ({
+      name: check.name,
+      conclusion: check.conclusion,
+      status: check.status,
+    }));
+  } catch (err) {
+    log(`Could not read check runs for ${sha}: ${String(err.message).split('\n')[0]}`, 'WARN');
+    return [];
+  }
+}
+
 async function runWithGates() {
   const dryRun = process.env.INPUT_DRY_RUN === 'true';
   const scope = process.env.INPUT_SCOPE || 'patch';
@@ -57,6 +93,10 @@ async function runWithGates() {
   const gates = new ReleaseGates({
     verbose: process.env.VERBOSE === 'true',
   });
+  // Gate 8 verifies the named checks against real check runs when available.
+  if (gates.readRequiredChecks().length > 0 && (gates.config.reportedChecks || []).length === 0) {
+    gates.config.reportedChecks = fetchReportedChecks();
+  }
 
   log('Running safety gates validation...');
   let allGatesPassed;

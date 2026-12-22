@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Phase 5A Release Agent — 7-Layer Safety Gates
+ * Phase 5A Release Agent — Safety Gates
  *
  * Validates release safety before calling Phase 4 scripts.
  * Each gate is independent and can fail fast.
@@ -551,16 +551,18 @@ class ReleaseGates {
     if (!body) return false;
     const anchored = pattern.startsWith('/') || body.includes('/');
     const escape = (segment) => segment.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-    const segmentToRegex = (segment) =>
-      segment === '**'
-        ? '(?:[^/]+/)*'
-        : escape(segment).replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]');
-    // Join on "/", letting "**" absorb the following separator.
-    const source = body
-      .split('/')
-      .map(segmentToRegex)
-      .join('/')
-      .replace(/\/\(\?:\[\^\/\]\+\/\)\*/g, '(?:/[^/]+)*/');
+    const segments = body.split('/');
+    let source = '';
+    segments.forEach((segment, index) => {
+      const last = index === segments.length - 1;
+      if (segment === '**') {
+        // "**" crosses any number of segments, including none.
+        source += last ? '.*' : '(?:[^/]+/)*';
+        return;
+      }
+      source += escape(segment).replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]');
+      if (!last) source += '/';
+    });
     const regex = new RegExp(
       `^${anchored ? '' : '(?:.*/)?'}${source}${dirOnly ? '(?:/.*)?$' : '(?:$|/.*$)'}`
     );
