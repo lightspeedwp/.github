@@ -692,7 +692,15 @@ class ReleaseGates {
     this.logDebug('GATE 7: Approval enforcement...');
     const scope = process.env.INPUT_SCOPE || 'patch';
     const details = [];
-    const required = this.config.requiredApprovals[scope] ?? 0;
+    const required = this.config.requiredApprovals[scope];
+    if (required === undefined) {
+      this.results.gate7_approval.passed = false;
+      this.results.gate7_approval.status = 'failed';
+      this.results.gate7_approval.details = [
+        `❌ Unknown scope "${scope}"; expected one of ${Object.keys(this.config.requiredApprovals).join(', ')}`,
+      ];
+      return;
+    }
     const approvals = [
       ...new Set(this.config.approvals.map((approval) => String(approval).toLowerCase())),
     ];

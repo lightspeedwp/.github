@@ -1,4 +1,7 @@
 /**
+ * @jest-environment node
+ */
+/**
  * Phase 5A Release Agent — Safety Gates Test Suite
  *
  * Comprehensive tests for 7-layer safety gates:
@@ -1047,7 +1050,7 @@ describe('Hardened gate behaviours', () => {
     try {
       execSync(`git init --bare -q "${origin}"`);
       execSync(`git remote add origin "${origin}"`);
-      execSync('git tag -m "remote tag" v1.0.1');
+      execSync('git tag -m "remote tag" --no-sign v1.0.1');
       execSync('git push -q origin v1.0.1');
       execSync('git tag -d v1.0.1');
       const gates = new ReleaseGates();

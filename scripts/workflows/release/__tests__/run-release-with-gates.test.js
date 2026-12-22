@@ -1,4 +1,7 @@
 /**
+ * @jest-environment node
+ */
+/**
  * Control-flow tests for scripts/workflows/release/run-release-with-gates.cjs.
  *
  * Runs the real wrapper against a stubbed gates module in a temp tree, so the

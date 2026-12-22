@@ -57,7 +57,12 @@ function callPhase4() {
 function fetchReportedChecks() {
   if (process.env.INPUT_REPORTED_CHECKS) {
     try {
-      return JSON.parse(process.env.INPUT_REPORTED_CHECKS);
+      const parsed = JSON.parse(process.env.INPUT_REPORTED_CHECKS);
+      if (!Array.isArray(parsed)) {
+        log('INPUT_REPORTED_CHECKS must be a JSON array of checks', 'WARN');
+        return [];
+      }
+      return parsed;
     } catch (err) {
       log(`INPUT_REPORTED_CHECKS is not valid JSON: ${err.message}`, 'WARN');
       return [];
@@ -69,8 +74,8 @@ function fetchReportedChecks() {
   try {
     const raw = execFileSync(
       'gh',
-      ['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100`],
-      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] }
+      ['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100&filter=latest`],
+      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }
     );
     return (JSON.parse(raw).check_runs || []).map((check) => ({
       name: check.name,
@@ -103,8 +108,13 @@ async function runWithGates() {
   try {
     allGatesPassed = gates.runAllGates();
   } finally {
-    // The audit record is written even when a gate throws.
-    gates.saveAuditLog();
+    // The audit record is written even when a gate throws; a write failure
+    // must not mask the gate error.
+    try {
+      gates.saveAuditLog();
+    } catch (err) {
+      log(`Audit log could not be written: ${err.message}`, 'WARN');
+    }
   }
 
   if (!allGatesPassed) {
