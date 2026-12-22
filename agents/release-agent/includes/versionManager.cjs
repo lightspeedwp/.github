@@ -47,7 +47,11 @@ function readCoupledVersionFiles(repoRoot, boundaryRoot = repoRoot) {
     } catch (error) {
       throw new Error(`${configFile}: ${error.message}`, { cause: error });
     }
-    for (const file of config.versionFiles ?? []) declared.add(String(file));
+    const versionFiles = config.versionFiles ?? [];
+    if (!Array.isArray(versionFiles)) {
+      throw new Error(`${configFile}: "versionFiles" must be an array of file names`);
+    }
+    for (const file of versionFiles) declared.add(String(file));
   }
   for (const name of ['AGENTS.md', 'CLAUDE.md']) {
     const file = path.join(repoRoot, name);

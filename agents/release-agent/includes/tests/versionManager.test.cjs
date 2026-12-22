@@ -403,6 +403,28 @@ describe('versionManager', () => {
       assert.strictEqual(detected.packageJson.current, '1.2.3');
     });
 
+    it('refuses a coupled declaration that is not an array', () => {
+      const repo = path.join(testDir, 'coupled-not-array');
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.mkdirSync(repo, { recursive: true });
+      fs.writeFileSync(path.join(repo, '.release-agent.json'), '{"versionFiles":"VERSION"}');
+      fs.writeFileSync(
+        path.join(repo, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\n'
+      );
+
+      assert.throws(
+        () =>
+          versionManager.detectAllVersionFiles({
+            root: repo,
+            type: 'plugin',
+            mainFile: path.join(repo, 'my-plugin.php'),
+            readmeFile: null,
+          }),
+        /"versionFiles" must be an array/
+      );
+    });
+
     it('resolves a symlinked plugin main file to the same version constant', () => {
       const repo = path.join(testDir, 'symlink-main-constant');
       fs.rmSync(repo, { recursive: true, force: true });
