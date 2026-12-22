@@ -427,6 +427,10 @@ describe('versionManager', () => {
 
       fs.writeFileSync(path.join(repo, '.release-agent.json'), '{"versionFiles":[0]}');
       assert.throws(detect, /must be non-empty strings/);
+
+      // An explicit null is malformed, not "no coupled files".
+      fs.writeFileSync(path.join(repo, '.release-agent.json'), '{"versionFiles":null}');
+      assert.throws(detect, /must be an array/);
     });
 
     it('skips a readme.txt that declares no Stable tag', () => {

@@ -50,7 +50,8 @@ function readCoupledVersionFiles(repoRoot, boundaryRoot = repoRoot) {
     if (!config || typeof config !== 'object' || Array.isArray(config)) {
       throw new Error(`${configFile}: expected a JSON object`);
     }
-    const versionFiles = config.versionFiles ?? [];
+    // Only an absent property defaults: an explicit null is malformed, not "none".
+    const versionFiles = config.versionFiles === undefined ? [] : config.versionFiles;
     if (!Array.isArray(versionFiles)) {
       throw new Error(`${configFile}: "versionFiles" must be an array of file names`);
     }
