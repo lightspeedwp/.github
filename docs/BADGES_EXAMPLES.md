@@ -169,7 +169,6 @@ status: "active"
 <!-- BADGES-START -->
 [![Checks](https://github.com/lightspeedwp/.github/actions/workflows/checks.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/checks.yml)
 [![Docs Validation](https://github.com/lightspeedwp/.github/actions/workflows/docs-validation.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/docs-validation.yml)
-[![Release](https://github.com/lightspeedwp/.github/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/lightspeedwp/.github/actions/workflows/release.yml)
 [![Main Branch Guard](https://github.com/lightspeedwp/.github/actions/workflows/main-branch-guard.yml/badge.svg?branch=main)](https://github.com/lightspeedwp/.github/actions/workflows/main-branch-guard.yml)
 <!-- BADGES-END -->
 
@@ -236,7 +235,6 @@ This agent performs...
 [![Docs Validation](https://img.shields.io/badge/docs-passing-success.svg)](https://github.com/lightspeedwp/.github/actions/workflows/docs-validation.yml)
 [![GitLeaks](https://img.shields.io/badge/gitleaks-passing-success.svg)](https://github.com/lightspeedwp/.github/actions/workflows/gitleaks.yml)
 [![Main Guard](https://img.shields.io/badge/main_branch_guard-passing-success.svg)](https://github.com/lightspeedwp/.github/actions/workflows/main-branch-guard.yml)
-[![Release](https://img.shields.io/badge/release-passing-success.svg)](https://github.com/lightspeedwp/.github/actions/workflows/release.yml)
 <!-- BADGES-END -->
 
 This is the central control plane for the LightSpeed organisation...

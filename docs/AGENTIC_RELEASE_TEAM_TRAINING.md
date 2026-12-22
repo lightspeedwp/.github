@@ -70,9 +70,9 @@ This training equips the maintainers team with hands-on experience for the **age
 
 ```bash
 
-gh workflow run release.yml \
-  -f scope=patch \
-  -f dry_run=true
+GITHUB_ACTOR=$(gh api user --jq .login) \
+  INPUT_SCOPE=patch INPUT_DRY_RUN=true \
+  node scripts/workflows/release/run-release-with-gates.cjs
 
 ```
 
@@ -81,12 +81,12 @@ gh workflow run release.yml \
 
 ### Watch the Workflow
 
-1. GitHub Actions tab: <https://github.com/lightspeedwp/.github/actions/workflows/release.yml>
-2. **Gate 1: Changelog validation** — Checks CHANGELOG.md has entries for the new version
-3. **Gate 2: Version match** — Confirms package.json matches the next SemVer bump
-4. **Gate 3: Authorization** — Validates user is in `maintainers` team
-5. **Gate 4: Approval rules** — Determines auto-approve (patch ≥0.8 score) vs. manual review
-6. **Gates 5–7:** Agentic scoring, telemetry, dry-run exit (no mutations)
+1. Read the command output in your terminal
+2. **Gate 1: Pre-flight** — branch, clean working tree, VERSION and CHANGELOG present
+3. **Gates 2–4:** Agentic score (≥ 0.80 threshold), version consistency, tag uniqueness
+4. **Gate 5: Authorization** — accepts only `GITHUB_ACTOR` logins on the configured maintainer list (`this.config.maintainers`, default `ash` and `lightspeed-bot`); it does not read `CODEOWNERS`. Request access from the repository maintainers.
+5. **Gates 6–7:** Integrity filter (Gitleaks) and approval enforcement
+6. Dry-run exits after the gates, without calling the release agent
 
 ### Expected Output
 
@@ -99,7 +99,7 @@ gh workflow run release.yml \
 ✅ Approval: AUTO_APPROVED (score: 0.92)
 ✅ No mutations made (dry-run mode)
 
-Ready for live release? Use: gh workflow run release.yml -f scope=patch -f dry_run=false
+Ready for live release? Use: GITHUB_ACTOR=$(gh api user --jq .login) INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/workflows/release/run-release-with-gates.cjs
 
 ```
 
@@ -107,7 +107,7 @@ Ready for live release? Use: gh workflow run release.yml -f scope=patch -f dry_r
 
 - *"What if changelog validation fails?"* → Manual changelog edit required; re-run dry-run to verify
 - *"Can we skip the dry-run?"* → Not recommended for production; for internal test PRs, dry-run is fast (2 min) and catches issues early
-- *"What happens if we're not in the maintainers team?"* → Gate 3 fails with clear error; only maintainers can trigger
+- *"What happens if we're not in the maintainers team?"* → Gate 5 fails with a clear error; only logins on the configured maintainer list can trigger
 
 ---
 
@@ -148,40 +148,45 @@ Ready for live release? Use: gh workflow run release.yml -f scope=patch -f dry_r
 
 ```bash
 
-gh workflow run release.yml \
-  -f scope=patch \
-  -f dry_run=false
+GITHUB_ACTOR=$(gh api user --jq .login) \
+  INPUT_SCOPE=patch INPUT_DRY_RUN=false \
+  node scripts/workflows/release/run-release-with-gates.cjs
 
 ```
 
 **What the facilitator narrates:**
-> "Now we're running a **live** patch release. All 7 safety gates will execute with real mutations — version bump, changelog validation, git tag creation, npm release. Since this is a patch with high agentic confidence (≥0.8), it will auto-approve without manual intervention. Watch GitHub Actions for the workflow steps."
+> "Now we're running a **live** patch release. All 7 safety gates execute with real mutations: version bump, changelog update, git tag creation, release PR and GitHub Release. Since this is a patch with high agentic confidence (≥0.8), Gate 7 auto-approves without manual intervention. Watch the command output for each step."
 
 ### Watch the Workflow (Real-Time)
 
 1. Same Actions tab as before
 2. Gates 1–4 execute (same as dry-run)
-3. **Gate 5: Agentic scoring** — Real-time confidence score (typically 0.8–1.0 for patch)
-4. **Gate 6: Approval** — Auto-approve (no manual wait needed for patch)
-5. **Gate 7: Mutations & Release** — Actual git tag, npm publish, GitHub release
+3. **Gates 2–4:** Agentic score, version consistency and tag uniqueness
+4. **Gates 5–6:** Authorization (the `GITHUB_ACTOR` allow-list) and the integrity filter
+5. **Gate 7: Approval enforcement** — after the gates, the release agent runs the release (git tag and GitHub Release)
 
 ### Expected Output (Live Release)
 
 ```
 
-✅ Changelog: PASS
-✅ Version: PASS
-✅ Authorization: PASS
-✅ Approval: AUTO_APPROVED (score: 0.95)
-✅ Mutations: EXECUTING
+✅ GATE 1 PASSED: Pre-flight checks
+✅ GATE 2 PASSED: Agentic score reported
+✅ GATE 3 PASSED: Version consistency
+✅ GATE 4 PASSED: Tag uniqueness
+✅ GATE 5 PASSED: Authorization
+✅ GATE 6 PASSED: Integrity filter
+✅ GATE 7 PASSED: Auto-approved (patch)
+✅ All safety gates passed!
 
-  - Updating package.json to 0.2.1
-  - Creating git tag v0.2.1
-  - Publishing to npm
-  - Creating GitHub release
+Proceeding to Phase 4 release workflow...
 
-Release complete! Published as v0.2.1
-npm view @lightspeedwp/github-community-health@0.2.1
+  - Updating VERSION to 0.2.1
+  - Rolling CHANGELOG.md to [0.2.1]
+  - Creating and pushing git tag v0.2.1
+  - Opening the release PR
+  - Creating the GitHub Release
+
+Release complete: v0.2.1
 
 ```
 
@@ -191,15 +196,15 @@ npm view @lightspeedwp/github-community-health@0.2.1
 
 # Confirm version updated
 
-cat package.json | jq .version
+cat VERSION
 
 # Confirm git tag exists
 
 git tag | grep v0.2.1
 
-# Check npm registry
+# Check the GitHub Release
 
-npm view @lightspeedwp/github-community-health version
+gh release view v0.2.1
 
 ```
 
@@ -207,7 +212,7 @@ npm view @lightspeedwp/github-community-health version
 
 - *"Can we cancel mid-release?"* → Actions provides a cancel button; cancel any time during mutation steps (destructive, use with caution)
 - *"What if CI fails during approval?"* → Workflow pauses; fix the issue, re-run dry-run to verify, then live release
-- *"How long does a patch release take?"* → Dry-run ~2 min, live release ~5 min (includes npm publish, GitHub API calls)
+- *"How long does a patch release take?"* → Dry-run ~2 min, live release ~5 min (includes git tag, GitHub Release and API calls)
 - *"Can we release during business hours without disruption?"* → Yes, agentic release is non-blocking and async from team workflow
 
 ---
@@ -240,9 +245,9 @@ npm view @lightspeedwp/github-community-health version
 
 **A:** Yes. The workflow is fully automated. Releases can run 24/7. Slack #releases channel gets notifications, so async monitoring is possible.
 
-#### Q6: What happens if npm publish fails?
+#### Q6: What happens if GitHub Release creation fails?
 
-**A:** The release workflow will pause at Gate 7. GitHub release is created, but npm publish failed. **Escalation:** Check npm registry status, fix the error, then manually run `npm publish` or re-trigger the workflow.
+**A:** The tag has already been created and pushed at that point, so the run can stop with a tag but no GitHub Release. **Escalation:** Fix the API or permission error, then create the release manually (`gh release create v<version>`) or delete the tag and re-run the agent.
 
 #### Q7: How do we handle breaking changes?
 
@@ -361,7 +366,7 @@ Please rate your confidence (1–5) on each topic:
 
 ## Resources & References
 
-- **Workflow Definition:** [.github/workflows/release.yml](./.github/workflows/release.yml)
+- **Release Command:** [scripts/agents/release.agent.js](../scripts/agents/release.agent.js)
 - **Safety Gates Documentation:** [docs/AGENTIC_RELEASE_USER_GUIDE.md](./AGENTIC_RELEASE_USER_GUIDE.md)
 - **Admin Guide:** [docs/AGENTIC_RELEASE_ADMIN_GUIDE.md](./AGENTIC_RELEASE_ADMIN_GUIDE.md)
 - **Release Process:** [docs/RELEASE_PROCESS.md](./RELEASE_PROCESS.md)
