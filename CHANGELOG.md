@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Release Agent Dry Run** - A dry run now runs the same read-only checks as a live run, reports each version file with its old and new value, builds release notes from the rolled changelog in memory, and writes nothing. (#4442)
 - **Release Agent WordPress Versions** - The release agent detects plugins and themes from their root header even with a shared .github folder or no version file, updates every declared field together, and restores the file if a write fails. (#4441)
 - **Release Gates** - Gates now follow the target: the score is informational, the next tag and branch are computed, gitleaks fails closed, owners come from the code owners file, and required checks must be named. Approvals gate every scope. (#4443)
 - **Release Agent Logs and Entry Point** - Gated runs write untracked audit logs outside the repository (the direct command writes none); documentation names one command and one version source; the older entry point stays a library. (#4444)
