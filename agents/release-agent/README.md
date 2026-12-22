@@ -763,7 +763,7 @@ Every declared version field must hold the same valid SemVer (`MAJOR.MINOR.PATCH
 
 ### "Refusing to release from the base branch"
 
-Create a release branch first. The agent resolves the PR base (`baseBranch` option, else the repository's default branch) and stops before changing or committing anything if you are on it. A dry run returns before this check, so it can report success on the base branch.
+Create a release branch first. The agent resolves the PR base (`baseBranch` option, else the repository's default branch) and stops before changing or committing anything if you are on it. A dry run runs the same check and fails on the base branch, like a live run.
 
 ### "Working tree has uncommitted changes"
 
