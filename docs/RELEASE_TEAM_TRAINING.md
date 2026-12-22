@@ -267,6 +267,8 @@ Running safety gates validation...
 
 **Live Execution (If Dry-Run Passed)**
 
+The direct command below does not run the seven safety gates; the dry-run above ran them through the gated runner. For a gated live release: `GITHUB_ACTOR=$(gh api user --jq .login) INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/workflows/release/run-release-with-gates.cjs`.
+
 ```bash
 # 1. Run the live release
 node scripts/agents/release.agent.js --scope=patch

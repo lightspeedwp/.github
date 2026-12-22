@@ -71,7 +71,7 @@ function resolveRepositoryIdentifier(options = {}) {
     }
   }
 
-  const match = remote && remote.match(/github\.com[:/]([^/]+)\/(.+?)(?:\.git)?$/);
+  const match = remote && remote.match(/github\.com(?::\d+)?[:/]([^/]+)\/(.+?)(?:\.git)?$/);
   if (match) return `${match[1]}/${match[2]}`;
 
   const localName = path.basename(cwd);

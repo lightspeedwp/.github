@@ -376,13 +376,13 @@ case "$XDG_STATE_HOME" in /*) STATE_HOME="$XDG_STATE_HOME" ;; *) STATE_HOME="$HO
 LOG_DIR="${RELEASE_AGENT_LOG_DIR:-$STATE_HOME/lightspeedwp/release-agent}"
 case "$LOG_DIR" in /*) ;; *) echo "RELEASE_AGENT_LOG_DIR must be absolute" >&2; exit 1 ;; esac
 ls "$LOG_DIR"
+
+# Search successful runs
+jq -s '[.[] | select(.outcome=="SUCCESS")]' "$LOG_DIR"/release-*.json
 )
 
 # View release notes
 gh release list --limit 10
-
-# Search successful runs
-jq -s '[.[] | select(.outcome=="SUCCESS")]' "$LOG_DIR"/release-*.json
 ```
 
 ### Log Retention

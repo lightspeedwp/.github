@@ -289,11 +289,13 @@ reviewer.yml: trusts that checks passed, focuses on code review
 **Example** ✅ GOOD:
 
 ```yaml
-# Release Agent (Copilot)
-release_agent.py:
-  → runs: node scripts/agents/release.agent.js --scope=patch   # Phase 1; Phase 2 promotion follows the merged release PR
-  → validates output
-  → proceeds to post-release tasks
+# Orchestrator workflow calling a reusable workflow
+jobs:
+  release:
+    uses: ./.github/workflows/release-agent.yml
+    with:
+      scope: patch
+    secrets: inherit
 ```
 
 ### 4. Document Workflow Dependencies

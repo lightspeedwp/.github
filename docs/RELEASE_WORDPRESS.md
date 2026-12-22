@@ -130,6 +130,8 @@ grep -A 10 "## \[Unreleased\]" CHANGELOG.md
 
 ### Step 4: Run the release agent
 
+Before running it, set the plugin header `Version:` in `my-plugin.php` and the `Stable tag:` in `readme.txt` to the new version. The agent updates only `VERSION` and `CHANGELOG.md`, and this run creates the tag, so the Step 5 checklist must already be true.
+
 ```bash
 # Patch release (1.0.0 → 1.0.1)
 node scripts/agents/release.agent.js --scope=patch

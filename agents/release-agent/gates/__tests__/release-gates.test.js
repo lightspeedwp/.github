@@ -426,12 +426,14 @@ describe('Audit logs', () => {
   let logDir;
   let savedStateHome;
   let savedLogDir;
+  let savedRepository;
 
   beforeEach(() => {
     setupTestRepo();
     logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-log-'));
     savedStateHome = process.env.XDG_STATE_HOME;
     savedLogDir = process.env.RELEASE_AGENT_LOG_DIR;
+    savedRepository = process.env.GITHUB_REPOSITORY;
   });
 
   afterEach(() => {
@@ -440,6 +442,8 @@ describe('Audit logs', () => {
     else process.env.XDG_STATE_HOME = savedStateHome;
     if (savedLogDir === undefined) delete process.env.RELEASE_AGENT_LOG_DIR;
     else process.env.RELEASE_AGENT_LOG_DIR = savedLogDir;
+    if (savedRepository === undefined) delete process.env.GITHUB_REPOSITORY;
+    else process.env.GITHUB_REPOSITORY = savedRepository;
     fs.rmSync(logDir, { recursive: true, force: true });
   });
 
@@ -454,14 +458,10 @@ describe('Audit logs', () => {
   test('Should record the resolved repository in the audit log', () => {
     process.env.RELEASE_AGENT_LOG_DIR = logDir;
     process.env.GITHUB_REPOSITORY = 'acme/widgets';
-    try {
-      const gates = new ReleaseGates();
-      const logPath = gates.saveAuditLog();
-      const record = JSON.parse(fs.readFileSync(logPath, 'utf-8'));
-      expect(record.repository).toBe('acme/widgets');
-    } finally {
-      delete process.env.GITHUB_REPOSITORY;
-    }
+    const gates = new ReleaseGates();
+    const logPath = gates.saveAuditLog();
+    const record = JSON.parse(fs.readFileSync(logPath, 'utf-8'));
+    expect(record.repository).toBe('acme/widgets');
   });
 
   test('Should honour RELEASE_AGENT_LOG_DIR', () => {
@@ -664,6 +664,13 @@ describe('Repository identifier', () => {
         cwd: '/tmp/anywhere/pr-4449',
         env: {},
         remoteUrl: 'git@github.com:acme/widgets.git',
+      })
+    ).toBe('acme/widgets');
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/pr-4449',
+        env: {},
+        remoteUrl: 'https://github.com:443/acme/widgets.git',
       })
     ).toBe('acme/widgets');
   });

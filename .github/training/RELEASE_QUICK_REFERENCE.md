@@ -66,6 +66,8 @@ git status  # Should show "working tree clean"
 
 **Approval:** None (Phase 1 is manual; there is no approval gate). The run tags and publishes before any PR review, so delete the tag and release if it is rejected.
 
+> The live rows run `release.agent.js`, which does not execute the seven safety gates. For gate results before a live release, run the gated runner: `GITHUB_ACTOR=$(gh api user --jq .login) INPUT_SCOPE=<scope> INPUT_DRY_RUN=false node scripts/workflows/release/run-release-with-gates.cjs`.
+
 ---
 
 ## Minor Release (v1.0.0 → v1.1.0)

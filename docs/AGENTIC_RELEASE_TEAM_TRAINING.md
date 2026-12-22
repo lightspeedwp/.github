@@ -155,7 +155,7 @@ GITHUB_ACTOR=$(gh api user --jq .login) \
 ```
 
 **What the facilitator narrates:**
-> "Now we're running a **live** patch release. All 7 safety gates will execute with real mutations — version bump, changelog validation, git tag creation, npm release. Since this is a patch with high agentic confidence (≥0.8), it will auto-approve without manual intervention. Watch GitHub Actions for the workflow steps."
+> "Now we're running a **live** patch release. All 7 safety gates execute with real mutations: version bump, changelog update, git tag creation, release PR and GitHub Release. Since this is a patch with high agentic confidence (≥0.8), Gate 7 auto-approves without manual intervention. Watch the command output for each step."
 
 ### Watch the Workflow (Real-Time)
 
@@ -169,19 +169,24 @@ GITHUB_ACTOR=$(gh api user --jq .login) \
 
 ```
 
-✅ Changelog: PASS
-✅ Version: PASS
-✅ Authorization: PASS
-✅ Approval: AUTO_APPROVED (score: 0.95)
-✅ Mutations: EXECUTING
+✅ GATE 1 PASSED: Pre-flight checks
+✅ GATE 2 PASSED: Agentic score reported
+✅ GATE 3 PASSED: Version consistency
+✅ GATE 4 PASSED: Tag uniqueness
+✅ GATE 5 PASSED: Authorization
+✅ GATE 6 PASSED: Integrity filter
+✅ GATE 7 PASSED: Auto-approved (patch)
+✅ All safety gates passed!
 
-  - Updating package.json to 0.2.1
-  - Creating git tag v0.2.1
-  - Publishing to npm
-  - Creating GitHub release
+Proceeding to Phase 4 release workflow...
 
-Release complete! Published as v0.2.1
-npm view @lightspeedwp/github-community-health@0.2.1
+  - Updating VERSION to 0.2.1
+  - Rolling CHANGELOG.md to [0.2.1]
+  - Creating and pushing git tag v0.2.1
+  - Opening the release PR
+  - Creating the GitHub Release
+
+Release complete: v0.2.1
 
 ```
 
@@ -191,15 +196,15 @@ npm view @lightspeedwp/github-community-health@0.2.1
 
 # Confirm version updated
 
-cat package.json | jq .version
+cat VERSION
 
 # Confirm git tag exists
 
 git tag | grep v0.2.1
 
-# Check npm registry
+# Check the GitHub Release
 
-npm view @lightspeedwp/github-community-health version
+gh release view v0.2.1
 
 ```
 
