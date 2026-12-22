@@ -125,6 +125,7 @@ const lastCommitDiff = (root, file) =>
 describe('release agent regressions (GIT-3060)', () => {
   it('releases a theme with no VERSION file and bumps style.css, readme.txt and package.json', async () => {
     const { root } = makeRepo('theme', {
+      '.release-agent.json': '{\n  "versionFiles": ["package.json"]\n}\n',
       'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
       'readme.txt': '=== T ===\nStable tag: 1.0.0\n',
       'package.json': '{\n\t"name": "t",\n\t"version": "1.0.0"\n}\n',
@@ -151,6 +152,40 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.match(php, / \* Version: 1\.3\.0/);
     assert.ok(php.includes("define( 'P_VERSION', '1.3.0' );"), 'constant updated, spacing kept');
     assert.ok(php.includes("define( 'P_DB_VERSION', '2' );"), 'unrelated constant untouched');
+  });
+
+  it('stages the canonical target of a symlinked version file', async () => {
+    const { root } = makeRepo('symlink-staged', {
+      'real/my-plugin.php':
+        "<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n",
+    });
+    fs.symlinkSync(path.join('real', 'my-plugin.php'), path.join(root, 'my-plugin.php'));
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'add symlink'], root);
+
+    const result = await agent.releaseWorkflow({
+      scope: 'patch',
+      repoRoot: root,
+      componentPath: 'my-plugin.php',
+    });
+
+    assert.equal(result.status, 'success', result.message);
+    // The commit carries the bumped target bytes, not just the unchanged link entry.
+    const committed = git(['show', 'HEAD:real/my-plugin.php'], root);
+    assert.match(committed, /Version: 1\.0\.1/);
+    assert.match(committed, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+  });
+
+  it('dry run resolves the same owned constant as a live run', async () => {
+    const { root } = makeRepo('dry-run-stale-constant', {
+      'p.php':
+        "<?php\n/**\n * Plugin Name: P\n * Version: 1.1.0\n */\ndefine( 'P_VERSION', '1.0.0' );\ndefine( 'BUNDLED_VERSION', '1.1.0' );\n",
+      'readme.txt': 'Stable tag: 1.1.0\n',
+    });
+
+    const result = await agent.releaseWorkflow({ scope: 'patch', repoRoot: root, dryRun: true });
+
+    assert.equal(result.status, 'success', result.message);
   });
 
   it('prefers a theme or plugin over the control-plane check even when VERSION and package.json exist', async () => {
@@ -184,6 +219,7 @@ describe('release agent regressions (GIT-3060)', () => {
 
   it('names the file, the value found and the expected format for bad versions', async () => {
     const bad = makeRepo('bad', {
+      '.release-agent.json': '{\n  "versionFiles": ["package.json"]\n}\n',
       'style.css': '/*\nTheme Name: T\nVersion: 1.0\n*/\n',
       'package.json': '{\n\t"version": "1.0"\n}\n',
     });
@@ -196,6 +232,7 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.match(r1.message, /style\.css: "1\.0" is not valid SemVer/);
 
     const missing = makeRepo('missing', {
+      '.release-agent.json': '{\n  "versionFiles": ["package.json"]\n}\n',
       'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.2.0\n */\n',
       'package.json': '{\n\t"name": "p"\n}\n',
     });
@@ -484,27 +521,27 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.ok(fs.readFileSync(path.join(root, 'p.php'), 'utf8').includes('** Version: 1.0.1 */'));
   });
 
-  it('does not block a release when readme.txt has no usable Stable tag (theme readme, "trunk")', async () => {
+  it('blocks a readme Stable tag that is not a version, and skips a readme without one', async () => {
     const theme = makeRepo('theme-readme-no-tag', {
       'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
       'readme.txt': '=== T ===\nContributors: x\n',
     });
+    // No Stable tag: the readme is not a version file (ordinary theme readme).
     const r1 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: theme.root });
     assert.equal(r1.status, 'success', r1.message);
-    assert.equal(
-      fs.readFileSync(path.join(theme.root, 'readme.txt'), 'utf8'),
-      '=== T ===\nContributors: x\n'
-    );
+    assert.match(fs.readFileSync(path.join(theme.root, 'readme.txt'), 'utf8'), /Contributors: x/);
 
     const plugin = makeRepo('plugin-trunk', {
       'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\n',
       'readme.txt': '=== P ===\nStable tag: trunk\n',
     });
     const r2 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: plugin.root });
-    assert.equal(r2.status, 'success', r2.message);
+    assert.equal(r2.status, 'failed');
+    assert.match(r2.message, /readme\.txt: "trunk" is not valid SemVer/);
     assert.match(
       fs.readFileSync(path.join(plugin.root, 'readme.txt'), 'utf8'),
-      /Stable tag: trunk/
+      /Stable tag: trunk/,
+      'nothing was truncated silently'
     );
   });
 

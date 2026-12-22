@@ -105,9 +105,9 @@ Plain-text alternative: when production has commits integration lacks, retry wit
 
 Supports:
 
-- Control-plane repositories (`.github` with VERSION + package.json)
-- WordPress plugins (plugin header required; `readme.txt` and `VERSION` optional)
-- WordPress themes (`style.css` header required; `VERSION` and `readme.txt` optional)
+- Control-plane repositories (`.github`; `VERSION` and `package.json` optional)
+- WordPress plugins (plugin header required; `readme.txt` Stable tag bumped when present)
+- WordPress themes (`style.css` header required; `readme.txt` Stable tag bumped when present)
 
 ## Architecture
 
@@ -263,22 +263,20 @@ repository/
 
 - `{plugin}.php` — PHP file with plugin header (`Plugin Name`, `Version`)
 
-**Optional files:**
+**Declared fields:**
 
-- `VERSION` — Plain text version file (kept in step when present)
-- `readme.txt` — Plugin readme with "Stable tag: X.Y.Z"
-- `package.json` — npm package manifest
+- `readme.txt` — when present, its `Stable tag` must be a version and is bumped with the header
+- `VERSION` and `package.json` — only when the target declares them coupled (see below)
+- `define( '*_VERSION', ... )` constants that belong to the plugin — checked and updated automatically: the constant is resolved from the plugin file name (`my-plugin.php` → `MY_PLUGIN_VERSION`), a present constant must hold the release version, and an absent constant is optional
 
 **Example:**
 
 ```
 my-plugin/
-├── VERSION                    # "2.0.0"
 ├── my-plugin.php
 │   ├── Plugin Name: My Plugin
 │   └── Version: 2.0.0
-├── readme.txt                 # Stable tag: 2.0.0
-└── package.json
+└── readme.txt                 # Stable tag: 2.0.0
 ```
 
 ### WordPress Theme
@@ -287,22 +285,28 @@ my-plugin/
 
 - `style.css` — CSS file with theme header (`Theme Name`, `Version`)
 
-**Optional files:**
+**Declared fields:**
 
-- `VERSION` — Plain text version file (kept in step when present)
-- `readme.txt` — bumped only when it has a valid `Stable tag`
-- `package.json` — npm package manifest
+- `readme.txt` — when present, its `Stable tag` must be a version and is bumped with the header
+- `VERSION` and `package.json` — only when the target declares them coupled (see below)
 
-**Example:**
+### Coupled version files
 
+`VERSION` and `package.json` take part in a WordPress release only when the target's own instructions declare them coupled. Add `.release-agent.json` at the component root:
+
+```json
+{ "versionFiles": ["VERSION", "package.json"] }
 ```
-my-theme/
-├── VERSION       # "3.0.0"
-├── style.css
-│   ├── Theme Name: My Theme
-│   └── Version: 3.0.0
-└── package.json
+
+or a line in `AGENTS.md` / `CLAUDE.md`:
+
+```text
+Version files: VERSION, package.json
 ```
+
+Without that declaration they are ignored: an independent `package.json` version is never compared or changed. A declared file that is missing is a problem, not a silent skip. A `Stable tag` of `trunk`, a missing field or a malformed value stops the release with a message naming the file and value.
+
+Version constants are not coupled files and this declaration does not govern them. `versionManager` resolves the plugin's own constant from the plugin file name (`my-plugin.php` → `MY_PLUGIN_VERSION`, `kwv-enhancements.php` → `KWV_ENH_VERSION`) on every release: a constant that differs from the release version is set to it, a constant with a value that is not a literal version stops the release, and a plugin without one stays valid. Constants that do not belong to the plugin, such as bundled-library constants, are never changed.
 
 ## Version Files
 
@@ -508,7 +512,9 @@ Validate that a release can proceed.
 
 ```javascript
 {
-  repoRoot: string,  // Default: process.cwd()
+  repoRoot: string,          // Default: process.cwd()
+  componentPath?: string,    // Explicit WordPress component file or directory
+  expectedVersion?: string,  // Phase 2 readiness: every detected field must equal it
 }
 ```
 
@@ -747,13 +753,13 @@ if (result.status === 'failed') {
 
 Ensure your repo has the required version files:
 
-- Control-plane: `VERSION` + `.github/` directory
+- Control-plane: `.github/` directory (`VERSION` and `package.json` are optional)
 - Plugin: `{plugin}.php` with a `Plugin Name` header (a `VERSION` file is optional)
 - Theme: `style.css` with a `Theme Name` header (a `VERSION` file is optional)
 
 ### "Version check failed"
 
-Every version file must hold the same valid SemVer (`MAJOR.MINOR.PATCH`); a `readme.txt` Stable tag that is not a version (such as `trunk`) is ignored rather than treated as a version file. The message names each file, the value found and the expected format, for example `package.json: "1.0" is not valid SemVer` or `package.json: no version found`. Fix the named file, or run `validateRelease()` to list all of them.
+Every declared version field must hold the same valid SemVer (`MAJOR.MINOR.PATCH`); a `readme.txt` Stable tag that is not a version (such as `trunk`) is a failure, not a skipped file. The message names each file, the value found and the expected format, for example `package.json: "1.0" is not valid SemVer` or `package.json: no version found`. Fix the named file, or run `validateRelease()` to list all of them.
 
 ### "Refusing to release from the base branch"
 
