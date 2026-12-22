@@ -367,6 +367,11 @@ describe("CLI options and release commit", () => {
     const lines = raw.split("\n").filter(Boolean);
     return JSON.parse(lines[lines.length - 1]);
   };
+  const runInAgentRaw = (code) =>
+    execFileSync(process.execPath, ["--input-type=module", "-e", code], {
+      cwd: path.resolve(__dirname, "../../.."),
+      encoding: "utf8",
+    });
 
   test("accepts --scope=value and --scope value, defaulting to patch", () => {
     const parsed = runInAgent(`
@@ -694,5 +699,14 @@ describe("CLI options and release commit", () => {
     expect(result.tags).toBe("");
     expect(result.branches).not.toContain("release/");
     expect(result.status).toBe("");
+  });
+
+  test("dry run reports a would-push instead of claiming a push", () => {
+    const output = runInAgentRaw(`
+      import { pushChanges } from ${JSON.stringify(moduleUrl)};
+      pushChanges({ dryRun: true, branch: "release/x" });
+    `);
+    expect(output).toMatch(/Would push changes and tags/);
+    expect(output).not.toMatch(/✓ Changes and tags pushed/);
   });
 });

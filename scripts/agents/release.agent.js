@@ -585,7 +585,7 @@ function pushChanges(options = {}) {
   exec(`git push origin ${branch}`, dryRun);
   exec("git push --tags", dryRun);
 
-  console.log("✓ Changes and tags pushed");
+  console.log(dryRun ? "[DRY-RUN] Would push changes and tags" : "✓ Changes and tags pushed");
 }
 
 /**
