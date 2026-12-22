@@ -45,6 +45,91 @@ const {
 } = require(changelogUtilsPath);
 const { validateVersion, parseVersion } = require(validateVersionPath);
 
+// WordPress component detection and version fields (CommonJS modules via require)
+const repoDetectorPath = path.join(
+  __dirname,
+  "../../agents/release-agent/includes/repoDetector.cjs",
+);
+const versionManagerPath = path.join(
+  __dirname,
+  "../../agents/release-agent/includes/versionManager.cjs",
+);
+const repoDetector = require(repoDetectorPath);
+const versionManager = require(versionManagerPath);
+
+/**
+ * Detect the WordPress component at the repository root, if any.
+ * @param {string} repoRoot - Repository root
+ * @param {string} [componentPath] - Explicit component file or directory
+ * @returns {Object|null} Repo config for a plugin or theme, or null
+ * @throws {Error} When several components exist or a header cannot be read
+ */
+function detectWordPressTarget(repoRoot, componentPath) {
+  let repo;
+  try {
+    repo = repoDetector.detectRepoType(repoRoot, { componentPath });
+  } catch (error) {
+    // Nothing declared at the root falls back to the historical VERSION flow;
+    // ambiguity and unreadable headers are blockers.
+    if (/^Unable to detect repository type/.test(error.message)) return null;
+    throw error;
+  }
+  return repo.type === "plugin" || repo.type === "theme" ? repo : null;
+}
+
+/**
+ * Validate the WordPress version fields of a target.
+ * @param {Object} target - From detectWordPressTarget()
+ * @param {string} [expectedVersion] - Release version every field must equal
+ * @returns {{errors: string[], versionMap: Object}}
+ */
+function validateWordPressFields(target, expectedVersion) {
+  const errors = [];
+  const versionMap = versionManager.detectAllVersionFiles(target);
+
+  const consistency = versionManager.validateVersionConsistency(versionMap);
+  if (!consistency.isConsistent) {
+    errors.push(`WordPress version fields: ${consistency.mismatches.join("; ")}`);
+  }
+
+  if (expectedVersion) {
+    for (const info of Object.values(versionMap)) {
+      if (
+        info.current &&
+        versionManager.versionIdentity(info.current) !==
+          versionManager.versionIdentity(expectedVersion)
+      ) {
+        errors.push(
+          `${info.path}: ${info.current} (expected release version ${expectedVersion})`,
+        );
+      }
+    }
+  }
+
+  return { errors, versionMap };
+}
+
+/**
+ * Files the release commit stages: every bumped version field plus the changelog.
+ * @param {string} repoRoot - Repository root
+ * @param {string} [componentPath] - Explicit component file or directory
+ * @returns {string[]} Paths relative to repoRoot
+ */
+function releaseFilePaths(repoRoot, componentPath) {
+  const target = detectWordPressTarget(repoRoot, componentPath);
+  if (!target) return ["VERSION", "CHANGELOG.md"];
+  // Stage the canonical target: git records a symlink entry, not the bumped bytes.
+  const realRoot = fs.realpathSync(repoRoot);
+  return [
+    ...new Set([
+      ...Object.values(versionManager.detectAllVersionFiles(target)).map((info) =>
+        path.relative(realRoot, fs.realpathSync(info.fullPath)),
+      ),
+      "CHANGELOG.md",
+    ]),
+  ];
+}
+
 /**
  * Execute shell command
  * @param {string} cmd - Command to execute
@@ -383,18 +468,66 @@ function formatReleaseNotes(options = {}) {
  * @returns {Promise<Object>} Validation results
  */
 async function validateRelease(options = {}) {
-  const { versionPath = "VERSION", changelogPath = "CHANGELOG.md" } = options;
+  const {
+    versionPath = "VERSION",
+    changelogPath = "CHANGELOG.md",
+    repoRoot = process.cwd(),
+    expectedVersion,
+    componentPath,
+  } = options;
+
+  const resolvedVersionPath = path.resolve(repoRoot, versionPath);
+  const resolvedChangelogPath = path.resolve(repoRoot, changelogPath);
 
   console.log("=== Release Validation ===");
   const errors = [];
   const warnings = [];
 
+  // 0. WordPress version fields (header, readme and declared files)
+  console.log("\n0. Validating WordPress version fields...");
+  let wpTarget = null;
+  let wpVersionMap = null;
+  try {
+    wpTarget = detectWordPressTarget(repoRoot, componentPath);
+  } catch (error) {
+    errors.push(error.message);
+  }
+  if (wpTarget) {
+    let fieldErrors;
+    let versionMap;
+    try {
+      const fields = validateWordPressFields(wpTarget, expectedVersion);
+      fieldErrors = fields.errors;
+      versionMap = fields.versionMap;
+    } catch (error) {
+      fieldErrors = [error.message];
+    }
+    wpVersionMap = versionMap;
+    errors.push(...fieldErrors);
+    if (fieldErrors.length === 0) {
+      console.log(`   ✓ ${wpTarget.type} version fields agree`);
+    }
+  } else {
+    console.log("   ℹ No WordPress component at the root");
+  }
+
   // 1. Validate VERSION file exists and is valid
   console.log("\n1. Validating VERSION file...");
-  if (!fs.existsSync(versionPath)) {
-    errors.push(`VERSION file not found: ${versionPath}`);
+  const versionIsDeclared = !wpTarget || Boolean(wpVersionMap && wpVersionMap.VERSION);
+  // A nested WordPress component declares its own VERSION: check that file, not the root one.
+  const checkedVersionPath = wpVersionMap?.VERSION?.fullPath ?? resolvedVersionPath;
+  if (!fs.existsSync(checkedVersionPath)) {
+    if (wpTarget) {
+      // A WordPress target reads its version from the header, not from VERSION.
+      console.log("   ✓ VERSION is optional for a WordPress target");
+    } else {
+      errors.push(`VERSION file not found: ${versionPath}`);
+    }
+  } else if (!versionIsDeclared) {
+    // A WordPress target validates VERSION only when it is declared coupled.
+    console.log("   ✓ VERSION is not declared coupled; ignored");
   } else {
-    const versionContent = fs.readFileSync(versionPath, "utf8").trim();
+    const versionContent = fs.readFileSync(checkedVersionPath, "utf8").trim();
     const versionResult = validateVersion(versionContent);
     if (!versionResult.valid) {
       errors.push(`Invalid VERSION: ${versionResult.error}`);
@@ -403,13 +536,44 @@ async function validateRelease(options = {}) {
     }
   }
 
+  // 1b. The expected release version gates the non-WordPress fields too: the
+  // library entry point checks every detected field, so the CLI must not pass
+  // a mismatch it would reject.
+  if (!wpTarget && expectedVersion) {
+    const expected = versionManager.versionIdentity(expectedVersion);
+    const fields = [];
+    if (fs.existsSync(resolvedVersionPath)) {
+      fields.push([
+        "VERSION",
+        versionManager.readVersionFile(resolvedVersionPath),
+      ]);
+    }
+    const packageJsonPath = path.join(repoRoot, "package.json");
+    if (fs.existsSync(packageJsonPath)) {
+      fields.push([
+        "package.json",
+        versionManager.readVersionFromPackageJson(packageJsonPath),
+      ]);
+    }
+    for (const [label, current] of fields) {
+      if (current === null || current === undefined) continue;
+      if (!versionManager.isValidSemVer(String(current))) {
+        errors.push(`${label}: ${current} is not valid SemVer`);
+      } else if (versionManager.versionIdentity(String(current)) !== expected) {
+        errors.push(
+          `${label}: ${current} (expected release version ${expectedVersion})`,
+        );
+      }
+    }
+  }
+
   // 2. Validate CHANGELOG.md exists and is valid
   console.log("\n2. Validating CHANGELOG.md...");
-  if (!fs.existsSync(changelogPath)) {
+  if (!fs.existsSync(resolvedChangelogPath)) {
     errors.push(`CHANGELOG.md not found: ${changelogPath}`);
   } else {
     try {
-      const changelogData = parseChangelog(changelogPath);
+      const changelogData = parseChangelog(resolvedChangelogPath);
       const changelogResult = validateChangelog(changelogData);
 
       if (!changelogResult.valid) {
@@ -450,8 +614,9 @@ async function validateRelease(options = {}) {
 
   // 4. Run tests (if package.json has test script)
   console.log("\n4. Checking test suite...");
-  if (fs.existsSync("package.json")) {
-    const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+  const packageJsonPath = path.join(repoRoot, "package.json");
+  if (fs.existsSync(packageJsonPath)) {
+    const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
     if (pkg.scripts && pkg.scripts.test) {
       console.log("   ℹ Test script found (run separately via CI)");
     } else {
@@ -467,15 +632,55 @@ async function validateRelease(options = {}) {
 }
 
 /**
- * Bump version in VERSION file
+ * Bump version in every detected version field
  * @param {string} newVersion - New version string
  * @param {Object} options - Options
  */
 function bumpVersion(newVersion, options = {}) {
-  const { versionPath = "VERSION", dryRun = false } = options;
+  const {
+    versionPath = "VERSION",
+    dryRun = false,
+    repoRoot = process.cwd(),
+    componentPath,
+  } = options;
 
   console.log(`\n=== Bumping Version to ${newVersion} ===`);
 
+  // WordPress targets: header, readme and any file the target declares coupled.
+  const target = detectWordPressTarget(repoRoot, componentPath);
+  if (target) {
+    const versionMap = versionManager.detectAllVersionFiles(target);
+    if (dryRun) {
+      // Report the refusals a live run raises instead of a false success.
+      const problems = Object.values(versionMap)
+        .filter((info) => info.problem || !info.current)
+        .map(versionManager.describeVersionProblem);
+      if (problems.length > 0) {
+        throw new Error(`Failed to bump WordPress versions: ${problems.join("; ")}`);
+      }
+      if (versionMap.plugin) {
+        versionManager.findPluginVersionConstant(
+          versionMap.plugin.fullPath,
+          versionMap.plugin.current,
+        );
+      }
+      for (const info of Object.values(versionMap)) {
+        console.log(`[DRY-RUN] Would write "${newVersion}" to ${info.path}`);
+      }
+      return { updated: [], dryRun: true };
+    }
+    const result = versionManager.applyVersionBump(versionMap, newVersion);
+    if (!result.success) {
+      const restored = result.restored?.length
+        ? ` (restored: ${result.restored.join(", ")})`
+        : "";
+      throw new Error(`Failed to bump WordPress versions: ${result.failed.join("; ")}${restored}`);
+    }
+    console.log(`✓ WordPress versions bumped: ${result.updated.join(", ")}`);
+    return result;
+  }
+
+  const resolvedVersionPath = path.resolve(repoRoot, versionPath);
   if (dryRun) {
     const current = fs.existsSync(versionPath)
       ? fs.readFileSync(versionPath, "utf8").trim()
@@ -484,7 +689,7 @@ function bumpVersion(newVersion, options = {}) {
     return;
   }
 
-  fs.writeFileSync(versionPath, `${newVersion}\n`, "utf8");
+  fs.writeFileSync(resolvedVersionPath, `${newVersion}\n`, "utf8");
   console.log(`✓ Version bumped to ${newVersion}`);
 }
 
@@ -693,10 +898,12 @@ function parseArgs(argv = []) {
     // version and notes-from are part of the workflow wrapper's contract
     // (run-release-agent.cjs); the version this run releases still comes from
     // VERSION and the scope, so they are accepted and reported, not applied.
-    const match = arg.match(/^--(scope|provider|version|notes-from)(?:=(.*))?$/);
+    const match = arg.match(
+      /^--(scope|provider|version|notes-from|component-path)(?:=(.*))?$/,
+    );
     if (!match) {
       throw new Error(
-        `Unknown option '${arg}': use --scope, --provider, --version, --notes-from or --dry-run`,
+        `Unknown option '${arg}': use --scope, --provider, --version, --notes-from, --component-path or --dry-run`,
       );
     }
     const value = match[2] !== undefined ? match[2] : argv[++index];
@@ -708,6 +915,8 @@ function parseArgs(argv = []) {
       options.version = value;
     } else if (match[1] === "notes-from") {
       options.notesFrom = value;
+    } else if (match[1] === "component-path") {
+      options.componentPath = value;
     } else if (match[1] === "scope") {
       if (!RELEASE_SCOPES.includes(value)) {
         throw new Error(`Invalid scope '${value}': use ${RELEASE_SCOPES.join(", ")}`);
@@ -734,12 +943,17 @@ function parseArgs(argv = []) {
  * @param {Object} [options] - { execCommand } for tests
  */
 function commitReleaseChanges(nextVersion, options = {}) {
-  const execCommand = options.execCommand || exec;
-  execCommand("git add VERSION CHANGELOG.md");
+  const { execCommand = exec, paths = ["VERSION", "CHANGELOG.md"] } = options;
+  // Paths reach a shell: quote anything that is not a plain path.
+  const shellQuote = (value) =>
+    /^[\w./-]+$/.test(value) ? value : `'${String(value).replace(/'/g, `'\\''`)}'`;
+  const fileList = [...new Set(paths)].map(shellQuote).join(" ");
+  // `--` keeps a path that starts with `-` a pathspec instead of an option.
+  execCommand(`git add -- ${fileList}`);
   // The pathspec makes the commit --only: anything else already staged in the
   // index stays out of the release commit.
   execCommand(
-    `git commit -m "chore(release): bump version to ${nextVersion}" -- VERSION CHANGELOG.md`,
+    `git commit -m "chore(release): bump version to ${nextVersion}" -- ${fileList}`,
   );
 }
 
@@ -749,7 +963,7 @@ function commitReleaseChanges(nextVersion, options = {}) {
 async function run() {
   try {
     // Parse command-line arguments
-    const { dryRun, scope, provider } = parseArgs(process.argv.slice(2));
+    const { dryRun, scope, provider, componentPath } = parseArgs(process.argv.slice(2));
 
     console.log("╔════════════════════════════════════════╗");
     console.log("║     LightSpeed Release Agent           ║");
@@ -761,7 +975,7 @@ async function run() {
     console.log("");
 
     // Step 1: Validate release readiness
-    const validation = await validateRelease({ dryRun });
+    const validation = await validateRelease({ dryRun, componentPath });
 
     if (!validation.valid) {
       console.error("\n❌ Release validation failed:");
@@ -777,7 +991,11 @@ async function run() {
     console.log("\n✅ All validations passed");
 
     // Step 2: Determine next version
-    const currentVersion = fs.readFileSync("VERSION", "utf8").trim();
+    const wpTarget = detectWordPressTarget(process.cwd(), componentPath);
+    const currentVersion = wpTarget
+      ? versionManager.getCurrentVersion(versionManager.detectAllVersionFiles(wpTarget))
+      : fs.readFileSync("VERSION", "utf8").trim();
+    if (!currentVersion) throw new Error("No current version found");
     const nextVersion = determineNextVersion(currentVersion, scope);
     const releaseBranch = `release/v${nextVersion}`;
 
@@ -814,17 +1032,19 @@ async function run() {
     }
 
     // Step 3: Bump version
-    bumpVersion(nextVersion, { dryRun });
+    bumpVersion(nextVersion, { dryRun, componentPath });
 
     // Step 4: Update changelog
     updateChangelog(nextVersion, { dryRun });
 
     // Step 5: Stage the release files and commit (git runs the hooks itself)
+    // A WordPress target changes its header, readme and declared files, not VERSION.
+    const releasePaths = releaseFilePaths(process.cwd(), componentPath);
     if (!dryRun) {
-      commitReleaseChanges(nextVersion);
+      commitReleaseChanges(nextVersion, { paths: releasePaths });
     } else {
       console.log(
-        `\n[DRY-RUN] Would stage VERSION and CHANGELOG.md and commit with message: "chore(release): bump version to ${nextVersion}"`,
+        `\n[DRY-RUN] Would stage ${releasePaths.join(", ")} and commit with message: "chore(release): bump version to ${nextVersion}"`,
       );
     }
 
@@ -1105,6 +1325,7 @@ export {
   run,
   parseArgs,
   commitReleaseChanges,
+  releaseFilePaths,
   validateRelease,
   bumpVersion,
   updateChangelog,

@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Release Agent Dry Run** - A dry run now runs the same read-only checks as a live run, reports each version file with its old and new value, builds release notes from the rolled changelog in memory, and writes nothing. (#4442)
+- **Release Agent WordPress Versions** - The release agent detects plugins and themes from their root header even with a shared .github folder or no version file, updates every declared field together, and restores the file if a write fails. (#4441)
 - **Release Gates** - Gates now follow the target: the score is informational, the next tag and branch are computed, gitleaks fails closed, owners come from the code owners file, and required checks must be named. Approvals gate every scope. (#4443)
 - **Release Agent Logs and Entry Point** - Gated runs write untracked audit logs outside the repository (the direct command writes none); documentation names one command and one version source; the older entry point stays a library. (#4444)
 - **Release Agent Command and Commit Safety** - Stopped a misspelled scope from shipping a smaller version, committed only the version and changelog files, and stopped the release when the gates file was missing instead of skipping the gates. (#3882)
@@ -39,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Release Agent Repository Binding** — Phase 2 now runs every GitHub call against the release remote's repository and refuses a conflicting repository override, replacing six separate host checks. (#4195)
 - **Node.js** — the runtime pins and cloud setup move from Node 24.20.0 to the latest stable Node 26.14.0 long-term support release; `.nvmrc`, `engines.node` and the setup scripts are aligned. (#4197)
 
-- **Release agent** — Pull request base follows the default branch, not develop. Themes/plugins need no separate version file, bumps preserve layout, and invalid versions name the file and format (non-version readme tags are ignored). (#4194)
+- **Release agent** — Pull request base follows the default branch, not develop. Themes/plugins need no separate version file, bumps preserve layout, and invalid versions name the file and format; a non-version readme tag blocks the release. (#4194)
 
 - **specification 028** — rule-enforcement across nine standards documents. (#4189)
 
