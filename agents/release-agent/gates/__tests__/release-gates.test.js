@@ -419,6 +419,106 @@ describe('GATE 7: Approval Enforcement', () => {
 });
 
 // ============================================================================
+// Audit Logs
+// ============================================================================
+
+describe('Audit logs', () => {
+  let logDir;
+  let savedStateHome;
+  let savedLogDir;
+  let savedRepository;
+
+  beforeEach(() => {
+    setupTestRepo();
+    logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-log-'));
+    savedStateHome = process.env.XDG_STATE_HOME;
+    savedLogDir = process.env.RELEASE_AGENT_LOG_DIR;
+    savedRepository = process.env.GITHUB_REPOSITORY;
+  });
+
+  afterEach(() => {
+    process.chdir(ORIGINAL_CWD);
+    if (savedStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = savedStateHome;
+    if (savedLogDir === undefined) delete process.env.RELEASE_AGENT_LOG_DIR;
+    else process.env.RELEASE_AGENT_LOG_DIR = savedLogDir;
+    if (savedRepository === undefined) delete process.env.GITHUB_REPOSITORY;
+    else process.env.GITHUB_REPOSITORY = savedRepository;
+    fs.rmSync(logDir, { recursive: true, force: true });
+  });
+
+  test('Should write outside the repository by default', () => {
+    // The override wins over XDG_STATE_HOME, so clear an inherited one.
+    delete process.env.RELEASE_AGENT_LOG_DIR;
+    process.env.XDG_STATE_HOME = logDir;
+    const gates = new ReleaseGates();
+    expect(gates.config.logDir).toBe(path.join(logDir, 'lightspeedwp', 'release-agent'));
+  });
+
+  test('Should record the resolved repository in the audit log', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    process.env.GITHUB_REPOSITORY = 'acme/widgets';
+    const gates = new ReleaseGates();
+    const logPath = gates.saveAuditLog();
+    const record = JSON.parse(fs.readFileSync(logPath, 'utf-8'));
+    expect(record.repository).toBe('acme/widgets');
+  });
+
+  test('Should honour RELEASE_AGENT_LOG_DIR', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    expect(gates.config.logDir).toBe(logDir);
+  });
+
+  test('Should ignore a relative XDG_STATE_HOME', () => {
+    delete process.env.RELEASE_AGENT_LOG_DIR;
+    process.env.XDG_STATE_HOME = 'state';
+    const gates = new ReleaseGates();
+    expect(gates.config.logDir).toBe(
+      path.join(os.homedir(), '.local', 'state', 'lightspeedwp', 'release-agent')
+    );
+  });
+
+  test('Should refuse a relative RELEASE_AGENT_LOG_DIR', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = 'logs';
+    expect(() => new ReleaseGates()).toThrow(/must be an absolute path/);
+  });
+
+  test('Should keep concurrent audit records', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    gates.saveAuditLog();
+    gates.saveAuditLog();
+    expect(fs.readdirSync(logDir).length).toBe(2);
+  });
+
+  test('Should redact a bare GitHub token', () => {
+    const gates = new ReleaseGates();
+    const token = `ghp_${'a'.repeat(36)}`;
+    expect(gates.redactSecrets(`value ${token}`)).not.toContain(token);
+  });
+
+  test('Should write the audit log outside the repository', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    gates.gate1Preflight();
+    const logPath = gates.saveAuditLog();
+    expect(path.dirname(logPath)).toBe(logDir);
+    expect(logPath.startsWith(process.cwd())).toBe(false);
+    expect(JSON.parse(fs.readFileSync(logPath, 'utf8')).repository).toBeTruthy();
+  });
+
+  test('Should redact secrets in the audit log', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    const gates = new ReleaseGates();
+    gates.results.gate1_preflight.details = ['token=abc123secret'];
+    const log = JSON.parse(fs.readFileSync(gates.saveAuditLog(), 'utf8'));
+    expect(JSON.stringify(log)).not.toMatch(/abc123secret/);
+    expect(JSON.stringify(log)).toMatch(/\[REDACTED\]/);
+  });
+});
+
+// ============================================================================
 // All Gates Integration Tests
 // ============================================================================
 
@@ -537,5 +637,61 @@ describe('Error Handling', () => {
     const log = gates.getResults();
     expect(log.passed).toBe(false);
     process.chdir(ORIGINAL_CWD);
+  });
+});
+
+describe('Repository identifier', () => {
+  test('Should prefer GITHUB_REPOSITORY from the environment', () => {
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/.github',
+        env: { GITHUB_REPOSITORY: 'acme/widgets' },
+        remoteUrl: 'https://github.com/other/repo.git',
+      })
+    ).toBe('acme/widgets');
+  });
+
+  test('Should resolve owner and name from the origin remote', () => {
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/pr-4449',
+        env: {},
+        remoteUrl: 'https://github.com/lightspeedwp/.github.git',
+      })
+    ).toBe('lightspeedwp/.github');
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/pr-4449',
+        env: {},
+        remoteUrl: 'git@github.com:acme/widgets.git',
+      })
+    ).toBe('acme/widgets');
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/pr-4449',
+        env: {},
+        remoteUrl: 'https://github.com:443/acme/widgets.git',
+      })
+    ).toBe('acme/widgets');
+  });
+
+  test('Should map a local .github clone without a remote to the canonical identifier', () => {
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/.github',
+        env: {},
+        remoteUrl: null,
+      })
+    ).toBe('lightspeedwp/.github');
+  });
+
+  test('Should fall back to the directory name for other local clones', () => {
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/my-plugin',
+        env: {},
+        remoteUrl: null,
+      })
+    ).toBe('my-plugin');
   });
 });

@@ -85,7 +85,6 @@ Agent-triggered workflows are invoked **on demand** via `workflow_dispatch` or c
 
 | Workflow | Primary Trigger | Agent/Caller | Purpose |
 | --- | --- | --- | --- |
-| `release.yml` | workflow_dispatch + workflow_call | Release Agent | Orchestrate semantic versioning, tag, publish |
 | `planner.yml` | workflow_dispatch | Planner Agent | Generate implementation plans |
 | `reporting.yml` | workflow_dispatch | Reporting Agent | Generate audit/metric reports |
 | `reviewer.yml` | workflow_dispatch (manual) | Reviewer Agent | Post PR review summaries |
@@ -124,10 +123,13 @@ Release Agent (Orchestrator)
   │  ├─ Invoke: checks.yml (unified linting + testing quality gate)
   │  ├─ Invoke: validate.yml (schema + structure validation)
   │  └─ Validate: All checks pass
-  ├─ Release Execution
-  │  ├─ Invoke: release.yml (with workflow_call)
-  │  │  └─ Creates tag, publishes release
-  │  └─ Validate: Tag created, release published
+  ├─ Release Execution (Phase 1)
+  │  ├─ Run: scripts/agents/release.agent.js
+  │  │  └─ Commits the version bump, tags and publishes, opens the release PR
+  │  └─ Validate: Tag created, release published, release PR opened
+  ├─ Production Promotion (Phase 2)
+  │  ├─ Run: releasePhase2() after the release PR merges
+  │  └─ Validate: Production merge tagged and verified
   └─ Post-Release Tasks
      ├─ Invoke: readme-regen.yml (if version bumps README)
      ├─ Invoke: reporting.yml (generate release report)
@@ -287,17 +289,13 @@ reviewer.yml: trusts that checks passed, focuses on code review
 **Example** ✅ GOOD:
 
 ```yaml
-# Release Agent (Copilot)
-release_agent.py:
-  → calls: release.yml via workflow_call
-  → validates output
-  → proceeds to post-release tasks
-
-# release.yml
-uses: ./.github/workflows/release.yml
-with:
-  version: "1.2.3"
-  ...
+# Orchestrator workflow calling a reusable workflow
+jobs:
+  release:
+    uses: ./.github/workflows/release-agent.yml
+    with:
+      scope: patch
+    secrets: inherit
 ```
 
 ### 4. Document Workflow Dependencies
