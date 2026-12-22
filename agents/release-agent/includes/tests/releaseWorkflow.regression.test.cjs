@@ -521,14 +521,15 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.ok(fs.readFileSync(path.join(root, 'p.php'), 'utf8').includes('** Version: 1.0.1 */'));
   });
 
-  it('blocks a release when readme.txt has no usable Stable tag (theme readme, "trunk")', async () => {
+  it('blocks a readme Stable tag that is not a version, and skips a readme without one', async () => {
     const theme = makeRepo('theme-readme-no-tag', {
       'style.css': '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n',
       'readme.txt': '=== T ===\nContributors: x\n',
     });
+    // No Stable tag: the readme is not a version file (ordinary theme readme).
     const r1 = await agent.releaseWorkflow({ scope: 'patch', repoRoot: theme.root });
-    assert.equal(r1.status, 'failed');
-    assert.match(r1.message, /readme\.txt: no version found/);
+    assert.equal(r1.status, 'success', r1.message);
+    assert.match(fs.readFileSync(path.join(theme.root, 'readme.txt'), 'utf8'), /Contributors: x/);
 
     const plugin = makeRepo('plugin-trunk', {
       'p.php': '<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\n',

@@ -306,17 +306,20 @@ function findNestedComponents(repoRoot) {
 function toRepoConfig(component, repoRoot) {
   // Paths are relative to the git root: the release stages and checks them there.
   const relative = (file) => path.relative(repoRoot, file).split(path.sep).join('/');
+  const componentRoot = path.dirname(component.mainFile);
   const versionFiles = [relative(component.mainFile)];
   if (component.readmeFile) versionFiles.push(relative(component.readmeFile));
-  // VERSION and package.json stay listed for the structure check when present;
-  // versionManager decides whether they take part in a release.
-  if (fs.existsSync(path.join(repoRoot, 'VERSION'))) versionFiles.push('VERSION');
-  if (fs.existsSync(path.join(repoRoot, 'package.json'))) versionFiles.push('package.json');
+  // VERSION and package.json are listed only when they sit beside the component:
+  // versionManager reads coupled files from the component root, never the git root.
+  for (const name of ['VERSION', 'package.json']) {
+    const file = path.join(componentRoot, name);
+    if (fs.existsSync(file)) versionFiles.push(relative(file));
+  }
 
   return {
     type: component.type,
     root: repoRoot,
-    componentRoot: path.dirname(component.mainFile),
+    componentRoot,
     versionFiles,
     mainFile: component.mainFile,
     readmeFile: component.readmeFile,

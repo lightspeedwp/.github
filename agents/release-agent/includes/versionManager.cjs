@@ -47,11 +47,20 @@ function readCoupledVersionFiles(repoRoot, boundaryRoot = repoRoot) {
     } catch (error) {
       throw new Error(`${configFile}: ${error.message}`, { cause: error });
     }
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
+      throw new Error(`${configFile}: expected a JSON object`);
+    }
     const versionFiles = config.versionFiles ?? [];
     if (!Array.isArray(versionFiles)) {
       throw new Error(`${configFile}: "versionFiles" must be an array of file names`);
     }
-    for (const file of versionFiles) declared.add(String(file));
+    for (const file of versionFiles) {
+      const name = typeof file === 'string' ? file.trim() : '';
+      if (!name) {
+        throw new Error(`${configFile}: "versionFiles" entries must be non-empty strings`);
+      }
+      declared.add(name);
+    }
   }
   for (const name of ['AGENTS.md', 'CLAUDE.md']) {
     const file = path.join(repoRoot, name);
@@ -138,6 +147,19 @@ function readRawReadmeStableTag(filePath) {
     return match ? match[2].trim() : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Whether the path is an existing regular file (a directory named readme.txt is not).
+ * @param {string} filePath
+ * @returns {boolean}
+ */
+function isRegularFile(filePath) {
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
   }
 }
 
@@ -245,15 +267,22 @@ function detectAllVersionFiles(repoConfig) {
     );
   }
 
-  // readme.txt is a declared field when it exists: its Stable tag must be a version.
-  // A readme without one, or with a non-version tag such as "trunk", is a blocker.
-  if (repoConfig.readmeFile && fs.existsSync(repoConfig.readmeFile)) {
+  // readme.txt participates only when it declares a Stable tag, and then it must
+  // be a version: a non-version tag such as "trunk" is a blocker. A readme without
+  // the field is not a version file (themes ship ordinary readmes).
+  if (repoConfig.readmeFile && isRegularFile(repoConfig.readmeFile)) {
     assertWithinRepoRoot(root, repoConfig.readmeFile);
     const rawReadme = readRawReadmeStableTag(repoConfig.readmeFile);
-    detected.readme = withRaw(
-      { path: 'readme.txt', fullPath: repoConfig.readmeFile, current: readValidOrNull(rawReadme) },
-      rawReadme
-    );
+    if (rawReadme !== null) {
+      detected.readme = withRaw(
+        {
+          path: 'readme.txt',
+          fullPath: repoConfig.readmeFile,
+          current: readValidOrNull(rawReadme),
+        },
+        rawReadme
+      );
+    }
   }
 
   return detected;

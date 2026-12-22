@@ -278,5 +278,33 @@ describe('wordpressComponents', () => {
       assert.deepEqual(config.versionFiles, ['plugins/inner-plugin/inner-plugin.php']);
       assert.equal(repoDetector.isValidRepoStructure(config), true);
     });
+
+    it('lists VERSION only when it sits beside the nested component', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nested-version-'));
+      try {
+        const componentDir = path.join(dir, 'plugins', 'foo');
+        fs.mkdirSync(componentDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(componentDir, 'foo.php'),
+          '<?php\n/**\n * Plugin Name: Foo\n * Version: 1.0.0\n */\n'
+        );
+        fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\n');
+        const component = components.detectComponent(dir, { componentPath: 'plugins/foo' });
+
+        // A VERSION at the git root is not the component's: versionManager reads
+        // coupled files from the component root.
+        assert.deepEqual(components.toRepoConfig(component, dir).versionFiles, [
+          'plugins/foo/foo.php',
+        ]);
+
+        fs.writeFileSync(path.join(componentDir, 'VERSION'), '1.0.0\n');
+        assert.deepEqual(components.toRepoConfig(component, dir).versionFiles, [
+          'plugins/foo/foo.php',
+          'plugins/foo/VERSION',
+        ]);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
   });
 });

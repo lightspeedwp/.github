@@ -413,16 +413,57 @@ describe('versionManager', () => {
         '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\n'
       );
 
-      assert.throws(
-        () =>
-          versionManager.detectAllVersionFiles({
-            root: repo,
-            type: 'plugin',
-            mainFile: path.join(repo, 'my-plugin.php'),
-            readmeFile: null,
-          }),
-        /"versionFiles" must be an array/
+      const detect = () =>
+        versionManager.detectAllVersionFiles({
+          root: repo,
+          type: 'plugin',
+          mainFile: path.join(repo, 'my-plugin.php'),
+          readmeFile: null,
+        });
+      assert.throws(detect, /"versionFiles" must be an array/);
+
+      fs.writeFileSync(path.join(repo, '.release-agent.json'), 'null');
+      assert.throws(detect, /expected a JSON object/);
+
+      fs.writeFileSync(path.join(repo, '.release-agent.json'), '{"versionFiles":[0]}');
+      assert.throws(detect, /must be non-empty strings/);
+    });
+
+    it('skips a readme.txt that declares no Stable tag', () => {
+      const repo = path.join(testDir, 'theme-plain-readme');
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.mkdirSync(repo, { recursive: true });
+      fs.writeFileSync(path.join(repo, 'style.css'), '/*\nTheme Name: T\nVersion: 1.0.0\n*/\n');
+      fs.writeFileSync(path.join(repo, 'readme.txt'), '=== T ===\n\n== Description ==\nA theme.\n');
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: repo,
+        type: 'theme',
+        mainFile: path.join(repo, 'style.css'),
+        readmeFile: path.join(repo, 'readme.txt'),
+      });
+
+      assert.strictEqual(detected.readme, undefined);
+      assert.strictEqual(versionManager.applyVersionBump(detected, '1.0.1').success, true);
+    });
+
+    it('ignores a directory named readme.txt instead of crashing', () => {
+      const repo = path.join(testDir, 'readme-directory');
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.mkdirSync(path.join(repo, 'readme.txt'), { recursive: true });
+      fs.writeFileSync(
+        path.join(repo, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\n'
       );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: repo,
+        type: 'plugin',
+        mainFile: path.join(repo, 'my-plugin.php'),
+        readmeFile: path.join(repo, 'readme.txt'),
+      });
+
+      assert.strictEqual(detected.readme, undefined);
     });
 
     it('resolves a symlinked plugin main file to the same version constant', () => {
