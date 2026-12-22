@@ -36,6 +36,7 @@
     "scripts/agents/__tests__/generate-agent-defs.test.js",
     "scripts/agents/__tests__/label-contracts.test.js",
     "scripts/agents/__tests__/release.agent.mcp.test.js",
+    "scripts/agents/__tests__/release.agent.test.js",
     "scripts/agents/includes/__tests__/check-template-labels.test.js",
     "scripts/automation/__tests__/implementation-path.test.js",
     "scripts/automation/__tests__/label-consolidate.test.js",
