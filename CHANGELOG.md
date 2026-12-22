@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Release Process** - The develop to main release flow now documents keeping the linear-history rule on main: merge the promotion pull request with bypass permission, then re-run Phase 2 with the production pull request number. (#4440)
 - **Release Agent Dry Run** - A dry run now runs the same read-only checks as a live run, reports each version file with its old and new value, builds release notes from the rolled changelog in memory, and writes nothing. (#4442)
 - **Release Agent WordPress Versions** - The release agent detects plugins and themes from their root header even with a shared .github folder or no version file, updates every declared field together, and restores the file if a write fails. (#4441)
 - **Release Gates** - Gates now follow the target: the score is informational, the next tag and branch are computed, gitleaks fails closed, owners come from the code owners file, and required checks must be named. Approvals gate every scope. (#4443)
