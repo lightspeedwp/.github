@@ -1,6 +1,9 @@
 /**
  * Release Agent
  * Portable agent for multi-repo release management and version automation
+ *
+ * Library and compatibility export. The documented command is
+ * scripts/agents/release.agent.js; this entry point is deprecated for CLI use.
  */
 
 const fs = require('fs');
