@@ -197,7 +197,6 @@ If you find a file exists in both locations, determine the canonical location ba
 - `labeling.yml`
 - `metrics-collection.yml`
 - `issue-remediation-automation.yml`
-- `release.yml`
 - `testing.yml`
 - ... (and many others for control-plane operations)
 
