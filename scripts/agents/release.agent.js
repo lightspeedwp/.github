@@ -468,10 +468,15 @@ async function validateRelease(options = {}) {
     errors.push(error.message);
   }
   if (wpTarget) {
-    const { errors: fieldErrors, versionMap } = validateWordPressFields(
-      wpTarget,
-      expectedVersion,
-    );
+    let fieldErrors;
+    let versionMap;
+    try {
+      const fields = validateWordPressFields(wpTarget, expectedVersion);
+      fieldErrors = fields.errors;
+      versionMap = fields.versionMap;
+    } catch (error) {
+      fieldErrors = [error.message];
+    }
     wpVersionMap = versionMap;
     errors.push(...fieldErrors);
     if (fieldErrors.length === 0) {
@@ -501,6 +506,38 @@ async function validateRelease(options = {}) {
       errors.push(`Invalid VERSION: ${versionResult.error}`);
     } else {
       console.log(`   ✓ Current version: ${versionContent}`);
+    }
+  }
+
+  // 1b. The expected release version gates the non-WordPress fields too: the
+  // library entry point checks every detected field, so the CLI must not pass
+  // a mismatch it would reject.
+  if (!wpTarget && expectedVersion) {
+    const expected = versionManager.versionIdentity(expectedVersion);
+    const fields = [];
+    if (fs.existsSync(resolvedVersionPath)) {
+      fields.push([
+        "VERSION",
+        versionManager.readVersionFile(resolvedVersionPath),
+      ]);
+    }
+    const packageJsonPath = path.join(repoRoot, "package.json");
+    if (fs.existsSync(packageJsonPath)) {
+      fields.push([
+        "package.json",
+        versionManager.readVersionFromPackageJson(packageJsonPath),
+      ]);
+    }
+    for (const [label, current] of fields) {
+      if (
+        current &&
+        versionManager.isValidSemVer(String(current)) &&
+        versionManager.versionIdentity(String(current)) !== expected
+      ) {
+        errors.push(
+          `${label}: ${current} (expected release version ${expectedVersion})`,
+        );
+      }
     }
   }
 

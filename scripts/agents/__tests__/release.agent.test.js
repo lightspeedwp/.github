@@ -465,4 +465,22 @@ describe("CLI options and release commit", () => {
     `);
     expect(parsed.componentPath).toBe("plugins/a");
   });
+
+  test("the expected release version gates non-WordPress fields", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { validateRelease } from ${JSON.stringify(moduleUrl)};
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'expected-version-'));
+      fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\\n');
+      fs.writeFileSync(path.join(dir, 'package.json'), '{"version":"1.0.0"}');
+      fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '# Changelog\\n\\n## [Unreleased]\\n\\n### Added\\n\\n- Entry.\\n');
+      const result = await validateRelease({ repoRoot: dir, expectedVersion: "2.0.0", dryRun: true });
+      fs.rmSync(dir, { recursive: true, force: true });
+      console.log(JSON.stringify(result));
+    `);
+    expect(result.valid).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/expected release version 2\.0\.0/);
+  });
 });
