@@ -39,11 +39,11 @@ The safety gates system ensures that every release:
 
 **Checks:**
 
-- ✅ On correct branch (develop for patch/minor, main for release)
+- ✅ On `develop` (all scopes); the release branch `release/vX.Y.Z` is created later by the release flow
 - ✅ No uncommitted changes in working tree
 - ✅ VERSION file exists and is readable
 - ✅ CHANGELOG.md exists and is readable
-- ✅ Git history is clean and reachable
+- ✅ Release branch name `release/vX.Y.Z` is valid
 
 **Failure Impact:** ❌ HARD FAIL — Release blocked immediately
 
@@ -88,35 +88,25 @@ The safety gates system ensures that every release:
 
 ### GATE 3: Version Consistency ✅
 
-**Purpose:** Ensure all version files are synchronized
+**Purpose:** Validate `VERSION` and compute the version being released
 
 **Validates:**
 
-- ✅ VERSION file contains valid semver (X.Y.Z)
-- ✅ package.json version matches VERSION file
-- ✅ Plugin header version matches (if applicable)
-- ✅ Theme header version matches (if applicable)
-- ✅ New version is higher than current version
-- ✅ Version bump is logical (patch/minor/major)
+- ✅ `VERSION` contains a valid semver (X.Y.Z)
+- ✅ The next version (`patch`/`minor`/`major` bump of `VERSION`) is computable
 
-**Version Files Checked:**
+**Version File Checked:**
 
-- `VERSION` (root)
-- `package.json` (if exists)
-- `{plugin-name}.php` header (for plugins)
-- `style.css` header (for themes)
-- `readme.txt` stable tag (if exists)
+- `VERSION` (root) - the authoritative version for this repository
 
-**Failure Impact:** ❌ HARD FAIL — Version mismatch prevents release
+**Failure Impact:** ❌ HARD FAIL — An invalid version prevents release
 
 **Example Error:**
 
 ```
-❌ GATE 3 FAILED: Version mismatch detected
-   VERSION: 1.2.3
-   package.json: 1.2.2
-
-   Fix: Update package.json to match VERSION (1.2.3)
+❌ Invalid semver format: 1.2
+   or
+❌ Version check failed: Invalid scope: minro
 ```
 
 ---
@@ -218,32 +208,26 @@ history instead of the tree being released.
 
 **Purpose:** Tiered approval requirements based on release scope
 
-**Approval Tiers:**
+**Approval Tiers** (`requiredApprovals`):
 
-| Scope     | Auto-Approve | Manual Approval     | Timeline  |
-| --------- | ------------ | ------------------- | --------- |
-| **Patch** | Yes          | Not needed          | < 5 min   |
-| **Minor** | No           | 1 maintainer        | 10–30 min |
-| **Major** | No           | 2 maintainers + ADR | 1–4 hours |
+| Scope     | Required approvals |
+| --------- | ------------------ |
+| **Patch** | 0 (auto-approved)  |
+| **Minor** | 1                  |
+| **Major** | 2                  |
 
-**Approval Methods:**
+**Approval Source:** `INPUT_APPROVALS` (comma-separated logins) or the
+`approvals` constructor option. Repeated logins count once, case-insensitively.
+An unrecognised scope fails the gate.
 
-- PR comment: "approved" or "LGTM"
-- PR review: Approve change
-- Workflow input: `--approve` flag
+**Failure Impact:** ❌ HARD FAIL for the current run — the gate reports status
+`pending` and the wrapper exits 1. Re-run with the approvals supplied to proceed.
 
-**Failure Impact:** ⚠️ SOFT FAIL — Blocks auto-merge, awaits approval
-
-**Example Workflow:**
+**Example Output:**
 
 ```
-🔄 GATE 7 IN PROGRESS: Awaiting approval for minor release
-
-Release: v1.3.0 (minor version bump)
-Required: 1 maintainer approval
-Current: 0/1 approved
-
-Action: Post comment "approved" to proceed
+⏳ GATE 7 PENDING: 1 approval(s) required (minor)
+⏳ minor release: requires 1 human approval(s), 0 supplied
 ```
 
 ---
@@ -297,10 +281,7 @@ flowchart TD
     H8 -->|"FAIL"| Z8["❌ RELEASE BLOCKED"]
 
     I -->|"Approved"| J["✅ All Gates Passed<br/>Call Phase 4"]
-    I -->|"Pending"| K["⏳ Awaiting Approval"]
-
-    K -->|"Approved"| J
-    K -->|"Timeout"| Z7["❌ RELEASE TIMEOUT"]
+    I -->|"Pending"| Z7["❌ RELEASE BLOCKED<br/>(re-run with approvals)"]
 
     J --> L["Phase 4 Release Agent<br/>Version → Tag → Release"]
 
@@ -523,10 +504,10 @@ regexes = ["test-key-.*"]
 
 ## Related Documentation
 
-- [RELEASE_PROCESS.md](../../docs/RELEASE_PROCESS.md) — Complete release workflow
-- [CHANGELOG_AUTOMATION.md](../../docs/CHANGELOG_AUTOMATION.md) — Changelog validation
-- [AGENTIC_RELEASE_USER_GUIDE.md](../../docs/AGENTIC_RELEASE_USER_GUIDE.md) — User guide
-- [AGENTIC_RELEASE_ADMIN_GUIDE.md](../../docs/AGENTIC_RELEASE_ADMIN_GUIDE.md) — Admin procedures
-- [scripts/workflows/release/README.md](../workflows/release/README.md) — Phase 4 scripts
+- [RELEASE_PROCESS.md](../../../docs/RELEASE_PROCESS.md) — Complete release workflow
+- [CHANGELOG_AUTOMATION.md](../../../docs/CHANGELOG_AUTOMATION.md) — Changelog validation
+- [AGENTIC_RELEASE_USER_GUIDE.md](../../../docs/AGENTIC_RELEASE_USER_GUIDE.md) — User guide
+- [AGENTIC_RELEASE_ADMIN_GUIDE.md](../../../docs/AGENTIC_RELEASE_ADMIN_GUIDE.md) — Admin procedures
+- [scripts/workflows/release/README.md](../../../scripts/workflows/release/README.md) — Phase 4 scripts
 
 _Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_
