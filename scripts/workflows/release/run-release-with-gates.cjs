@@ -5,7 +5,7 @@
  *
  * Flow:
  *   1. Import ReleaseGates class
- *   2. Run all 7 safety gates
+ *   2. Run all safety gates
  *   3. If gates pass, call Phase 4 run-release-agent.cjs
  *   4. If gates fail, provide actionable error message
  *
@@ -13,7 +13,7 @@
  */
 
 const path = require('path');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 
 let ReleaseGates;
 try {
@@ -34,7 +34,7 @@ function callPhase4() {
   log('Calling Phase 4 release agent (run-release-agent.cjs)');
   const phase4Script = path.join(__dirname, 'run-release-agent.cjs');
   try {
-    execSync(`node ${phase4Script}`, {
+    execFileSync(process.execPath, [phase4Script], {
       stdio: 'inherit',
       encoding: 'utf-8',
       env: process.env,
@@ -44,6 +44,57 @@ function callPhase4() {
   } catch (err) {
     log(`❌ Phase 4 release agent failed: ${err.message}`, 'ERROR');
     throw err;
+  }
+}
+
+/**
+ * Check runs for this commit, so Gate 8 verifies real CI results instead of
+ * trusting names alone. INPUT_REPORTED_CHECKS (JSON) wins for local runs;
+ * otherwise GitHub Actions supplies the repository and SHA. Without data the
+ * gate fails closed with "unverified".
+ * @returns {Array<{name: string, conclusion: string|null, status: string}>}
+ */
+function fetchReportedChecks() {
+  if (process.env.INPUT_REPORTED_CHECKS) {
+    try {
+      const parsed = JSON.parse(process.env.INPUT_REPORTED_CHECKS);
+      if (!Array.isArray(parsed)) {
+        log('INPUT_REPORTED_CHECKS must be a JSON array of checks', 'WARN');
+        return [];
+      }
+      return parsed;
+    } catch (err) {
+      log(`INPUT_REPORTED_CHECKS is not valid JSON: ${err.message}`, 'WARN');
+      return [];
+    }
+  }
+  const repo = process.env.GITHUB_REPOSITORY;
+  const sha = process.env.GITHUB_SHA;
+  if (!repo || !sha) return [];
+  try {
+    // --paginate covers repositories with more than one page of check runs;
+    // @tsv keeps each page line-parseable.
+    const raw = execFileSync(
+      'gh',
+      [
+        'api',
+        `repos/${repo}/commits/${sha}/check-runs?per_page=100&filter=latest`,
+        '--paginate',
+        '--jq',
+        '.check_runs[] | [.name, (.conclusion // .status // ""), .status] | @tsv',
+      ],
+      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }
+    );
+    return raw
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [name, conclusion, status] = line.split('\t');
+        return { name, conclusion: conclusion || null, status };
+      });
+  } catch (err) {
+    log(`Could not read check runs for ${sha}: ${String(err.message).split('\n')[0]}`, 'WARN');
+    return [];
   }
 }
 
@@ -57,23 +108,34 @@ async function runWithGates() {
   const gates = new ReleaseGates({
     verbose: process.env.VERBOSE === 'true',
   });
+  // Gate 8 verifies the named checks against real check runs when available.
+  if (gates.readRequiredChecks().length > 0 && (gates.config.reportedChecks || []).length === 0) {
+    gates.config.reportedChecks = fetchReportedChecks();
+  }
 
-  log('Running 7-layer safety gates validation...');
-  const allGatesPassed = gates.runAllGates();
-
-  gates.saveAuditLog();
+  log('Running safety gates validation...');
+  let allGatesPassed;
+  try {
+    allGatesPassed = gates.runAllGates();
+  } finally {
+    // The audit record is written even when a gate throws; a write failure
+    // must not mask the gate error.
+    try {
+      gates.saveAuditLog();
+    } catch (err) {
+      log(`Audit log could not be written: ${err.message}`, 'WARN');
+    }
+  }
 
   if (!allGatesPassed) {
     log('❌ Release blocked: Safety gates failed', 'ERROR');
     log('');
     log('Gate Status Summary:', 'INFO');
-    Object.entries(gates.results).forEach(([gate, result]) => {
-      const status = result.passed ? '✅ PASS' : '❌ FAIL';
-      console.log(`  ${status} — ${gate}`);
-      if (result.details && result.details.length > 0) {
-        result.details.forEach(detail => console.log(`       ${detail}`));
-      }
-    });
+    for (const line of gates.summary()) {
+      const status = line.status.toUpperCase();
+      console.log(`  ${status}${line.advisory ? ' (advisory)' : ''} — ${line.gate}`);
+      line.details.forEach((detail) => console.log(`       ${detail}`));
+    }
 
     log('');
     log('Suggestions:', 'INFO');
@@ -81,14 +143,13 @@ async function runWithGates() {
       log('  1. Ensure you are on the develop branch');
       log('  2. Commit any uncommitted changes');
       log('  3. Verify VERSION and CHANGELOG.md files exist');
-    } else if (gates.failedAt === 'gate2') {
-      log('  1. Add entries to [Unreleased] section in CHANGELOG.md');
-      log('  2. Run: npm run validate:changelog');
+    } else if (gates.failedAt === 'gate7') {
+      log('  1. Supply the required approvals (INPUT_APPROVALS for minor/major)');
     }
 
     log('');
-    log('Fallback:', 'INFO');
-    log('  To bypass gates and use Phase 4 directly:');
+    log('Break-glass:', 'INFO');
+    log('  A direct Phase 4 run bypasses these gates and must be recorded in the release issue:');
     log(`  npm run release -- --scope=${scope}`, 'CODE');
 
     process.exit(1);
