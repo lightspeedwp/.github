@@ -22,7 +22,8 @@ language: 'en'
 Related files:
 
 - [Release agent specification](../agents/release-agent/AGENT.md)
-- [Release agent implementation](../agents/release-agent/release.agent.js)
+- [Release command](../scripts/agents/release.agent.js)
+- [Release agent library](../agents/release-agent/release.agent.js) (compatibility export, deprecated for CLI use)
 - [Changelog validation workflow](../.github/workflows/changelog-unified.yml)
 - [Release agent tests](../.github/workflows/release-agent-tests.yml)
 - [Changelog schema](../.schemas/changelog.schema.json)
@@ -95,9 +96,9 @@ Plain-text alternative: on production drift it stops, unless the production merg
     - `CHANGELOG.md` conforms to `changelog.schema.json`.
     - Unreleased section exists; it may be empty right after a release rollover.
   - Validation is skipped for docs-only pull requests and those labelled `meta:no-changelog` when they do not change `CHANGELOG.md` and do not carry a restricted type label (such as `type:release`); the schema and Unreleased-section checks above apply whenever it runs.
-- **Release execution is manual**: no active workflow invokes the release agent. ([`release-agent-tests.yml`](../.github/workflows/release-agent-tests.yml) only runs its tests.)
-  - Phase 1: `releaseWorkflow({ baseBranch: 'develop' })` on a checked-out release branch, then the release PR is merged by a maintainer.
-  - Phase 2 after the Phase 1 PR merges: `releasePhase2({ prNumber, integrationBranch, productionBranch })`; see the example in `agents/release-agent/README.md`.
+- **Release execution is manual**: no active workflow invokes the release agent. ([`release-agent-tests.yml`](../.github/workflows/release-agent-tests.yml) only runs its tests.) The direct command `node scripts/agents/release.agent.js --scope=<patch|minor|major> [--dry-run]` is a standalone release: it commits the version change on a release branch, creates and pushes the `v<version>` tag on that commit, opens the release PR, and creates the GitHub Release, all before the PR merges. Do not use it as a step in the two-phase promotion below: Phase 2 refuses to move an existing tag.
+  - Phase 1 for promotion: `releaseWorkflow({ baseBranch: 'develop' })` from the compatibility library on a checked-out release branch, then the release PR is merged by a maintainer.
+  - Phase 2 after the Phase 1 PR merges: `releasePhase2({ prNumber, integrationBranch, productionBranch })` from the compatibility library; see the example in [agents/release-agent/README.md](../agents/release-agent/README.md).
 - **Required checks before merging release PR**
   - Lint/test green.
   - Changelog validation green.
@@ -105,11 +106,15 @@ Plain-text alternative: on production drift it stops, unless the production merg
 
 ## Semantic versioning & scope
 
-- Single source of truth: `VERSION` file.
+- `VERSION` is the authoritative version for this repository.
+- `package.json` `version` is an independent npm package stream; it is compared with `VERSION` only when it is detected as a version file (control plane, or a WordPress target that declares it coupled).
+- The tag history holds releases from other agents: Phase 2 checks readiness only against the tag for the version being released, and the release notes use the next lower tag as their comparison base.
 - Scope values: `patch` (default), `minor`, `major`.
 - Agent invocation examples:
 
 ```javascript
+// Compatibility library (deprecated for CLI use). The documented command is
+// `node scripts/agents/release.agent.js --scope=patch --dry-run`.
 const { releaseWorkflow } = require('./agents/release-agent/release.agent.js');
 
 (async () => {

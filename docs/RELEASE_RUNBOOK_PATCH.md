@@ -60,61 +60,49 @@ grep -A 10 "## \[Unreleased\]" CHANGELOG.md
 
 ## Phase 1: Version Bump & Changelog (Agent-Automated)
 
-### Step 1: Trigger Release Workflow
+### Step 1: Run the Dry Run
 
-Navigate to GitHub Actions and trigger the release workflow:
+From the repository root on a clean `develop` checkout (the pre-flight gate accepts only `develop`):
 
-1. Go to **Actions** tab in the repository
-2. Select **Release Automation** workflow
-3. Click **Run workflow**
-4. Set **Release Scope** to `patch`
-5. Set **Dry Run** to `true` (preview mode)
-6. Click **Run workflow**
+```bash
+GITHUB_ACTOR=$(gh api user --jq .login) \
+  INPUT_SCOPE=patch INPUT_DRY_RUN=true \
+  node scripts/workflows/release/run-release-with-gates.cjs
+```
 
-**URL shortcut:** `https://github.com/lightspeedwp/.github/actions/workflows/release.yml`
+The safety gates run first. The direct agent command, without the gates, is
+`node scripts/agents/release.agent.js --scope=patch --dry-run`.
+
+Gate 5 accepts only `GITHUB_ACTOR` logins on the configured maintainer list
+(`this.config.maintainers`, currently `ash` and `lightspeed-bot`). If your login
+is not listed, request access from the repository maintainers before running the
+dry run or a live release.
 
 ### Step 2: Review Dry-Run Report
 
-The workflow will:
+The gated runner will:
 
-- ✅ Detect repository type
-- ✅ Calculate new version (1.0.0 → 1.0.1)
-- ✅ Preview changelog roll
-- ✅ Preview all 7 safety gates
-- ✅ Display agentic confidence score (target ≥ 0.80)
-- ✅ Show estimated approval requirements
+- ✅ Check the branch, working tree, VERSION and CHANGELOG
+- ✅ Check the next tag and release branch name
+- ✅ Check authorization, integrity and approval rules
+- ℹ️ Report the agentic score
+- ✅ Exit without calling the release agent in dry-run mode
 
 **Example dry-run output:**
 
 ```
-[DRY RUN] Release Workflow Preview
-═════════════════════════════════
-
-Scope: patch
-Current Version: 1.0.0
-New Version: 1.0.1
-
-Phase 1 Agent Execution
-─────────────────────
-✅ Repository type detected: control-plane
-✅ Branch created: release/v1.0.1 from develop
-✅ VERSION bumped: 1.0.0 → 1.0.1
-✅ CHANGELOG rolled: [Unreleased] → [1.0.1] - 2026-08-22
-✅ Commit prepared: "chore: Release v1.0.1"
-✅ PR #N created: release/v1.0.1 → develop
-
-Phase 2 Safety Gates (Preview)
-─────────────────────────────
-✅ GATE 1: Pre-flight Checks (VERSION, CHANGELOG, branch)
-✅ GATE 2: Agentic Score (0.92/1.0)
-✅ GATE 3: Version Consistency (semantic versioning: valid)
-✅ GATE 4: Tag Uniqueness (v1.0.1 does not exist)
-✅ GATE 5: Authorization (user in maintainers team)
-✅ GATE 6: Integrity Filter (gitleaks: no secrets found)
-✅ GATE 7: Approval Enforcement (patch auto-approved)
-
-Estimated Timeline: ~5-10 minutes
-Approval Required: NO (auto-approved)
+Starting Phase 5A Release Agent with Safety Gates
+   Scope: patch, Dry-run: true
+Running safety gates validation...
+✅ GATE 1 PASSED: Pre-flight checks
+✅ GATE 3 PASSED: Version consistency
+✅ GATE 4 PASSED: Tag uniqueness
+✅ GATE 5 PASSED: Authorization
+✅ GATE 6 PASSED: Integrity filter
+ℹ GATE 2: agentic score reported
+✅ GATE 7 PASSED: Auto-approved (patch)
+✅ All safety gates passed!
+ℹ️  Dry-run mode: Exiting without calling Phase 4
 ```
 
 ### Step 3: Verify Dry-Run Passed
@@ -126,13 +114,13 @@ If all gates show ✅:
 
 ### Step 4: Execute Live Release
 
-Re-run the workflow with **Dry Run: false**:
+Re-run the gated command with the dry run off:
 
-1. Go to **Release Automation** workflow again
-2. Click **Run workflow**
-3. Set **Release Scope** to `patch`
-4. Set **Dry Run** to `false`
-5. Click **Run workflow**
+```bash
+GITHUB_ACTOR=$(gh api user --jq .login) \
+  INPUT_SCOPE=patch INPUT_DRY_RUN=false \
+  node scripts/workflows/release/run-release-with-gates.cjs
+```
 
 ---
 

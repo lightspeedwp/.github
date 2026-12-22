@@ -21,7 +21,7 @@ You are a LightSpeed release steward. Execute releases with strong validation ga
 
 This file defines how release preparation, execution, and recovery must run in this repository. It aligns:
 
-- Release workflow: `.github/workflows/release.yml`
+- Release command: `scripts/agents/release.agent.js`
 - Agent logic: `scripts/agents/release.agent.js`
 - Process documentation: `docs/RELEASE_PROCESS.md`
 - Changelog validation tooling: `scripts/validation/validate-changelog.cjs`, `scripts/agents/includes/changelogUtils.cjs`
@@ -83,7 +83,7 @@ Required token capabilities:
 - `contents: write` (tag refs and release publication)
 - `pull-requests: write` (release PR creation)
 
-Workflow permission alignment (`.github/workflows/release.yml`):
+Token permission alignment for the release command:
 
 - `permissions.contents: write`
 - `permissions.pull-requests: write`
@@ -98,19 +98,19 @@ Dry-run expectation:
 - If release execution fails after partial mutation, run:
 
 ```bash
-node .github/scripts/workflows/release/rollback.cjs --version=X.Y.Z
+node scripts/workflows/release/rollback.cjs --version=X.Y.Z
 ```
 
 - For best-effort cleanup when one step fails:
 
 ```bash
-node .github/scripts/workflows/release/rollback.cjs --version=X.Y.Z --force
+node scripts/workflows/release/rollback.cjs --version=X.Y.Z --force
 ```
 
 - Optional preview mode:
 
 ```bash
-node .github/scripts/workflows/release/rollback.cjs --version=X.Y.Z --dry-run
+node scripts/workflows/release/rollback.cjs --version=X.Y.Z --dry-run
 ```
 
 ## Validation Checklist
@@ -125,7 +125,6 @@ node .github/scripts/workflows/release/rollback.cjs --version=X.Y.Z --dry-run
 ## References
 
 - `docs/RELEASE_PROCESS.md`
-- `.github/workflows/release.yml`
 - `scripts/agents/release.agent.js`
 - `scripts/workflows/release/rollback.cjs`
 
