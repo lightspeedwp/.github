@@ -204,7 +204,7 @@
     "@typescript-eslint/eslint-plugin": "^8.75.0",
     "@typescript-eslint/parser": "^8.75.0",
     "@vitest/coverage-v8": "5.1.2",
-    "@wordpress/block-serialization-default-parser": "6.3.0",
+    "@wordpress/block-serialization-default-parser": "6.4.1",
     "ajv": "^8.17.1",
     "ajv-cli": "5.0.0",
     "ajv-formats": "^3.0.1",
