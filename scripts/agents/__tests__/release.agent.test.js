@@ -437,8 +437,58 @@ describe("CLI options and release commit", () => {
       console.log(JSON.stringify(calls));
     `);
     expect(calls).toEqual([
-      "git add VERSION CHANGELOG.md",
+      "git add -- VERSION CHANGELOG.md",
       'git commit -m "chore(release): bump version to 1.2.3" -- VERSION CHANGELOG.md',
     ]);
+  });
+
+  test("stages an explicit WordPress file list", () => {
+    const calls = runInAgent(`
+      import { commitReleaseChanges } from ${JSON.stringify(moduleUrl)};
+      const calls = [];
+      commitReleaseChanges("1.2.3", {
+        execCommand: (command) => calls.push(command),
+        paths: ["my-plugin.php", "readme.txt", "CHANGELOG.md", "my-plugin.php", "-leading-dash.php"],
+      });
+      console.log(JSON.stringify(calls));
+    `);
+    expect(calls).toEqual([
+      "git add -- my-plugin.php readme.txt CHANGELOG.md -leading-dash.php",
+      'git commit -m "chore(release): bump version to 1.2.3" -- my-plugin.php readme.txt CHANGELOG.md -leading-dash.php',
+    ]);
+  });
+
+  test("accepts --component-path", () => {
+    const parsed = runInAgent(`
+      import { parseArgs } from ${JSON.stringify(moduleUrl)};
+      console.log(JSON.stringify(parseArgs(["--component-path", "plugins/a"])));
+    `);
+    expect(parsed.componentPath).toBe("plugins/a");
+  });
+
+  test("the expected release version gates non-WordPress fields", () => {
+    const result = runInAgent(`
+      import fs from 'node:fs';
+      import os from 'node:os';
+      import path from 'node:path';
+      import { validateRelease } from ${JSON.stringify(moduleUrl)};
+      const check = async (packageVersion, expectedVersion) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'expected-version-'));
+        fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\\n');
+        fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: packageVersion }));
+        fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '# Changelog\\n\\n## [Unreleased]\\n\\n### Added\\n\\n- Entry.\\n');
+        const result = await validateRelease({ repoRoot: dir, expectedVersion, dryRun: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+        return result;
+      };
+      console.log(JSON.stringify({
+        mismatch: await check('1.0.0', '2.0.0'),
+        malformed: await check('1.0', '1.0.0'),
+      }));
+    `);
+    expect(result.mismatch.valid).toBe(false);
+    expect(result.mismatch.errors.join(" ")).toMatch(/expected release version 2\.0\.0/);
+    expect(result.malformed.valid).toBe(false);
+    expect(result.malformed.errors.join(" ")).toMatch(/package\.json: 1\.0 is not valid SemVer/);
   });
 });
