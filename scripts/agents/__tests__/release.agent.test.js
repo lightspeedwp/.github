@@ -472,15 +472,23 @@ describe("CLI options and release commit", () => {
       import os from 'node:os';
       import path from 'node:path';
       import { validateRelease } from ${JSON.stringify(moduleUrl)};
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'expected-version-'));
-      fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\\n');
-      fs.writeFileSync(path.join(dir, 'package.json'), '{"version":"1.0.0"}');
-      fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '# Changelog\\n\\n## [Unreleased]\\n\\n### Added\\n\\n- Entry.\\n');
-      const result = await validateRelease({ repoRoot: dir, expectedVersion: "2.0.0", dryRun: true });
-      fs.rmSync(dir, { recursive: true, force: true });
-      console.log(JSON.stringify(result));
+      const check = async (packageVersion, expectedVersion) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'expected-version-'));
+        fs.writeFileSync(path.join(dir, 'VERSION'), '1.0.0\\n');
+        fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: packageVersion }));
+        fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '# Changelog\\n\\n## [Unreleased]\\n\\n### Added\\n\\n- Entry.\\n');
+        const result = await validateRelease({ repoRoot: dir, expectedVersion, dryRun: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+        return result;
+      };
+      console.log(JSON.stringify({
+        mismatch: await check('1.0.0', '2.0.0'),
+        malformed: await check('1.0', '1.0.0'),
+      }));
     `);
-    expect(result.valid).toBe(false);
-    expect(result.errors.join(" ")).toMatch(/expected release version 2\.0\.0/);
+    expect(result.mismatch.valid).toBe(false);
+    expect(result.mismatch.errors.join(" ")).toMatch(/expected release version 2\.0\.0/);
+    expect(result.malformed.valid).toBe(false);
+    expect(result.malformed.errors.join(" ")).toMatch(/package\.json: 1\.0 is not valid SemVer/);
   });
 });

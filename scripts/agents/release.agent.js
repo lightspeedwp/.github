@@ -117,10 +117,12 @@ function validateWordPressFields(target, expectedVersion) {
 function releaseFilePaths(repoRoot, componentPath) {
   const target = detectWordPressTarget(repoRoot, componentPath);
   if (!target) return ["VERSION", "CHANGELOG.md"];
+  // Stage the canonical target: git records a symlink entry, not the bumped bytes.
+  const realRoot = fs.realpathSync(repoRoot);
   return [
     ...new Set([
       ...Object.values(versionManager.detectAllVersionFiles(target)).map((info) =>
-        path.relative(repoRoot, info.fullPath),
+        path.relative(realRoot, fs.realpathSync(info.fullPath)),
       ),
       "CHANGELOG.md",
     ]),
@@ -489,7 +491,9 @@ async function validateRelease(options = {}) {
   // 1. Validate VERSION file exists and is valid
   console.log("\n1. Validating VERSION file...");
   const versionIsDeclared = !wpTarget || Boolean(wpVersionMap && wpVersionMap.VERSION);
-  if (!fs.existsSync(resolvedVersionPath)) {
+  // A nested WordPress component declares its own VERSION: check that file, not the root one.
+  const checkedVersionPath = wpVersionMap?.VERSION?.fullPath ?? resolvedVersionPath;
+  if (!fs.existsSync(checkedVersionPath)) {
     if (wpTarget) {
       // A WordPress target reads its version from the header, not from VERSION.
       console.log("   ✓ VERSION is optional for a WordPress target");
@@ -500,7 +504,7 @@ async function validateRelease(options = {}) {
     // A WordPress target validates VERSION only when it is declared coupled.
     console.log("   ✓ VERSION is not declared coupled; ignored");
   } else {
-    const versionContent = fs.readFileSync(resolvedVersionPath, "utf8").trim();
+    const versionContent = fs.readFileSync(checkedVersionPath, "utf8").trim();
     const versionResult = validateVersion(versionContent);
     if (!versionResult.valid) {
       errors.push(`Invalid VERSION: ${versionResult.error}`);
@@ -529,11 +533,10 @@ async function validateRelease(options = {}) {
       ]);
     }
     for (const [label, current] of fields) {
-      if (
-        current &&
-        versionManager.isValidSemVer(String(current)) &&
-        versionManager.versionIdentity(String(current)) !== expected
-      ) {
+      if (current === null || current === undefined) continue;
+      if (!versionManager.isValidSemVer(String(current))) {
+        errors.push(`${label}: ${current} is not valid SemVer`);
+      } else if (versionManager.versionIdentity(String(current)) !== expected) {
         errors.push(
           `${label}: ${current} (expected release version ${expectedVersion})`,
         );
