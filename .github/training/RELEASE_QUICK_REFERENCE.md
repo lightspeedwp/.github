@@ -30,8 +30,8 @@ START
 ## Pre-Release Checklist (All Types)
 
 ```bash
-# 1. Verify authorization
-gh api /orgs/lightspeedwp/teams/maintainers/members/$(git config user.name)
+# 1. Verify authorization (Gate 5 compares GITHUB_ACTOR with the configured maintainer list)
+echo "${GITHUB_ACTOR:-$(gh api user --jq .login)}"
 
 # 2. Update develop branch
 git checkout develop && git pull origin develop
@@ -49,6 +49,8 @@ git status  # Should show "working tree clean"
 # Location: docs/adr/NNNN-short-title.md
 ```
 
+> The direct CLI `--dry-run` still formats the GitHub release notes, so it expects a `## [<next-version>]` section in `CHANGELOG.md`. For a gates-only preview that needs no changelog section, run `GITHUB_ACTOR=$(gh api user --jq .login) INPUT_SCOPE=patch INPUT_DRY_RUN=true node scripts/workflows/release/run-release-with-gates.cjs`.
+
 ---
 
 ## Patch Release (v1.0.0 → v1.0.1)
@@ -57,12 +59,12 @@ git status  # Should show "working tree clean"
 |------|---------|------|
 | 1. Pre-checklist | See above | 2 min |
 | 2. Dry-run | `node scripts/agents/release.agent.js --scope=patch --dry-run` | 1–2 min |
-| 3. Review output | Check all gates ✅, score ≥ 0.80 | 1 min |
-| 4. Live release | `node scripts/agents/release.agent.js --scope=patch` | 5–10 min |
+| 3. Review output | Check the printed plan (the CLI does not run the 7 gates; use the gated runner for gate results) | 1 min |
+| 4. Live release (P1) | `node scripts/agents/release.agent.js --scope=patch` | 5–10 min |
 | 5. Verify | `gh release view v1.0.1` | 1 min |
 | **TOTAL** | | **10–15 min** |
 
-**Approval:** None (auto-approved)
+**Approval:** None (Phase 1 is manual; there is no approval gate). The run tags and publishes before any PR review, so delete the tag and release if it is rejected.
 
 ---
 
@@ -73,14 +75,15 @@ git status  # Should show "working tree clean"
 | 1. Pre-checklist | See above | 2 min |
 | 2. Notify approver | Send message with feature list | 1 min |
 | 3. Dry-run | `node scripts/agents/release.agent.js --scope=minor --dry-run` | 1–2 min |
-| 4. Live release | `node scripts/agents/release.agent.js --scope=minor` | 5 min |
-| 5. Approver reviews | Approver checks PR #2 | 5–20 min |
-| 6. Approver approves | Click "Approve" in review UI | 1 min |
-| 7. Workflow continues | Auto-merges, tags, publishes | 5 min |
-| 8. Verify | `gh release view v1.1.0` | 1 min |
+| 4. Live release (P1) | `node scripts/agents/release.agent.js --scope=minor` | 5 min |
+| 5. Approver reviews | Approver checks the release PR | 5–20 min |
+| 6. Press Approve | Click "Approve" in review UI | 1 min |
+| 7. Merge release PR | Squash-merge after approval | 1 min |
+| 8. Promotion (P2) | `releasePhase2()` after the PR merges | 5 min |
+| 9. Verify | `gh release view v1.1.0` | 1 min |
 | **TOTAL** | | **20–35 min** |
 
-**Approval:** 1 maintainer (review PR #2)
+**Approval:** 1 maintainer (release PR review). Phase 1 creates the tag and GitHub Release before that review, so delete them if the release is rejected.
 
 **Approver Message Template:**
 
@@ -105,15 +108,16 @@ Approve if changelog and version look correct.
 | 2. Verify ADR | Check `docs/adr/NNNN.md` has "Accepted" status | 2 min |
 | 3. Notify approvers | Send message to both maintainers | 1 min |
 | 4. Dry-run | `node scripts/agents/release.agent.js --scope=major --dry-run` | 1–2 min |
-| 5. Live release | `node scripts/agents/release.agent.js --scope=major` | 5 min |
-| 6. Approver 1 reviews | Reviews PR #2, verifies ADR linked | 15–30 min |
-| 7. Approver 2 reviews | Reviews PR #2, verifies ADR linked | 15–30 min |
-| 8. Both approve | Both click "Approve" in review UI | 2 min |
-| 9. Workflow continues | Auto-merges, tags, publishes | 5 min |
-| 10. Verify | `gh release view v2.0.0` | 1 min |
+| 5. Live release (P1)  | `node scripts/agents/release.agent.js --scope=major` | 5 min |
+| 6. Approver 1 reviews | Reviews the release PR, verifies ADR linked | 15–30 min |
+| 7. Approver 2 reviews | Reviews the release PR, verifies ADR linked | 15–30 min |
+| 8. Both approve       | Both click "Approve" in review UI | 2 min |
+| 9. Merge release PR   | Squash-merge after approval | 5 min |
+| 10. Promotion (P2)    | `releasePhase2()` after the PR merges | 5 min |
+| 11. Verify            | `gh release view v2.0.0` | 1 min |
 | **TOTAL** | | **45–90 min** |
 
-**Approval:** 2 maintainers + ADR verification (review PR #2)
+**Approval:** 2 maintainers + ADR verification (release PR review). Phase 1 creates the tag and GitHub Release before that review, so delete them if the release is rejected.
 
 **Approver Message Template:**
 
@@ -140,7 +144,7 @@ Verify:
 
 **✅ BEST: Use GitHub "Approve" Button**
 
-1. Go to PR #2
+1. Go to the release PR
 2. Click "Review changes" (top right)
 3. Select "Approve"
 4. Click "Submit review"
@@ -160,12 +164,18 @@ Verify:
 ## Monitoring Workflow
 
 ```bash
-# Get the latest release audit log
-LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
-ls "$LOG_DIR" | tail -1
-
-# Read it
-jq . "$LOG_DIR/$(ls "$LOG_DIR" | tail -1)"
+# Audit logs are written by the gated runner
+# (scripts/workflows/release/run-release-with-gates.cjs); the direct
+# release.agent.js CLI writes none.
+# Same path rules as the agent: a relative XDG_STATE_HOME is ignored and a
+# relative RELEASE_AGENT_LOG_DIR is rejected.
+(
+case "$XDG_STATE_HOME" in /*) STATE_HOME="$XDG_STATE_HOME" ;; *) STATE_HOME="$HOME/.local/state" ;; esac
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-$STATE_HOME/lightspeedwp/release-agent}"
+case "$LOG_DIR" in /*) ;; *) echo "RELEASE_AGENT_LOG_DIR must be absolute" >&2; exit 1 ;; esac
+# Read the latest record for this repository only (the directory is shared)
+jq -s 'map(select(.repository=="lightspeedwp/.github")) | sort_by(.timestamp) | last' "$LOG_DIR"/release-*.json
+)
 ```
 
 **Look for these gates to pass:**
@@ -226,8 +236,13 @@ git push origin main
 # Release workflow
 node scripts/agents/release.agent.js --scope=patch --dry-run
 node scripts/agents/release.agent.js --scope=patch
-LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
-ls "$LOG_DIR" | tail -5
+# Audit logs are written by the gated runner; select this repository's latest
+(
+case "$XDG_STATE_HOME" in /*) STATE_HOME="$XDG_STATE_HOME" ;; *) STATE_HOME="$HOME/.local/state" ;; esac
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-$STATE_HOME/lightspeedwp/release-agent}"
+case "$LOG_DIR" in /*) ;; *) echo "RELEASE_AGENT_LOG_DIR must be absolute" >&2; exit 1 ;; esac
+jq -s 'map(select(.repository=="lightspeedwp/.github")) | sort_by(.timestamp) | last' "$LOG_DIR"/release-*.json
+)
 
 # Verify release
 gh release view v1.0.1
@@ -240,8 +255,8 @@ git status
 git push origin --delete release/v1.0.1
 git tag -d v1.0.1
 
-# Check authorization
-gh api /orgs/lightspeedwp/teams/maintainers/members/$(git config user.name)
+# Check the actor Gate 5 will see (it compares GITHUB_ACTOR with the configured maintainer list)
+echo "${GITHUB_ACTOR:-$(gh api user --jq .login)}"
 ```
 
 ---

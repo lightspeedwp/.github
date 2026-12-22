@@ -123,10 +123,13 @@ Release Agent (Orchestrator)
   │  ├─ Invoke: checks.yml (unified linting + testing quality gate)
   │  ├─ Invoke: validate.yml (schema + structure validation)
   │  └─ Validate: All checks pass
-  ├─ Release Execution
+  ├─ Release Execution (Phase 1)
   │  ├─ Run: scripts/agents/release.agent.js
-  │  │  └─ Creates tag, publishes release
-  │  └─ Validate: Tag created, release published
+  │  │  └─ Commits the version bump, tags and publishes, opens the release PR
+  │  └─ Validate: Tag created, release published, release PR opened
+  ├─ Production Promotion (Phase 2)
+  │  ├─ Run: releasePhase2() after the release PR merges
+  │  └─ Validate: Production merge tagged and verified
   └─ Post-Release Tasks
      ├─ Invoke: readme-regen.yml (if version bumps README)
      ├─ Invoke: reporting.yml (generate release report)
@@ -288,7 +291,7 @@ reviewer.yml: trusts that checks passed, focuses on code review
 ```yaml
 # Release Agent (Copilot)
 release_agent.py:
-  → runs: node scripts/agents/release.agent.js --scope=patch
+  → runs: node scripts/agents/release.agent.js --scope=patch   # Phase 1; Phase 2 promotion follows the merged release PR
   → validates output
   → proceeds to post-release tasks
 ```

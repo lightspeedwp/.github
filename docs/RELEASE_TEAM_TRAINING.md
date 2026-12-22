@@ -231,7 +231,11 @@ cat VERSION  # Should show current version (e.g., 1.0.0)
 git status  # Should show "working tree clean"
 
 # 5. Run a dry-run through the safety gates
-INPUT_SCOPE=patch INPUT_DRY_RUN=true node scripts/workflows/release/run-release-with-gates.cjs
+# Gate 5 checks GITHUB_ACTOR against the configured maintainer list, so set it
+# from the authenticated gh identity (authenticating gh alone does not set it).
+GITHUB_ACTOR=$(gh api user --jq .login) \
+  INPUT_SCOPE=patch INPUT_DRY_RUN=true \
+  node scripts/workflows/release/run-release-with-gates.cjs
 ```
 
 **Read the Dry-Run Output**
@@ -858,8 +862,14 @@ gh release --help
 
 ```bash
 # Read the latest audit log for this repository
-LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
-jq -s 'map(select(.repository=="lightspeedwp/.github")) | last | {outcome, failedAt}' "$LOG_DIR"/release-*.json
+# (same path rules as the agent: a relative XDG_STATE_HOME is ignored and a
+# relative RELEASE_AGENT_LOG_DIR is rejected)
+(
+case "$XDG_STATE_HOME" in /*) STATE_HOME="$XDG_STATE_HOME" ;; *) STATE_HOME="$HOME/.local/state" ;; esac
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-$STATE_HOME/lightspeedwp/release-agent}"
+case "$LOG_DIR" in /*) ;; *) echo "RELEASE_AGENT_LOG_DIR must be absolute" >&2; exit 1 ;; esac
+jq -s 'map(select(.repository=="lightspeedwp/.github")) | sort_by(.timestamp) | last | {outcome, failedAt}' "$LOG_DIR"/release-*.json
+)
 ```
 
 **Level 3: Ask Team**

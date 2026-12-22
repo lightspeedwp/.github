@@ -369,9 +369,14 @@ Logs are stored in:
 **Query example:**
 
 ```bash
-# View logs from CLI (same precedence as the agent)
-LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
+# View logs from CLI (same path rules as the agent: a relative XDG_STATE_HOME is
+# ignored and a relative RELEASE_AGENT_LOG_DIR is rejected)
+(
+case "$XDG_STATE_HOME" in /*) STATE_HOME="$XDG_STATE_HOME" ;; *) STATE_HOME="$HOME/.local/state" ;; esac
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-$STATE_HOME/lightspeedwp/release-agent}"
+case "$LOG_DIR" in /*) ;; *) echo "RELEASE_AGENT_LOG_DIR must be absolute" >&2; exit 1 ;; esac
 ls "$LOG_DIR"
+)
 
 # View release notes
 gh release list --limit 10
@@ -382,7 +387,7 @@ jq -s '[.[] | select(.outcome=="SUCCESS")]' "$LOG_DIR"/release-*.json
 
 ### Log Retention
 
-- **Audit logs:** `${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-~/.local/state}/lightspeedwp/release-agent}/release-*.json`, prune or back them up yourself
+- **Audit logs:** `release-*.json` under the log directory resolved in the query example above (`RELEASE_AGENT_LOG_DIR` when absolute, else the absolute `XDG_STATE_HOME` or `~/.local/state`, then `lightspeedwp/release-agent`); prune or back them up yourself
 - **Release notes:** Indefinite (GitHub releases)
 
 ---
@@ -537,11 +542,16 @@ Track these metrics to monitor agentic release health:
 
 ```bash
 # Generate metrics report
-LOG_DIR="${RELEASE_AGENT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/lightspeedwp/release-agent}"
-jq -s '.' "$LOG_DIR"/release-*.json > /tmp/releases.json
+REPORT=$(mktemp)
+(
+case "$XDG_STATE_HOME" in /*) STATE_HOME="$XDG_STATE_HOME" ;; *) STATE_HOME="$HOME/.local/state" ;; esac
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-$STATE_HOME/lightspeedwp/release-agent}"
+case "$LOG_DIR" in /*) ;; *) echo "RELEASE_AGENT_LOG_DIR must be absolute" >&2; exit 1 ;; esac
+jq -s '.' "$LOG_DIR"/release-*.json > "$REPORT"
+)
 
 # Analysis: successful gate validations (a release may still fail after the gates)
-jq '[.[] | select(.outcome=="SUCCESS")] | length' /tmp/releases.json
+jq '[.[] | select(.outcome=="SUCCESS")] | length' "$REPORT"
 ```
 
 ### Alerting (Future Phase)

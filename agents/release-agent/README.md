@@ -22,7 +22,7 @@ tags:
 >
 > The shell flow of the documented command tags and publishes after opening the
 > release PR. For the production promotion use Phase 2 (`releasePhase2()`), as
-> `docs/RELEASE_PROCESS.md` describes.
+> [docs/RELEASE_PROCESS.md](../../docs/RELEASE_PROCESS.md) describes.
 
 Portable, production-grade agent for managing releases across multiple repository types (control plane, WordPress plugins, WordPress themes).
 

@@ -144,9 +144,11 @@ node scripts/agents/release.agent.js --scope=major
 node scripts/agents/release.agent.js --scope=major --dry-run
 ```
 
+The run commits the version change on a release branch, creates and pushes the `v<version>` tag, opens **PR #1**, and creates the GitHub Release. These actions happen before the review in Step 5, so review the version and changelog before running it. Production promotion is Phase 2 (`releasePhase2()`) after PR #1 merges; see [agents/release-agent/README.md](../agents/release-agent/README.md).
+
 ### Step 5: Review & Merge PR #1
 
-The release agent creates **PR #1** with version and changelog updates.
+The release agent creates **PR #1** with version and changelog updates. Reviewing it does not gate the tag or GitHub Release that Step 4 already created.
 
 ```bash
 # View PR details

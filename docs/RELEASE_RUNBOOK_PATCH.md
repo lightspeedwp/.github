@@ -73,6 +73,11 @@ GITHUB_ACTOR=$(gh api user --jq .login) \
 The safety gates run first. The direct agent command, without the gates, is
 `node scripts/agents/release.agent.js --scope=patch --dry-run`.
 
+Gate 5 accepts only `GITHUB_ACTOR` logins on the configured maintainer list
+(`this.config.maintainers`, currently `ash` and `lightspeed-bot`). If your login
+is not listed, request access from the repository maintainers before running the
+dry run or a live release.
+
 ### Step 2: Review Dry-Run Report
 
 The gated runner will:

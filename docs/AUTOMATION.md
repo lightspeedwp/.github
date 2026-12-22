@@ -63,7 +63,7 @@ LightSpeedWP follows a **develop → main** branching model:
 - Reserved for releases and hotfixes
 - Release workflow creates stacked PRs: first to develop, then to main
 - Code is merged into `main` only for tagging and deploying a release
-- Workflows: post-release-sync.yml (auto sync back to develop); a release runs `node scripts/agents/release.agent.js`
+- Workflows: post-release-sync.yml (auto sync back to develop); release execution is manual with `node scripts/agents/release.agent.js` (Phase 1 tags and publishes before the release PR merges; Phase 2 promotes the merge to production)
 - See [RELEASE_PROCESS.md](./RELEASE_PROCESS.md) for complete release flow details
 
 ### Hotfixes

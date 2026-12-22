@@ -451,6 +451,19 @@ describe('Audit logs', () => {
     expect(gates.config.logDir).toBe(path.join(logDir, 'lightspeedwp', 'release-agent'));
   });
 
+  test('Should record the resolved repository in the audit log', () => {
+    process.env.RELEASE_AGENT_LOG_DIR = logDir;
+    process.env.GITHUB_REPOSITORY = 'acme/widgets';
+    try {
+      const gates = new ReleaseGates();
+      const logPath = gates.saveAuditLog();
+      const record = JSON.parse(fs.readFileSync(logPath, 'utf-8'));
+      expect(record.repository).toBe('acme/widgets');
+    } finally {
+      delete process.env.GITHUB_REPOSITORY;
+    }
+  });
+
   test('Should honour RELEASE_AGENT_LOG_DIR', () => {
     process.env.RELEASE_AGENT_LOG_DIR = logDir;
     const gates = new ReleaseGates();
@@ -624,5 +637,54 @@ describe('Error Handling', () => {
     const log = gates.getResults();
     expect(log.passed).toBe(false);
     process.chdir(ORIGINAL_CWD);
+  });
+});
+
+describe('Repository identifier', () => {
+  test('Should prefer GITHUB_REPOSITORY from the environment', () => {
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/.github',
+        env: { GITHUB_REPOSITORY: 'acme/widgets' },
+        remoteUrl: 'https://github.com/other/repo.git',
+      })
+    ).toBe('acme/widgets');
+  });
+
+  test('Should resolve owner and name from the origin remote', () => {
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/pr-4449',
+        env: {},
+        remoteUrl: 'https://github.com/lightspeedwp/.github.git',
+      })
+    ).toBe('lightspeedwp/.github');
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/pr-4449',
+        env: {},
+        remoteUrl: 'git@github.com:acme/widgets.git',
+      })
+    ).toBe('acme/widgets');
+  });
+
+  test('Should map a local .github clone without a remote to the canonical identifier', () => {
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/.github',
+        env: {},
+        remoteUrl: null,
+      })
+    ).toBe('lightspeedwp/.github');
+  });
+
+  test('Should fall back to the directory name for other local clones', () => {
+    expect(
+      ReleaseGates.resolveRepositoryIdentifier({
+        cwd: '/tmp/anywhere/my-plugin',
+        env: {},
+        remoteUrl: null,
+      })
+    ).toBe('my-plugin');
   });
 });

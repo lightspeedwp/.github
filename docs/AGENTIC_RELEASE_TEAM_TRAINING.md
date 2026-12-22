@@ -70,7 +70,9 @@ This training equips the maintainers team with hands-on experience for the **age
 
 ```bash
 
-INPUT_SCOPE=patch INPUT_DRY_RUN=true node scripts/workflows/release/run-release-with-gates.cjs
+GITHUB_ACTOR=$(gh api user --jq .login) \
+  INPUT_SCOPE=patch INPUT_DRY_RUN=true \
+  node scripts/workflows/release/run-release-with-gates.cjs
 
 ```
 
@@ -80,11 +82,11 @@ INPUT_SCOPE=patch INPUT_DRY_RUN=true node scripts/workflows/release/run-release-
 ### Watch the Workflow
 
 1. Read the command output in your terminal
-2. **Gate 1: Changelog validation** — Checks CHANGELOG.md has entries for the new version
-3. **Gate 2: Version match** — Confirms the version fields agree with the next SemVer bump
-4. **Gate 3: Authorization** — Validates the user is listed in `CODEOWNERS`
-5. **Gate 4: Approval rules** — Determines auto-approve (patch) vs. manual review
-6. **Gates 5–7:** Agentic scoring, telemetry, dry-run exit (no mutations)
+2. **Gate 1: Pre-flight** — branch, clean working tree, VERSION and CHANGELOG present
+3. **Gates 2–4:** Agentic score (≥ 0.80 threshold), version consistency, tag uniqueness
+4. **Gate 5: Authorization** — accepts only `GITHUB_ACTOR` logins on the configured maintainer list (`this.config.maintainers`, default `ash` and `lightspeed-bot`); it does not read `CODEOWNERS`. Request access from the repository maintainers.
+5. **Gates 6–7:** Integrity filter (Gitleaks) and approval enforcement
+6. Dry-run exits after the gates, without calling the release agent
 
 ### Expected Output
 
@@ -97,7 +99,7 @@ INPUT_SCOPE=patch INPUT_DRY_RUN=true node scripts/workflows/release/run-release-
 ✅ Approval: AUTO_APPROVED (score: 0.92)
 ✅ No mutations made (dry-run mode)
 
-Ready for live release? Use: INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/workflows/release/run-release-with-gates.cjs
+Ready for live release? Use: GITHUB_ACTOR=$(gh api user --jq .login) INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/workflows/release/run-release-with-gates.cjs
 
 ```
 
@@ -105,7 +107,7 @@ Ready for live release? Use: INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/
 
 - *"What if changelog validation fails?"* → Manual changelog edit required; re-run dry-run to verify
 - *"Can we skip the dry-run?"* → Not recommended for production; for internal test PRs, dry-run is fast (2 min) and catches issues early
-- *"What happens if we're not in the maintainers team?"* → Gate 3 fails with clear error; only maintainers can trigger
+- *"What happens if we're not in the maintainers team?"* → Gate 5 fails with a clear error; only logins on the configured maintainer list can trigger
 
 ---
 
@@ -146,7 +148,9 @@ Ready for live release? Use: INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/
 
 ```bash
 
-INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/workflows/release/run-release-with-gates.cjs
+GITHUB_ACTOR=$(gh api user --jq .login) \
+  INPUT_SCOPE=patch INPUT_DRY_RUN=false \
+  node scripts/workflows/release/run-release-with-gates.cjs
 
 ```
 
@@ -157,9 +161,9 @@ INPUT_SCOPE=patch INPUT_DRY_RUN=false node scripts/workflows/release/run-release
 
 1. Same Actions tab as before
 2. Gates 1–4 execute (same as dry-run)
-3. **Gate 5: Agentic scoring** — Real-time confidence score (typically 0.8–1.0 for patch)
-4. **Gate 6: Approval** — Auto-approve (no manual wait needed for patch)
-5. **Gate 7: Mutations & Release** — Actual git tag, npm publish, GitHub release
+3. **Gates 2–4:** Agentic score, version consistency and tag uniqueness
+4. **Gates 5–6:** Authorization (the `GITHUB_ACTOR` allow-list) and the integrity filter
+5. **Gate 7: Approval enforcement** — after the gates, the release agent runs the release (git tag and GitHub Release)
 
 ### Expected Output (Live Release)
 
