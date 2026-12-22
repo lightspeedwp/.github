@@ -376,6 +376,56 @@ describe('versionManager', () => {
       );
       assert.equal(fs.readFileSync(outsideVersion, 'utf8'), '1.0.0\n');
     });
+
+    it('reads every Version files declaration from AGENTS.md', () => {
+      const repo = path.join(testDir, 'coupled-multi-declaration');
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.mkdirSync(repo, { recursive: true });
+      fs.writeFileSync(
+        path.join(repo, 'AGENTS.md'),
+        'Version files: VERSION\n\nSome prose between the declarations.\n\nVersion files: package.json\n'
+      );
+      fs.writeFileSync(path.join(repo, 'VERSION'), '1.2.3\n');
+      fs.writeFileSync(path.join(repo, 'package.json'), '{"version":"1.2.3"}');
+      fs.writeFileSync(
+        path.join(repo, 'my-plugin.php'),
+        '<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.2.3\n */\n'
+      );
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: repo,
+        type: 'plugin',
+        mainFile: path.join(repo, 'my-plugin.php'),
+        readmeFile: null,
+      });
+
+      assert.strictEqual(detected.VERSION.current, '1.2.3');
+      assert.strictEqual(detected.packageJson.current, '1.2.3');
+    });
+
+    it('resolves a symlinked plugin main file to the same version constant', () => {
+      const repo = path.join(testDir, 'symlink-main-constant');
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.mkdirSync(path.join(repo, 'real'), { recursive: true });
+      const realFile = path.join(repo, 'real', 'my-plugin.php');
+      fs.writeFileSync(
+        realFile,
+        "<?php\n/**\n * Plugin Name: My Plugin\n * Version: 1.0.0\n */\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n"
+      );
+      const linked = path.join(repo, 'linked.php');
+      fs.symlinkSync(realFile, linked);
+
+      const detected = versionManager.detectAllVersionFiles({
+        root: repo,
+        type: 'plugin',
+        mainFile: linked,
+        readmeFile: null,
+      });
+      const result = versionManager.applyVersionBump(detected, '1.0.1');
+
+      assert.strictEqual(result.success, true, result.failed.join('; '));
+      assert.match(fs.readFileSync(realFile, 'utf8'), /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+    });
   });
 
   describe('validateVersionConsistency()', () => {

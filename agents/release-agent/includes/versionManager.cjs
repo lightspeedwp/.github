@@ -25,7 +25,7 @@ const HEADER_VERSION_RE = headerFieldRe(
 const NON_PLUGIN_CONSTANT_RE = /(^|_)(DB|API|SCHEMA|MIN|MAX|PHP|WP|MYSQL|REST)(_|$)/;
 const README_TAG_RE = /^([ \t]*Stable[ \t]+tag[ \t]*:[ \t]*)([^\r\n]*)/im;
 /** A target's own instruction that names the version files coupled to the WordPress header. */
-const COUPLED_DECLARATION_RE = /^[ \t>*#-]*Version files?[ \t]*:[ \t]*(.+)$/im;
+const COUPLED_DECLARATION_RE = /^[ \t>*#-]*Version files?[ \t]*:[ \t]*(.+)$/gim;
 
 /**
  * Read the version files a target declares coupled to its WordPress version.
@@ -53,11 +53,12 @@ function readCoupledVersionFiles(repoRoot, boundaryRoot = repoRoot) {
     const file = path.join(repoRoot, name);
     if (!fs.existsSync(file)) continue;
     assertWithinRepoRoot(boundaryRoot, file);
-    const match = fs.readFileSync(file, 'utf8').match(COUPLED_DECLARATION_RE);
-    if (!match) continue;
-    for (const entry of match[1].split(/[,;]/)) {
-      const trimmed = entry.trim().replace(/^`|`$/g, '');
-      if (trimmed) declared.add(trimmed);
+    // Every declaration counts: one line may name VERSION, another package.json.
+    for (const match of fs.readFileSync(file, 'utf8').matchAll(COUPLED_DECLARATION_RE)) {
+      for (const entry of match[1].split(/[,;]/)) {
+        const trimmed = entry.trim().replace(/^`|`$/g, '');
+        if (trimmed) declared.add(trimmed);
+      }
     }
   }
   return declared;
@@ -962,8 +963,9 @@ function versionConstantMatches(content) {
 function findPluginVersionConstant(filePath, previousVersion) {
   if (!previousVersion) return null;
   const content = fs.readFileSync(filePath, 'utf8');
+  // A selected symlink and its target must identify the same plugin constant.
   const slugParts = path
-    .basename(filePath, '.php')
+    .basename(fs.realpathSync(filePath), '.php')
     .toUpperCase()
     .split(/[^A-Z0-9]+/)
     .filter(Boolean);

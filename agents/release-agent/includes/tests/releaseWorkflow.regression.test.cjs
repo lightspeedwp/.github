@@ -154,6 +154,28 @@ describe('release agent regressions (GIT-3060)', () => {
     assert.ok(php.includes("define( 'P_DB_VERSION', '2' );"), 'unrelated constant untouched');
   });
 
+  it('stages the canonical target of a symlinked version file', async () => {
+    const { root } = makeRepo('symlink-staged', {
+      'real/my-plugin.php':
+        "<?php\n/**\n * Plugin Name: P\n * Version: 1.0.0\n */\ndefine( 'MY_PLUGIN_VERSION', '1.0.0' );\n",
+    });
+    fs.symlinkSync(path.join('real', 'my-plugin.php'), path.join(root, 'my-plugin.php'));
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'add symlink'], root);
+
+    const result = await agent.releaseWorkflow({
+      scope: 'patch',
+      repoRoot: root,
+      componentPath: 'my-plugin.php',
+    });
+
+    assert.equal(result.status, 'success', result.message);
+    // The commit carries the bumped target bytes, not just the unchanged link entry.
+    const committed = git(['show', 'HEAD:real/my-plugin.php'], root);
+    assert.match(committed, /Version: 1\.0\.1/);
+    assert.match(committed, /'MY_PLUGIN_VERSION', '1\.0\.1'/);
+  });
+
   it('dry run resolves the same owned constant as a live run', async () => {
     const { root } = makeRepo('dry-run-stale-constant', {
       'p.php':

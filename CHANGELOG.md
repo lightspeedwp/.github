@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Release Agent WordPress Versions** - Plugins and themes are detected from their root header even with a shared .github folder or no separate version file, and every declared field is bumped together, with a restore when a write fails. (#4441)
+- **Release Agent WordPress Versions** - The release agent detects plugins and themes from their root header even with a shared .github folder or no version file, updates every declared field together, and restores the file if a write fails. (#4441)
 - **Release Gates** - Gates now follow the target: the score is informational, the next tag and branch are computed, gitleaks fails closed, owners come from the code owners file, and required checks must be named. Approvals gate every scope. (#4443)
 - **Release Agent Logs and Entry Point** - Gated runs write untracked audit logs outside the repository (the direct command writes none); documentation names one command and one version source; the older entry point stays a library. (#4444)
 - **Release Agent Command and Commit Safety** - Stopped a misspelled scope from shipping a smaller version, committed only the version and changelog files, and stopped the release when the gates file was missing instead of skipping the gates. (#3882)

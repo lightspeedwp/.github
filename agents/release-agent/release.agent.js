@@ -172,7 +172,12 @@ async function releaseWorkflow(options = {}) {
       status: 'in-progress',
     });
 
-    const versionFiles = Object.values(versionMap).map((v) => path.relative(repoRoot, v.fullPath));
+    // Stage the canonical target: git stages the unchanged link entry for a symlinked file,
+    // so the bumped target bytes would otherwise be left out of the release commit.
+    const realRoot = fs.realpathSync(repoRoot);
+    const versionFiles = Object.values(versionMap).map((v) =>
+      path.relative(realRoot, fs.realpathSync(v.fullPath))
+    );
     if (!gitOps.stageFiles(versionFiles, repoRoot)) {
       throw new Error(
         'Failed to stage every version file; no commit was made. The bumped files remain in the working tree: ' +
