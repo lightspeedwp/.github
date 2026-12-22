@@ -378,6 +378,22 @@ describe('GATE 5: Authorization', () => {
     expect(gates.results.gate5_authorization.passed).toBe(true);
   });
 
+  test('Should match the actor case-insensitively', () => {
+    fs.writeFileSync('.github/CODEOWNERS', '* @Ash\n');
+    process.env.GITHUB_ACTOR = 'ASH';
+    const gates = new ReleaseGates();
+    gates.gate5Authorization();
+    expect(gates.results.gate5_authorization.passed).toBe(true);
+  });
+
+  test('Should not authorise an owner of an unrelated path', () => {
+    fs.writeFileSync('.github/CODEOWNERS', '* @ash\n/website/ @webdev\n');
+    process.env.GITHUB_ACTOR = 'webdev';
+    const gates = new ReleaseGates();
+    gates.gate5Authorization();
+    expect(gates.results.gate5_authorization.passed).toBe(false);
+  });
+
   test('Should fail for unauthorized actors', () => {
     process.env.GITHUB_ACTOR = 'unknown-user';
     const gates = new ReleaseGates();
@@ -442,7 +458,7 @@ describe('GATE 6: Integrity Filter', () => {
     // `version` must succeed; only the detect run carries the tested exit code.
     fs.writeFileSync(
       file,
-      `#!/bin/sh\necho "$@" >> "$(dirname "$0")/args.log"\nif [ "$1" = "version" ]; then exit 0; fi\nexit ${detectExitCode}\n`
+      `#!/bin/sh\necho "$@" >> "$(dirname "$0")/args.log"\nexit ${detectExitCode}\n`
     );
     fs.chmodSync(file, 0o755);
     return file;
@@ -461,7 +477,7 @@ describe('GATE 6: Integrity Filter', () => {
     gates.gate6IntegrityFilter();
     expect(gates.results.gate6_integrity.passed).toBe(true);
     const args = fs.readFileSync(path.join(binDir, 'args.log'), 'utf8');
-    expect(args).toMatch(/detect --source \./);
+    expect(args).toMatch(/dir \. --redact --no-banner/);
   });
 
   test('Should block when gitleaks exits non-zero', () => {
@@ -469,6 +485,13 @@ describe('GATE 6: Integrity Filter', () => {
     gates.gate6IntegrityFilter();
     expect(gates.results.gate6_integrity.passed).toBe(false);
     expect(gates.results.gate6_integrity.status).toBe('failed');
+  });
+
+  test('Should distinguish a tool error from detected secrets', () => {
+    const gates = new ReleaseGates({ gitleaksPath: stubGitleaks(2) });
+    gates.gate6IntegrityFilter();
+    expect(gates.results.gate6_integrity.passed).toBe(false);
+    expect(gates.results.gate6_integrity.details.join(' ')).toMatch(/could not complete/);
   });
 });
 
@@ -496,7 +519,12 @@ describe('GATE 8: Required checks', () => {
 
   test('Should read required checks from the target instructions', () => {
     fs.writeFileSync('AGENTS.md', '# Rules\n\nRequired checks: Lint, Jest\n');
-    const gates = new ReleaseGates();
+    const gates = new ReleaseGates({
+      reportedChecks: [
+        { name: 'Lint', conclusion: 'SUCCESS' },
+        { name: 'Jest', conclusion: 'SUCCESS' },
+      ],
+    });
     gates.gate8RequiredChecks();
     expect(gates.results.gate8_required_checks.passed).toBe(true);
     expect(gates.results.gate8_required_checks.details.join(' ')).toMatch(/Lint/);
@@ -504,9 +532,40 @@ describe('GATE 8: Required checks', () => {
 
   test('Should read required checks from the environment', () => {
     process.env.INPUT_REQUIRED_CHECKS = 'Typecheck';
-    const gates = new ReleaseGates();
+    const gates = new ReleaseGates({
+      reportedChecks: [{ name: 'Typecheck', conclusion: 'SUCCESS' }],
+    });
     gates.gate8RequiredChecks();
     expect(gates.results.gate8_required_checks.passed).toBe(true);
+  });
+
+  test('Should fail closed when required checks have no run data', () => {
+    process.env.INPUT_REQUIRED_CHECKS = 'Lint';
+    const gates = new ReleaseGates();
+    gates.gate8RequiredChecks();
+    expect(gates.results.gate8_required_checks.passed).toBe(false);
+    expect(gates.results.gate8_required_checks.details.join(' ')).toMatch(/unverified/);
+  });
+
+  test('Should not let a duplicate success mask a failure', () => {
+    process.env.INPUT_REQUIRED_CHECKS = 'Lint';
+    const gates = new ReleaseGates({
+      reportedChecks: [
+        { name: 'Lint', conclusion: 'SUCCESS' },
+        { name: 'Lint', conclusion: 'FAILURE' },
+      ],
+    });
+    gates.gate8RequiredChecks();
+    expect(gates.results.gate8_required_checks.passed).toBe(false);
+    expect(gates.results.gate8_required_checks.details.join(' ')).toMatch(/FAILURE/);
+  });
+
+  test('Should ignore Required checks examples inside code fences', () => {
+    fs.writeFileSync('AGENTS.md', '# Rules\n\n```\nRequired checks: TotallyFakeCheck\n```\n');
+    const gates = new ReleaseGates();
+    gates.gate8RequiredChecks();
+    expect(gates.results.gate8_required_checks.passed).toBe(false);
+    expect(gates.results.gate8_required_checks.details.join(' ')).toMatch(/missing-check/);
   });
 
   test('Should report each check as passed, failed, skipped or missing', () => {
@@ -728,10 +787,51 @@ describe('All Gates Integration', () => {
     const gitleaks = path.join(binDir, 'gitleaks');
     fs.writeFileSync(gitleaks, '#!/bin/sh\nexit 0\n');
     fs.chmodSync(gitleaks, 0o755);
-    const gates = new ReleaseGates({ gitleaksPath: gitleaks });
+    const gates = new ReleaseGates({
+      gitleaksPath: gitleaks,
+      reportedChecks: [{ name: 'Lint', conclusion: 'SUCCESS' }],
+    });
     const result = gates.runAllGates();
     expect(result).toBe(true);
     expect(gates.getResults().passed).toBe(true);
+  });
+
+  test('Should block a minor release without approvals and keep every surface consistent', () => {
+    process.env.INPUT_SCOPE = 'minor';
+    const gitleaks = path.join(binDir, 'gitleaks');
+    fs.writeFileSync(gitleaks, '#!/bin/sh\nexit 0\n');
+    fs.chmodSync(gitleaks, 0o755);
+    const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-'));
+    const gates = new ReleaseGates({
+      gitleaksPath: gitleaks,
+      logDir,
+      reportedChecks: [{ name: 'Lint', conclusion: 'SUCCESS' }],
+    });
+    const ok = gates.runAllGates();
+    const log = JSON.parse(fs.readFileSync(gates.saveAuditLog(), 'utf8'));
+    expect(ok).toBe(false);
+    expect(ok).toBe(gates.getResults().passed);
+    expect(log.outcome).toBe('FAILED');
+    expect(gates.results.gate7_approval.status).toBe('pending');
+    fs.rmSync(logDir, { recursive: true, force: true });
+  });
+
+  test('Should pass a minor release when approvals are supplied', () => {
+    process.env.INPUT_SCOPE = 'minor';
+    const gitleaks = path.join(binDir, 'gitleaks');
+    fs.writeFileSync(gitleaks, '#!/bin/sh\nexit 0\n');
+    fs.chmodSync(gitleaks, 0o755);
+    const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-'));
+    const gates = new ReleaseGates({
+      gitleaksPath: gitleaks,
+      logDir,
+      approvals: ['reviewer1'],
+      reportedChecks: [{ name: 'Lint', conclusion: 'SUCCESS' }],
+    });
+    expect(gates.runAllGates()).toBe(true);
+    expect(gates.getResults().passed).toBe(true);
+    expect(gates.results.gate7_approval.status).toBe('passed');
+    fs.rmSync(logDir, { recursive: true, force: true });
   });
 
   test('Should fail fast on gate1 failure', () => {

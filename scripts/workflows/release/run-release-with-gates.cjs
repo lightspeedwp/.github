@@ -13,7 +13,7 @@
  */
 
 const path = require('path');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 
 let ReleaseGates;
 try {
@@ -34,7 +34,7 @@ function callPhase4() {
   log('Calling Phase 4 release agent (run-release-agent.cjs)');
   const phase4Script = path.join(__dirname, 'run-release-agent.cjs');
   try {
-    execSync(`node ${phase4Script}`, {
+    execFileSync(process.execPath, [phase4Script], {
       stdio: 'inherit',
       encoding: 'utf-8',
       env: process.env,
@@ -59,9 +59,13 @@ async function runWithGates() {
   });
 
   log('Running safety gates validation...');
-  const allGatesPassed = gates.runAllGates();
-
-  gates.saveAuditLog();
+  let allGatesPassed;
+  try {
+    allGatesPassed = gates.runAllGates();
+  } finally {
+    // The audit record is written even when a gate throws.
+    gates.saveAuditLog();
+  }
 
   if (!allGatesPassed) {
     log('❌ Release blocked: Safety gates failed', 'ERROR');
@@ -79,14 +83,13 @@ async function runWithGates() {
       log('  1. Ensure you are on the develop branch');
       log('  2. Commit any uncommitted changes');
       log('  3. Verify VERSION and CHANGELOG.md files exist');
-    } else if (gates.failedAt === 'gate2') {
-      log('  1. Add entries to [Unreleased] section in CHANGELOG.md');
-      log('  2. Run: npm run validate:changelog');
+    } else if (gates.failedAt === 'gate7') {
+      log('  1. Supply the required approvals (INPUT_APPROVALS for minor/major)');
     }
 
     log('');
-    log('Fallback:', 'INFO');
-    log('  To bypass gates and use Phase 4 directly:');
+    log('Break-glass:', 'INFO');
+    log('  A direct Phase 4 run bypasses these gates and must be recorded in the release issue:');
     log(`  npm run release -- --scope=${scope}`, 'CODE');
 
     process.exit(1);

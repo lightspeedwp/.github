@@ -3,7 +3,7 @@ file_type: 'documentation'
 title: 'Release Safety Gates'
 description: 'Phase 5A Release Agent — target-driven safety gates validation system for secure, auditable release orchestration'
 version: '1.0.0'
-last_updated: '2026-08-21'
+last_updated: '2026-12-22'
 owners:
   - Ash Shaw
 tags:
@@ -80,7 +80,7 @@ The safety gates system ensures that every release:
    Issues:
    - Major version bump with only 3 changelog entries (expected 5+)
    - New dependencies added but security audit not referenced
-   
+
    Fix: Add more changelog entries or clarify security review
 ```
 
@@ -115,7 +115,7 @@ The safety gates system ensures that every release:
 ❌ GATE 3 FAILED: Version mismatch detected
    VERSION: 1.2.3
    package.json: 1.2.2
-   
+
    Fix: Update package.json to match VERSION (1.2.3)
 ```
 
@@ -140,7 +140,7 @@ The safety gates system ensures that every release:
 ```
 ❌ GATE 4 FAILED: Tag v1.2.4 already exists
    Git tag: v1.2.4 (2026-07-15)
-   
+
    Fix: Increment version number and retry
         (e.g., 1.2.4 → 1.2.5)
 ```
@@ -153,13 +153,17 @@ The safety gates system ensures that every release:
 
 **Validates:**
 
-- ✅ The release actor is listed as an owner in the target's `CODEOWNERS`
-  (`.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNERS`)
+- ✅ The release actor is listed as an owner of the release surface in the target's
+  `CODEOWNERS` (`.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNERS`)
 
-There is no built-in owner list. A missing `CODEOWNERS`, or one with no owners,
-reports `missing-evidence` and blocks the release. A team handle such as
+There is no built-in owner list. Owners of unrelated paths (for example a website
+team) do not authorise a release: only owners whose pattern covers the release
+surface (`VERSION`, `CHANGELOG.md`, the release workflow and gates) count, with the
+last matching entry winning per path. Logins are compared case-insensitively. A
+missing `CODEOWNERS`, or one with no entry covering the release surface, reports
+`missing-evidence` and blocks the release. A team handle such as
 `@lightspeedwp/maintainers` is listed but does not authorise an individual login
-without a membership lookup.
+without a membership lookup. `GITHUB_ACTOR` is only authenticated when set by CI.
 
 **Failure Impact:** ❌ HARD FAIL — Unauthorized users blocked
 
@@ -179,7 +183,7 @@ without a membership lookup.
 
 **Validates:**
 
-- ✅ No API keys or tokens in commit history
+- ✅ No API keys or tokens in the working tree being released
 - ✅ No private keys or certificates
 - ✅ No AWS/GCP credentials
 - ✅ No hardcoded passwords
@@ -187,11 +191,15 @@ without a membership lookup.
 
 **Tools Used:**
 
-- Gitleaks (secret scanning)
+- Gitleaks (`gitleaks dir . --redact --no-banner`, bounded by a timeout;
+  configuration: `gitleaksPath`, `gitleaksTimeout`)
 
 **Failure Impact:** ❌ HARD FAIL — Secrets block release, and a missing
 gitleaks binary blocks it too with status `missing` and detail `missing-tool`.
-A non-zero gitleaks exit is a failure; the exit code is never ignored.
+Exit code 1 means secrets were detected; any other non-zero exit (tool or
+configuration error) is reported as `gitleaks could not complete`, never as a
+clean pass. `detect` is no longer used: it is a deprecated alias that scans git
+history instead of the tree being released.
 
 **Example Error:**
 
@@ -199,7 +207,7 @@ A non-zero gitleaks exit is a failure; the exit code is never ignored.
 ❌ GATE 6 FAILED: Potential secrets detected
    File: .env.example (line 42)
    Pattern: AWS_SECRET_ACCESS_KEY=...
-   
+
    Fix: Remove secrets, use environment variables instead
         or mark as false-positive in gitleaks config
 ```
@@ -212,11 +220,11 @@ A non-zero gitleaks exit is a failure; the exit code is never ignored.
 
 **Approval Tiers:**
 
-| Scope | Auto-Approve | Manual Approval | Timeline |
-|-------|--------------|-----------------|----------|
-| **Patch** | Yes | Not needed | < 5 min |
-| **Minor** | No | 1 maintainer | 10–30 min |
-| **Major** | No | 2 maintainers + ADR | 1–4 hours |
+| Scope     | Auto-Approve | Manual Approval     | Timeline  |
+| --------- | ------------ | ------------------- | --------- |
+| **Patch** | Yes          | Not needed          | < 5 min   |
+| **Minor** | No           | 1 maintainer        | 10–30 min |
+| **Major** | No           | 2 maintainers + ADR | 1–4 hours |
 
 **Approval Methods:**
 
@@ -254,8 +262,10 @@ Action: Post comment "approved" to proceed
 
 - No check named anywhere: status `missing`, detail `missing-check`, release blocked.
 - Each named check is listed as `passed`, `failed`, `skipped` or `missing` from the
-  reported check runs; with no run data each is `not-applicable`.
-- A failed or missing required check blocks the release.
+  reported check runs; with no run data it is `unverified` and blocks (fail closed).
+- Several runs can share a name (matrix jobs, re-runs): every conclusion is kept,
+  so a success cannot mask a failure.
+- A failed, missing or unverified required check blocks the release.
 
 **Failure Impact:** ❌ HARD FAIL
 
@@ -362,11 +372,12 @@ Wraps Phase 4 release agent with safety gates:
 
 ```javascript
 const config = {
-  agenticScoreThreshold: 0.80, // Gate 2: printed, never a gate
-  gitleaksPath: 'gitleaks',     // Gate 6 binary
-  reportedChecks: [],          // Gate 8 check runs: [{ name, conclusion }]
-  approvalTierMinor: 1,        // Gate 7
-  approvalTierMajor: 2,        // Gate 7
+  agenticScoreThreshold: 0.8, // Gate 2: printed, never a gate
+  gitleaksPath: 'gitleaks', // Gate 6 binary
+  gitleaksTimeout: 300000, // Gate 6 scan timeout (ms)
+  reportedChecks: [], // Gate 8 check runs: [{ name, conclusion }]
+  approvals: [], // Gate 7 approver logins
+  requiredApprovals: { patch: 0, minor: 1, major: 2 }, // Gate 7
 };
 ```
 
@@ -377,7 +388,8 @@ VERBOSE=true           # Enable debug logging
 INPUT_SCOPE=patch      # Release scope (patch/minor/major)
 INPUT_DRY_RUN=true     # Dry-run mode (no mutations)
 INPUT_REQUIRED_CHECKS=Lint,Jest  # Gate 8 check names
-GITHUB_ACTOR=ash       # Current user
+INPUT_APPROVALS=reviewer1,reviewer2  # Gate 7 approver logins
+GITHUB_ACTOR=ash       # Current user (authenticated only in CI)
 ```
 
 ---
@@ -400,19 +412,23 @@ npx jest agents/release-agent/gates/__tests__/release-gates.test.js -t "GATE 1"
 
 **File:** `agents/release-agent/gates/__tests__/release-gates.test.js`
 
-- **Tests:** all passing
+- **Tests:** 76 passing (`npx jest agents/release-agent/gates/__tests__/release-gates.test.js`)
 - **Coverage:** All gates tested, edge cases covered
 - **Test Types:** Unit + integration tests
 
 ### Example Test
 
 ```javascript
-test('GATE 1 detects uncommitted changes', async () => {
-  const gates = new ReleaseGates();
-  gates.execSync = () => { throw new Error('uncommitted'); };
-  
-  expect(() => gates.gate1Preflight())
-    .toThrow('Uncommitted changes');
+test('Should not let a duplicate success mask a failure', () => {
+  process.env.INPUT_REQUIRED_CHECKS = 'Lint';
+  const gates = new ReleaseGates({
+    reportedChecks: [
+      { name: 'Lint', conclusion: 'SUCCESS' },
+      { name: 'Lint', conclusion: 'FAILURE' },
+    ],
+  });
+  gates.gate8RequiredChecks();
+  expect(gates.results.gate8_required_checks.passed).toBe(false);
 });
 ```
 
@@ -420,28 +436,31 @@ test('GATE 1 detects uncommitted changes', async () => {
 
 ## Audit Logging
 
-All releases are logged to `.github/reports/agentic-releases/` with full audit trail:
+All releases are logged outside the repository, to
+`${XDG_STATE_HOME:-~/.local/state}/lightspeedwp/release-agent/` (override with an
+absolute `RELEASE_AGENT_LOG_DIR`), one JSON record per run:
 
 ```json
 {
-  "timestamp": "2026-08-21T10:30:00Z",
-  "user": "ash",
+  "schemaVersion": 2,
+  "timestamp": "2026-12-22T10:30:00Z",
+  "repository": "lightspeedwp/.github",
+  "actor": "ash",
   "scope": "patch",
-  "agenticScore": 0.92,
+  "dry_run": false,
+  "target": { "version": "1.0.1", "branch": "release/v1.0.1", "tag": "v1.0.1" },
   "gates": {
-    "gate1_preflight": { "passed": true, "details": [...] },
-    "gate2_agentic": { "passed": true, "score": 0.92, "details": [...] },
-    "gate3_version": { "passed": true, "details": [...] },
-    "gate4_tag_unique": { "passed": true, "details": [...] },
-    "gate5_authorization": { "passed": true, "details": [...] },
-    "gate6_integrity": { "passed": true, "details": [...] },
-    "gate7_approval": { "passed": true, "details": [...] }
+    "gate1_preflight": { "passed": true, "status": "passed", "details": [...] }
   },
-  "result": "SUCCESS"
+  "failedAt": null,
+  "outcome": "SUCCESS"
 }
 ```
 
-**Retention:** 90 days (GitHub Actions default) + archival in reports folder
+`outcome` comes from one `evaluateOutcome()`: blocking gates only, advisory gates
+never. `runAllGates()`, `getResults()` and the audit log therefore always agree.
+
+**Retention:** records accumulate in the state directory; prune them as needed.
 
 ---
 
