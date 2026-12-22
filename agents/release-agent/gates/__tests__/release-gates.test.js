@@ -392,6 +392,18 @@ describe('GATE 5: Authorization', () => {
     expect(gates.results.gate5_authorization.passed).toBe(true);
   });
 
+  test('Should let a later ownerless entry override earlier owners', () => {
+    fs.writeFileSync(
+      '.github/CODEOWNERS',
+      '* @ash\n/VERSION\n/CHANGELOG.md\n/scripts/\n/agents/\n'
+    );
+    process.env.GITHUB_ACTOR = 'ash';
+    const gates = new ReleaseGates();
+    gates.gate5Authorization();
+    expect(gates.results.gate5_authorization.passed).toBe(false);
+    expect(gates.results.gate5_authorization.status).toBe('missing');
+  });
+
   test('Should not authorise an owner of an unrelated path', () => {
     fs.writeFileSync('.github/CODEOWNERS', '* @ash\n/website/ @webdev\n');
     process.env.GITHUB_ACTOR = 'webdev';
@@ -486,15 +498,16 @@ describe('GATE 6: Integrity Filter', () => {
     expect(args).toMatch(/dir \. --redact --no-banner/);
   });
 
-  test('Should block when gitleaks exits non-zero', () => {
-    const gates = new ReleaseGates({ gitleaksPath: stubGitleaks(1) });
+  test('Should block when gitleaks reports detected secrets (reserved exit 42)', () => {
+    const gates = new ReleaseGates({ gitleaksPath: stubGitleaks(42) });
     gates.gate6IntegrityFilter();
     expect(gates.results.gate6_integrity.passed).toBe(false);
     expect(gates.results.gate6_integrity.status).toBe('failed');
+    expect(gates.results.gate6_integrity.details.join(' ')).toMatch(/potential secrets/);
   });
 
-  test('Should distinguish a tool error from detected secrets', () => {
-    const gates = new ReleaseGates({ gitleaksPath: stubGitleaks(2) });
+  test('Should distinguish a tool error (exit 1) from detected secrets', () => {
+    const gates = new ReleaseGates({ gitleaksPath: stubGitleaks(1) });
     gates.gate6IntegrityFilter();
     expect(gates.results.gate6_integrity.passed).toBe(false);
     expect(gates.results.gate6_integrity.details.join(' ')).toMatch(/could not complete/);
@@ -543,6 +556,16 @@ describe('GATE 8: Required checks', () => {
     });
     gates.gate8RequiredChecks();
     expect(gates.results.gate8_required_checks.passed).toBe(true);
+  });
+
+  test('Should parse bold Required checks labels and strip backticks', () => {
+    fs.writeFileSync('AGENTS.md', '**Required checks:** `Lint`\n');
+    const gates = new ReleaseGates({
+      reportedChecks: [{ name: 'Lint', conclusion: 'SUCCESS' }],
+    });
+    gates.gate8RequiredChecks();
+    expect(gates.results.gate8_required_checks.passed).toBe(true);
+    expect(gates.results.gate8_required_checks.details.join(' ')).not.toMatch(/`/);
   });
 
   test('Should fail closed when required checks have no run data', () => {
@@ -1041,6 +1064,8 @@ describe('Hardened gate behaviours', () => {
     ['*.md', 'docs/CHANGELOG.md', true],
     ['/website/', 'website/src/index.js', true],
     ['/website', 'CHANGELOG.md', false],
+    ['/scripts/*', 'scripts/workflows/release/run-release-with-gates.cjs', false],
+    ['/scripts/*', 'scripts/foo.cjs', true],
   ])('CODEOWNERS pattern %s matches %s: %s', (pattern, target, expected) => {
     expect(new ReleaseGates().codeownersPatternMatches(pattern, target)).toBe(expected);
   });

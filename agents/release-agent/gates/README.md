@@ -76,12 +76,11 @@ The safety gates system ensures that every release:
 **Example Feedback:**
 
 ```
-⚠️ GATE 2 SCORE: 0.72 (ESCALATION REQUIRED)
-   Issues:
-   - Major version bump with only 3 changelog entries (expected 5+)
-   - New dependencies added but security audit not referenced
+ℹ GATE 2 (information only): score 72%
+   - No [Unreleased] section in changelog
+   - Major scope (high risk)
 
-   Fix: Add more changelog entries or clarify security review
+   This score is advisory and never blocks a release.
 ```
 
 ---
@@ -117,9 +116,8 @@ The safety gates system ensures that every release:
 
 **Validates:**
 
-- ✅ No existing git tag for new version (e.g., v1.2.4)
-- ✅ No remote branch with same version name
-- ✅ Version not already released
+- ✅ No local git tag for the new version (e.g., v1.2.4)
+- ✅ No tag for the new version on `origin` (when an origin remote exists)
 
 **Tag Format:** `v{X.Y.Z}` (e.g., `v1.2.4`)
 
@@ -186,9 +184,9 @@ without a membership lookup. `GITHUB_ACTOR` is only authenticated when set by CI
 
 **Failure Impact:** ❌ HARD FAIL — Secrets block release, and a missing
 gitleaks binary blocks it too with status `missing` and detail `missing-tool`.
-Exit code 1 means secrets were detected; any other non-zero exit (tool or
-configuration error) is reported as `gitleaks could not complete`, never as a
-clean pass. `detect` is no longer used: it is a deprecated alias that scans git
+Exit code 42 is reserved for detected secrets (`--exit-code 42`); any other
+non-zero exit - including 1, which gitleaks uses for tool errors - is reported
+as `gitleaks could not complete`, never as a clean pass. `detect` is no longer used: it is a deprecated alias that scans git
 history instead of the tree being released.
 
 **Example Error:**

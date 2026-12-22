@@ -72,16 +72,26 @@ function fetchReportedChecks() {
   const sha = process.env.GITHUB_SHA;
   if (!repo || !sha) return [];
   try {
+    // --paginate covers repositories with more than one page of check runs;
+    // @tsv keeps each page line-parseable.
     const raw = execFileSync(
       'gh',
-      ['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100&filter=latest`],
+      [
+        'api',
+        `repos/${repo}/commits/${sha}/check-runs?per_page=100&filter=latest`,
+        '--paginate',
+        '--jq',
+        '.check_runs[] | [.name, (.conclusion // .status // ""), .status] | @tsv',
+      ],
       { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }
     );
-    return (JSON.parse(raw).check_runs || []).map((check) => ({
-      name: check.name,
-      conclusion: check.conclusion,
-      status: check.status,
-    }));
+    return raw
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [name, conclusion, status] = line.split('\t');
+        return { name, conclusion: conclusion || null, status };
+      });
   } catch (err) {
     log(`Could not read check runs for ${sha}: ${String(err.message).split('\n')[0]}`, 'WARN');
     return [];

@@ -493,12 +493,10 @@ class ReleaseGates {
         hasOrigin = false;
       }
       if (hasOrigin) {
-        const remoteTag = this.run('git', [
-          'ls-remote',
-          '--tags',
-          'origin',
-          `refs/tags/${tag}`,
-        ]).trim();
+        const remoteTag = this.run('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`], {
+          timeout: 30000,
+          env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+        }).trim();
         if (remoteTag) {
           details.push(`❌ Tag ${tag} already exists on origin`);
           this.results.gate4_tag_unique.passed = false;
@@ -563,9 +561,11 @@ class ReleaseGates {
       source += escape(segment).replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]');
       if (!last) source += '/';
     });
-    const regex = new RegExp(
-      `^${anchored ? '' : '(?:.*/)?'}${source}${dirOnly ? '(?:/.*)?$' : '(?:$|/.*$)'}`
-    );
+    const lastSegment = segments[segments.length - 1];
+    // A final segment with * or ? matches direct children only (gitignore semantics).
+    const lastIsWildcard = lastSegment !== '**' && /[*?]/.test(lastSegment);
+    const suffix = dirOnly ? '(?:/.*)?$' : lastIsWildcard ? '$' : '(?:$|/.*$)';
+    const regex = new RegExp(`^${anchored ? '' : '(?:.*/)?'}${source}${suffix}`);
     return regex.test(target);
   }
 
@@ -590,7 +590,9 @@ class ReleaseGates {
       const owners = tokens
         .filter((token) => token.startsWith('@'))
         .map((token) => token.slice(1).toLowerCase());
-      if (owners.length > 0) entries.push({ pattern, owners });
+      // Keep ownerless and email-only entries: the last match wins, so they
+      // must be able to override earlier owners.
+      entries.push({ pattern, owners });
     }
 
     const selected = new Set();
@@ -656,7 +658,8 @@ class ReleaseGates {
     // `dir` scans the working tree being released; `detect` is a deprecated
     // alias that scans git history instead. --redact keeps secrets out of errors.
     try {
-      this.run(gitleaks, ['dir', '.', '--redact', '--no-banner'], {
+      // 42 is reserved for leaks: gitleaks exits 1 for tool errors by default.
+      this.run(gitleaks, ['dir', '.', '--redact', '--no-banner', '--exit-code', '42'], {
         stdio: 'pipe',
         timeout: this.config.gitleaksTimeout ?? 300000,
       });
@@ -671,7 +674,7 @@ class ReleaseGates {
         details.push('❌ missing-tool: gitleaks is not installed; the integrity check cannot run');
         this.results.gate6_integrity.status = 'missing';
         this.log('❌ GATE 6 FAILED: gitleaks is missing', 'ERROR');
-      } else if (err.status === 1) {
+      } else if (err.status === 42) {
         details.push(`❌ potential secrets detected: ${message}`);
         this.results.gate6_integrity.status = 'failed';
         this.log('❌ GATE 6 FAILED: potential secrets detected', 'ERROR');
@@ -735,7 +738,7 @@ class ReleaseGates {
     const names = new Set();
     const add = (value) => {
       for (const part of String(value).split(/[,;]/)) {
-        const name = part.trim();
+        const name = part.trim().replace(/^`+|`+$/g, '');
         if (name) names.add(name);
       }
     };
@@ -751,7 +754,7 @@ class ReleaseGates {
           continue;
         }
         if (inFence) continue;
-        const match = line.match(/^[ \t>*#-]*Required checks?[ \t]*:[ \t]*(.+)$/i);
+        const match = line.match(/^[ \t>*#-]*Required checks?[ \t*]*:[* \t]*(.+)$/i);
         if (match) add(match[1]);
       }
     }
@@ -777,7 +780,9 @@ class ReleaseGates {
     // so an older success cannot mask a newer failure.
     const reported = new Map();
     for (const check of this.config.reportedChecks || []) {
-      const conclusion = String(check.conclusion || check.state || '').toUpperCase();
+      const conclusion = String(
+        check.conclusion || check.state || check.status || ''
+      ).toUpperCase();
       reported.set(check.name, [...(reported.get(check.name) || []), conclusion]);
     }
     const hasReport = reported.size > 0;
