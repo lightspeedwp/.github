@@ -207,7 +207,7 @@ npm view @lightspeedwp/github-community-health version
 
 - *"Can we cancel mid-release?"* → Actions provides a cancel button; cancel any time during mutation steps (destructive, use with caution)
 - *"What if CI fails during approval?"* → Workflow pauses; fix the issue, re-run dry-run to verify, then live release
-- *"How long does a patch release take?"* → Dry-run ~2 min, live release ~5 min (includes npm publish, GitHub API calls)
+- *"How long does a patch release take?"* → Dry-run ~2 min, live release ~5 min (includes git tag, GitHub Release and API calls)
 - *"Can we release during business hours without disruption?"* → Yes, agentic release is non-blocking and async from team workflow
 
 ---
@@ -240,9 +240,9 @@ npm view @lightspeedwp/github-community-health version
 
 **A:** Yes. The workflow is fully automated. Releases can run 24/7. Slack #releases channel gets notifications, so async monitoring is possible.
 
-#### Q6: What happens if npm publish fails?
+#### Q6: What happens if GitHub Release creation fails?
 
-**A:** The release workflow will pause at Gate 7. GitHub release is created, but npm publish failed. **Escalation:** Check npm registry status, fix the error, then manually run `npm publish` or re-trigger the workflow.
+**A:** The tag has already been created and pushed at that point, so the run can stop with a tag but no GitHub Release. **Escalation:** Fix the API or permission error, then create the release manually (`gh release create v<version>`) or delete the tag and re-run the agent.
 
 #### Q7: How do we handle breaking changes?
 
