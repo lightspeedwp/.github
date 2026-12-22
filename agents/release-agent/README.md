@@ -676,7 +676,10 @@ design, so the repository owner decides how to proceed:
    branch protection), then re-run Phase 2.
 2. Or have someone with bypass permission on that rule merge the promotion PR with a merge
    commit (the rule rejects merge commits from everyone else), then re-run Phase 2 with
-   `productionPrNumber` so it tags and publishes the merged result.
+   `productionPrNumber` so it tags and publishes the merged result. Before merging, confirm
+   the promotion PR head is still the revision Phase 2 validated; if `develop` advanced,
+   re-run Phase 2 on the new revision first, or the retry can refuse to tag after the
+   production branch has already changed.
 
 The agent never switches to squash or rebase to get past the rule, and never changes a
 branch rule itself.
