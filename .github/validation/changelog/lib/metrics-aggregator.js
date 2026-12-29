@@ -177,7 +177,7 @@ class MetricsAggregator {
         entries_added: Math.max(0, currentTotal - previousTotal),
         entries_refactored: Math.max(0, previousTotal - currentTotal),
       };
-    } catch (error) {
+    } catch {
       return {
         compliance_delta: 0,
         entries_added: currentPassed + currentFailed,
@@ -236,7 +236,7 @@ class MetricsAggregator {
       const data = JSON.parse(content);
 
       return data.latest_snapshot || null;
-    } catch (error) {
+    } catch {
       return null;
     }
   }

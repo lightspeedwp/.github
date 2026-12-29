@@ -1,15 +1,35 @@
 ---
 title: "LightSpeed .github — Claude Instructions"
 description: "Claude-specific project instructions for the LightSpeed .github repository."
-version: "v1.0"
-last_updated: "2026-05-20"
+version: "v1.2"
+last_updated: "2026-11-30"
 file_type: "agents-index"
 maintainer: "LightSpeed Team"
+owners: ["LightSpeed Team"]
+tags: ["agents", "claude", "governance", "instructions"]
+status: "active"
+stability: "stable"
+domain: "governance"
+language: "en"
 ---
 
 # CLAUDE.md — LightSpeed .github
 
 > Full organisation-wide AI rules, coding standards, and contribution guidelines live in [AGENTS.md](./AGENTS.md). Read that file first.
+
+## Table of Contents
+
+- [Branch Naming — CRITICAL](#-branch-naming--critical-read-first)
+- [What This Repository Is](#what-this-repository-is)
+- [Git Workflow](#git-workflow)
+- [Specification-First Workflow](#specification-first-workflow-speckit)
+- [Development Commands](#development-commands)
+- [Key Conventions](#key-conventions)
+- [Configuration Files — LOCKED](#-configuration-files--locked-critical)
+- [Label Creation Rules](#label-creation-rules-critical)
+- [Repository Boundaries](#repository-boundaries)
+- [What Not to Do](#what-not-to-do)
+- [Related Files](#related-files)
 
 ## ⚠️ Branch Naming — CRITICAL (Read First)
 
@@ -150,7 +170,7 @@ When starting work on an issue, follow the Branch Naming rules above and run:
 
 ```bash
 git fetch origin develop
-git checkout -B {type}/{scope}-{title} origin/develop
+git checkout -b {type}/{scope}-{title} origin/develop
 ```
 
 This ensures your branch includes all latest development work and integrates cleanly without merge conflicts from diverged histories.
@@ -281,11 +301,11 @@ When creating issues or PRs programmatically (via CLI, API, or workflow), **ALL 
 
 ### Valid Label Examples (Prefixed)
 
-- `type:bug`, `type:feature`, `type:task`, `type:documentation`, `type:security`, `type:design`
+- `type:bug`, `type:feature`, `type:task`, `type:docs`, `type:security`, `type:design`
 - `status:needs-triage`, `status:in-progress`, `status:done`, `status:blocked`
 - `priority:critical`, `priority:high`, `priority:normal`, `priority:low`
-- `area:ci`, `area:docs`, `area:labels`, `area:security`, `area:testing`, `area:automation`
-- `meta:needs-changelog`, `meta:has-pr`, `meta:duplicate`, `meta:needs-audit`
+- `area:ci`, `area:documentation`, `area:governance`, `area:security`, `area:testing`, `area:automation`
+- `meta:needs-changelog`, `meta:has-pr`, `meta:stale`, `meta:no-issue-activity`
 
 ### INVALID Label Examples (Bare — DO NOT USE)
 
@@ -293,7 +313,7 @@ When creating issues or PRs programmatically (via CLI, API, or workflow), **ALL 
 - ❌ `feature` — use `type:feature`
 - ❌ `urgent` — use `priority:critical`
 - ❌ `ci` — use `area:ci`
-- ❌ `duplicate` — use `meta:duplicate`
+- ❌ `duplicate` — use `status:duplicate`
 
 ### References
 

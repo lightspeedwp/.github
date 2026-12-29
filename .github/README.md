@@ -37,9 +37,9 @@ references:
     description: Labeler configuration
   - path: ./issue-types.yml
     description: Issue type definitions
-  - path: ./instructions/coding-standards.instructions.md
+  - path: ../instructions/coding-standards.instructions.md
     description: Coding standards instructions
-  - path: ./instructions/linting.instructions.md
+  - path: ../instructions/linting.instructions.md
     description: Linting standards index
   - path: ./instructions/tests.instructions.md
     description: Testing standards index
@@ -221,9 +221,10 @@ Refer to the organisation-wide [CHANGELOG.md](../CHANGELOG.md) for historical ch
 
 This repository is the **canonical, organisation-wide source** for:
 
-- **Labels** ([automation/labels.yml](./automation/labels.yml)): Official label names, colours, and descriptions.
-- **Labeler Rules** ([automation/labeler.yml](./automation/labeler.yml)): Automation for applying labels based on file paths, branch names, or PR type.
-- **Issue Types** ([automation/issue-types.yml](./automation/issue-types.yml)): Machine-readable definitions mapping issue templates, types, and automation.
+- **Labels** ([labels.yml](./labels.yml)): Official label names, colours, and descriptions.
+- **PR Type Routing** ([branch-labels.yml](./branch-labels.yml) and [pr-template-router.js](../scripts/pr-template-router.js)): Canonical PR template selection and one branch-derived `type:*` for configured branch types; unknown types require manual classification.
+- **Labeler Rules** ([labeler.yml](./labeler.yml)): Branch-derived priority defaults and file-derived `area:*`/`lang:*` labels. PR types remain router-owned.
+- **Issue Types** ([issue-types.yml](./issue-types.yml)): Machine-readable definitions mapping native issue types to canonical labels.
 
 ## GitHub Automation Workflow Process
 
@@ -254,14 +255,14 @@ accDescr: Detailed diagram
 - If a repository does not have its own label or labeler config, the defaults from this repo apply.
 - **Automated labelling** ensures consistent triage, prioritisation, and project management across the organisation.
 - Maintainers should update labels and labeler rules *here* to synchronise org-wide conventions.
-- For more detail, see [AUTOMATION_GOVERNANCE.md](./automation/AUTOMATION_GOVERNANCE.md) and [ISSUE_LABELS.md](./automation/ISSUE_LABELS.md).
+- For more detail, see [AUTOMATION_GOVERNANCE.md](../docs/AUTOMATION_GOVERNANCE.md) and [ISSUE_LABELS.md](../docs/ISSUE_LABELS.md).
 
 **Quick links:**
 
-- [Label Definitions](./automation/labels.yml)
-- [Labeler Rules](./automation/labeler.yml)
-- [Issue Types](./automation/issue-types.yml)
-- [Automation Governance](./automation/AUTOMATION_GOVERNANCE.md)
+- [Label Definitions](./labels.yml)
+- [Labeler Rules](./labeler.yml)
+- [Issue Types](./issue-types.yml)
+- [Automation Governance](../docs/AUTOMATION_GOVERNANCE.md)
 
 ---
 
@@ -304,7 +305,7 @@ graph TB
         H2[labeler.yml]
         H3[issue-types.yml]
         H4[AUTOMATION_GOVERNANCE.md]
-        D1[labeling.yml]
+        D1[labeling-unified.yml]
     end
 
     A --> A1
@@ -351,7 +352,7 @@ accDescr: Detailed diagram
 │   └── agent.md
 │
 ├── workflows/              # Reusable GitHub Actions workflows
-│   ├── labeling.yml
+│   ├── labeling-unified.yml
 │   └── ... (other workflows)
 │
 ├── metrics/                # Metrics collection and reporting
@@ -396,7 +397,7 @@ We've consolidated related instruction files for better maintainability:
 - **automation.instructions.md** - Agents, labeling, release, metrics (8 files)
 - **community-standards.instructions.md** - File org, naming, README, replies (4 files)
 
-📖 **[View Migration Guide](../MIGRATION_GUIDE.md)** - Complete mapping of old → new locations
+📖 **[View Migration Guide](../docs/MIGRATION_GUIDE.md)** - Complete mapping of old → new locations
 
 ---
 
@@ -486,8 +487,8 @@ For all contributors, please reference these key guidelines and indexes:
 
 - [LightSpeed General Copilot Instructions](https://github.com/lightspeedwp/.github/blob/HEAD/.github/custom-instructions.md)
 - [Coding Standards](https://github.com/lightspeedwp/.github/blob/HEAD/.github/instructions/coding-standards.instructions.md)
-- [HTML Templates](https://github.com/lightspeedwp/.github/blob/HEAD/.github/instructions/block-theme/html-template.instructions.md)
-- [Pattern Development](https://github.com/lightspeedwp/.github/blob/HEAD/.github/instructions/block-theme/pattern-development.instructions.md)
+- [HTML Templates](https://github.com/lightspeedwp/.github/blob/HEAD/instructions/coding-standards.instructions.md)
+- [Pattern Development](https://github.com/lightspeedwp/.github/blob/HEAD/skills/wordpress-pattern-generator/SKILL.md)
 - [PHP Block Instructions](https://github.com/lightspeedwp/.github/blob/HEAD/.github/instructions/block-theme/php-block.instructions.md)
 - [Theme JSON](https://github.com/lightspeedwp/.github/blob/HEAD/.github/instructions/block-theme/theme-json.instructions.md)
 - When generating a summary for pull requests, use this [pull request template](https://github.com/lightspeedwp/.github/blob/HEAD/.github/PULL_REQUEST_TEMPLATE.md).
@@ -583,10 +584,10 @@ This repository and all its contents are licensed under the GNU General Public L
 
 ## 🔧 Development Standards
 
-- [💻 Coding Standards](./instructions/coding-standards.instructions.md) - Unified development guidelines
-- [🎨 Linting Instructions](./instructions/linting.instructions.md) - Code quality and formatting
-- [🏗️ Pattern Development](./instructions/block-theme/pattern-development.instructions.md) - WordPress block patterns
-- [🌐 HTML Templates](./instructions/block-theme/html-template.instructions.md) - Semantic markup standards
+- [💻 Coding Standards](../instructions/coding-standards.instructions.md) - Unified development guidelines
+- [🎨 Linting Instructions](../instructions/linting.instructions.md) - Code quality and formatting
+- [🏗️ Pattern Development](../skills/wordpress-pattern-generator/SKILL.md) - WordPress block patterns
+- [🌐 HTML Templates](../instructions/coding-standards.instructions.md) - Semantic markup standards
 
 ---
 

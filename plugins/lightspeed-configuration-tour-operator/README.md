@@ -174,7 +174,7 @@ See `INSTALL.md` for full security configuration.
 
 | Provider | Recommended Model | Supported Models |
 | --- | --- | --- |
-| Claude | claude-opus-4-8 | claude-opus-4-7, claude-sonnet-5 |
+| Claude | claude-opus-5-5 | claude-opus-5-5, claude-sonnet-5-5 |
 | Copilot | gpt-4-turbo | gpt-4, gpt-3.5-turbo, gpt-4o |
 | OpenAI | gpt-4-turbo | gpt-4, gpt-4o, gpt-3.5-turbo |
 | Gemini | Gemini Pro | Gemini Flash, Gemini Ultra |
@@ -241,5 +241,5 @@ Report issues, request features, or submit feedback:
 
 Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
-_Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team_
+*Maintained with ❤️ by the 🚀 LightSpeedWP Automation Team*
 [Org Profile](https://github.com/lightspeedwp/.github/tree/main/profile)

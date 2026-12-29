@@ -168,8 +168,8 @@ See script output and logs for validation results, errors, and warnings.
 ### Running Tests
 
 ```bash
-# Install dependencies
-npm install
+# Install dependencies from the repository root
+npm ci
 # Run all tests
 npm test
 # Run tests with coverage

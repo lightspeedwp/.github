@@ -1,12 +1,12 @@
 {
-  "timestamp": "2026-10-07T03:51:21Z",
-  "total_validations": 5,
-  "valid_count": 5,
-  "failed_validations": 0,
-  "pass_rate_percent": 100.0,
+  "timestamp": "2026-12-09T01:47:51Z",
+  "total_validations": 8,
+  "valid_count": 6,
+  "failed_validations": 2,
+  "pass_rate_percent": 75.0,
   "error_breakdown": {
     "forbidden_prefix": 0,
     "invalid_type": 0,
-    "malformed_format": 0
+    "malformed_format": 2
   }
 }

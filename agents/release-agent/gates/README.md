@@ -1,9 +1,9 @@
 ---
-file_type: "documentation"
-title: "Release Safety Gates"
-description: "Phase 5A Release Agent — 7-layer safety gates validation system for secure, auditable release orchestration"
+file_type: 'documentation'
+title: 'Release Safety Gates'
+description: 'Phase 5A Release Agent — target-driven safety gates validation system for secure, auditable release orchestration'
 version: '1.0.0'
-last_updated: '2026-08-21'
+last_updated: '2026-12-22'
 owners:
   - Ash Shaw
 tags:
@@ -16,7 +16,7 @@ tags:
 
 # Release Safety Gates
 
-**Phase 5A Release Agent** implements a **7-layer safety gates system** that validates release safety before calling Phase 4 release scripts. Each gate is independent, can fail fast, and provides clear error messages.
+**Phase 5A Release Agent** implements a **target-driven safety gates system** that validates release safety before calling Phase 4 release scripts. Each gate is independent, can fail fast, and provides clear error messages.
 
 ## Overview
 
@@ -24,14 +24,14 @@ The safety gates system ensures that every release:
 
 - ✅ Has valid changelog documentation
 - ✅ Has consistent version numbers
-- ✅ Is authorized by team maintainers
+- ✅ Is authorised by the target's CODEOWNERS
 - ✅ Contains no secrets or integrity issues
 - ✅ Follows approval tier requirements
-- ✅ Passes agentic reasoning validation
+- ℹ️ Reports an agentic reasoning score (information only)
 
-**Key Principle:** Gates AUGMENT Phase 4 scripts without changing them. If gates are unavailable, the system gracefully falls back to Phase 4.
+**Key Principle:** Gates AUGMENT Phase 4 scripts without changing them. A gate that cannot run blocks the release; there is no fallback.
 
-## The 7 Safety Gates
+## The safety gates
 
 ### GATE 1: Pre-flight Checks ✅
 
@@ -39,11 +39,11 @@ The safety gates system ensures that every release:
 
 **Checks:**
 
-- ✅ On correct branch (develop for patch/minor, main for release)
+- ✅ On `develop` (all scopes); the release branch `release/vX.Y.Z` is created later by the release flow
 - ✅ No uncommitted changes in working tree
 - ✅ VERSION file exists and is readable
 - ✅ CHANGELOG.md exists and is readable
-- ✅ Git history is clean and reachable
+- ✅ Release branch name `release/vX.Y.Z` is valid
 
 **Failure Impact:** ❌ HARD FAIL — Release blocked immediately
 
@@ -57,9 +57,9 @@ The safety gates system ensures that every release:
 
 ---
 
-### GATE 2: Agentic Reasoning Score ✅
+### Gate 2: Agentic reasoning score ℹ️
 
-**Purpose:** AI-powered safety evaluation of release readiness
+**Purpose:** Information-only evaluation of release readiness. The score is reported and never used as a pass or fail input.
 
 **Evaluates:**
 
@@ -69,58 +69,43 @@ The safety gates system ensures that every release:
 - ✅ Release message is clear and professional
 - ✅ No conflicting change types (e.g., security + minor)
 
-**Threshold:** Score ≥ 0.80 (80% confidence required)
+**Threshold:** None. The configured threshold is printed for context only.
 
-**Behavior:**
-
-- Score ≥ 0.80: Auto-approve for patch releases
-- Score 0.60–0.80: Escalate to human review (minor/major)
-- Score < 0.60: Reject with detailed reasoning
+**Behaviour:** The score is recorded in the results with status `not-applicable`. It never blocks a release.
 
 **Example Feedback:**
 
 ```
-⚠️ GATE 2 SCORE: 0.72 (ESCALATION REQUIRED)
-   Issues:
-   - Major version bump with only 3 changelog entries (expected 5+)
-   - New dependencies added but security audit not referenced
-   
-   Fix: Add more changelog entries or clarify security review
+ℹ GATE 2 (information only): score 72%
+   - No [Unreleased] section in changelog
+   - Major scope (high risk)
+
+   This score is advisory and never blocks a release.
 ```
 
 ---
 
 ### GATE 3: Version Consistency ✅
 
-**Purpose:** Ensure all version files are synchronized
+**Purpose:** Validate `VERSION` and compute the version being released
 
 **Validates:**
 
-- ✅ VERSION file contains valid semver (X.Y.Z)
-- ✅ package.json version matches VERSION file
-- ✅ Plugin header version matches (if applicable)
-- ✅ Theme header version matches (if applicable)
-- ✅ New version is higher than current version
-- ✅ Version bump is logical (patch/minor/major)
+- ✅ `VERSION` contains a valid semver (X.Y.Z)
+- ✅ The next version (`patch`/`minor`/`major` bump of `VERSION`) is computable
 
-**Version Files Checked:**
+**Version File Checked:**
 
-- `VERSION` (root)
-- `package.json` (if exists)
-- `{plugin-name}.php` header (for plugins)
-- `style.css` header (for themes)
-- `readme.txt` stable tag (if exists)
+- `VERSION` (root) - the authoritative version for this repository
 
-**Failure Impact:** ❌ HARD FAIL — Version mismatch prevents release
+**Failure Impact:** ❌ HARD FAIL — An invalid version prevents release
 
 **Example Error:**
 
 ```
-❌ GATE 3 FAILED: Version mismatch detected
-   VERSION: 1.2.3
-   package.json: 1.2.2
-   
-   Fix: Update package.json to match VERSION (1.2.3)
+❌ Invalid semver format: 1.2
+   or
+❌ Version check failed: Invalid scope: minro
 ```
 
 ---
@@ -131,9 +116,8 @@ The safety gates system ensures that every release:
 
 **Validates:**
 
-- ✅ No existing git tag for new version (e.g., v1.2.4)
-- ✅ No remote branch with same version name
-- ✅ Version not already released
+- ✅ No local git tag for the new version (e.g., v1.2.4)
+- ✅ No tag for the new version on `origin` (when an origin remote exists)
 
 **Tag Format:** `v{X.Y.Z}` (e.g., `v1.2.4`)
 
@@ -144,7 +128,7 @@ The safety gates system ensures that every release:
 ```
 ❌ GATE 4 FAILED: Tag v1.2.4 already exists
    Git tag: v1.2.4 (2026-07-15)
-   
+
    Fix: Increment version number and retry
         (e.g., 1.2.4 → 1.2.5)
 ```
@@ -153,20 +137,21 @@ The safety gates system ensures that every release:
 
 ### GATE 5: Authorization ✅
 
-**Purpose:** Enforce team-based release approval
+**Purpose:** Enforce release approval by the target's owners
 
 **Validates:**
 
-- ✅ Release actor is in `maintainers` GitHub team
-- ✅ Actor has not exceeded release frequency limits
-- ✅ Actor credentials are valid
-- ✅ Release is not being triggered by automation (CI/CD)
+- ✅ The release actor is listed as an owner of the release surface in the target's
+  `CODEOWNERS` (`.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNERS`)
 
-**Configuration:**
-
-```yaml
-maintainers: ["ash", "lightspeed-bot", "release-bot"]
-```
+There is no built-in owner list. Owners of unrelated paths (for example a website
+team) do not authorise a release: only owners whose pattern covers the release
+surface (`VERSION`, `CHANGELOG.md`, the release workflow and gates) count, with the
+last matching entry winning per path. Logins are compared case-insensitively. A
+missing `CODEOWNERS`, or one with no entry covering the release surface, reports
+`missing-evidence` and blocks the release. A team handle such as
+`@lightspeedwp/maintainers` is listed but does not authorise an individual login
+without a membership lookup. `GITHUB_ACTOR` is only authenticated when set by CI.
 
 **Failure Impact:** ❌ HARD FAIL — Unauthorized users blocked
 
@@ -175,9 +160,7 @@ maintainers: ["ash", "lightspeed-bot", "release-bot"]
 ```
 ❌ GATE 5 FAILED: User not authorized for releases
    Actor: random-contributor
-   Required: Member of @lightspeedwp/maintainers team
-   
-   Fix: Request maintainer to execute release, or join team
+   Required: one of @ash, @lightspeed-bot from CODEOWNERS
 ```
 
 ---
@@ -188,7 +171,7 @@ maintainers: ["ash", "lightspeed-bot", "release-bot"]
 
 **Validates:**
 
-- ✅ No API keys or tokens in commit history
+- ✅ No API keys or tokens in the working tree being released
 - ✅ No private keys or certificates
 - ✅ No AWS/GCP credentials
 - ✅ No hardcoded passwords
@@ -196,11 +179,15 @@ maintainers: ["ash", "lightspeed-bot", "release-bot"]
 
 **Tools Used:**
 
-- Gitleaks (secret scanning)
-- TruffleHog (credential detection)
-- Custom regex patterns
+- Gitleaks (`gitleaks dir . --redact --no-banner`, bounded by a timeout;
+  configuration: `gitleaksPath`, `gitleaksTimeout`)
 
-**Failure Impact:** ❌ HARD FAIL — Secrets block release
+**Failure Impact:** ❌ HARD FAIL — Secrets block release, and a missing
+gitleaks binary blocks it too with status `missing` and detail `missing-tool`.
+Exit code 42 is reserved for detected secrets (`--exit-code 42`); any other
+non-zero exit - including 1, which gitleaks uses for tool errors - is reported
+as `gitleaks could not complete`, never as a clean pass. `detect` is no longer used: it is a deprecated alias that scans git
+history instead of the tree being released.
 
 **Example Error:**
 
@@ -208,7 +195,7 @@ maintainers: ["ash", "lightspeed-bot", "release-bot"]
 ❌ GATE 6 FAILED: Potential secrets detected
    File: .env.example (line 42)
    Pattern: AWS_SECRET_ACCESS_KEY=...
-   
+
    Fix: Remove secrets, use environment variables instead
         or mark as false-positive in gitleaks config
 ```
@@ -219,34 +206,50 @@ maintainers: ["ash", "lightspeed-bot", "release-bot"]
 
 **Purpose:** Tiered approval requirements based on release scope
 
-**Approval Tiers:**
+**Approval Tiers** (`requiredApprovals`):
 
-| Scope | Auto-Approve | Manual Approval | Timeline |
-|-------|--------------|-----------------|----------|
-| **Patch** | If agentic score ≥ 0.8 | Not needed | < 5 min |
-| **Minor** | No | 1 maintainer | 10–30 min |
-| **Major** | No | 2 maintainers + ADR | 1–4 hours |
+| Scope     | Required approvals |
+| --------- | ------------------ |
+| **Patch** | 0 (auto-approved)  |
+| **Minor** | 1                  |
+| **Major** | 2                  |
 
-**Approval Methods:**
+**Approval Source:** `INPUT_APPROVALS` (comma-separated logins) or the
+`approvals` constructor option. Repeated logins count once, case-insensitively.
+An unrecognised scope fails the gate.
 
-- PR comment: "approved" or "LGTM"
-- PR review: Approve change
-- Workflow input: `--approve` flag
+**Failure Impact:** ❌ HARD FAIL for the current run — the gate reports status
+`pending` and the wrapper exits 1. Re-run with the approvals supplied to proceed.
 
-**Failure Impact:** ⚠️ SOFT FAIL — Blocks auto-merge, awaits approval
-
-**Example Workflow:**
+**Example Output:**
 
 ```
-🔄 GATE 7 IN PROGRESS: Awaiting approval for minor release
-
-Release: v1.3.0 (minor version bump)
-Required: 1 maintainer approval
-Current: 0/1 approved
-
-Action: Post comment "approved" to proceed
-        (Maintainers: @ash, @lightspeed-bot)
+⏳ GATE 7 PENDING: 1 approval(s) required (minor)
+⏳ minor release: requires 1 human approval(s), 0 supplied
 ```
+
+---
+
+### Gate 8: Required checks ✅
+
+**Purpose:** Make sure the target names the CI checks a release must satisfy
+
+**Reads:**
+
+- `INPUT_REQUIRED_CHECKS` (comma-separated check names)
+- A `Required checks:` line in the target's `AGENTS.md` or `CLAUDE.md`
+- Reported check runs when the caller supplies them (`reportedChecks`)
+
+**Behaviour:**
+
+- No check named anywhere: status `missing`, detail `missing-check`, release blocked.
+- Each named check is listed as `passed`, `failed`, `skipped` or `missing` from the
+  reported check runs; with no run data it is `unverified` and blocks (fail closed).
+- Several runs can share a name (matrix jobs, re-runs): every conclusion is kept,
+  so a success cannot mask a failure.
+- A failed, missing or unverified required check blocks the release.
+
+**Failure Impact:** ❌ HARD FAIL
 
 ---
 
@@ -257,40 +260,35 @@ flowchart TD
   accTitle: Gate Flow Diagram
   accDescr: Flowchart diagram showing gate flow diagram
     A["Release triggered<br/>on develop branch"] --> B["GATE 1<br/>Pre-flight Checks"]
-    B -->|"PASS"| C["GATE 2<br/>Agentic Score"]
+    B -->|"PASS"| D["GATE 3<br/>Version Consistency"]
     B -->|"FAIL"| Z1["❌ RELEASE BLOCKED"]
-    
-    C -->|"Score ≥ 0.8"| D["GATE 3<br/>Version Consistency"]
-    C -->|"Score < 0.8"| E["Escalate to<br/>Manual Review"]
-    
+
     D -->|"PASS"| F["GATE 4<br/>Tag Uniqueness"]
     D -->|"FAIL"| Z2["❌ RELEASE BLOCKED"]
-    
+
     F -->|"PASS"| G["GATE 5<br/>Authorization"]
     F -->|"FAIL"| Z3["❌ RELEASE BLOCKED"]
-    
+
     G -->|"PASS"| H["GATE 6<br/>Integrity Filter"]
     G -->|"FAIL"| Z4["❌ RELEASE BLOCKED"]
-    
-    H -->|"PASS"| I["GATE 7<br/>Approval"]
+
+    H -->|"PASS"| H8["GATE 8<br/>Required Checks"]
     H -->|"FAIL"| Z5["❌ RELEASE BLOCKED"]
-    
+
+    H8 -->|"PASS"| I["GATE 7<br/>Approval"]
+    H8 -->|"FAIL"| Z8["❌ RELEASE BLOCKED"]
+
     I -->|"Approved"| J["✅ All Gates Passed<br/>Call Phase 4"]
-    I -->|"Pending"| K["⏳ Awaiting Approval"]
-    
-    E -->|"Approved"| D
-    E -->|"Rejected"| Z6["❌ RELEASE BLOCKED"]
-    K -->|"Approved"| J
-    K -->|"Timeout"| Z7["❌ RELEASE TIMEOUT"]
-    
+    I -->|"Pending"| Z7["❌ RELEASE BLOCKED<br/>(re-run with approvals)"]
+
     J --> L["Phase 4 Release Agent<br/>Version → Tag → Release"]
-    
+
     style B fill:#1b5e20,color:#fff
-    style C fill:#1b5e20,color:#fff
     style D fill:#1b5e20,color:#fff
     style F fill:#1b5e20,color:#fff
     style G fill:#1b5e20,color:#fff
     style H fill:#1b5e20,color:#fff
+    style H8 fill:#1b5e20,color:#fff
     style I fill:#1b5e20,color:#fff
     style J fill:#2e7d32,color:#fff
     style Z1 fill:#b71c1c,color:#fff
@@ -298,7 +296,7 @@ flowchart TD
     style Z3 fill:#b71c1c,color:#fff
     style Z4 fill:#b71c1c,color:#fff
     style Z5 fill:#b71c1c,color:#fff
-    style Z6 fill:#b71c1c,color:#fff
+    style Z8 fill:#b71c1c,color:#fff
     style Z7 fill:#b71c1c,color:#fff
 ```
 
@@ -308,22 +306,29 @@ flowchart TD
 
 ### Core Module
 
-**File:** `scripts/gates/release-gates.cjs` (445 LOC)
+**File:** `agents/release-agent/gates/release-gates.cjs`
 
 **Key Class:** `ReleaseGates`
 
 ```javascript
 class ReleaseGates {
   constructor(options = {})
-  runAllGates()                      // Run all 7 gates sequentially
-  gate1Preflight()                   // Pre-flight checks
-  gate2AgenticScore()                // AI reasoning score
-  gate3VersionConsistency()          // Version file validation
-  gate4TagUniqueness()               // Duplicate tag detection
-  gate5Authorization()               // Team membership check
-  gate6IntegrityFilter()             // Secret detection
-  gate7Approval()                    // Approval tier enforcement
-  saveAuditLog()                     // Persistent audit trail
+  nextVersion()                     // Version being released (VERSION + scope)
+  releaseBranchName(version)        // release/vX.Y.Z
+  releaseTagName(version)           // vX.Y.Z
+  runAllGates()                     // Run the gates in order
+  gate1Preflight()                  // Pre-flight checks
+  gate2AgenticScore()               // Information only
+  gate3VersionConsistency()         // Version file validation
+  gate4TagUniqueness()              // Next tag duplicate detection
+  gate5Authorization()              // CODEOWNERS authorization
+  gate6IntegrityFilter()            // Secret detection, fail closed
+  gate7ApprovalEnforcement()        // Approval tier enforcement
+  gate8RequiredChecks()             // Required CI checks are named
+  readCodeowners()                  // Owners from CODEOWNERS
+  readRequiredChecks()              // Check names from env and instructions
+  summary()                         // Every gate with its status
+  saveAuditLog()                    // Persistent audit trail
 }
 ```
 
@@ -337,7 +342,6 @@ Wraps Phase 4 release agent with safety gates:
 2. Run all gates
 3. Save audit log
 4. Call Phase 4 if all pass
-5. Provide fallback to Phase 4 if gates unavailable
 
 ---
 
@@ -347,11 +351,12 @@ Wraps Phase 4 release agent with safety gates:
 
 ```javascript
 const config = {
-  agenticScoreThreshold: 0.80,      // Gate 2 threshold
-  maintainers: ['ash', 'lightspeed-bot'],  // Gate 5
-  gitleaksEnabled: true,             // Gate 6
-  approvalTierMinor: 1,              // Gate 7
-  approvalTierMajor: 2,              // Gate 7
+  agenticScoreThreshold: 0.8, // Gate 2: printed, never a gate
+  gitleaksPath: 'gitleaks', // Gate 6 binary
+  gitleaksTimeout: 300000, // Gate 6 scan timeout (ms)
+  reportedChecks: [], // Gate 8 check runs: [{ name, conclusion }]
+  approvals: [], // Gate 7 approver logins
+  requiredApprovals: { patch: 0, minor: 1, major: 2 }, // Gate 7
 };
 ```
 
@@ -361,7 +366,9 @@ const config = {
 VERBOSE=true           # Enable debug logging
 INPUT_SCOPE=patch      # Release scope (patch/minor/major)
 INPUT_DRY_RUN=true     # Dry-run mode (no mutations)
-GITHUB_ACTOR=ash       # Current user
+INPUT_REQUIRED_CHECKS=Lint,Jest  # Gate 8 check names
+INPUT_APPROVALS=reviewer1,reviewer2  # Gate 7 approver logins
+GITHUB_ACTOR=ash       # Current user (authenticated only in CI)
 ```
 
 ---
@@ -371,32 +378,36 @@ GITHUB_ACTOR=ash       # Current user
 ### Run Gate Tests
 
 ```bash
-cd /Users/ash/Studio/.github
+cd .github
 
 # Run all gate tests
-npm test -- scripts/gates/__tests__/release-gates.test.js
+npx jest agents/release-agent/gates/__tests__/release-gates.test.js
 
 # Run specific gate test
-npm test -- scripts/gates/__tests__/release-gates.test.js -t "GATE 1"
+npx jest agents/release-agent/gates/__tests__/release-gates.test.js -t "GATE 1"
 ```
 
 ### Test Coverage
 
-**File:** `scripts/gates/__tests__/release-gates.test.js`
+**File:** `agents/release-agent/gates/__tests__/release-gates.test.js`
 
-- **Tests:** 41/41 passing ✅
-- **Coverage:** All 7 gates tested, edge cases covered
+- **Tests:** 92 passing (`npx jest agents/release-agent/gates/__tests__/release-gates.test.js`)
+- **Coverage:** All gates tested, edge cases covered
 - **Test Types:** Unit + integration tests
 
 ### Example Test
 
 ```javascript
-test('GATE 1 detects uncommitted changes', async () => {
-  const gates = new ReleaseGates();
-  gates.execSync = () => { throw new Error('uncommitted'); };
-  
-  expect(() => gates.gate1Preflight())
-    .toThrow('Uncommitted changes');
+test('Should not let a duplicate success mask a failure', () => {
+  process.env.INPUT_REQUIRED_CHECKS = 'Lint';
+  const gates = new ReleaseGates({
+    reportedChecks: [
+      { name: 'Lint', conclusion: 'SUCCESS' },
+      { name: 'Lint', conclusion: 'FAILURE' },
+    ],
+  });
+  gates.gate8RequiredChecks();
+  expect(gates.results.gate8_required_checks.passed).toBe(false);
 });
 ```
 
@@ -404,28 +415,31 @@ test('GATE 1 detects uncommitted changes', async () => {
 
 ## Audit Logging
 
-All releases are logged to `.github/reports/agentic-releases/` with full audit trail:
+All releases are logged outside the repository, to
+`${XDG_STATE_HOME:-~/.local/state}/lightspeedwp/release-agent/` (override with an
+absolute `RELEASE_AGENT_LOG_DIR`), one JSON record per run:
 
 ```json
 {
-  "timestamp": "2026-08-21T10:30:00Z",
-  "user": "ash",
+  "schemaVersion": 2,
+  "timestamp": "2026-12-22T10:30:00Z",
+  "repository": "lightspeedwp/.github",
+  "actor": "ash",
   "scope": "patch",
-  "agenticScore": 0.92,
+  "dry_run": false,
+  "target": { "version": "1.0.1", "branch": "release/v1.0.1", "tag": "v1.0.1" },
   "gates": {
-    "gate1_preflight": { "passed": true, "details": [...] },
-    "gate2_agentic": { "passed": true, "score": 0.92, "details": [...] },
-    "gate3_version": { "passed": true, "details": [...] },
-    "gate4_tag_unique": { "passed": true, "details": [...] },
-    "gate5_authorization": { "passed": true, "details": [...] },
-    "gate6_integrity": { "passed": true, "details": [...] },
-    "gate7_approval": { "passed": true, "details": [...] }
+    "gate1_preflight": { "passed": true, "status": "passed", "details": [...] }
   },
-  "result": "SUCCESS"
+  "failedAt": null,
+  "outcome": "SUCCESS"
 }
 ```
 
-**Retention:** 90 days (GitHub Actions default) + archival in reports folder
+`outcome` comes from one `evaluateOutcome()`: blocking gates only, advisory gates
+never. `runAllGates()`, `getResults()` and the audit log therefore always agree.
+
+**Retention:** records accumulate in the state directory; prune them as needed.
 
 ---
 
@@ -488,10 +502,10 @@ regexes = ["test-key-.*"]
 
 ## Related Documentation
 
-- [RELEASE_PROCESS.md](../../docs/RELEASE_PROCESS.md) — Complete release workflow
-- [CHANGELOG_AUTOMATION.md](../../docs/CHANGELOG_AUTOMATION.md) — Changelog validation
-- [AGENTIC_RELEASE_USER_GUIDE.md](../../docs/AGENTIC_RELEASE_USER_GUIDE.md) — User guide
-- [AGENTIC_RELEASE_ADMIN_GUIDE.md](../../docs/AGENTIC_RELEASE_ADMIN_GUIDE.md) — Admin procedures
-- [scripts/workflows/release/README.md](../workflows/release/README.md) — Phase 4 scripts
+- [RELEASE_PROCESS.md](../../../docs/RELEASE_PROCESS.md) — Complete release workflow
+- [CHANGELOG_AUTOMATION.md](../../../docs/CHANGELOG_AUTOMATION.md) — Changelog validation
+- [AGENTIC_RELEASE_USER_GUIDE.md](../../../docs/AGENTIC_RELEASE_USER_GUIDE.md) — User guide
+- [AGENTIC_RELEASE_ADMIN_GUIDE.md](../../../docs/AGENTIC_RELEASE_ADMIN_GUIDE.md) — Admin procedures
+- [scripts/workflows/release/README.md](../../../scripts/workflows/release/README.md) — Phase 4 scripts
 
 _Docs signed by 🤖 Copilot for LightSpeedWP – always fresh!_

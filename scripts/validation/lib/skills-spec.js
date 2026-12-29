@@ -266,6 +266,46 @@ const PERMISSION_VALUES = Object.freeze([
  */
 const STATUS_VALUES = Object.freeze(['active', 'deprecated', 'draft', 'experimental']);
 
+function isCalendarDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * Report shape failures from the canonical schema for recognised optional fields.
+ * The validator is supplied by the caller so this module stays free of schema
+ * loads at import time. Duplicated allOf/branch errors are collapsed by key.
+ * @param {object} frontmatter Parsed frontmatter mapping.
+ * @param {Function} validateFn Compiled Ajv validator.
+ * @param {Set<string>} skipFields Fields already checked by hand-written rules.
+ * @returns {string[]} Diagnostics.
+ */
+function schemaOptionalFieldFindings(frontmatter, validateFn, skipFields = new Set()) {
+  if (validateFn(frontmatter)) return [];
+  const findings = [];
+  const seen = new Set();
+  for (const error of validateFn.errors || []) {
+    const key = `${error.instancePath}:${error.keyword}:${JSON.stringify(error.params)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const parts = error.instancePath
+      ? error.instancePath
+          .slice(1)
+          .split('/')
+          .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'))
+      : [];
+    const field = parts[0] || 'frontmatter';
+    if (skipFields.has(field)) continue;
+    findings.push(
+      `\`${field}\` must be valid against the current frontmatter schema ` +
+        `(.schemas/frontmatter.schema.json) at \`${parts.join('.') || field}\`: ${error.message}. ` +
+        'Fix: correct the recognised field to match the schema.'
+    );
+  }
+  return findings;
+}
+
 function validateOptionalFieldShapes(frontmatter, fileClass) {
   const findings = [];
   // `title`, `last_updated` and `description` sit in this list although they are
@@ -298,6 +338,14 @@ function validateOptionalFieldShapes(frontmatter, fileClass) {
     }
   }
 
+  if (
+    fileClass === 'subagent-definition' &&
+    typeof frontmatter.title === 'string' &&
+    frontmatter.title.trim() === ''
+  ) {
+    findings.push('`title` must be a non-empty string. Fix: give it a descriptive title.');
+  }
+
   const tools = frontmatter['allowed-tools'];
   if (tools !== undefined) {
     if (fileClass === 'open-spec-skill') {
@@ -317,6 +365,47 @@ function validateOptionalFieldShapes(frontmatter, fileClass) {
           `${typeof tools}. Fix: give it a YAML list of tool names.`
       );
     }
+  }
+
+  const agentTools = frontmatter.tools;
+  if (fileClass === 'subagent-definition' && agentTools !== undefined) {
+    if (!Array.isArray(agentTools)) {
+      findings.push(
+        '`tools` must be a list but is ' +
+          `${typeof agentTools}. Fix: give it a YAML list such as [Read, Grep].`
+      );
+    } else {
+      for (const entry of agentTools) {
+        if (typeof entry !== 'string') {
+          findings.push(
+            '`tools` must be a list of strings, but entry ' +
+              `${JSON.stringify(entry)} is not a string. Fix: use tool names as strings.`
+          );
+        }
+      }
+    }
+  }
+
+  if (
+    fileClass === 'subagent-definition' &&
+    typeof frontmatter.file_type === 'string' &&
+    frontmatter.file_type !== 'agent'
+  ) {
+    findings.push(
+      '`file_type` must be agent but is ' +
+        `${JSON.stringify(frontmatter.file_type)}. Fix: use file_type: agent.`
+    );
+  }
+
+  if (
+    fileClass === 'subagent-definition' &&
+    typeof frontmatter.last_updated === 'string' &&
+    !isCalendarDate(frontmatter.last_updated)
+  ) {
+    findings.push(
+      `\`last_updated\` must be a real calendar date, YYYY-MM-DD, but is ${JSON.stringify(frontmatter.last_updated)}. ` +
+        'Fix: use a date that exists.'
+    );
   }
 
   // `status` is a string from a fixed set in `.schemas/frontmatter.schema.json`. The
@@ -438,7 +527,7 @@ const VENDORED_PLUGIN_ROOTS = Object.freeze([
  * `_template-skill` has a leading underscore, which the specification's name
  * rule rejects, and an empty body by design.
  */
-const SCAFFOLD_DIRECTORIES = Object.freeze(['_template-skill']);
+const SCAFFOLD_DIRECTORIES = Object.freeze(['_template-skill', '_template-agent']);
 
 /**
  * Directories under `skills/` that hold no skill at either level the walk
@@ -993,6 +1082,7 @@ module.exports = {
   CLASS_URLS,
   MAX_COMPATIBILITY_LENGTH,
   validateOptionalFieldShapes,
+  schemaOptionalFieldFindings,
   PERMISSION_VALUES,
   STATUS_VALUES,
   requiredFieldsFor,

@@ -1,0 +1,56 @@
+# Pre-commit jobs. Husky installs the hook and delegates here from .husky/pre-commit.
+# Semgrep is a local prerequisite: install it with `pipx install semgrep` (or see
+# https://semgrep.dev/docs/getting-started/). The job fails with that hint if it is missing.
+pre-commit:
+  parallel: false
+  jobs:
+    - name: lint-staged
+      run: npx lint-staged
+    - name: agent-index
+      glob: ['agents/*.agent.md', 'agents/**/*.agent.md']
+      run: |
+        # The generator reads the working tree, so skip when agents/ has content the
+        # index would pick up but the commit would not contain.
+        if ! git diff --quiet -- agents || [ -n "$(git ls-files --others --exclude-standard -- agents)" ]; then
+          echo "agents/ has unstaged or untracked files; leaving the agent index alone."
+          exit 0
+        fi
+        node .github/scripts/generate-agent-index.js
+        git add docs/AGENT-INDEX.md
+    - name: agent-frontmatter
+      glob: 'agents/*.agent.md'
+      run: |
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        count=0
+        for f in {staged_files}; do
+          # The validator checks root profiles only.
+          case "$f" in agents/*/*) continue ;; esac
+          mkdir -p "$tmp/$(dirname "$f")"
+          git show ":0:$f" > "$tmp/$f"
+          count=$((count + 1))
+        done
+        [ "$count" -eq 0 ] && exit 0
+        node scripts/validation/validate-agent-frontmatter.js "$tmp"
+    - name: semgrep
+      glob: '*.{js,cjs,mjs,ts,tsx,json,yml,yaml,sh,php,html}'
+      run: |
+        if ! command -v semgrep >/dev/null 2>&1; then
+          echo "Semgrep is required for pre-commit. Install it with 'pipx install semgrep' or see https://semgrep.dev/docs/getting-started/" >&2
+          exit 1
+        fi
+        set -- {staged_files}
+        [ "$#" -eq 0 ] && exit 0
+        # Scan the staged blobs, not the working tree: a staged secret that was
+        # removed without staging the removal would otherwise scan clean.
+        tmp=$(mktemp -d)
+        list=$(mktemp)
+        trap 'rm -rf "$tmp" "$list"' EXIT
+        : > "$list"
+        for f in "$@"; do
+          mkdir -p "$tmp/$(dirname "$f")"
+          git show ":0:$f" > "$tmp/$f"
+          printf '%s\0' "$tmp/$f" >> "$list"
+        done
+        # Explicit paths: Semgrep skips a tests/ directory during a directory scan.
+        xargs -0 semgrep scan --config p/security-audit --config p/secrets --metrics=off --error -j 2 < "$list"

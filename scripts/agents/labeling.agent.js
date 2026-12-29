@@ -2,7 +2,7 @@
  * Unified Labeling Agent for LightSpeedWP
  * Applies, enforces, and standardizes labels on issues and PRs.
  * Includes content-based issue type detection, branch pattern matching, and file path analysis.
- * Uses canonical config from .github/labels.yml, .github/labeler.yml, .github/issue-types.yml.
+ * Uses canonical config from .github/labels.yml, .github/labeler.yml, .github/issue-types.yml and .github/branch-labels.yml.
  * Replaces all prior split agents.
  *
  * @module scripts/agents/labeling.agent.js
@@ -29,6 +29,7 @@ import { buildLabelingReport } from './includes/label-reporting.js';
 const LABELS_CONFIG = process.env.LABELS_CONFIG || '.github/labels.yml';
 const LABELER_RULES = process.env.LABELER_RULES || '.github/labeler.yml';
 const ISSUE_TYPES_CONFIG = process.env.ISSUE_TYPES_CONFIG || '.github/issue-types.yml';
+const BRANCH_LABELS_CONFIG = process.env.BRANCH_LABELS_CONFIG || '.github/branch-labels.yml';
 
 // Content fallback signals use explicit markers and whole-word matching.
 const KEYWORD_TYPE_MAP = {
@@ -74,33 +75,6 @@ const KEYWORD_TYPE_MAP = {
   a11y: 'type:a11y',
   accessibility: 'type:a11y',
   wcag: 'type:a11y',
-};
-
-// Branch prefix to type mapping for PRs. Values must stay canonical
-// (see .github/labels.yml) and in parity with .github/branch-labels.yml
-// default_labels (see scripts/agents/__tests__/label-contracts.test.js).
-// Ownership: on PRs the router (branch-labels.yml) is the sole type writer;
-// the agent uses this map only to recognise branch intent when reconciling.
-const BRANCH_PREFIX_TYPE_MAP = {
-  'feat/': 'type:feature',
-  'feature/': 'type:feature',
-  'fix/': 'type:bug',
-  'bugfix/': 'type:bug',
-  'hotfix/': 'type:release',
-  'docs/': 'type:docs',
-  'doc/': 'type:docs',
-  'audit/': 'type:audit',
-  'test/': 'type:test',
-  'tests/': 'type:test',
-  'perf/': 'type:feature',
-  'build/': 'type:ci',
-  'automation/': 'type:aiops',
-  'refactor/': 'type:refactor',
-  'chore/': 'type:chore',
-  'ci/': 'type:ci',
-  'deps/': 'type:dependency',
-  'security/': 'type:security',
-  'a11y/': 'type:a11y',
 };
 
 function readYamlArrayFile(path, purpose) {
@@ -170,7 +144,29 @@ async function fetchNativeIssueTypeLabel(octokit, owner, repo, number, issueType
 }
 
 /**
- * Detect issue type from branch name using prefix patterns
+ * Load the router's branch-prefix to primary-type mapping.
+ * @param {string} path - Branch-label configuration path
+ * @returns {Map<string, string>} Prefix (including slash) to canonical type label
+ */
+function loadBranchTypeMap(path = BRANCH_LABELS_CONFIG) {
+  if (!fs.existsSync(path)) {
+    throw new Error(`[labeling.agent] Missing branch labels file at: ${path}`);
+  }
+  const data = load(fs.readFileSync(path, 'utf8'));
+  if (!data?.branch_labels || typeof data.branch_labels !== 'object') {
+    throw new Error(`[labeling.agent] Expected branch_labels object in: ${path}`);
+  }
+
+  const mapping = new Map();
+  for (const [branchType, config] of Object.entries(data.branch_labels)) {
+    const typeLabel = (config?.default_labels || []).find((label) => label.startsWith('type:'));
+    if (typeLabel) mapping.set(`${branchType}/`, typeLabel);
+  }
+  return mapping;
+}
+
+/**
+ * Detect issue type from branch name using the router's canonical mapping.
  * @param {string} branchName - Branch name to analyze
  * @returns {string|null} Canonical type label or null if none matched
  */
@@ -178,7 +174,7 @@ function detectTypeFromBranch(branchName = '') {
   if (!branchName) return null;
 
   const lowerBranch = branchName.toLowerCase();
-  for (const [prefix, typeLabel] of Object.entries(BRANCH_PREFIX_TYPE_MAP)) {
+  for (const [prefix, typeLabel] of loadBranchTypeMap()) {
     if (lowerBranch.startsWith(prefix)) {
       core.info(`[labeling.agent] Detected type from branch prefix '${prefix}': ${typeLabel}`);
       return typeLabel;
@@ -967,6 +963,6 @@ export {
   resolveTypeWinner,
   resolvePriorityWinner,
   standardizeLabelsOnItem,
-  BRANCH_PREFIX_TYPE_MAP,
+  loadBranchTypeMap,
   KEYWORD_TYPE_MAP,
 };

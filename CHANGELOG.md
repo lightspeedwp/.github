@@ -2,8 +2,9 @@
 title: 'Changelog'
 description: 'All notable changes to this project, formatted per Keep a Changelog 1.1.0 and Semantic Versioning'
 file_type: 'documentation'
+version: 'v1.1'
 created_date: '2025-09-20'
-last_updated: '2026-10-14'
+last_updated: '2026-12-10'
 consolidation_phase: 'Phase 1 (merged sections)'
 owners:
   - LightSpeed Team
@@ -26,8 +27,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Release Process** - The develop to main release flow now documents keeping the linear-history rule on main: merge the promotion pull request with bypass permission, then re-run Phase 2 with the production pull request number. (#4440)
+- **Release Agent Dry Run** - A dry run now runs the same read-only checks as a live run, reports each version file with its old and new value, builds release notes from the rolled changelog in memory, and writes nothing. (#4442)
+- **Release Agent WordPress Versions** - The release agent detects plugins and themes from their root header even with a shared .github folder or no version file, updates every declared field together, and restores the file if a write fails. (#4441)
+- **Release Gates** - Gates now follow the target: the score is informational, the next tag and branch are computed, gitleaks fails closed, owners come from the code owners file, and required checks must be named. Approvals gate every scope. (#4443)
+- **Release Agent Logs and Entry Point** - Gated runs write untracked audit logs outside the repository (the direct command writes none); documentation names one command and one version source; the older entry point stays a library. (#4444)
+- **Release Agent Command and Commit Safety** - Stopped a misspelled scope from shipping a smaller version, committed only the version and changelog files, and stopped the release when the gates file was missing instead of skipping the gates. (#3882)
+- **Release Agent Check Snapshot and Link Edges** — Check suites are read on both sides of the run list, so a rerequested suite cannot read as a stale success, and three link-scanner edge cases are handled in release-note link handling. (#4430)
+- **Docs Automation** — the Auto-regenerate Documentation job now skips local git hooks for its bot commit, so a runner without semgrep no longer fails after regenerating files. (#4431)
+- **Release Agent Rulesets Unavailable** — Phase 2 now treats a repository without rulesets or branch protection (HTTP 403, plan limit) as having none, instead of failing the merge gate. ([#4195](https://github.com/lightspeedwp/.github/issues/4195))
+- **Release Agent Repository Binding** — Phase 2 now runs every GitHub call against the release remote's repository and refuses a conflicting repository override, replacing six separate host checks. (#4195)
+- **Node.js** — the runtime pins and cloud setup move from Node 24.20.0 to the latest stable Node 26.14.0 long-term support release; `.nvmrc`, `engines.node` and the setup scripts are aligned. (#4197)
+
+- **Release agent** — Pull request base follows the default branch, not develop. Themes/plugins need no separate version file, bumps preserve layout, and invalid versions name the file and format; a non-version readme tag blocks the release. (#4194)
+
+- **specification 028** — rule-enforcement across nine standards documents. (#4189)
+
+- **spec028** — source verification record `.github/specs/028-agent-skill-standards-docs/sources.md`. (#4186)
+
+- **CodeRabbit** — `reviews.profile` `quiet`->`assertive` for more feedback; does not guarantee that every finding is shown. (PR #4181)
+
+- **Renovate auto-merge via Mergify** — `.github/mergify.yml` adds `app/renovate`/`renovate[bot]` to `auto_merge_conditions`, so green Renovate PRs are queued once GitHub branch protection is satisfied. Does not weaken `develop-branch-ruleset`. (#4172)
+
 ### Added
 
+- **Release Agent Linear-History Preflight** — Phase 2 now stops before merging when the production branch requires linear history, and a dry run after the production merge creates no tag or release. (#4195)
+- **Release agent Phase 2** — `releasePhase2()` gates on the merged PR, green CI and a version match, merges integration into production with a merge commit, tags and publishes notes. ([#4195](https://github.com/lightspeedwp/.github/issues/4195))
+- **Theme Validator Script** — `wordpress-theme-validation` now checks a block theme from its files: theme.json, styles, patterns, templates, block markup and alt text, with an allow-list for recorded debt. (#4070)
+- **Pull Request Preflight** — `npm run pr:preflight` checks a pull request's template sections, changelog entry and spec audit before it is opened, using the CI rules. ([#4103](https://github.com/lightspeedwp/.github/issues/4103))
+- **Agent and Skill Standards Specification** — Plans the rewrite of the nine agent and skill standards documents around one verified file and folder structure. ([#3464](https://github.com/lightspeedwp/.github/issues/3464))
 - **Site to Block Theme Skill** — Rebuilds live-site templates, parts and patterns in a block theme: measures live, maps values to theme.json tokens and diffs live with local. ([PR #4059](https://github.com/lightspeedwp/.github/pull/4059))
 - **Theme Screenshot Skill** — Makes a theme's 1200 by 900 `screenshot.png` from the site's logo, the theme.json palette and an industry line, rendered with Puppeteer. ([#4010](https://github.com/lightspeedwp/.github/issues/4010))
 - **Site to Figma Components Skill** — Rebuilds a live site's components, patterns and templates in Figma after the reviewer approves an inventory. ([#3992](https://github.com/lightspeedwp/.github/issues/3992))
@@ -75,6 +105,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Release and changelog agents consolidated** — Each agent now has a single definition file, the release agent states that it relies on the changelog agent, and the agent index and Claude Code agent list are generated from that single file. (#3880)
+- **CommonJS test suites now run** — 15 of the 20 `*.test.cjs` suites run in `npm test` and CI: 7 in Jest and 8 through `node --test`. Five that only test mocks are excluded. ([#4112](https://github.com/lightspeedwp/.github/issues/4112))
+- **Test folder rule** — The repository rules, spec 014 and the agent structure checker now accept `tests/` or `__tests__/`, matching what Jest already runs. ([#3469](https://github.com/lightspeedwp/.github/issues/3469))
 - **Renovate Node and Composer updates no longer request reviewers** — Their manifests and lock files have no code owner, so updates that touch only those files skip the review request. ([#4086](https://github.com/lightspeedwp/.github/pull/4086))
 
 - **CI Check Scope** — Lint, typecheck, workflow lint and test checks now skip their work when a push changes no file they read. ([PR #4069](https://github.com/lightspeedwp/.github/pull/4069))
@@ -114,6 +147,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Duplicate release and changelog agent specs** — Removed the second copy of the release and changelog agent definitions, so each agent has one definition file to maintain. (#3880)
+- **Dependabot Retired** — Dependabot no longer opens update pull requests for this repository; Renovate now handles them. Dependabot security alerts stay on. ([PR #4090](https://github.com/lightspeedwp/.github/pull/4090))
 - **Qodo PR-Agent Pilot Removed** — The unused Qodo PR-Agent pilot, with its workflows, skill, guide and tests, is removed. CodeRabbit remains the automated reviewer. ([PR #4075](https://github.com/lightspeedwp/.github/pull/4075))
 - **Separate Figma Theme Skills** — The ten Figma theme skills are replaced by `figma-to-block-theme`. ([#3989](https://github.com/lightspeedwp/.github/issues/3989))
 - **Unused Workflow Stubs** — Removed 7 placeholder workflows that ran echo-only steps on every event, plus a dead reusable trigger and stale directory readme. (#3381)
@@ -122,6 +157,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Uncalled Composite Actions** — Deleted `aggregate-tests` and `validate-check`: no active workflow called either, yet their contract tests passed and #3478's removal request was closed without it. (#3570)
 
 ### Fixed
+
+- **Release agent** — Merge helpers keep the integration branch, refuse to delete protected branches, and report the real error from `gh` or `git`. (#4277)
+- **PR checklist guidance** — Fixed repository lint warnings raised by the pre-commit checklist. ([PR #4158](https://github.com/lightspeedwp/.github/pull/4158))
+- **PR label ownership** — The syncing labeler no longer removes router-owned PR type labels, ending add/remove churn while preserving one repository-classified type. ([#3545](https://github.com/lightspeedwp/.github/issues/3545))
+- **Agent validation safeguards** — Restored frontmatter, registry, validator and security-auditor checks in the agent-standards revert without reapplying the unapproved profile migration. ([#4146](https://github.com/lightspeedwp/.github/pull/4146))
+- **Changelog rule errors** — A rule that cannot run now fails validation as an error instead of being skipped, so a broken rule can no longer pass every entry. ([#4118](https://github.com/lightspeedwp/.github/issues/4118))
+- **Changelog validator command** — It now exits 0 when an entry passes, 1 when it fails and 2 for an operational error. The rule loader no longer reuses another file's rules. ([#4118](https://github.com/lightspeedwp/.github/issues/4118))
+- **Readme metadata reader** — `readMetadata` returned no plugin name or fields for a real `readme.txt`. It now reads the header between the title and the first section. ([#4112](https://github.com/lightspeedwp/.github/issues/4112))
+- **Changelog emoji check** — The emoji rule could not compile, so it never ran. The pattern engine now compiles emoji ranges in unicode mode. ([#4112](https://github.com/lightspeedwp/.github/issues/4112))
 
 - **Changelog gate exempts Renovate** — Renovate PRs skip the changelog check like Dependabot, so a racing `meta:needs-changelog` label no longer fails them. ([#4083](https://github.com/lightspeedwp/.github/pull/4083))
 
@@ -383,6 +427,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Changelog-Agent Skills and Index Aligned** — Stale links repointed; `validate-changelog` finished as a real skill; skill versions moved into `metadata`; Claude definitions generated; the agent index regenerates clean. (#3814)
 
 ### Security
+
+- **Security** — Updated the npm toolchain in the root and agent projects so known vulnerabilities in bundled libraries are patched. `npm audit` now reports zero vulnerabilities in all four projects. (#4312)
 
 ## [1.0.0] - 2026-08-24
 

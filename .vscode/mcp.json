@@ -1,10 +1,20 @@
 {
-  "mcpServers": {
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "github_mcp_pat",
+      "description": "GitHub Personal Access Token (repo scope)",
+      "password": true
+    }
+  ],
+  "servers": {
     "github": {
-      "command": "npx",
-      "args": ["@modelcontextprotocol/server-github"],
-      "env": {
-        "GITHUB_AUTH_TYPE": "oauth"
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${input:github_mcp_pat}",
+        "X-MCP-Toolsets": "context,repos,issues,pull_requests,users,actions",
+        "X-MCP-Exclude-Tools": "merge_pull_request"
       }
     }
   }

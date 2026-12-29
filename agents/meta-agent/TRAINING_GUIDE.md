@@ -225,7 +225,7 @@ Tests:       116 passed, 116 total
 
 ```bash
 # Copy hook to .git folder
-cp scripts/hooks/meta-agent-validate.sh .git/hooks/pre-commit
+cp hooks/meta-agent-validate.sh .git/hooks/pre-commit
 
 # Make it executable
 chmod +x .git/hooks/pre-commit

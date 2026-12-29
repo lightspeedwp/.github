@@ -25,24 +25,24 @@
 [![workflow-lint](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml/badge.svg?branch=develop)](https://github.com/lightspeedwp/.github/actions/workflows/workflow-lint.yml)
 <!-- BADGES-END -->
 
-This document provides detailed instructions for using the unified labeling agent (`labeling.agent.js`) in your GitHub workflows. It covers configuration, modular utilities, agent orchestration, and best practices for automation across issues and PRs.
+This document provides detailed instructions for using the unified labelling agent (`labeling.agent.js`) in your GitHub workflows. It covers configuration, modular utilities, agent orchestration, and best practices for automation across issues and PRs.
 
 ---
 
 ## 1. **Purpose**
 
-The labeling agent automates all aspects of labeling, status/priority enforcement, issue type assignment, and label standardization for issues and pull requests. It replaces multiple legacy agents and workflows with a single, unified logic and configuration set.
+The labelling agent automates issue labelling, status/priority enforcement, issue type assignment and label standardisation. The PR router owns PR type labels; the file labeler owns branch-priority and area/lang labels.
 
 ---
 
 ## 2. How It Works
 
 - **Entry Point:**
-  The agent is triggered via the `labeling.yml` workflow on issue and PR events.
+  The agent is triggered via the `labeling-unified.yml` workflow on issue and PR events.
 - **Config-Driven:**
-  It uses `.github/labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml` for all canonical label/type logic.
+  It uses `.github/labels.yml`, `.github/branch-labels.yml`, `.github/labeler.yml`, and `.github/issue-types.yml` for canonical label/type logic.
 - **Modular Utilities:**
-  The agent orchestrates core logic by calling a suite of shared utility modules in `scripts/agent/includes/`, each responsible for one aspect (label lookup, type assignment, file/branch rules, reporting, etc.).
+  The agent orchestrates shared utility modules in `scripts/agents/includes/` for label lookup, issue type assignment, file-owned rules and reporting.
 
 ---
 
@@ -50,86 +50,69 @@ The labeling agent automates all aspects of labeling, status/priority enforcemen
 
 **Utilities are located in `scripts/agents/includes/` and imported as needed:**
 
-| Utility File          | Core Functions (examples)                                                  | Used by                       |
-| --------------------- | -------------------------------------------------------------------------- | ----------------------------- |
-| `label-lookup.js`     | `fetchCanonicalLabels`, `buildLabelAliasMap`, `findStandardLabel`          | labeling.agent.js, others     |
-| `labeler-utils.js`    | `fetchLabelerRules`, `applyLabelerRules`                                   | labeling.agent.js             |
-| `label-sync.js`       | `syncLabelsWithCanonical`, `validateRepoLabels`, `standardizeLabelsOnRepo` | labeling.agent.js, scripts    |
-| `status-enforcer.js`  | `enforceOneHotStatus`, `applyDefaultStatus`, `applyDefaultPriority`        | labeling.agent.js             |
-| `label-reporting.js`  | `buildLabelingReport`, `buildStandardizationReport`                        | labeling.agent.js, reporting  |
-| `type-lookup.js`      | `loadIssueTypes`, `findIssueTypeByNameOrAlias`                             | labeling.agent.js, issue-type |
-| `label-heuristics.js` | `suggestLabelsFromContent`                                                 | labeling.agent.js, automation |
+| Utility File | Core functions | Used by |
+| ------------ | -------------- | ------- |
+| `label-lookup.js` | `fetchCanonicalLabels`, `buildLabelAliasMap`, `findStandardLabel` | `labeling.agent.js` |
+| `labeler-utils.js` | `fetchLabelerRules`, `applyLabelerRules` | `labeling.agent.js` |
+| `status-enforcer.js` | `enforceOneHotLabels`, `applyDefaultStatus`, `applyDefaultPriority` | `labeling.agent.js` |
+| `label-reporting.js` | `buildLabelingReport`, `buildStandardizationReport` | `labeling.agent.js` |
 
 ---
 
 ## 4. Agent Usage: Example Orchestration
 
 ```javascript
-// Import utilities in labeling.agent.js
-const {
-  fetchCanonicalLabels,
-  buildLabelAliasMap,
-  findStandardLabel,
-} = require("../../scripts/agents/includes/label-lookup");
-const {
-  fetchLabelerRules,
-  applyLabelerRules,
-} = require("../../scripts/agents/includes/labeler-utils");
-const {
-  syncLabelsWithCanonical,
-  standardizeLabelsOnRepo,
-} = require("../../scripts/agents/includes/label-sync");
-const {
-  enforceOneHotStatus,
+// Simplified orchestration from scripts/agents/labeling.agent.js.
+// routerType is the router-owned type already present on the PR, if any.
+import { fetchCanonicalLabels } from "./includes/label-lookup.js";
+import { fetchLabelerRules, applyLabelerRules } from "./includes/labeler-utils.js";
+import {
+  enforceOneHotLabels,
   applyDefaultStatus,
   applyDefaultPriority,
-} = require("../../scripts/agents/includes/status-enforcer");
-const {
-  buildLabelingReport,
-} = require("../../scripts/agents/includes/label-reporting");
-const {
-  loadIssueTypes,
-  findIssueTypeByNameOrAlias,
-} = require("../../scripts/agents/includes/type-lookup");
-const {
-  suggestLabelsFromContent,
-} = require("../../scripts/agents/includes/label-heuristics");
+} from "./includes/status-enforcer.js";
 
-// Example usage in agent's main function:
-async function runLabelingAgent(context, configs, dryRun = false) {
+async function applyManagedLabels({
+  github,
+  context,
+  currentLabels,
+  routerType,
+  dryRun = false,
+}) {
+  const isPR = Boolean(context.payload.pull_request);
+  const number = isPR
+    ? context.payload.pull_request.number
+    : context.payload.issue?.number;
+  const owner = context.repo.owner;
+  const repo = context.repo.repo;
+  const hasRouterType = Boolean(routerType && currentLabels.includes(routerType));
+  const orderedLabels = hasRouterType
+    ? [routerType, ...currentLabels.filter((label) => label !== routerType)]
+    : [...currentLabels];
+  const target = { github, owner, repo, number, currentLabels: orderedLabels, dryRun };
+
   const canonicalLabels = fetchCanonicalLabels();
   const labelerRules = fetchLabelerRules();
-  const issueTypes = loadIssueTypes();
+  const applied = await applyLabelerRules({
+    ...target,
+    context,
+    labelerRules,
+    skipFamilies: isPR ? ["type:"] : [],
+  });
 
-  // 1. File/branch-based labeling using labeler rules
-  await applyLabelerRules(context, labelerRules, dryRun);
+  // Defaults must see labels written earlier in this run. Keep the router-owned
+  // type first so generic one-hot enforcement cannot remove it.
+  const mergedLabels = [...new Set([...orderedLabels, ...applied])];
+  const reconciliationLabels = hasRouterType
+    ? [routerType, ...mergedLabels.filter((label) => label !== routerType)]
+    : mergedLabels;
+  const reconciledTarget = { ...target, currentLabels: reconciliationLabels };
 
-  // 2. One-hot status enforcement
-  await enforceOneHotStatus(context, canonicalLabels, dryRun);
+  await enforceOneHotLabels(reconciledTarget);
+  await applyDefaultStatus({ ...reconciledTarget, isPR });
+  await applyDefaultPriority(reconciledTarget);
 
-  // 3. Default priority/status for issues/PRs
-  await applyDefaultStatus(context, canonicalLabels, dryRun);
-  await applyDefaultPriority(context, canonicalLabels, dryRun);
-
-  // 4. Issue type assignment from title/body
-  const typeLabel = findIssueTypeByNameOrAlias(
-    context.payload.issue?.title,
-    issueTypes,
-  );
-  if (typeLabel) {
-    // ...add type label if missing
-  }
-
-  // 5. Standardize/migrate labels
-  await standardizeLabelsOnRepo(context, canonicalLabels, dryRun);
-
-  // 6. (Optional) Reporting
-  const report = buildLabelingReport(/* ... */);
-  // ...post report as comment or log
-
-  // 7. (Optional) Suggest labels from content heuristics
-  const suggestions = suggestLabelsFromContent(context.payload.issue?.body);
-  // ...log or post suggestions
+  return { canonicalLabels, applied };
 }
 ```
 
@@ -138,9 +121,10 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 ## 5. **Configuration & Files**
 
 - `.github/labels.yml`: Canonical label definitions (names, colors, aliases)
-- `.github/labeler.yml`: File/branch-based label rules
+- `.github/branch-labels.yml` + `scripts/pr-template-router.js`: PR type defaults
+- `.github/labeler.yml`: Branch-priority and file-owned area/lang label rules
 - `.github/issue-types.yml`: Canonical issue type definitions
-- `.github/includes/`: Shared JS helpers for all agents/scripts
+- `scripts/agents/includes/`: Shared JS helpers for all agents/scripts
 
 ---
 
@@ -177,7 +161,7 @@ async function runLabelingAgent(context, configs, dryRun = false) {
 - [issue-types.yml](../.github/issue-types.yml)
 - [Coding Standards](../instructions/coding-standards.instructions.md)
 - [Custom Instructions](../.github/custom-instructions.md)
-- [Main Agent Spec](../agents/labeling.agent.md)
+- [Main Agent Spec](../agents/labeling-agent.agent.md)
 
 ---
 

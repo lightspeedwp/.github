@@ -37,8 +37,8 @@
         },
         "last_updated": {
           "type": "string",
-          "format": "date-time",
-          "description": "ISO 8601 datetime of last update (must be current for changed content)"
+          "format": "date",
+          "description": "ISO 8601 date of last update (must be current for changed content)"
         }
       },
       "required": ["file_type", "title", "last_updated"]

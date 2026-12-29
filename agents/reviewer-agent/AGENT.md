@@ -4,7 +4,7 @@ description: Automated PR review agent that posts review summaries, CI status ch
 file_type: agent
 version: v1.0
 created_date: '2025-12-10'
-last_updated: "2026-09-22"'
+last_updated: "2026-09-22"
 author: LightSpeed Team
 maintainer: Ash Shaw
 category: automation
@@ -160,7 +160,7 @@ The workflow accepts these inputs:
 - [Testing Agent](./testing.agent.md) - Runs test suites
 - [Linting Agent](./linting.agent.md) - Code quality checks
 - [Labeling Agent](./labeling.agent.md) - PR label automation
-- [Release Agent](./release.agent.md) - Release preparation
+- [Release Agent](../release-agent/AGENT.md) - Release preparation
 
 ## Reference Documentation
 

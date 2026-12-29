@@ -30,14 +30,15 @@ describe("frontmatter-validation skill", () => {
       expect(result.errors).toEqual([]);
     });
 
-    it("detects missing required fields", () => {
+    it.each(["\n", "\r\n"])("detects missing required fields with line ending %j", (eol) => {
       const filePath = path.join(tempDir, "test.md");
-      fs.writeFileSync(filePath, "---\ntitle: Test\n---\nContent");
+      fs.writeFileSync(filePath, ["---", "title: Test", "---", "Content"].join(eol));
       const result = validateFrontmatter(filePath, {
         required: ["title", "author"],
       });
       expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.includes("author"))).toBe(true);
+      expect(result.errors).toEqual(["Missing required field: author"]);
+      expect(result.frontmatter).toEqual({ title: "Test" });
     });
 
     it("returns error for non-existent file", () => {

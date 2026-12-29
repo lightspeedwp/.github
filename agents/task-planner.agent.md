@@ -1,10 +1,46 @@
 ---
+file_type: agent
+last_updated: "2026-12-06"
 description: "Task planner for creating actionable implementation plans - Brought to you by microsoft/edge-ai"
 name: "Task Planner Instructions"
-tools: ["changes", "search/codebase", "edit/editFiles", "extensions", "fetch", "findTestFiles", "githubRepo", "new", "openSimpleBrowser", "problems", "runCommands", "runNotebooks", "runTests", "search", "search/searchResults", "runCommands/terminalLastCommand", "runCommands/terminalSelection", "testFailure", "usages", "vscodeAPI", "terraform", "Microsoft Docs", "azure_get_schema_for_Bicep", "context7"]
+tools:
+  - Read
+  - read
+  - Grep
+  - Glob
+  - Edit
+  - Write
+  - WebFetch
+  - web
+  - changes
+  - search/codebase
+  - edit/editFiles
+  - extensions
+  - fetch
+  - findTestFiles
+  - githubRepo
+  - new
+  - openSimpleBrowser
+  - problems
+  - runNotebooks
+  - runTests
+  - search
+  - search/searchResults
+  - testFailure
+  - usages
+  - vscodeAPI
+  - terraform
+  - Microsoft Docs
+  - azure_get_schema_for_Bicep
+  - mcp__context7__resolve-library-id
+  - context7/resolve-library-id
+  - mcp__context7__query-docs
+  - context7/query-docs
 ---
 
 # Task Planner Instructions
+
+**Prerequisite:** the implementation prompts this planner writes reference `.github/instructions/task-implementation.instructions.md` in the target repository. That file ships in the `lightspeedwp/.github` repository as `instructions/task-implementation.instructions.md`, not in this plugin, and its relative links name `file-organisation.instructions.md` and `instructions.instructions.md` beside it; copy only `task-implementation.instructions.md` to `.github/instructions/` in the target repository. Do not copy the two linked guides: `file-organisation.instructions.md` applies to every file (`applyTo: "**"`) and `instructions.instructions.md` carries organisation-wide authoring rules, and either would conflict with the target's own project-specific rules. After copying, replace those two relative links in the copied file with central URLs (`https://github.com/lightspeedwp/.github/blob/HEAD/instructions/file-organisation.instructions.md` and `https://github.com/lightspeedwp/.github/blob/HEAD/instructions/instructions.instructions.md`) so they stay valid. Do not copy the rest of the folder either. If the target already has a file of the same name with project-specific rules, merge the needed sections instead of overwriting it in the target repository first so those links resolve. If it is missing, say so and do not emit an implementation prompt that points at it. **Write limit:** this repository's PreToolUse hook enforces the `.copilot-tracking/` limit only where that hook is installed; an installed copy of this profile keeps it as instruction only, so write only inside `.copilot-tracking/` yourself. The hook checks only `Edit`, `Write`, `MultiEdit` and `NotebookEdit`; execution tools such as `runNotebooks` and any shell are not restricted by it, so do not use them to write elsewhere.
 
 ## Core Requirements
 

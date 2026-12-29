@@ -11,13 +11,22 @@
  * is already handled by the schema validator.
  */
 
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
 
 const ROOT = path.join(__dirname, '../..');
 const TODAY_UTC = new Date().toISOString().slice(0, 10);
+
+/** Template metadata is intentionally unresolved until generation. */
+function hasTemplateValue(value) {
+  return /\{\{[A-Z0-9_]+\}\}/.test(String(value ?? ''));
+}
+
+function isTemplateSource(relPath) {
+  return relPath.startsWith('scripts/templates/') || relPath.startsWith('.github/templates/');
+}
 
 function parseArgs(argv) {
   const args = { base: null, head: null, staged: false };
@@ -30,25 +39,42 @@ function parseArgs(argv) {
   return args;
 }
 
-function runGit(cmd) {
-  return execSync(cmd, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' }).trim();
+function runGit(args) {
+  // A staged Markdown blob can exceed Node's default 1 MiB execFileSync
+  // output limit; raise it so large documents are still read from Git.
+  return execFileSync('git', args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: 'pipe',
+    maxBuffer: 64 * 1024 * 1024,
+  });
 }
 
 function changedMarkdownFiles({ base, head, staged }) {
   let output;
+  // Deletions have no blob to validate. Do not filter by working-tree
+  // existence: a staged modification whose copy was removed from the working
+  // tree must still be checked against its staged blob.
+  const diff = ['diff', '--name-only', '-z', '--diff-filter=d'];
   if (staged) {
-    output = runGit("git diff --cached --name-only -- '*.md' '*.mdx'");
+    output = runGit([...diff, '--cached', '--', '*.md', '*.mdx']);
   } else if (base && head) {
-    output = runGit(`git diff --name-only ${base} ${head} -- '*.md' '*.mdx'`);
+    output = runGit([...diff, '--end-of-options', base, head, '--', '*.md', '*.mdx']);
   } else {
-    output = runGit("git diff --name-only HEAD~1 HEAD -- '*.md' '*.mdx'");
+    output = runGit([...diff, 'HEAD~1', 'HEAD', '--', '*.md', '*.mdx']);
   }
 
-  return output
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .filter((file) => fs.existsSync(path.join(ROOT, file)));
+  return output.split('\0').filter(Boolean);
+}
+
+/** Whether a revision has a blob for the file (used to tell new files from failed reads). */
+function gitHasBlob(rev, file) {
+  try {
+    runGit(['cat-file', '-e', `${rev}:${file}`]);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function extractFrontmatter(content) {
@@ -67,7 +93,16 @@ function extractFrontmatter(content) {
 
 function gitShowFile(rev, file) {
   try {
-    return runGit(`git show ${rev}:${file}`);
+    return runGit(['show', '--end-of-options', `${rev}:${file}`]);
+  } catch {
+    return null;
+  }
+}
+
+/** Read a file from the Git index (what --staged validation must check). */
+function gitShowIndexFile(file) {
+  try {
+    return runGit(['show', '--end-of-options', `:0:${file}`]);
   } catch {
     return null;
   }
@@ -85,7 +120,23 @@ function main() {
   const errors = [];
 
   for (const relPath of files) {
-    const currentContent = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    // Staged checks must inspect the staged blob. A failed read is a
+    // validation error, never a reason to fall back to working-tree content.
+    let currentContent;
+    if (args.staged) {
+      currentContent = gitShowIndexFile(relPath);
+      if (currentContent === null) {
+        errors.push(`${relPath}: could not read the staged Markdown blob.`);
+        continue;
+      }
+    } else {
+      try {
+        currentContent = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+      } catch {
+        errors.push(`${relPath}: could not read the Markdown file.`);
+        continue;
+      }
+    }
     const current = extractFrontmatter(currentContent);
 
     // Skip files without frontmatter.
@@ -98,8 +149,15 @@ function main() {
         ? gitShowFile(args.base, relPath)
         : gitShowFile('HEAD~1', relPath);
 
-    // New file in this diff scope; skip (handled by other validators).
-    if (!previousContent) continue;
+    // A blob absent at the base revision means a new file. A read failure
+    // over an existing blob must report an error, not skip the freshness check.
+    if (!previousContent) {
+      const baseRev = args.staged ? 'HEAD' : args.base ? args.base : 'HEAD~1';
+      if (gitHasBlob(baseRev, relPath)) {
+        errors.push(`${relPath}: could not read the base Markdown blob for ${baseRev}.`);
+      }
+      continue;
+    }
 
     const previous = extractFrontmatter(previousContent);
     if (!previous.raw || !previous.data) continue;
@@ -114,7 +172,13 @@ function main() {
       Object.prototype.hasOwnProperty.call(previous.data, 'version') ||
       Object.prototype.hasOwnProperty.call(current.data, 'version');
 
-    if (hasDateField) {
+    const templateSource = isTemplateSource(relPath);
+    const unresolvedDate = hasTemplateValue(current.data.last_updated);
+    const unresolvedVersion = hasTemplateValue(current.data.version);
+
+    if (hasDateField && unresolvedDate && !templateSource) {
+      errors.push(`${relPath}: last_updated must not contain an unresolved placeholder.`);
+    } else if (hasDateField && !unresolvedDate) {
       const prevLastUpdated = String(previous.data.last_updated || '');
       const currLastUpdated = String(current.data.last_updated || '');
       const unchangedButToday =
@@ -131,7 +195,9 @@ function main() {
       }
     }
 
-    if (hasVersionField) {
+    if (hasVersionField && unresolvedVersion && !templateSource) {
+      errors.push(`${relPath}: version must not contain an unresolved placeholder.`);
+    } else if (hasVersionField && !unresolvedVersion) {
       const prevVersion = String(previous.data.version || '');
       const currVersion = String(current.data.version || '');
       if (prevVersion === currVersion) {
@@ -150,3 +216,5 @@ function main() {
 }
 
 if (require.main === module) main();
+
+module.exports = { hasTemplateValue };

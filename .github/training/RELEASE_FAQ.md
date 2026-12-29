@@ -67,7 +67,7 @@ gh auth status
 gh auth login
 
 # Trigger release workflow via CLI
-gh workflow run release.yml -f scope=patch -f dry_run=true
+node scripts/agents/release.agent.js --scope=patch --dry-run
 ```
 
 You don't need to use the GitHub web UI for anything; CLI works end-to-end.

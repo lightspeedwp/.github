@@ -1,3 +1,19 @@
+---
+file_type: "documentation"
+title: "Tasks: Agent Structure Standardization & Skill Consolidation (Enhanced)"
+description: "Lists tasks for canonical agent profiles, skill consolidation and registry generation for specification 014."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+owners: ["LightSpeed Team"]
+stability: "experimental"
+domain: "governance"
+language: "en-GB"
+---
+
 # Tasks: Agent Structure Standardization & Skill Consolidation (Enhanced)
 
 **Input**: Clarified specification with 5 resolved gaps and Phase 1 design artifacts
@@ -9,6 +25,8 @@
 **Total Tasks**: ~125 tasks across 10 phases
 
 **Timeline**: 30 days across 4 concurrent phases (P1 audit parallel with P2-4 planning)
+
+> **Structure authority (2026-12-02)**: The structure adopted on [GIT-2302](https://linear.app/lightspeedwp/issue/GIT-2302) and delivered by GIT-3041 supersedes the legacy seven-component folder requirement in this document. Every active agent has one canonical root `agents/<name>.agent.md` profile; `agents/<name>/` implementation folders are optional; `package.json`, `CHANGELOG.md` and `config/` are required only where executable agent code exists; working instructions live in root `AGENTS.md` and `AGENT.md` is retired. See [spec.md](./spec.md).
 
 ---
 
@@ -48,7 +66,7 @@
 - [x] T013 [P] Implement audit report generator in scripts/validation/lib/audit-report-builder.js (per contracts/audit-report-format.md schema)
 - [x] T014 [P] Create registry schema validation in scripts/validation/lib/registry-validator.js (per contracts/registry-schema.json)
 - [x] T015 [P] Implement deduplication detection engine in scripts/validation/lib/dedup-engine.js (SHA-256 hashing, cosine similarity @ 85% threshold)
-- [x] T016 Implement agent structure checker in scripts/validation/lib/structure-checker.js (verify all 7 components: AGENT.md, CHANGELOG.md, package.json, README.md, skills/, tests/, config/)
+- [x] T016 Implement agent structure checker in scripts/validation/lib/structure-checker.js (legacy: verified the 7-component folder requirement; superseded by the canonical profile check in spec.md FR-002)
 - [x] T017 [P] Create npm scripts in package.json for all validation commands (npm run audit:agents, audit:broken-refs, audit:structure, audit:dedup, audit:registry, validate:compliance, audit:all)
 
 ---
@@ -77,22 +95,23 @@
 
 ---
 
-## Phase 4: User Story 2 - Standardize Agent Folder Structure (P1) — Days 6–12
+## Phase 4: User Story 2 - Standardize Canonical Profiles and Optional Implementation Folders (P1) — Days 6–12
 
-**Goal**: All agents conform to 7-item folder structure template
+**Goal**: Every active agent has one canonical root `*.agent.md` profile; implementation folders conform only where code exists
 
-**Independent Test**: Audit each agent, verify all 7 components present, document deviations
+**Independent Test**: Audit every active agent for one canonical root `*.agent.md` profile; audit implementation folders that exist for relevant code, configuration, documentation and tests
 
-- [ ] T033 [P] [US2] Create agent folder structure template in .github/templates/agent-structure-template/ with all 7 components
-- [ ] T034 [US2] Document standardized agent folder structure in .github/docs/AGENT_FOLDER_STRUCTURE.md (mandate: AGENT.md, CHANGELOG.md, package.json, README.md, skills/, tests/, config/)
-- [x] T035 [P] [US2] Implement folder structure validation in scripts/validation/lib/structure-checker.js
-- [ ] T036 [US2] Generate structure audit report and save to .github/reports/agents/structure-audit.json
-- [x] T037 [P] [US2] Identify agents missing required components (per Decision 1: 7-item template)
+- [ ] T033 [P] [US2] Create a canonical `*.agent.md` profile template in .github/templates/agent-structure-template/ (with an optional implementation-folder scaffold)
+- [ ] T034 [US2] Document the canonical profile and optional implementation folder in .github/docs/AGENT_FOLDER_STRUCTURE.md (profile always required; supporting files only where code exists)
+- [x] T035 [P] [US2] Implement folder structure validation in scripts/validation/lib/structure-checker.js (legacy: validated the 7-component folder requirement; superseded by T035a)
+- [ ] T035a [US2] Implement the canonical root `agents/<name>.agent.md` profile check in scripts/validation/lib/structure-checker.js, with optional implementation-folder checks for code, configuration, documentation and tests (FR-002 / SC-002); prerequisite for T036
+- [ ] T036 [US2] Generate structure audit report from the canonical profile check (T035a) and save to .github/reports/agents/structure-audit.json
+- [x] T037 [P] [US2] Identify agents missing required components (legacy: per Decision 1's 7-item template; superseded by the canonical profile check)
 - [ ] T038 [P] [US2] Create remediation recommendations for non-conformant agents in .github/reports/agents/structure-remediation-recommendations.json
-- [ ] T039 [US2] Document agent CHANGELOG.md format requirements in .github/docs/CHANGELOG_FORMAT.md
-- [ ] T040 [P] [US2] Document agent package.json requirements in .github/docs/PACKAGE_JSON_REQUIREMENTS.md
+- [ ] T039 [US2] Document CHANGELOG.md format requirements for agents with implementation code in .github/docs/CHANGELOG_FORMAT.md
+- [ ] T040 [P] [US2] Document package.json requirements for agents with executable code in .github/docs/PACKAGE_JSON_REQUIREMENTS.md
 - [x] T041 [US2] Document agent README.md template in .github/templates/agent-structure-template/README.md
-- [ ] T042 [P] [US2] Create validation script for package.json compliance in scripts/validation/lib/package-json-validator.js
+- [ ] T042 [P] [US2] Create validation script for package.json compliance for agents with executable code in scripts/validation/lib/package-json-validator.js
 - [ ] T043 [US2] Generate summary: total agents audited, conformant count, deviations list
 - [ ] T044 [P] [US2] Create unit tests for structure validation in `scripts/validation/__tests__/structure-validation.test.js`
 
@@ -128,7 +147,7 @@
 
 - [ ] T058 [P] [US4] Implement skills registry generator in scripts/validation/lib/skills-registry-generator.js
 - [ ] T059 [US4] Scan all agent skills in agents/*/skills/ and root skills/ in scripts/validation/lib/skills-scanner.js
-- [ ] T060 [P] [US4] Implement agentskills.io compliance checker in scripts/validation/lib/compliance-checker.js (per Decision 1 research)
+- [ ] T060 [P] [US4] Implement agentskills.io compliance checker in scripts/validation/lib/compliance-checker.js (per FR-006 and the Agent Skills specification)
 - [ ] T061 [P] [US4] Extract skill metadata (id, name, version, location, type, description) and populate registry
 - [ ] T062 [US4] Generate consolidated skills registry and save to skills/registry.json
 - [ ] T063 [P] [US4] Generate per-category skills registries (skills/{category}/registry.json) per Decision 4
@@ -150,9 +169,10 @@
 - [ ] T070 [P] [US5] Implement agent registry generator in scripts/validation/lib/agent-registry-generator.js
 - [ ] T071 [US5] Scan all agents in agents/ in scripts/validation/lib/agents-scanner.js
 - [ ] T072 [P] [US5] Extract agent metadata (id, name, version, folder_path, status, skills, depends_on)
-- [ ] T073 [P] [US5] Parse AGENT.md files to populate agent definitions in registry
-- [ ] T074 [US5] Generate consolidated agent registry and save to agents/registry.json
-- [ ] T075 [P] [US5] Generate per-agent registries (agents/{agent-id}/registry.json) per Decision 4
+- [ ] T072a [US5] Create a canonical root `agents/<name>.agent.md` profile for every active agent that has only a nested `*.agent.md` profile, preserving its metadata; record each migration (prerequisite for T073)
+- [ ] T073 [P] [US5] Parse canonical root `*.agent.md` profiles (after T072a) to populate agent definitions in registry
+- [ ] T074 [US5] Generate consolidated agent registry and save to agents/registry.json (depends on T072a and T073; must include every active agent)
+- [ ] T075 [P] [US5] Generate per-agent registries (agents/{agent-id}/registry.json) for agents with implementation folders, per Decision 4
 - [ ] T076 [P] [US5] Validate all registry files against contracts/registry-schema.json
 - [ ] T077 [US5] Implement dependency analyzer in scripts/validation/lib/dependency-analyzer.js
 - [ ] T078 [P] [US5] Detect circular dependencies in agent registries and flag as errors
@@ -191,7 +211,7 @@
 
 - [ ] T094 [P] [US7] Audit all scripts in scripts/ folder in scripts/validation/lib/scripts-audit.js
 - [ ] T095 [US7] Create script-to-agent mapping in scripts/reports/script-to-agent-mapping.json
-- [ ] T096 [P] [US7] For each script: identify logically-related agent owner (per Decision 5 research)
+- [ ] T096 [P] [US7] For each script: identify logically-related agent owner (per spec.md multi-agent script ownership)
 - [ ] T097 [P] [US7] For each script: document dependencies and usage across codebase
 - [ ] T098 [US7] Generate migration plan with: target agent, required tests, deprecation timeline
 - [ ] T099 [P] [US7] Create deprecation notices for scripts in scripts/DEPRECATION_NOTICES.md
@@ -235,6 +255,10 @@
 ---
 
 ## Dependency Graph
+
+**US5 prerequisite**: T072a MUST complete before T073, and T074 depends on both, so the consolidated `agents/registry.json` includes every active agent, including those that previously had only nested profiles.
+
+**US2 prerequisite**: T035a MUST complete before T036 so the structure audit report reflects canonical profiles rather than the legacy seven-component template.
 
 ```
 Phase 1 (Setup) → Phase 2 (Foundational, BLOCKING)

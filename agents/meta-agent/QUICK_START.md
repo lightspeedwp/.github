@@ -26,8 +26,8 @@ npm test  # Verify: Should show 116 tests passing
 ## 2. Setup Hook (1 minute)
 
 ```bash
-chmod +x scripts/hooks/meta-agent-validate.sh
-cp scripts/hooks/meta-agent-validate.sh .git/hooks/pre-commit
+chmod +x hooks/meta-agent-validate.sh
+cp hooks/meta-agent-validate.sh .git/hooks/pre-commit
 ```
 
 ## 3. Add Frontmatter to Your Files

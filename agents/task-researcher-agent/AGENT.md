@@ -3,9 +3,9 @@ file_type: agent
 name: task-researcher
 title: Task Researcher Agent
 description: Analyze requirements, extract constraints, map context, and synthesize research findings for complex project planning tasks. Part of the portable Task Planning orchestrator system that hands off to Task Planner Agent.
-version: 1.0.1
-status: in-development
-last_updated: '2026-08-21'
+version: 1.0.2
+status: draft
+last_updated: '2026-11-30'
 category: planning
 maintainer: Ash Shaw
 owners:

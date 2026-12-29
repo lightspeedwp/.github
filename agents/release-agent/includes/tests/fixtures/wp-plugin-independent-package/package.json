@@ -1,0 +1,11 @@
+{
+  "name": "@lightspeedwp/my-plugin-tooling",
+  "version": "9.9.9",
+  "description": "Fixture tooling package for a WordPress plugin",
+  "author": "LightSpeed Team",
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lightspeedwp/.github.git"
+  }
+}

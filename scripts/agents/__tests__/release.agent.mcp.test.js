@@ -78,7 +78,7 @@ describe("release.agent MCP provider", () => {
       console.log = (...args) => logs.push(args.join(' '));
       console.warn = (...args) => warnings.push(args.join(' '));
 
-      process.argv = ['node', 'release.agent.js', '--scope=patch', '--version=0.5.0', '--provider=mcp', '--dry-run'];
+      process.argv = ['node', 'release.agent.js', '--scope=patch', '--provider=mcp', '--dry-run'];
       await run();
 
       console.log = originalLog;

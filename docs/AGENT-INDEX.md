@@ -2,8 +2,8 @@
 file_type: documentation
 title: Agent Index
 description: Searchable index of all agent specifications
-created_date: 2026-10-06
-last_updated: 2026-10-06
+created_date: 2026-11-30
+last_updated: 2026-12-15
 author: Agent Index Generator
 language: en
 status: active
@@ -11,17 +11,17 @@ status: active
 
 # Agent Index
 
-Complete searchable index of all 84 agent specifications in the LightSpeed `.github` control plane.
+Complete searchable index of all 87 agent specifications in the LightSpeed `.github` control plane.
 
-**Generated**: 2026-10-06
+**Generated**: 2026-12-15
 
 ## Quick Stats
 
 | Metric | Count |
 | --- | --- |
-| Total Agents | 84 |
-| Active Agents | 83 |
-| Draft Agents | 1 |
+| Total Agents | 87 |
+| Active Agents | 84 |
+| Draft Agents | 3 |
 | Deprecated Agents | 0 |
 
 ## Agents by Category
@@ -71,7 +71,7 @@ unknown
 | [release-ops-orchestrator](../plugins/lightspeed-release-ops/agents/release-ops-orchestrator.agent.md) | ✅ Active | v0.1.1 | — |
 | [Repo Architect Agent](../agents/repo-architect.agent.md) | ✅ Active | 1.0.0 | — |
 | [reviewer](../plugins/lightspeed-github-ops/agents/reviewer.agent.md) | ✅ Active | 1.0.0 | — |
-| [SE: DevOps/CI](../agents/se-gitops-ci-specialist.agent.md) | ✅ Active | 1.0.0 | — |
+| [SE DevOps CI Specialist](../agents/se-gitops-ci-specialist.agent.md) | ✅ Active | 1.0.0 | — |
 | [Specification](../agents/specification.agent.md) | ✅ Active | 1.0.0 | — |
 | [Task Planner Instructions](../agents/task-planner.agent.md) | ✅ Active | 1.0.0 | — |
 | [Task Researcher Instructions](../agents/task-researcher.agent.md) | ✅ Active | 1.0.0 | — |
@@ -111,8 +111,8 @@ release-management
 
 | Agent | Status | Version | Tags |
 | --- | --- | --- | --- |
-| [Changelog Agent](../agents/changelog-agent/changelog.agent.md) | ✅ Active | v1.0.0 | `changelog`, `keep-a-changelog`, `validation`, `formatting`, `portable`, `release-management` |
-| [Release Manager](../agents/release-agent/release.agent.md) | ✅ Active | v2.2 | `lightspeed`, `release`, `agents`, `github`, `semantic-versioning`, `release-prep`, `health-scan` |
+| [Changelog Agent](../agents/changelog-agent/AGENT.md) | ✅ Active | v1.0.0 | `changelog`, `keep-a-changelog`, `validation`, `formatting`, `portable`, `release-management` |
+| [Release Manager](../agents/release-agent/AGENT.md) | ✅ Active | v2.3 | `lightspeed`, `release`, `agents`, `github`, `semantic-versioning`, `release-prep`, `health-scan` |
 | [WordPress Release Utilities](../agents/wordpress-release-utilities-agent/wordpress.agent.md) | ✅ Active | v1.0 | `wordpress`, `release-management`, `versioning`, `plugin-management`, `theme-management` |
 
 
@@ -124,8 +124,9 @@ Automation and workflow agents
 | --- | --- | --- | --- |
 | [Chat Closure Agent](../agents/chat-closure-agent/chat-closure.agent.md) | ✅ Active | v1.0.1 | `automation`, `session-closure`, `handoff`, `memory`, `git`, `workspace-management`, `portable` |
 | [Issues](../agents/issue-agent/issues.agent.md) | ✅ Active | v2.1 | `issue-management`, `triage`, `automation`, `type-assignment`, `refinement` |
-| [Labeling](../agents/labeling-agent/labeling.agent.md) | ✅ Active | v2.0 | `lightspeed`, `labeling`, `automation`, `canonical-labels`, `agents`, `github` |
+| [Labeling](../agents/labeling-agent/labeling.agent.md) | ✅ Active | v2.0 | `lightspeed`, `labelling`, `automation`, `canonical-labels`, `agents`, `github` |
 | [Meta](../agents/meta-agent/meta.agent.md) | ✅ Active | v1.1 | `meta`, `frontmatter`, `badges`, `footers`, `automation`, `documentation` |
+| [PR Agent](../agents/pr-agent/AGENT.md) | ✅ Active | v1.0.0 | `automation`, `pull-requests`, `github`, `workflow-automation`, `portable` |
 | [Project Meta Sync](../agents/project-meta-sync-agent/project-meta-sync.agent.md) | ✅ Active | v1.0 | `lightspeed`, `project-management`, `automation`, `github`, `labels` |
 | [Reviewer](../agents/reviewer-agent/reviewer.agent.md) | ✅ Active | v1.0 | `pr-review`, `automation`, `ci`, `quality-gate`, `pull-requests` |
 
@@ -148,7 +149,7 @@ Operational modes and frameworks
 | --- | --- | --- | --- |
 | [Demonstrate Understanding](../agents/mode-demonstrate-understanding.agent.md) | ✅ Active | v1.0 | — |
 | [Technical Content Evaluator](../agents/document-reviewer-agent/document-reviewer.agent.md) | ✅ Active | v1.0 | — |
-| [Thinking Mode](../agents/mode-thinking.agent.md) | ✅ Active | v2.0 | — |
+| [Thinking Mode](../agents/mode-thinking.agent.md) | ✅ Active | v2.1 | — |
 
 
 ### 📦 Design
@@ -294,6 +295,16 @@ Configuration and setup agents
 | [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md) | ✅ Active | v2.0.1 | `wordpress`, `configuration`, `optimization`, `security`, `plugin-management`, `performance` |
 
 
+### 📦 Wordpress-operations
+
+wordpress-operations
+
+| Agent | Status | Version | Tags |
+| --- | --- | --- | --- |
+| [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md) | 📝 Draft | v1.1.0 | `wordpress`, `wordpress-studio`, `database`, `migration`, `sqlite`, `mysql` |
+| [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md) | 📝 Draft | v1.0.0 | `wordpress`, `seo`, `structured-data`, `schema-org`, `json-ld` |
+
+
 ### 📦 Support
 
 support
@@ -311,77 +322,78 @@ support
 | [ADR Generator](../agents/ai-readiness-agent/adr-generator.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [AGENT](../agents/client-website-discovery-assistant-agent/client-website-discovery-assistant.agent.md) | 📋 governance | ✅ active | 1.0.0 |  |
 | [AGENT](../agents/discovery-agent/client-website-discovery-assistant.agent.md) | 📋 governance | ✅ active | 1.0.0 |  |
-| [Agent Governance Reviewer](../agents/agent-governance-reviewer.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [Agent Governance Reviewer](../agents/agent-governance-reviewer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [AI Readiness Estimator](../agents/ai-readiness-agent/ai-readiness-estimator.agent.md) | 📦 assessment | ✅ active | v1.0 | 2026-08-29 |
 | [AI Readiness Estimator](../agents/ai-readiness-estimator-agent/ai-readiness-estimator.agent.md) | 📦 assessment | ✅ active | v1.0 | 2026-08-29 |
-| [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [ai-team-dev](../agents/ai-team-dev.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [ai-team-producer](../agents/ai-team-producer.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [ai-team-qa](../agents/ai-team-qa.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [Blueprint Mode](../agents/blueprint-mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [Changelog Agent](../agents/changelog-agent/changelog.agent.md) | 📦 release-management | ✅ active | v1.0.0 | 2026-08-25 |
+| [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-07 |
+| [ai-team-dev](../agents/ai-team-dev.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-07 |
+| [ai-team-producer](../agents/ai-team-producer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [ai-team-qa](../agents/ai-team-qa.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [Blueprint Mode](../agents/blueprint-mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [Changelog Agent](../agents/changelog-agent/AGENT.md) | 📦 release-management | ✅ active | v1.0.0 | 2026-08-25 |
 | [Chat Closure Agent](../agents/chat-closure-agent/chat-closure.agent.md) | ⚡ automation | ✅ active | v1.0.1 | 2026-08-21 |
 | [Client Website Discovery Assistant](../agents/client-website-discovery-assistant-agent/client-website-discovery.agent.md) | 📦 discovery | ✅ active | v1.0.1 | 2026-08-25 |
 | [Client Website Discovery Assistant](../agents/discovery-agent/client-website-discovery.agent.md) | 📦 discovery | ✅ active | v1.0.1 | 2026-08-25 |
-| [Create PRD Chat Mode](../agents/prd.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [Demonstrate Understanding](../agents/mode-demonstrate-understanding.agent.md) | 🎯 mode | ✅ active | v1.0 | 2026-08-29 |
+| [Create PRD Chat Mode](../agents/prd.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [Demonstrate Understanding](../agents/mode-demonstrate-understanding.agent.md) | 🎯 mode | ✅ active | v1.0 | 2026-12-06 |
 | [Design Partner Agent](../agents/design-partner-agent/design-partner.agent.md) | 📦 design | ✅ active | v1.0.1 | 2026-08-21 |
-| [Frontend Performance Investigator](../agents/frontend-performance-investigator.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [GitHub Actions Expert](../agents/github-actions-expert.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [GitHub Actions Node Runtime Upgrade](../agents/github-actions-node-upgrade.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [Frontend Performance Investigator](../agents/frontend-performance-investigator.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [GitHub Actions Expert](../agents/github-actions-expert.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [GitHub Actions Node Runtime Upgrade](../agents/github-actions-node-upgrade.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Harvest Analytical Agent](../agents/archived/harvest-analytical-agent/harvest-analytical.agent.md) | 📦 analytics | ✅ active | v1.0.1 | 2026-08-25 |
 | [Harvest Analytical Agent](../agents/harvest-analytical-agent/harvest-analytical.agent.md) | 📦 analytics | ✅ active | v1.0.1 | 2026-08-25 |
 | [Issues](../agents/issue-agent/issues.agent.md) | ⚡ automation | ✅ active | v2.1 | 2026-08-27 |
-| [Labeling](../agents/labeling-agent/labeling.agent.md) | ⚡ automation | ✅ active | v2.0 | 2026-10-06 |
+| [Labeling](../agents/labeling-agent/labeling.agent.md) | ⚡ automation | ✅ active | v2.0 | 2026-11-29 |
 | [Linear Advisor Agent](../agents/linear-advisor-agent/linear-advisor.agent.md) | 📦 project-management | ✅ active | v1.0.1 | 2026-08-25 |
-| [LinkedIn Post Writer](../agents/linkedin-post-writer.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [LinkedIn Post Writer](../agents/linkedin-post-writer.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Linting](../agents/linting-agent/linting.agent.md) | 📦 code-quality | ✅ active | v0.1.0 | 2026-08-29 |
-| [Markdown Accessibility Assistant](../agents/markdown-accessibility-assistant.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [Markdown Accessibility Assistant](../agents/markdown-accessibility-assistant.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
 | [Meta](../agents/meta-agent/meta.agent.md) | ⚡ automation | ✅ active | v1.1 | 2026-08-29 |
 | [Meta Agentic Project Scaffold](../agents/meta-agent/meta-agentic-project-scaffold.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Metadata Agent](../agents/metadata-agent/metadata.agent.md) | 📋 governance | ✅ active | v2.0.0 | 2026-08-19 |
 | [Metrics](../agents/metrics-agent/metrics.agent.md) | 📦 analytics | ✅ active | v1.0 | 2026-10-06 |
 | [metrics-reporting-orchestrator](../plugins/lightspeed-metrics-and-reporting/agents/metrics-reporting-orchestrator.agent.md) | 📦 unknown | ✅ active | v0.1.1 | 2026-08-21 |
-| [Modernization Agent](../agents/modernization.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [Modernization Agent](../agents/modernization.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
 | [PageSpeed Agent](../agents/pagespeed-agent/pagespeed.agent.md) | 📦 performance | ✅ active | v1.0.1 | 2026-08-25 |
-| [PHP MCP Expert](../agents/php-mcp-expert.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [Plan Mode - Strategic Planning & Architecture](../agents/plan.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [PHP MCP Expert](../agents/php-mcp-expert.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-05 |
+| [Plan Mode - Strategic Planning & Architecture](../agents/plan.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
 | [Planner](../agents/task-planner-agent/task-planner.agent.md) | 📋 planning | ✅ active | v3.0 | 2026-08-29 |
-| [Planning mode instructions](../agents/planner.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [Playwright Tester Mode](../agents/playwright-tester.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [Planning mode instructions](../agents/planner.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [Playwright Tester Mode](../agents/playwright-tester.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [playwright-testing](../plugins/lightspeed-playwright-testing/agents/playwright-testing.agent.md) | 📦 unknown | ✅ active | 2.0.1 | 2026-08-21 |
+| [PR Agent](../agents/pr-agent/AGENT.md) | ⚡ automation | ✅ active | v1.0.0 | 2026-09-21 |
 | [PRD Agent](../agents/prd-agent/prd.agent.md) | 📋 planning | ✅ active | v2.0.1 | 2026-08-21 |
 | [PRD Factory & Planner Agent](../agents/prd-agent/prd-factory-planner.agent.md) | 📦 product-management | ✅ active | v2.0.1 | 2026-08-21 |
 | [Project Meta Sync](../agents/project-meta-sync-agent/project-meta-sync.agent.md) | ⚡ automation | ✅ active | v1.0 | 2026-10-06 |
 | [project-spec-orchestrator](../plugins/lightspeed-wordpress-planning/agents/project-spec-orchestrator.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Prompt Engineer](../agents/prompt-engineer-agent/prompt-engineer.agent.md) | 📦 development | ✅ active | v2.0 | 2026-08-29 |
 | [Proposal Desk Agent](../agents/proposal-desk-agent/proposal-desk.agent.md) | 📦 proposals | ✅ active | v1.0.1 | 2026-08-25 |
-| [QA](../agents/qa-subagent.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [QA](../agents/qa-subagent.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-04 |
 | [qa-orchestrator](../plugins/lightspeed-quality-assurance/agents/qa-orchestrator.agent.md) | 📦 unknown | ✅ active | v0.1.1 | 2026-08-21 |
-| [quality-playbook](../agents/quality-playbook.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [quality-playbook](../agents/quality-playbook.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Refine Requirement or Issue](../agents/meta-agent/refine-issue.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [Release Manager](../agents/release-agent/release.agent.md) | 📦 release-management | ✅ active | v2.2 | 2026-08-29 |
+| [Release Manager](../agents/release-agent/AGENT.md) | 📦 release-management | ✅ active | v2.3 | 2026-12-09 |
 | [release-ops-orchestrator](../plugins/lightspeed-release-ops/agents/release-ops-orchestrator.agent.md) | 📦 unknown | ✅ active | v0.1.1 | 2026-08-21 |
-| [Repo Architect Agent](../agents/repo-architect.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [Repo Architect Agent](../agents/repo-architect.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Reporting](../agents/reporting-agent/reporting.agent.md) | 🛠️ tooling | ✅ active | v1.1 | 2026-10-06 |
 | [reviewer](../plugins/lightspeed-github-ops/agents/reviewer.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
 | [Reviewer](../agents/reviewer-agent/reviewer.agent.md) | ⚡ automation | ✅ active | v1.0 | 2026-10-06 |
-| [SE: DevOps/CI](../agents/se-gitops-ci-specialist.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [Specification](../agents/specification.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [Task Planner Instructions](../agents/task-planner.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [SE DevOps CI Specialist](../agents/se-gitops-ci-specialist.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [Specification](../agents/specification.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [Task Planner Instructions](../agents/task-planner.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Task Researcher Agent](../agents/task-researcher-agent/task-researcher.agent.md) | 🛠️ tooling | ✅ active | v1.0 | 2026-10-06 |
-| [Task Researcher Instructions](../agents/task-researcher.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [TDD Green Phase - Make Tests Pass Quickly](../agents/tdd-green.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [TDD Red Phase - Write Failing Tests First](../agents/tdd-red.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [TDD Refactor Phase - Improve Quality & Security](../agents/tdd-refactor.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [Task Researcher Instructions](../agents/task-researcher.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [TDD Green Phase - Make Tests Pass Quickly](../agents/tdd-green.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [TDD Red Phase - Write Failing Tests First](../agents/tdd-red.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [TDD Refactor Phase - Improve Quality & Security](../agents/tdd-refactor.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Technical Content Evaluator](../agents/document-reviewer-agent/document-reviewer.agent.md) | 🎯 mode | ✅ active | v1.0 | 2026-08-29 |
-| [Technical Debt Remediation Plan](../agents/tech-debt-remediation-plan.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [Technical Debt Remediation Plan](../agents/tech-debt-remediation-plan.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Template](../agents/_template-agent/template.agent.md) | 🛠️ tooling | 📝 draft | v1.1 | 2026-10-06 |
 | [Testing](../agents/testing-agent/testing.agent.md) | 📦 quality-assurance | ✅ active | v0.1.0 | 2026-08-29 |
-| [Thinking Beast Mode](../agents/Thinking-Beast-Mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
-| [Thinking Mode](../agents/mode-thinking.agent.md) | 🎯 mode | ✅ active | v2.0 | 2026-09-22 |
+| [Thinking Beast Mode](../agents/Thinking-Beast-Mode.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
+| [Thinking Mode](../agents/mode-thinking.agent.md) | 🎯 mode | ✅ active | v2.1 | 2026-12-06 |
 | [Tour Operator Config Agent](../agents/tour-operator-config-agent/tour-operator-config.agent.md) | 📦 ecommerce | ✅ active | v2.0.1 | 2026-08-21 |
-| [Universal PR Comment Addresser](../agents/address-comments.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [Universal PR Comment Addresser](../agents/address-comments.agent.md) | 📦 unknown | ✅ active | 1.0.0 | 2026-12-06 |
 | [Website Content Strategist](../agents/content-strategy-agent/website-content-strategist.agent.md) | 📦 content | ✅ active | v1.0.1 | 2026-08-25 |
 | [Website Content Strategist](../agents/website-content-strategist-agent/website-content-strategist.agent.md) | 📦 content | ✅ active | v1.0.1 | 2026-08-25 |
 | [Website Scope Estimator](../agents/estimator-agent/website-scope-estimator.agent.md) | 📦 estimation | ✅ active | v1.0.1 | 2026-08-25 |
@@ -390,20 +402,22 @@ support
 | [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md) | ⚙️ configuration | ✅ active | v2.0.1 | 2026-08-21 |
 | [WordPress Release Utilities](../agents/wordpress-release-utilities-agent/wordpress.agent.md) | 📦 release-management | ✅ active | v1.0 | 2026-08-19 |
 | [wordpress-governance-reviewer](../plugins/lightspeed-wordpress-governance/agents/wordpress-governance-reviewer.agent.md) | 📦 unknown | ✅ active | 1.0.0 |  |
+| [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md) | 📦 wordpress-operations | 📝 draft | v1.1.0 | 2026-10-14 |
+| [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md) | 📦 wordpress-operations | 📝 draft | v1.0.0 | 2026-10-14 |
 | [Zendesk Support Agent](../agents/zendesk-support-agent/zendesk-support.agent.md) | 📦 support | ✅ active | v1.0.1 | 2026-08-25 |
 
 ## Discovery
 
 ### By Implementation Status
 
-**With Implementation Directory** (34)
+**With Implementation Directory** (37)
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md) → [`agents/adr-generator/`](../agents/adr-generator/)
 - [AGENT](../agents/client-website-discovery-assistant-agent/client-website-discovery-assistant.agent.md) → [`agents/discovery-agent/`](../agents/discovery-agent/)
 - [AGENT](../agents/discovery-agent/client-website-discovery-assistant.agent.md) → [`agents/discovery-agent/`](../agents/discovery-agent/)
 - [AI Readiness Estimator](../agents/ai-readiness-agent/ai-readiness-estimator.agent.md) → [`agents/ai-readiness-estimator-agent/`](../agents/ai-readiness-estimator-agent/)
 - [AI Readiness Estimator](../agents/ai-readiness-estimator-agent/ai-readiness-estimator.agent.md) → [`agents/ai-readiness-estimator-agent/`](../agents/ai-readiness-estimator-agent/)
-- [Changelog Agent](../agents/changelog-agent/changelog.agent.md) → [`agents/changelog-agent/`](../agents/changelog-agent/)
+- [Changelog Agent](../agents/changelog-agent/AGENT.md) → [`agents/changelog-agent/`](../agents/changelog-agent/)
 - [Chat Closure Agent](../agents/chat-closure-agent/chat-closure.agent.md) → [`agents/chat-closure-agent/`](../agents/chat-closure-agent/)
 - [Client Website Discovery Assistant](../agents/client-website-discovery-assistant-agent/client-website-discovery.agent.md) → [`agents/client-website-discovery-assistant-agent/`](../agents/client-website-discovery-assistant-agent/)
 - [Client Website Discovery Assistant](../agents/discovery-agent/client-website-discovery.agent.md) → [`agents/client-website-discovery-assistant-agent/`](../agents/client-website-discovery-assistant-agent/)
@@ -416,11 +430,12 @@ support
 - [Metadata Agent](../agents/metadata-agent/metadata.agent.md) → [`agents/metadata-agent/`](../agents/metadata-agent/)
 - [PageSpeed Agent](../agents/pagespeed-agent/pagespeed.agent.md) → [`agents/pagespeed-agent/`](../agents/pagespeed-agent/)
 - [Planner](../agents/task-planner-agent/task-planner.agent.md) → [`agents/task-planner-agent/`](../agents/task-planner-agent/)
+- [PR Agent](../agents/pr-agent/AGENT.md) → [`agents/pr-agent/`](../agents/pr-agent/)
 - [PRD Agent](../agents/prd-agent/prd.agent.md) → [`agents/prd-agent/`](../agents/prd-agent/)
 - [PRD Factory & Planner Agent](../agents/prd-agent/prd-factory-planner.agent.md) → [`agents/prd-agent/`](../agents/prd-agent/)
 - [Prompt Engineer](../agents/prompt-engineer-agent/prompt-engineer.agent.md) → [`agents/prompt-engineer-agent/`](../agents/prompt-engineer-agent/)
 - [Proposal Desk Agent](../agents/proposal-desk-agent/proposal-desk.agent.md) → [`agents/proposal-desk-agent/`](../agents/proposal-desk-agent/)
-- [Release Manager](../agents/release-agent/release.agent.md) → [`agents/release-agent/`](../agents/release-agent/)
+- [Release Manager](../agents/release-agent/AGENT.md) → [`agents/release-agent/`](../agents/release-agent/)
 - [Task Researcher Agent](../agents/task-researcher-agent/task-researcher.agent.md) → [`agents/task-researcher-agent/`](../agents/task-researcher-agent/)
 - [Testing](../agents/testing-agent/testing.agent.md) → [`agents/testing-agent/`](../agents/testing-agent/)
 - [Tour Operator Config Agent](../agents/tour-operator-config-agent/tour-operator-config.agent.md) → [`agents/tour-operator-config-agent/`](../agents/tour-operator-config-agent/)
@@ -431,15 +446,17 @@ support
 - [WooCommerce Config Agent](../agents/woo-config-agent/woo-config.agent.md) → [`agents/woo-config-agent/`](../agents/woo-config-agent/)
 - [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md) → [`agents/wp-config-agent/`](../agents/wp-config-agent/)
 - [WordPress Release Utilities](../agents/wordpress-release-utilities-agent/wordpress.agent.md) → [`agents/wordpress-release-utilities-agent/`](../agents/wordpress-release-utilities-agent/)
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md) → [`agents/wp-db-migration-agent/`](../agents/wp-db-migration-agent/)
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md) → [`agents/wp-schema-audit-agent/`](../agents/wp-schema-audit-agent/)
 - [Zendesk Support Agent](../agents/zendesk-support-agent/zendesk-support.agent.md) → [`agents/zendesk-support-agent/`](../agents/zendesk-support-agent/)
 
 **Specification-Only** (50)
 
 - [ADR Generator](../agents/ai-readiness-agent/adr-generator.agent.md) — Expert agent for creating comprehensive Architectural Decision Records (ADRs) with structured formatting optimized for AI consumption and human readability.
 - [Agent Governance Reviewer](../agents/agent-governance-reviewer.agent.md) — AI agent governance expert that reviews code for safety issues, missing governance controls, and helps implement policy enforcement, trust scoring, and audit trails in agent systems.
-- [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) — Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at reports/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.
+- [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) — Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at .github/reports/readiness/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.
 - [ai-team-dev](../agents/ai-team-dev.agent.md) — AI development team (Nova, Sage, Milo). Use when implementing features, fixing bugs, writing tests, improving user experience, or preparing a pull request across the project's actual stack.
-- [ai-team-producer](../agents/ai-team-producer.agent.md) — AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing and merging pull requests. Never writes application code.
+- [ai-team-producer](../agents/ai-team-producer.agent.md) — AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing pull requests for the maintainer, who merges them. Never writes application code and does not merge.
 - [ai-team-qa](../agents/ai-team-qa.agent.md) — Optional AI QA engineer (Ivy). Use when testing behavior, running automated or exploratory checks, filing reproducible bugs, verifying fixes, or providing release confidence for changes that warrant dedicated QA.
 - [Blueprint Mode](../agents/blueprint-mode.agent.md) — Executes structured workflows (Debug, Express, Main, Loop) with strict correctness and maintainability. Enforces an improved tool usage policy, never assumes facts, prioritizes reproducible solutions, self-correction, and edge-case handling.
 - [Create PRD Chat Mode](../agents/prd.agent.md) — Generate a comprehensive Product Requirements Document (PRD) in Markdown, detailing user stories, acceptance criteria, technical considerations, and metrics. Optionally create GitHub issues upon user confirmation.
@@ -448,7 +465,7 @@ support
 - [GitHub Actions Expert](../agents/github-actions-expert.agent.md) — GitHub Actions specialist focused on secure CI/CD workflows, action pinning, OIDC authentication, permissions least privilege, and supply-chain security
 - [GitHub Actions Node Runtime Upgrade](../agents/github-actions-node-upgrade.agent.md) — Upgrade a GitHub Actions JavaScript/TypeScript action to a newer Node runtime version (e.g., node20 to node24) with major version bump, CI updates, and full validation
 - [Issues](../agents/issue-agent/issues.agent.md) — Comprehensive agent for issue management: type assignment, triage, refinement, and enrichment with acceptance criteria and technical details. Integrated with agentic workflow orchestration and openspec status tracking.
-- [Labeling](../agents/labeling-agent/labeling.agent.md) — Unified agent for dynamic, canonical, and automated labeling of issues and PRs. Handles status, type, priority, and project-field enforcement, label standardization, and migration based on .github/labels.yml.
+- [Labeling](../agents/labeling-agent/labeling.agent.md) — Unified issue/PR labelling, one-hot enforcement and migration; PR types are router-owned and Linear stays independent.
 - [LinkedIn Post Writer](../agents/linkedin-post-writer.agent.md) — Draft and format compelling LinkedIn posts with Unicode bold/italic styling, visual separators, and engagement-optimized structure. Transforms raw content, technical material, images, or ideas into copy-paste-ready LinkedIn posts.
 - [Markdown Accessibility Assistant](../agents/markdown-accessibility-assistant.agent.md) — Improves the accessibility of markdown files using five GitHub best practices
 - [Meta Agentic Project Scaffold](../agents/meta-agent/meta-agentic-project-scaffold.agent.md) — Meta agentic project creation assistant to help users create and manage project workflows effectively.
@@ -471,7 +488,7 @@ support
 - [Reporting](../agents/reporting-agent/reporting.agent.md) — Interactive agent for creating, organising, and maintaining reports and progress updates following LightSpeed standards. Guides users through report creation with proper structure and categorisation.
 - [reviewer](../plugins/lightspeed-github-ops/agents/reviewer.agent.md) — Packaged governance reviewer agent for plugin pilot.
 - [Reviewer](../agents/reviewer-agent/reviewer.agent.md) — Automated PR review agent that posts review summaries, CI status checks, and actionable recommendations for pull requests.
-- [SE: DevOps/CI](../agents/se-gitops-ci-specialist.agent.md) — DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable
+- [SE DevOps CI Specialist](../agents/se-gitops-ci-specialist.agent.md) — DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable
 - [Specification](../agents/specification.agent.md) — Generate or update specification documents for new or existing functionality.
 - [Task Planner Instructions](../agents/task-planner.agent.md) — Task planner for creating actionable implementation plans - Brought to you by microsoft/edge-ai
 - [Task Researcher Instructions](../agents/task-researcher.agent.md) — Task research specialist for comprehensive project analysis - Brought to you by microsoft/edge-ai
@@ -500,7 +517,7 @@ support
 
 - [Labeling](../agents/labeling-agent/labeling.agent.md)
 - [Metrics](../agents/metrics-agent/metrics.agent.md)
-- [Release Manager](../agents/release-agent/release.agent.md)
+- [Release Manager](../agents/release-agent/AGENT.md)
 
 ### `ai-assessment`
 
@@ -534,6 +551,7 @@ support
 - [Labeling](../agents/labeling-agent/labeling.agent.md)
 - [Linting](../agents/linting-agent/linting.agent.md)
 - [Meta](../agents/meta-agent/meta.agent.md)
+- [PR Agent](../agents/pr-agent/AGENT.md)
 - [PRD Factory & Planner Agent](../agents/prd-agent/prd-factory-planner.agent.md)
 - [Project Meta Sync](../agents/project-meta-sync-agent/project-meta-sync.agent.md)
 - [Reporting](../agents/reporting-agent/reporting.agent.md)
@@ -583,7 +601,7 @@ support
 
 ### `changelog`
 
-- [Changelog Agent](../agents/changelog-agent/changelog.agent.md)
+- [Changelog Agent](../agents/changelog-agent/AGENT.md)
 
 ### `ci`
 
@@ -646,6 +664,10 @@ support
 
 - [AI Readiness Estimator](../agents/ai-readiness-agent/ai-readiness-estimator.agent.md)
 - [AI Readiness Estimator](../agents/ai-readiness-estimator-agent/ai-readiness-estimator.agent.md)
+
+### `database`
+
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
 
 ### `decisions`
 
@@ -714,7 +736,7 @@ support
 
 ### `formatting`
 
-- [Changelog Agent](../agents/changelog-agent/changelog.agent.md)
+- [Changelog Agent](../agents/changelog-agent/AGENT.md)
 
 ### `frontmatter`
 
@@ -727,8 +749,9 @@ support
 ### `github`
 
 - [Labeling](../agents/labeling-agent/labeling.agent.md)
+- [PR Agent](../agents/pr-agent/AGENT.md)
 - [Project Meta Sync](../agents/project-meta-sync-agent/project-meta-sync.agent.md)
-- [Release Manager](../agents/release-agent/release.agent.md)
+- [Release Manager](../agents/release-agent/AGENT.md)
 
 ### `github-sync`
 
@@ -749,7 +772,7 @@ support
 
 ### `health-scan`
 
-- [Release Manager](../agents/release-agent/release.agent.md)
+- [Release Manager](../agents/release-agent/AGENT.md)
 
 ### `implementation-plans`
 
@@ -780,9 +803,13 @@ support
 
 - [Testing](../agents/testing-agent/testing.agent.md)
 
+### `json-ld`
+
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md)
+
 ### `keep-a-changelog`
 
-- [Changelog Agent](../agents/changelog-agent/changelog.agent.md)
+- [Changelog Agent](../agents/changelog-agent/AGENT.md)
 
 ### `keyword-research`
 
@@ -797,7 +824,7 @@ support
 
 - [Metadata Agent](../agents/metadata-agent/metadata.agent.md)
 
-### `labeling`
+### `labelling`
 
 - [Labeling](../agents/labeling-agent/labeling.agent.md)
 
@@ -810,7 +837,7 @@ support
 - [Labeling](../agents/labeling-agent/labeling.agent.md)
 - [Metrics](../agents/metrics-agent/metrics.agent.md)
 - [Project Meta Sync](../agents/project-meta-sync-agent/project-meta-sync.agent.md)
-- [Release Manager](../agents/release-agent/release.agent.md)
+- [Release Manager](../agents/release-agent/AGENT.md)
 
 ### `linear`
 
@@ -840,9 +867,17 @@ support
 
 - [Metrics](../agents/metrics-agent/metrics.agent.md)
 
+### `migration`
+
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
+
 ### `multi-provider`
 
 - [playwright-testing](../plugins/lightspeed-playwright-testing/agents/playwright-testing.agent.md)
+
+### `mysql`
+
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
 
 ### `optimisation`
 
@@ -904,9 +939,10 @@ support
 
 ### `portable`
 
-- [Changelog Agent](../agents/changelog-agent/changelog.agent.md)
+- [Changelog Agent](../agents/changelog-agent/AGENT.md)
 - [Chat Closure Agent](../agents/chat-closure-agent/chat-closure.agent.md)
 - [Metadata Agent](../agents/metadata-agent/metadata.agent.md)
+- [PR Agent](../agents/pr-agent/AGENT.md)
 
 ### `pr-review`
 
@@ -967,6 +1003,7 @@ support
 
 ### `pull-requests`
 
+- [PR Agent](../agents/pr-agent/AGENT.md)
 - [Reviewer](../agents/reviewer-agent/reviewer.agent.md)
 
 ### `pytest`
@@ -992,11 +1029,11 @@ support
 
 ### `release`
 
-- [Release Manager](../agents/release-agent/release.agent.md)
+- [Release Manager](../agents/release-agent/AGENT.md)
 
 ### `release-management`
 
-- [Changelog Agent](../agents/changelog-agent/changelog.agent.md)
+- [Changelog Agent](../agents/changelog-agent/AGENT.md)
 - [WordPress Release Utilities](../agents/wordpress-release-utilities-agent/wordpress.agent.md)
 
 ### `release-planning`
@@ -1005,7 +1042,7 @@ support
 
 ### `release-prep`
 
-- [Release Manager](../agents/release-agent/release.agent.md)
+- [Release Manager](../agents/release-agent/AGENT.md)
 
 ### `reporting`
 
@@ -1025,13 +1062,17 @@ support
 
 - [PRD Factory & Planner Agent](../agents/prd-agent/prd-factory-planner.agent.md)
 
+### `schema-org`
+
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md)
+
 ### `security`
 
 - [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md)
 
 ### `semantic-versioning`
 
-- [Release Manager](../agents/release-agent/release.agent.md)
+- [Release Manager](../agents/release-agent/AGENT.md)
 
 ### `sentiment-analysis`
 
@@ -1045,6 +1086,7 @@ support
 - [Client Website Discovery Assistant](../agents/discovery-agent/client-website-discovery.agent.md)
 - [Website Content Strategist](../agents/content-strategy-agent/website-content-strategist.agent.md)
 - [Website Content Strategist](../agents/website-content-strategist-agent/website-content-strategist.agent.md)
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md)
 
 ### `session-closure`
 
@@ -1066,6 +1108,10 @@ support
 
 - [Linear Advisor Agent](../agents/linear-advisor-agent/linear-advisor.agent.md)
 
+### `sqlite`
+
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
+
 ### `stakeholder-coordination`
 
 - [PRD Factory & Planner Agent](../agents/prd-agent/prd-factory-planner.agent.md)
@@ -1073,6 +1119,10 @@ support
 ### `strategy`
 
 - [Planner](../agents/task-planner-agent/task-planner.agent.md)
+
+### `structured-data`
+
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md)
 
 ### `support`
 
@@ -1154,7 +1204,7 @@ support
 ### `validation`
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md)
-- [Changelog Agent](../agents/changelog-agent/changelog.agent.md)
+- [Changelog Agent](../agents/changelog-agent/AGENT.md)
 - [Metadata Agent](../agents/metadata-agent/metadata.agent.md)
 - [Prompt Engineer](../agents/prompt-engineer-agent/prompt-engineer.agent.md)
 
@@ -1180,10 +1230,17 @@ support
 - [Tour Operator Config Agent](../agents/tour-operator-config-agent/tour-operator-config.agent.md)
 - [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md)
 - [WordPress Release Utilities](../agents/wordpress-release-utilities-agent/wordpress.agent.md)
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md)
+
+### `wordpress-studio`
+
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md)
 
 ### `workflow-automation`
 
 - [Linear Advisor Agent](../agents/linear-advisor-agent/linear-advisor.agent.md)
+- [PR Agent](../agents/pr-agent/AGENT.md)
 
 ### `workspace-management`
 
@@ -1202,7 +1259,7 @@ support
 
 ### Ash Shaw (7)
 
-- [Changelog Agent](../agents/changelog-agent/changelog.agent.md) — Portable changelog management agent with Keep a Changelog 1.1.0 support, entry validation, and automated formatting.
+- [Changelog Agent](../agents/changelog-agent/AGENT.md) — Portable changelog management agent with Keep a Changelog 1.1.0 support, entry validation, and automated formatting.
 - [Chat Closure Agent](../agents/chat-closure-agent/chat-closure.agent.md) — Automate session handoff workflows with automatic memory updates, continuation prompts, and safe workspace cleanup.
 - [PRD Agent](../agents/prd-agent/prd.agent.md) — Create and manage comprehensive product requirement documents, technical specifications, user stories, and planning artifacts for product development.
 - [PRD Factory & Planner Agent](../agents/prd-agent/prd-factory-planner.agent.md) — Automated PRD generation and project planning assistant that transforms product concepts into comprehensive Product Requirements Documents, structured roadmaps, and detailed implementation timelines.
@@ -1210,7 +1267,7 @@ support
 - [WooCommerce Config Agent](../agents/woo-config-agent/woo-config.agent.md) — Specialized configuration assistant for WooCommerce stores providing setup optimization, payment integration, and e-commerce best practices.
 - [WordPress Config Agent](../agents/wp-config-agent/wp-config.agent.md) — Specialized configuration assistant for WordPress sites providing setup guidance, plugin management, performance optimization, and security hardening.
 
-### LightSpeed Team (26)
+### LightSpeed Team (27)
 
 - [ADR Generator](../agents/adr-generator/adr.agent.md) — Generate architectural decision records with configuration-driven templates and validation.
 - [AI Readiness Estimator](../agents/ai-readiness-agent/ai-readiness-estimator.agent.md) — Comprehensive AI capability assessment and readiness evaluation tool that evaluates organizational readiness for AI implementation through infrastructure, data quality, team skills, and adoption roadmap analysis.
@@ -1226,6 +1283,7 @@ support
 - [Metadata Agent](../agents/metadata-agent/metadata.agent.md) — Portable AI agent for syncing GitHub issue labels, PRs, and project fields with confidence scoring and validation tiers.
 - [PageSpeed Agent](../agents/pagespeed-agent/pagespeed.agent.md) — Web performance optimization tool for load-time analysis, resource optimization, and caching strategies.
 - [Planner](../agents/task-planner-agent/task-planner.agent.md) — Multi-mode planning agent: strategic architecture planning, implementation plan generation, and task planning with research validation. Comprehensive planning-first approach for complex development work.
+- [PR Agent](../agents/pr-agent/AGENT.md) — Portable agent for GitHub pull request creation, template routing, labelling, and error handling.
 - [Proposal Desk Agent](../agents/proposal-desk-agent/proposal-desk.agent.md) — Proposal and quote generation tool for scope definition, client communication, and billing management.
 - [Reporting](../agents/reporting-agent/reporting.agent.md) — Interactive agent for creating, organising, and maintaining reports and progress updates following LightSpeed standards. Guides users through report creation with proper structure and categorisation.
 - [Reviewer](../agents/reviewer-agent/reviewer.agent.md) — Automated PR review agent that posts review summaries, CI status checks, and actionable recommendations for pull requests.
@@ -1246,13 +1304,15 @@ support
 - [Metrics](../agents/metrics-agent/metrics.agent.md) — Automates collection, aggregation, and reporting of repository health metrics including issue/PR activity, response times, and project health indicators. Generates actionable insights and trend analysis.
 - [Project Meta Sync](../agents/project-meta-sync-agent/project-meta-sync.agent.md) — Syncs GitHub Project board meta fields (Status, Priority, Type) from issue/PR labels and branch names, automating project management and triage workflows.
 - [Prompt Engineer](../agents/prompt-engineer-agent/prompt-engineer.agent.md) — Expert prompt engineering and validation system for creating, analyzing, and improving high-quality prompts. Combines systematic analysis framework with comprehensive research, validation, and iteration capabilities.
-- [Release Manager](../agents/release-agent/release.agent.md) — Comprehensive release automation: validates readiness, runs pre-release health scans, enforces changelog compliance, manages semantic versioning, opens develop→main release PRs, tags, publishes GitHub Releases, and generates release notes.
+- [Release Manager](../agents/release-agent/AGENT.md) — Comprehensive release automation: validates readiness, runs pre-release health scans, enforces changelog compliance, manages semantic versioning, opens develop→main release PRs, tags, publishes GitHub Releases, and generates release notes.
 - [Task Researcher Agent](../agents/task-researcher-agent/task-researcher.agent.md) — Agent for conducting in-depth research on specified tasks, gathering relevant information, and providing comprehensive insights to inform decision-making and planning.
 - [Testing](../agents/testing-agent/testing.agent.md) — Comprehensive test execution agent for running unit tests, integration tests, and generating coverage reports across all supported testing frameworks.
 
-### LightSpeedWP (1)
+### LightSpeedWP (3)
 
-- [Labeling](../agents/labeling-agent/labeling.agent.md) — Unified agent for dynamic, canonical, and automated labeling of issues and PRs. Handles status, type, priority, and project-field enforcement, label standardization, and migration based on .github/labels.yml.
+- [Labeling](../agents/labeling-agent/labeling.agent.md) — Unified issue/PR labelling, one-hot enforcement and migration; PR types are router-owned and Linear stays independent.
+- [WP DB Migration Agent](../agents/wp-db-migration-agent/wp-db-migration.agent.md) — Moves WordPress databases between MySQL live or staging sites and WordPress Studio local sites: cleans MySQL exports for Studio, checks Studio exports before staging or live, and replaces site URLs safely.
+- [WP Schema Audit Agent](../agents/wp-schema-audit-agent/wp-schema-audit.agent.md) — Audits the JSON-LD structured data a WordPress site publishes: picks one test URL per post type, taxonomy and key page, validates each against the schema.org vocabulary and Google rich-result rules, and reports prioritised fixes.
 
 ### Unknown (42)
 
@@ -1260,9 +1320,9 @@ support
 - [AGENT](../agents/client-website-discovery-assistant-agent/client-website-discovery-assistant.agent.md) — Comprehensive website assessment and analysis for competitive discovery and UX evaluation
 - [AGENT](../agents/discovery-agent/client-website-discovery-assistant.agent.md) — Comprehensive website assessment and analysis for competitive discovery and UX evaluation
 - [Agent Governance Reviewer](../agents/agent-governance-reviewer.agent.md) — AI agent governance expert that reviews code for safety issues, missing governance controls, and helps implement policy enforcement, trust scoring, and audit trails in agent systems.
-- [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) — Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at reports/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.
+- [ai-readiness-reporter](../agents/ai-readiness-reporter.agent.md) — Runs the AgentRC readiness assessment on the current repository and produces a self-contained, static HTML dashboard at .github/reports/readiness/index.html. Explains every readiness pillar, the maturity level, and an actionable remediation plan, framed by AgentRC measure → generate → maintain loop. Use when asked to assess, audit, score, report on, or visualise the AI readiness of a repo.
 - [ai-team-dev](../agents/ai-team-dev.agent.md) — AI development team (Nova, Sage, Milo). Use when implementing features, fixing bugs, writing tests, improving user experience, or preparing a pull request across the project's actual stack.
-- [ai-team-producer](../agents/ai-team-producer.agent.md) — AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing and merging pull requests. Never writes application code.
+- [ai-team-producer](../agents/ai-team-producer.agent.md) — AI team producer (Remy). Use when planning work, clarifying scope, coordinating Dev and optional QA, triaging issues, maintaining project context, or preparing pull requests for the maintainer, who merges them. Never writes application code and does not merge.
 - [ai-team-qa](../agents/ai-team-qa.agent.md) — Optional AI QA engineer (Ivy). Use when testing behavior, running automated or exploratory checks, filing reproducible bugs, verifying fixes, or providing release confidence for changes that warrant dedicated QA.
 - [Blueprint Mode](../agents/blueprint-mode.agent.md) — Executes structured workflows (Debug, Express, Main, Loop) with strict correctness and maintainability. Enforces an improved tool usage policy, never assumes facts, prioritizes reproducible solutions, self-correction, and edge-case handling.
 - [Create PRD Chat Mode](../agents/prd.agent.md) — Generate a comprehensive Product Requirements Document (PRD) in Markdown, detailing user stories, acceptance criteria, technical considerations, and metrics. Optionally create GitHub issues upon user confirmation.
@@ -1287,7 +1347,7 @@ support
 - [release-ops-orchestrator](../plugins/lightspeed-release-ops/agents/release-ops-orchestrator.agent.md) — Coordinates release readiness validation, changelog checks, and deployment handoff tasks.
 - [Repo Architect Agent](../agents/repo-architect.agent.md) — Bootstraps and validates agentic project structures for GitHub Copilot (VS Code) and OpenCode CLI workflows. Run after `opencode /init` or VS Code Copilot initialization to scaffold proper folder hierarchies, instructions, agents, skills, and prompts.
 - [reviewer](../plugins/lightspeed-github-ops/agents/reviewer.agent.md) — Packaged governance reviewer agent for plugin pilot.
-- [SE: DevOps/CI](../agents/se-gitops-ci-specialist.agent.md) — DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable
+- [SE DevOps CI Specialist](../agents/se-gitops-ci-specialist.agent.md) — DevOps specialist for CI/CD pipelines, deployment debugging, and GitOps workflows focused on making deployments boring and reliable
 - [Specification](../agents/specification.agent.md) — Generate or update specification documents for new or existing functionality.
 - [Task Planner Instructions](../agents/task-planner.agent.md) — Task planner for creating actionable implementation plans - Brought to you by microsoft/edge-ai
 - [Task Researcher Instructions](../agents/task-researcher.agent.md) — Task research specialist for comprehensive project analysis - Brought to you by microsoft/edge-ai
@@ -1308,5 +1368,5 @@ support
 - [Agent Specification Audit - Phase 3 Results](../.github/reports/audit/AGENT-SPECS-PHASE3-RESULTS.md)
 - [CONTRIBUTING.md](../CONTRIBUTING.md)
 
-**Generated**: 2026-10-06T09:55:27.372Z
-**Total Agents**: 84
+**Generated**: 2026-12-15T06:06:19.290Z
+**Total Agents**: 87

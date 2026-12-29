@@ -6,6 +6,7 @@ import {
   runOrphanedRefsCli,
   SKIP_DIRS,
   SlugSuggester,
+  spacingScaleSlugs,
 } from '../find-orphaned-presets';
 
 const ROOT = '/theme';
@@ -70,6 +71,85 @@ describe('PresetRegistryLoader', () => {
 
   it('copes with a theme.json that has no settings', () => {
     expect(new PresetRegistryLoader().load('{}').spacing).toEqual([]);
+  });
+
+  it('generates spacing slugs from spacingScale like WordPress', () => {
+    expect(
+      spacingScaleSlugs({ operator: '*', increment: 1.5, steps: 7, mediumStep: 1.5, unit: 'rem' })
+    ).toEqual(['20', '30', '40', '50', '60', '70', '80']);
+    expect(
+      spacingScaleSlugs({ operator: '+', increment: 1, steps: 2, mediumStep: 2, unit: 'px' })
+    ).toEqual(['50', '60']);
+    expect(
+      spacingScaleSlugs({ operator: '*', increment: 0.5, steps: 3, mediumStep: 2, unit: 'rem' })
+    ).toEqual(['40', '50', '60']);
+    expect(
+      spacingScaleSlugs({ operator: '+', increment: 5, steps: 7, mediumStep: 1, unit: 'rem' })
+    ).toEqual(['50', '60', '70', '80', '90', '100', '110']);
+    for (const bad of [
+      undefined,
+      { steps: 0, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
+      { steps: 1000000000, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
+      { steps: 2.5, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
+      { steps: 11, mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
+      { steps: '3', mediumStep: 1, unit: 'rem', operator: '*', increment: 2 },
+      { steps: 3, mediumStep: 1, unit: 'rem', operator: 'x', increment: 2 },
+      { steps: 3, mediumStep: '1', unit: 'rem', operator: '*', increment: 2 },
+      { steps: 3, mediumStep: 1, unit: 5, operator: '*', increment: 2 },
+      { steps: 3, mediumStep: 1, unit: 'rem', operator: '*', increment: '2' },
+    ]) {
+      expect(spacingScaleSlugs(bad)).toEqual([]);
+    }
+    // A partial scale inherits the defaults: steps 10 yields every default slug.
+    expect(spacingScaleSlugs({ steps: 10 })).toEqual([
+      '10',
+      '20',
+      '30',
+      '40',
+      '50',
+      '60',
+      '70',
+      '80',
+      '90',
+      '100',
+    ]);
+    expect(spacingScaleSlugs({})).toEqual(['20', '30', '40', '50', '60', '70', '80']);
+  });
+
+  it('merges generated spacing slugs with explicit ones', () => {
+    const presets = new PresetRegistryLoader().load(
+      JSON.stringify({
+        settings: {
+          spacing: {
+            spacingSizes: [{ slug: '10' }],
+            spacingScale: { operator: '*', increment: 1.5, steps: 7, mediumStep: 1.5, unit: 'rem' },
+          },
+        },
+      })
+    );
+    expect(presets.spacing).toEqual(['10', '20', '30', '40', '50', '60', '70', '80']);
+  });
+
+  it('ignores spacingScale for a v2 document that has spacingSizes', () => {
+    const scale = { operator: '*', increment: 1.5, steps: 7, mediumStep: 1.5, unit: 'rem' };
+    const v2 = new PresetRegistryLoader().load(
+      JSON.stringify({
+        version: 2,
+        settings: { spacing: { spacingSizes: [{ slug: 'custom' }], spacingScale: scale } },
+      })
+    );
+    expect(v2.spacing).toEqual(['custom']);
+    const v3 = new PresetRegistryLoader().load(
+      JSON.stringify({
+        version: 3,
+        settings: { spacing: { spacingSizes: [{ slug: 'custom' }], spacingScale: scale } },
+      })
+    );
+    expect(v3.spacing).toContain('50');
+    const scaleOnly = new PresetRegistryLoader().load(
+      JSON.stringify({ version: 2, settings: { spacing: { spacingScale: scale } } })
+    );
+    expect(scaleOnly.spacing).toContain('50');
   });
 });
 

@@ -128,25 +128,29 @@ git status
 grep -A 10 "## \[Unreleased\]" CHANGELOG.md
 ```
 
-### Step 4: Trigger Release Workflow
+### Step 4: Run the release agent
+
+Before running it, set the plugin header `Version:` in `my-plugin.php` and the `Stable tag:` in `readme.txt` to the new version. The agent updates only `VERSION` and `CHANGELOG.md`, and this run creates the tag, so the Step 5 checklist must already be true.
 
 ```bash
 # Patch release (1.0.0 → 1.0.1)
-gh workflow run release.yml -f scope=patch -f dry_run=false
+node scripts/agents/release.agent.js --scope=patch
 
 # Minor release (1.0.0 → 1.1.0)
-gh workflow run release.yml -f scope=minor -f dry_run=false
+node scripts/agents/release.agent.js --scope=minor
 
 # Major release (1.0.0 → 2.0.0)
-gh workflow run release.yml -f scope=major -f dry_run=false
+node scripts/agents/release.agent.js --scope=major
 
 # Preview first (recommended for major)
-gh workflow run release.yml -f scope=major -f dry_run=true
+node scripts/agents/release.agent.js --scope=major --dry-run
 ```
+
+The run commits the version change on a release branch, creates and pushes the `v<version>` tag, opens **PR #1**, and creates the GitHub Release. These actions happen before the review in Step 5, so review the version and changelog before running it. Production promotion is Phase 2 (`releasePhase2()`) after PR #1 merges; see [agents/release-agent/README.md](../agents/release-agent/README.md).
 
 ### Step 5: Review & Merge PR #1
 
-The release agent creates **PR #1** with version and changelog updates.
+The release agent creates **PR #1** with version and changelog updates. Reviewing it does not gate the tag or GitHub Release that Step 4 already created.
 
 ```bash
 # View PR details
@@ -279,15 +283,15 @@ git checkout develop
 git pull origin develop
 
 # Trigger release (patch/minor/major)
-gh workflow run release.yml -f scope=minor -f dry_run=false
+node scripts/agents/release.agent.js --scope=minor
 
 # Review & merge PR #1
 gh pr merge <pr-number> --squash
 
 # Phase 2 automatic (gates + approvals)
 
-# Review & merge PR #2
-gh pr merge <new-pr-number> --squash
+# Review & merge PR #2 with a merge commit (never squash the promotion)
+gh pr merge <new-pr-number> --merge
 
 # Merge post-sync PR
 gh pr merge <sync-pr-number> --merge
@@ -525,13 +529,13 @@ Use correct scope for your version bump:
 
 ```bash
 # From 1.0.0 to 1.0.1 (patch fix)
-gh workflow run release.yml -f scope=patch
+node scripts/agents/release.agent.js --scope=patch
 
 # From 1.0.0 to 1.1.0 (new features)
-gh workflow run release.yml -f scope=minor
+node scripts/agents/release.agent.js --scope=minor
 
 # From 1.0.0 to 2.0.0 (breaking changes)
-gh workflow run release.yml -f scope=major
+node scripts/agents/release.agent.js --scope=major
 ```
 
 ---
@@ -730,10 +734,10 @@ Then create a new release with patch bump when ready.
 
 ```bash
 # Preview release without making changes
-gh workflow run release.yml -f scope=minor -f dry_run=true
+node scripts/agents/release.agent.js --scope=minor --dry-run
 
-# Check workflow output for what would happen
-# Then run with dry_run=false when confident
+# Check the printed plan for what would happen
+# Then run without --dry-run when confident
 ```
 
 ### Q: What SemVer rules apply?

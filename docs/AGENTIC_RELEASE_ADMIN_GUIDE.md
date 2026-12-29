@@ -362,29 +362,33 @@ The workflow generates **comprehensive audit logs** in JSON format. All logs are
 
 Logs are stored in:
 
-- **GitHub Actions workflow logs** (`.github/workflows/release.yml`)
+- **Release audit logs** (`${XDG_STATE_HOME:-~/.local/state}/lightspeedwp/release-agent/`)
 - **GitHub Release notes** (structured in release body)
 - **Audit trail file** (`.github/reports/releases/`)
 
 **Query example:**
 
 ```bash
-# View logs from CLI
-gh workflow view release.yml
+# View logs from CLI (same path rules as the agent: a relative XDG_STATE_HOME is
+# ignored and a relative RELEASE_AGENT_LOG_DIR is rejected)
+(
+case "$XDG_STATE_HOME" in /*) STATE_HOME="$XDG_STATE_HOME" ;; *) STATE_HOME="$HOME/.local/state" ;; esac
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-$STATE_HOME/lightspeedwp/release-agent}"
+case "$LOG_DIR" in /*) ;; *) echo "RELEASE_AGENT_LOG_DIR must be absolute" >&2; exit 1 ;; esac
+ls "$LOG_DIR"
+
+# Search successful runs
+jq -s '[.[] | select(.outcome=="SUCCESS")]' "$LOG_DIR"/release-*.json
+)
 
 # View release notes
 gh release list --limit 10
-
-# Search logs
-gh api repos/{owner}/{repo}/actions/workflows/release.yml/runs \
-  --jq '.workflow_runs[] | select(.conclusion=="success")'
 ```
 
 ### Log Retention
 
-- **GitHub Actions logs:** 90 days (GitHub default)
+- **Audit logs:** `release-*.json` under the log directory resolved in the query example above (`RELEASE_AGENT_LOG_DIR` when absolute, else the absolute `XDG_STATE_HOME` or `~/.local/state`, then `lightspeedwp/release-agent`); prune or back them up yourself
 - **Release notes:** Indefinite (GitHub releases)
-- **Audit trail:** Archive in `.github/reports/releases/`
 
 ---
 
@@ -538,13 +542,16 @@ Track these metrics to monitor agentic release health:
 
 ```bash
 # Generate metrics report
-gh api repos/{owner}/{repo}/actions/workflows/release.yml/runs \
-  --jq '.workflow_runs[] | {name, conclusion, created_at, updated_at}' \
-  > /tmp/releases.json
+REPORT=$(mktemp)
+(
+case "$XDG_STATE_HOME" in /*) STATE_HOME="$XDG_STATE_HOME" ;; *) STATE_HOME="$HOME/.local/state" ;; esac
+LOG_DIR="${RELEASE_AGENT_LOG_DIR:-$STATE_HOME/lightspeedwp/release-agent}"
+case "$LOG_DIR" in /*) ;; *) echo "RELEASE_AGENT_LOG_DIR must be absolute" >&2; exit 1 ;; esac
+jq -s '.' "$LOG_DIR"/release-*.json > "$REPORT"
+)
 
-# Analysis
-jq '[.[] | select(.conclusion=="success")] | length' /tmp/releases.json
-# Output: Number of successful releases
+# Analysis: successful gate validations (a release may still fail after the gates)
+jq '[.[] | select(.outcome=="SUCCESS")] | length' "$REPORT"
 ```
 
 ### Alerting (Future Phase)

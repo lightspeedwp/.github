@@ -386,7 +386,7 @@ from the `skills/` folder, reducing code duplication.
 
 ## Quick Walkthrough
 1. Create agent folder structure
-2. Write agent.md with skill references
+2. Write a canonical `agents/<name>.agent.md` profile with skill references
 3. Create agent README.md
 4. Add examples
 5. Test and validate
@@ -466,6 +466,13 @@ See all cookbooks: [`cookbook/README.md`](../../cookbook/README.md)
 - [Skills Standards](./SKILLS_STANDARDS.md)
 - [Workflows Standards](./WORKFLOWS_STANDARDS.md)
 - [awesome-copilot/docs](https://github.com/github/awesome-copilot/tree/main/docs) — Inspiration and examples
+
+## Rule enforcement (T019)
+
+**Enforced** = a named validator checks it; **guidance** = documented, not machine-enforced. Verified against `scripts/validation/` + latest Claude Code/Anthropic/Agent Skills docs (checked 2026-12-04); not claiming every rule is enforced; pre-existing baseline separate.
+
+- frontmatter; `validate-links`; `markdownlint`; canonical `agents/<name>.agent.md`; `SKILL.md`; **recipes guidance (no per-rule validator)**
+
 
 ---
 

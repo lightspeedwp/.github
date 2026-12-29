@@ -25,7 +25,7 @@ const AGENT_DIRS = [
   path.join(REPO_ROOT, 'agents'),
   path.join(REPO_ROOT, '.github', 'agents'),
 ].filter((dir) => fs.existsSync(dir));
-const SCHEMAS_DIR = path.join(REPO_ROOT, ".schemas");
+const SCHEMAS_DIR = path.join(REPO_ROOT, '.schemas');
 
 // Configuration
 const args = process.argv.slice(2);
@@ -66,12 +66,20 @@ function loadSchema(schemaPath) {
  * Extract frontmatter from agent file
  */
 function extractFrontmatter(content) {
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
+  const normalised = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+  const match = normalised.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) {
     return null;
   }
   try {
-    return load(match[1]);
+    if (match[1].trim() === '') {
+      return { error: 'YAML frontmatter must be a mapping' };
+    }
+    const data = load(match[1]);
+    if (Object.prototype.toString.call(data) !== '[object Object]') {
+      return { error: 'YAML frontmatter must be a mapping' };
+    }
+    return { data };
   } catch (err) {
     return { error: `Failed to parse YAML: ${err.message}` };
   }
@@ -83,6 +91,8 @@ function extractFrontmatter(content) {
 function validateAgent(filePath) {
   const fileName = path.basename(filePath);
   const agentName = fileName.replace(/\.agent\.md$/, '').replace(/\.md$/, '');
+  // Key results by path: the same basename can exist in agents/ and .github/agents/.
+  const agentKey = path.relative(REPO_ROOT, filePath);
 
   results.total++;
 
@@ -93,37 +103,53 @@ function validateAgent(filePath) {
   } catch (err) {
     results.invalid++;
     results.errors.push(`[${agentName}] Cannot read file: ${err.message}`);
-    results.agents[agentName] = { valid: false, errors: [err.message] };
+    results.agents[agentKey] = { valid: false, errors: [err.message], warnings: [] };
     return;
   }
 
   // Extract frontmatter
-  const frontmatter = extractFrontmatter(content);
-  if (!frontmatter) {
+  const parsed = extractFrontmatter(content);
+  if (!parsed) {
     results.invalid++;
     results.errors.push(`[${agentName}] No frontmatter found`);
-    results.agents[agentName] = {
+    results.agents[agentKey] = {
       valid: false,
       errors: ['No frontmatter found'],
+      warnings: [],
     };
     return;
   }
 
-  if (frontmatter.error) {
+  if (parsed.error) {
     results.invalid++;
-    results.errors.push(`[${agentName}] ${frontmatter.error}`);
-    results.agents[agentName] = { valid: false, errors: [frontmatter.error] };
+    results.errors.push(`[${agentName}] ${parsed.error}`);
+    results.agents[agentKey] = { valid: false, errors: [parsed.error], warnings: [] };
     return;
   }
 
-  if (frontmatter.file_type && frontmatter.file_type !== 'agent') {
-    results.skipped++;
-    results.agents[agentName] = {
-      valid: true,
-      skipped: true,
+  const frontmatter = parsed.data;
+  if (!Object.hasOwn(frontmatter, 'file_type')) {
+    const error = 'Missing file_type';
+    results.invalid++;
+    results.errors.push(`[${agentName}] ${error}`);
+    results.agents[agentKey] = {
+      valid: false,
       frontmatter,
-      errors: [],
-      warnings: [`Skipped file_type=${frontmatter.file_type}`],
+      errors: [error],
+      warnings: [],
+    };
+    return;
+  }
+
+  if (frontmatter.file_type !== 'agent') {
+    const error = "Invalid file_type: expected 'agent'";
+    results.invalid++;
+    results.errors.push(`[${agentName}] ${error}`);
+    results.agents[agentKey] = {
+      valid: false,
+      frontmatter,
+      errors: [error],
+      warnings: [],
     };
     return;
   }
@@ -158,7 +184,7 @@ function validateAgent(filePath) {
     results.warnings += agentResult.warnings.length;
   }
 
-  results.agents[agentName] = agentResult;
+  results.agents[agentKey] = agentResult;
 }
 
 /**

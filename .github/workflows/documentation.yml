@@ -280,6 +280,9 @@ jobs:
 
       - name: Create or update README PR
         if: github.event_name != 'pull_request' && steps.readmes.outputs.files != '' && steps.content.outputs.has_changes == 'true'
+        # Skip local hooks for the bot commit; the generated README PR runs CI checks separately (#4431).
+        env:
+          HUSKY: '0'
         uses: peter-evans/create-pull-request@15733dbdfeedb4f7fdb73d13c6f5ac83b710fab8 # v8.1.2
         with:
           token: ${{ steps.app-token.outputs.token }}

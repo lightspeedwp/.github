@@ -323,7 +323,7 @@ open RELEASE_TEAM_TRAINING.md
 
 # Step 2: Do practice
 cd test-releases  # (or use test repo locally)
-gh workflow run release.yml -f scope=patch -f dry_run=true
+node scripts/agents/release.agent.js --scope=patch --dry-run
 
 # Step 3: Get certified
 # Complete CERTIFICATION_TEMPLATE.md
@@ -339,7 +339,7 @@ gh workflow run release.yml -f scope=patch -f dry_run=true
 open RELEASE_QUICK_REFERENCE.md
 
 # Step 2: Execute release
-gh workflow run release.yml -f scope=patch -f dry_run=true
+node scripts/agents/release.agent.js --scope=patch --dry-run
 # (or minor/major as appropriate)
 
 # Step 3: Verify

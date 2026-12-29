@@ -1,7 +1,7 @@
 # Mergify configuration.
 # Schema: https://docs.mergify.com/mergify-configuration-schema.json
 #
-# Scope: auto-merge Dependabot updates once the develop ruleset is satisfied.
+# Scope: auto-merge Dependabot and Renovate updates once the develop ruleset is satisfied.
 # The ruleset still requires the required checks and one code-owner approval,
 # so Mergify never merges anything a human has not approved.
 #
@@ -89,7 +89,7 @@ queue_rules:
 merge_protections_settings:
   reporting_method: check-runs
   # Merge once GitHub branch protection is satisfied (required checks plus a
-  # code-owner approval), for Dependabot only. `true` here would mean every
+  # code-owner approval), for Dependabot and Renovate only. `true` here would mean every
   # author on every branch, which previously auto-merged human PRs against
   # an unprotected release branch
   # (https://docs.mergify.com/merge-protections/auto-merge/).
@@ -100,4 +100,4 @@ merge_protections_settings:
   # conditions of the merge protections". Left as-is deliberately — the gate
   # that matters is the develop ruleset (code-owner review), not Mergify's.
   auto_merge_conditions:
-    - author~=^(dependabot\[bot\]|app/dependabot)$
+    - author~=^(dependabot\[bot\]|app/dependabot|app/renovate|renovate\[bot\])$

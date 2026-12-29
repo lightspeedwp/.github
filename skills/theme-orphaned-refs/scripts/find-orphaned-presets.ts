@@ -94,10 +94,71 @@ export interface FileSystem {
 
 type JsonObject = Record<string, unknown>;
 
+/**
+ * The slugs WordPress generates from settings.spacing.spacingScale
+ * (WP_Theme_JSON::compute_spacing_sizes): 50 is always the medium size.
+ * A partial scale inherits the rest from the default scale, as WordPress does.
+ */
+export function spacingScaleSlugs(scale: unknown): string[] {
+  if (!scale || typeof scale !== 'object') {
+    return [];
+  }
+  const defaults = { operator: '*', increment: 1.5, mediumStep: 1.5, unit: 'rem', steps: 7 };
+  const merged = {
+    ...defaults,
+    ...(Object.fromEntries(
+      Object.entries(scale as JsonObject).filter(
+        ([, value]) => value !== undefined && value !== null
+      )
+    ) as JsonObject),
+  };
+  const { steps, mediumStep, unit, operator, increment } = merged;
+  if (
+    typeof steps !== 'number' ||
+    !Number.isInteger(steps) ||
+    steps < 1 ||
+    steps > 10 ||
+    typeof mediumStep !== 'number' ||
+    typeof unit !== 'string' ||
+    (operator !== '+' && operator !== '*') ||
+    typeof increment !== 'number'
+  ) {
+    return [];
+  }
+  let current = mediumStep;
+  const mid = Math.round(steps / 2);
+  let remainder = 0;
+  const below: number[] = [];
+  let slug = 40;
+  for (let count = mid - 1; steps > 1 && slug > 0 && count > 0; count--) {
+    if (operator === '+') {
+      current -= increment;
+    } else if (increment > 1) {
+      current /= increment;
+    } else {
+      current *= increment;
+    }
+    if (current <= 0) {
+      remainder = count;
+      break;
+    }
+    below.push(slug);
+    slug -= 10;
+  }
+  const out = [...below.reverse().map(String), '50'];
+  slug = 60;
+  for (let i = 0; i < steps - mid + remainder; i++) {
+    out.push(String(slug));
+    slug += 10;
+  }
+  return out;
+}
+
 /** Reads the slugs theme.json defines for each preset type. */
 export class PresetRegistryLoader {
   load(themeJson: string): PresetRegistry {
-    const settings = ((JSON.parse(themeJson) as JsonObject).settings ?? {}) as JsonObject;
+    const document = JSON.parse(themeJson) as JsonObject;
+    const settings = (document.settings ?? {}) as JsonObject;
     const slugs = (group: string, key: string): string[] => {
       const list = ((settings[group] ?? {}) as JsonObject)[key];
       return Array.isArray(list)
@@ -106,13 +167,21 @@ export class PresetRegistryLoader {
             .filter((slug): slug is string => typeof slug === 'string' && slug !== '')
         : [];
     };
+    const spacing = (settings.spacing ?? {}) as JsonObject;
+    // WordPress 7.1's v2 migration drops spacingScale when spacingSizes exists.
+    const scaleApplies =
+      !(typeof document.version === 'number' && document.version < 3) ||
+      !Array.isArray(spacing.spacingSizes);
     return {
       color: slugs('color', 'palette'),
       gradient: slugs('color', 'gradients'),
       duotone: slugs('color', 'duotone'),
       'font-family': slugs('typography', 'fontFamilies'),
       'font-size': slugs('typography', 'fontSizes'),
-      spacing: slugs('spacing', 'spacingSizes'),
+      spacing: [
+        ...slugs('spacing', 'spacingSizes'),
+        ...(scaleApplies ? spacingScaleSlugs(spacing.spacingScale) : []),
+      ],
       shadow: slugs('shadow', 'presets'),
       'border-radius': slugs('border', 'radiusSizes'),
     };

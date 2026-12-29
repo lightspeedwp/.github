@@ -5,26 +5,50 @@
 
 const fs = require('fs');
 const path = require('path');
+const { headerFieldRe, readHeaderBytes } = require('./headerPatterns.cjs');
+const wordpressComponents = require('./wordpressComponents.cjs');
+
+/**
+ * Value of a WordPress header field, or null when it is empty or only a comment marker.
+ * @param {string} content
+ * @param {string} field
+ * @returns {string|null}
+ */
+function headerName(content, field) {
+  const match = content.match(headerFieldRe(field, '([^\\r\\n]*)'));
+  // Text before the first closing marker is the name; a bare marker is not a name.
+  const name = match ? match[2].split(/\*\/|\?>/)[0].trim() : '';
+  return name || null;
+}
 
 /**
  * Detect repository type and return configuration
  * @param {string} repoRoot - Root directory of the repository (default: cwd)
+ * @param {Object} [options]
+ * @param {string} [options.componentPath] - Explicit WordPress component file or directory
  * @returns {Object} Detected repo type with configuration
- * @throws {Error} If repo type cannot be determined
+ * @throws {Error} If repo type cannot be determined or is ambiguous
  */
-function detectRepoType(repoRoot = process.cwd()) {
+function detectRepoType(repoRoot = process.cwd(), options = {}) {
+  // Header evidence comes from the target root and wins over .github/ (GIT-3060).
+  // Several components, nested components or unreadable headers stop with a blocker.
+  const component = wordpressComponents.detectComponent(repoRoot, options);
+  if (component) return wordpressComponents.toRepoConfig(component, repoRoot);
+
   const controlPlaneConfig = detectControlPlane(repoRoot);
   if (controlPlaneConfig) return controlPlaneConfig;
 
-  const pluginConfig = detectWordPressPlugin(repoRoot);
-  if (pluginConfig) return pluginConfig;
-
-  const themeConfig = detectWordPressTheme(repoRoot);
-  if (themeConfig) return themeConfig;
+  const nested = wordpressComponents.findNestedComponents(repoRoot);
+  if (nested.length > 0) {
+    throw new Error(
+      `No release component at the root of ${repoRoot}, but nested components exist: ` +
+        `${nested.join(', ')}. Pass componentPath to select one.`
+    );
+  }
 
   throw new Error(
     `Unable to detect repository type at ${repoRoot}. ` +
-    'Expected control-plane (.github), WordPress plugin, or WordPress theme.'
+      'Expected WordPress plugin, WordPress theme, or control-plane (.github).'
   );
 }
 
@@ -35,20 +59,19 @@ function detectRepoType(repoRoot = process.cwd()) {
  */
 function detectControlPlane(repoRoot) {
   const gitHubDir = path.join(repoRoot, '.github');
-  const versionFile = path.join(repoRoot, 'VERSION');
-  const packageJsonFile = path.join(repoRoot, 'package.json');
 
   if (!fs.existsSync(gitHubDir)) return null;
 
-  // Validate required files exist
-  if (!fs.existsSync(versionFile) || !fs.existsSync(packageJsonFile)) {
-    return null;
-  }
+  // VERSION and package.json are optional: a control plane is a repository
+  // that holds .github governance files.
+  const versionFiles = [];
+  if (fs.existsSync(path.join(repoRoot, 'VERSION'))) versionFiles.push('VERSION');
+  if (fs.existsSync(path.join(repoRoot, 'package.json'))) versionFiles.push('package.json');
 
   return {
     type: 'control-plane',
     root: repoRoot,
-    versionFiles: ['VERSION', 'package.json'],
+    versionFiles,
     mainFile: null,
     readmeFile: null,
     workspace: '.github',
@@ -59,41 +82,19 @@ function detectControlPlane(repoRoot) {
  * Detect if repo is a WordPress plugin
  * @param {string} repoRoot
  * @returns {Object|null}
+ * @throws {Error} When several plugin headers exist
  */
 function detectWordPressPlugin(repoRoot) {
-  const versionFile = path.join(repoRoot, 'VERSION');
-  const readmeFile = path.join(repoRoot, 'readme.txt');
-  const packageJsonFile = path.join(repoRoot, 'package.json');
-
-  // Must have VERSION file
-  if (!fs.existsSync(versionFile)) return null;
-
-  // Look for plugin file (*.php with plugin header)
-  const pluginFile = findPluginFile(repoRoot);
-  if (!pluginFile) return null;
-
-  const versionFiles = ['VERSION'];
-
-  // Only add plugin file
-  versionFiles.push(path.basename(pluginFile));
-
-  // Only add optional files if they exist
-  if (fs.existsSync(packageJsonFile)) {
-    versionFiles.push('package.json');
+  const { plugins } = wordpressComponents.listRootComponents(repoRoot);
+  if (plugins.length === 0) return null;
+  if (plugins.length > 1) {
+    throw new Error(
+      `Multiple release components found at ${repoRoot}: ` +
+        `${plugins.map((p) => path.basename(p.mainFile)).join(', ')}. ` +
+        'Pass componentPath to select one.'
+    );
   }
-
-  if (fs.existsSync(readmeFile)) {
-    versionFiles.push('readme.txt');
-  }
-
-  return {
-    type: 'plugin',
-    root: repoRoot,
-    versionFiles,
-    mainFile: pluginFile,
-    readmeFile: fs.existsSync(readmeFile) ? readmeFile : null,
-    workspace: null,
-  };
+  return wordpressComponents.toRepoConfig(plugins[0], repoRoot);
 }
 
 /**
@@ -102,29 +103,9 @@ function detectWordPressPlugin(repoRoot) {
  * @returns {Object|null}
  */
 function detectWordPressTheme(repoRoot) {
-  const versionFile = path.join(repoRoot, 'VERSION');
-  const styleFile = path.join(repoRoot, 'style.css');
-
-  // Must have VERSION and style.css
-  if (!fs.existsSync(versionFile) || !fs.existsSync(styleFile)) {
-    return null;
-  }
-
-  const versionFiles = ['VERSION', 'style.css'];
-
-  const packageJsonFile = path.join(repoRoot, 'package.json');
-  if (fs.existsSync(packageJsonFile)) {
-    versionFiles.push('package.json');
-  }
-
-  return {
-    type: 'theme',
-    root: repoRoot,
-    versionFiles,
-    mainFile: styleFile,
-    readmeFile: null,
-    workspace: null,
-  };
+  const { themes } = wordpressComponents.listRootComponents(repoRoot);
+  if (themes.length === 0) return null;
+  return wordpressComponents.toRepoConfig(themes[0], repoRoot);
 }
 
 /**
@@ -134,17 +115,26 @@ function detectWordPressTheme(repoRoot) {
  * @returns {string|null}
  */
 function findPluginFile(repoRoot) {
-  const phpFiles = fs
-    .readdirSync(repoRoot)
-    .filter((file) => file.endsWith('.php'));
+  if (!repoRoot || typeof repoRoot !== 'string') {
+    throw new TypeError('findPluginFile requires the repository root path');
+  }
+  let phpFiles;
+  try {
+    phpFiles = fs.readdirSync(repoRoot).filter((file) => file.endsWith('.php'));
+  } catch {
+    return null;
+  }
 
   for (const file of phpFiles) {
-    const filePath = path.join(repoRoot, file);
-    const content = fs.readFileSync(filePath, 'utf8').slice(0, 8192);
-
-    // Look for plugin header (case-insensitive)
-    if (/Plugin\s*Name\s*:/i.test(content)) {
-      return filePath;
+    try {
+      const filePath = path.join(repoRoot, file);
+      // WordPress limits the read by bytes, so cut the Buffer before decoding.
+      const content = readHeaderBytes(filePath).toString('utf8');
+      if (headerName(content, 'Plugin Name')) {
+        return filePath;
+      }
+    } catch {
+      continue;
     }
   }
 
@@ -157,9 +147,7 @@ function findPluginFile(repoRoot) {
  * @returns {string[]} Array of version file paths
  */
 function getVersionFiles(repoConfig) {
-  return repoConfig.versionFiles.map((file) =>
-    path.join(repoConfig.root, file)
-  );
+  return repoConfig.versionFiles.map((file) => path.join(repoConfig.root, file));
 }
 
 /**

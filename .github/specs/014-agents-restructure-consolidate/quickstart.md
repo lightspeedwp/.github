@@ -1,6 +1,24 @@
+---
+file_type: "documentation"
+title: "Quickstart: End-to-End Validation Scenarios"
+description: "Five runnable validation scenarios for the specification 014 agent restructuring work."
+version: "v1.0"
+last_updated: "2026-12-02"
+author: "LightSpeed Team"
+maintainer: "LightSpeed Team"
+tags: ["agents", "skills", "standards", "spec-kit", "spec-014"]
+status: "draft"
+owners: ["LightSpeed Team"]
+stability: "experimental"
+domain: "governance"
+language: "en-GB"
+---
+
 # Quickstart: End-to-End Validation Scenarios
 
 **Version**: 1.0 | **Last Updated**: 2026-09-18
+
+> **Structure authority (2026-12-02)**: The structure adopted on [GIT-2302](https://linear.app/lightspeedwp/issue/GIT-2302) and delivered by GIT-3041 supersedes the legacy seven-component folder requirement in this document. Every active agent has one canonical root `agents/<name>.agent.md` profile; `agents/<name>/` implementation folders are optional; `package.json`, `CHANGELOG.md` and `config/` are required only where executable agent code exists; working instructions live in root `AGENTS.md` and `AGENT.md` is retired. See [spec.md](./spec.md).
 
 This guide documents 5 runnable validation scenarios that prove Phase 1 implementation works end-to-end.
 
@@ -38,7 +56,7 @@ npm run audit:broken-refs
 
 ## Scenario 2: Agent Folder Structure Standardization
 
-**Objective**: Verify all agents conform to 7-item folder structure template.
+**Objective**: Verify every active agent has one canonical root `*.agent.md` profile and that implementation folders with code retain their supporting files.
 
 **Run**:
 
@@ -49,14 +67,15 @@ npm run audit:structure
 **Expected Output**:
 
 - JSON report listing each agent's conformance status
-- Agents with all 7 components: ✓ PASS
-- Agents missing components: ⚠ NEEDS_REMEDIATION with list of missing items
+- Agents with one canonical root `*.agent.md` profile whose frontmatter satisfies FR-002 (`name` and `description` present) and all applicable implementation-folder checks passed (including required tests): ✓ PASS
+- Agents without a canonical profile, with incomplete FR-002 frontmatter, or with implementation code failing a configuration, documentation or test check: ⚠ NEEDS_REMEDIATION
 
 **Validation**:
 
-- ✓ 100% of agents in standardized structure (or flagged as needing remediation)
-- ✓ All 7 required components present: AGENT.md, CHANGELOG.md, package.json, README.md, skills/, tests/, config/
-- ✓ No agents with missing structure components remain undetected
+- ✓ 100% of active agents have one canonical root `*.agent.md` profile (or are flagged as needing remediation)
+- ✓ Every implementation folder with code retains relevant configuration, documentation and tests
+- ✓ PASS is reported only when the canonical profile has valid FR-002 frontmatter and all applicable implementation-folder checks pass
+- ✓ No agent without a canonical profile remains undetected
 
 ---
 
@@ -98,7 +117,7 @@ npm run audit:registry
 **Expected Output**:
 
 - `agents/registry.json` (consolidated agent registry)
-- `agents/{agent-id}/registry.json` (per-agent registries)
+- `agents/{agent-id}/registry.json` (per-agent registries, only for agents with an implementation folder)
 - `skills/registry.json` (consolidated skills registry)
 
 **Validation**:

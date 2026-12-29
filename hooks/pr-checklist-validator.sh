@@ -8,7 +8,6 @@ set -e
 
 # Colors for output
 RED='\033[0;31m'
-YELLOW='\033[1;33m'
 GREEN='\033[0;32m'
 NC='\033[0m' # No Color
 
@@ -50,9 +49,9 @@ echo -e "${GREEN}✓ PASS: Branch name is valid${NC}"
 BRANCH_TYPE=$(echo "$BRANCH" | cut -d'/' -f1)
 
 # 3. Check for staged changes (if any)
-STAGED_CHANGES=$(git diff --cached --name-only 2>/dev/null | wc -l)
+STAGED_FILES=$(git diff --cached --name-only) || exit $?
 
-if [ "$STAGED_CHANGES" -eq 0 ]; then
+if [ -z "$STAGED_FILES" ]; then
   echo ""
   echo "⚠️  WARNING: No staged changes detected"
   echo "   If you meant to stage files, run: git add {files}"
@@ -89,7 +88,6 @@ if [ "$BRANCH_TYPE" == "feat" ]; then
     "### Checklist"
   )
 
-  MISSING_SECTIONS=0
   for section in "${REQUIREMENTS[@]}"; do
     echo "   ☐ Will check for: '$section' in PR body"
   done

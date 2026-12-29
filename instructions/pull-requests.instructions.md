@@ -1,9 +1,9 @@
 ---
 file_type: "instructions"
 title: "Pull Request Creation Instructions"
-description: "Canonical instructions for creating, labeling, and submitting Pull Requests in LightSpeedWP projects. Reference for templates, automation, and labeling strategy."
+description: "Canonical instructions for creating, labelling, and submitting Pull Requests in LightSpeedWP projects. Reference for templates, automation, and labelling strategy."
 version: "1.1"
-last_updated: "2026-09-22""
+last_updated: '2026-11-30'
 owners: ["lightspeedwp/maintainers"]
 tags: ["pull requests", "templates", "frontmatter", "automation", "labels", "branching", "checklists"]
 ---
@@ -45,12 +45,12 @@ This document defines the standards, steps, and requirements for opening, labeli
 
 ## 1. Use Markdown PR Templates with YAML Frontmatter
 
-- All PR templates are Markdown (`.md`) files with a YAML frontmatter block, stored in:
-  - `.github/PULL_REQUEST_TEMPLATE.md` (general/default)
-  - `.github/PULL_REQUEST_TEMPLATE/*.md` (specific templates: feature, bugfix, chore, docs, release, etc.)
-- **Do NOT use YAML form PR templates.** All automation and labeling requires Markdown-based templates.
+- All PR templates are Markdown (`.md`) files with a YAML frontmatter block, stored in `.github/PULL_REQUEST_TEMPLATE/`.
+  - `README.md` is the directory guide; `pr_feature.md` is the configured fallback.
+  - Specific templates cover feature, bugfix, chore, docs, release, etc.
+- **Do NOT use YAML form PR templates.** All automation and labelling requires Markdown-based templates.
 
-See [docs/frontmatter/pr-templates.md](../docs/frontmatter/pr-templates.md) for specifications.
+See [PR template instructions](pr-templates.instructions.md) for specifications.
 
 ---
 
@@ -79,7 +79,7 @@ labels: ["type:feature", "status:needs-review", "area:feature"]
 - `assignees`: Default assignees.
 - `projects`: Default project boards.
 
-See [frontmatter instructions](documentation-formats.instructions.md) and [frontmatter schema](../../schema/frontmatter.schema.json) for validation.
+See [frontmatter instructions](documentation-formats.instructions.md) and [frontmatter schema](../.schemas/frontmatter.schema.json) for validation.
 
 ---
 
@@ -103,7 +103,7 @@ See [BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md) for full details and 
 1. **Update your branch** (rebase/merge latest main or develop).
 2. **Choose the correct PR template** when opening your PR. Templates are:
    - Bugfix, Feature, Chore, Docs, Build/CI, Refactor, Hotfix, Release, General, etc.
-   - For template details, see `.github/PULL_REQUEST_TEMPLATE/*.md` and [docs/frontmatter/pr-templates.md](../docs/frontmatter/pr-templates.md).
+   - For template details, see `.github/PULL_REQUEST_TEMPLATE/*.md` and [PR template instructions](pr-templates.instructions.md).
 3. **Fill out all required fields** in the template:
    - **Linked issues:** Use `Closes #123` or similar.
    - **Description:** Clearly state *what* changed and *why*.
@@ -115,7 +115,7 @@ See [BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md) for full details and 
    Example: `[Feature] Block Patterns: Add new testimonial pattern (Closes #201)`
 
 5. **Review and confirm labels**
-   - Labels are auto-applied via frontmatter and `.github/labeler.yml` based on branch prefix and file paths.
+   - For configured branch types, the PR router assigns the branch-derived `type:*` for every base branch; unknown types require manual classification. For PRs targeting `develop`, the labeler assigns branch-priority and file-derived `area:*`/`lang:*`, and the labelling agent assigns status and fallback priority. PRs targeting other branches do not receive those labeler/agent defaults from the PR-triggered automation. Template frontmatter does not apply labels.
    - **Minimum required labels:**
      - One `status:*` (e.g. `status:needs-review`)
      - One `type:*` (e.g. `type:feature`, `type:bug`, etc.)
@@ -132,10 +132,10 @@ See [BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md) for full details and 
 
 ## 5. Labeling & Automation
 
-- **Labeler automation:**
-  - `.github/labeler.yml` maps branch prefixes and file globs to labels.
-  - Branch prefix sets `type:*` and `status:needs-review`.
-  - File paths set `area:*`, `comp:*`, `lang:*`, etc.
+- **Label ownership:**
+  - `.github/branch-labels.yml` and `scripts/pr-template-router.js` own PR `type:*` defaults.
+  - `.github/labeler.yml` owns branch-derived `priority:*` defaults and file-derived `area:*`/`lang:*` labels.
+  - `labeling.agent.js` owns status and fallback priority defaults, issue-type resolution and one-hot reconciliation.
 - **Workflows enforce:**
   - Only one `status:*`, one `priority:*`, one `release:*` at a time
   - Changelog label (`meta:needs-changelog`) is added if missing
@@ -144,7 +144,7 @@ See [BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md) for full details and 
 - **Release automation:**
   - PRs grouped and versioned based on `release:*` label ([release-label-guidance.md](../.github/SAVED_REPLIES/pull-requests/release-label-guidance.md))
   - Changelog section in PR description required ([changelog-required.md](../.github/SAVED_REPLIES/pull-requests/changelog-required.md))
-  - Release workflow ([labeling.yml](../.github/workflows/labeling.yml)) automates changelog, labeling, and review steps.
+  - The labelling workflow ([labeling-unified.yml](../.github/workflows/labeling-unified.yml)) applies and reconciles labels.
 
 ---
 
@@ -164,7 +164,7 @@ See [BRANCHING_STRATEGY.md](../docs/BRANCHING_STRATEGY.md) for full details and 
 ## 7. Reference Files and Checklists
 
 - **Templates:**
-  - [PULL_REQUEST_TEMPLATE.md](../.github/PULL_REQUEST_TEMPLATE.md)
+  - [PULL_REQUEST_TEMPLATE README](../.github/PULL_REQUEST_TEMPLATE/README.md)
   - [All PR templates](../.github/PULL_REQUEST_TEMPLATE/)
 - **Labeling:**
   - [labeler.yml](../.github/labeler.yml)
@@ -233,7 +233,7 @@ For maintainers and reviewers, reference these [Saved Replies](../.github/SAVED_
 - [Branching Strategy](../docs/BRANCHING_STRATEGY.md)
 - [Label Definitions](../.github/labels.yml)
 - [Labeler Automation Rules](../.github/labeler.yml)
-- [PULL_REQUEST_TEMPLATE.md](../.github/PULL_REQUEST_TEMPLATE.md)
+- [PULL_REQUEST_TEMPLATE README](../.github/PULL_REQUEST_TEMPLATE/README.md)
 - [All PR Templates](../.github/PULL_REQUEST_TEMPLATE/)
 - [Frontmatter Schema](../.schemas/frontmatter.schema.json)
 - [Frontmatter Schema Guide](../docs/FRONTMATTER_SCHEMA.md)

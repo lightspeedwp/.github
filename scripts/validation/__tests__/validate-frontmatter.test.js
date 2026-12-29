@@ -20,6 +20,21 @@ describe('Frontmatter Validation', () => {
     expect(issueTemplateSchema.required).not.toContain('description');
   });
 
+  it('requires non-empty names and descriptions for agent specifications', () => {
+    const schema = JSON.parse(
+      fs.readFileSync(path.join(__dirname, '../../../.schemas/frontmatter.schema.json'), 'utf8')
+    );
+    const agentSchema = schema.oneOf.find(
+      (entry) => entry.properties?.file_type?.const === 'agent'
+    );
+
+    expect(agentSchema.properties.name).toMatchObject({ type: 'string', minLength: 1 });
+    expect(agentSchema.properties.description).toMatchObject({ type: 'string', minLength: 1 });
+    expect(agentSchema.required).toEqual(
+      expect.arrayContaining(['file_type', 'name', 'description', 'last_updated'])
+    );
+  });
+
   // Scanning 10,000+ files takes ~4s standalone but can run considerably
   // longer under full-suite parallel worker contention; the default 5000ms
   // jest timeout is too tight for that.

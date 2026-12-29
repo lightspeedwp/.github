@@ -2,7 +2,6 @@
   "name": "@lightspeedwp/meta-agent",
   "version": "1.0.0",
   "description": "Organisation-wide Meta agent for automatic repo-type detection and context-specific metadata validation",
-  "type": "module",
   "main": "index.js",
   "scripts": {
     "validate": "node index.js validate",
