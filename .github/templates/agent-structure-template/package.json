@@ -38,7 +38,7 @@
     "prepublish": "npm run build && npm run test && npm run lint"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.17.0"
+    "@anthropic-ai/sdk": "^0.137.0"
   },
   "devDependencies": {
     "@types/jest": "^29.0.0",
