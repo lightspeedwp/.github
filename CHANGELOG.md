@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Docs Site** - Restored the publishing workflow and repaired a stray quote in front matter that stopped the site from building. (#4521)
+
 ### Changed
 
 - **Release Process** - The develop to main release flow now documents keeping the linear-history rule on main: merge the promotion pull request with bypass permission, then re-run Phase 2 with the production pull request number. (#4440)

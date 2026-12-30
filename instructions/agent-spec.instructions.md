@@ -3,7 +3,7 @@ file_type: "instructions"
 title: "Agent Specification Instructions"
 description: "How to design, write, and review LightSpeed Copilot agent specification files."
 version: "v1.0"
-last_updated: "2026-09-22""
+last_updated: "2026-09-22"
 owners: ["GitHub Community Health Team"]
 tags: ["agents", "specs", "templates", "copilot", "governance"]
 applyTo: ["agents/*.agent.md", ".github/agents/*.agent.md"]
