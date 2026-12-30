@@ -3,7 +3,7 @@ file_type: "instructions"
 title: "Quality Assurance Standards"
 description: "Comprehensive testing, validation, and quality assurance standards for all GitHub repository code and automation"
 version: "v1.0"
-last_updated: "2026-09-22""
+last_updated: "2026-09-22"
 owners: ["GitHub Community Health Team"]
 tags: ["testing", "quality", "jest", "playwright", "coverage", "ci-cd"]
 applyTo: ["**/*.{test,spec}.{js,ts,jsx,tsx}", "**/__tests__/**/*"]
