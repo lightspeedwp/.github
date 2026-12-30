@@ -3,7 +3,7 @@ file_type: "instructions"
 description: "Master index for all linting instructions in the LightSpeed organisation. Lists and cross-references all linting instructions, config, and coding standards."
 applyTo: "**/*.{js,ts,php,css,scss,sass,html,json,md,yml,yaml,py,sh}"
 version: "v2.0"
-last_updated: "2026-09-22""
+last_updated: "2026-09-22"
 owners: ["LightSpeedWP Team"]
 tags: ["linting", "standards", "eslint", "prettier", "automation"]
 ---
