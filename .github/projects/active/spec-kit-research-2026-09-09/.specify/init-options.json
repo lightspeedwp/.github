@@ -5,5 +5,5 @@
   "here": true,
   "integration": "copilot",
   "script": "sh",
-  "speckit_version": "1.0.0"
+  "speckit_version": "1.5.1"
 }
