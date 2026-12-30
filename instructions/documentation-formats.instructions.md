@@ -3,7 +3,7 @@ file_type: "instructions"
 title: "Documentation Formats Standards"
 description: "Unified standards for Markdown, YAML frontmatter, and Mermaid diagrams across all GitHub community health documentation"
 version: "v1.0"
-last_updated: "2026-09-22""
+last_updated: "2026-09-22"
 owners: ["GitHub Community Health Team"]
 tags:
   ["markdown", "frontmatter", "mermaid", "documentation", "diagrams", "yaml"]
