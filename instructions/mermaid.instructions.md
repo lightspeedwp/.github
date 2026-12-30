@@ -3,7 +3,7 @@ file_type: "instructions"
 title: "Mermaid Diagram Guide"
 description: "How to design, style, and validate Mermaid diagrams. For README-specific inclusion rules, see readme.instructions.md."
 applyTo: "**/*.md"
-last_updated: "2026-09-22""
+last_updated: "2026-09-22"
 status: "active"
 owners: ["LightSpeedWP Team"]
 tags: ["mermaid", "diagrams", "documentation", "a11y", "visuals"]
